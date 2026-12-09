@@ -55,6 +55,7 @@ export * from './{table}';
    - Todo botón de solo ícono lleva `aria-label` en español (ej. `aria-label="Recargar listado"`, `aria-label="Guía del módulo"`, `aria-label="Acciones"`).
    - Todo `<Input>` y `<textarea>` tiene `id` y `name`; todo `<SelectTrigger>` dentro de formularios usa `w-full`.
    - Todas las cifras y contadores de paginación llevan `tabular-nums`.
+   - **Estado de carga (Skeleton en tablas):** Toda tabla debe importar `@/components/TableSkeletonRows.vue`, activar `isNavigating`/`isLoading` en `onStart`/`onFinish` de búsquedas, filtros, cambios de `perPage`, recargas y paginación, marcar `:aria-busy="isNavigating"` en `.crud-table-card`, y renderizar `<TableSkeletonRows v-if="isNavigating" :columns="skeletonColumns" :rows="items?.data?.length || 6" />` reemplazando el `<tbody>` de datos durante el fetch (deshabilitando también botones de paginación/recarga mientras carga).
    - La acción `Eliminar` en `DropdownMenuItem` lleva `class="text-destructive focus:text-destructive"` y el `Dialog` usa `Button variant="outline"` para Cancelar y `variant="destructive"` para Eliminar.
    - El estado de edición se limpia al cerrar el `Sheet` (`watch(open, (isOpen) => { if (!isOpen) editingItem.value = null; })`) y al pulsar `Nuevo`.
    - Incluir tour guiado opcional con `driver.js` (pasos: búsqueda, botón nuevo, formulario, footer del sheet, tabla, acciones, paginación).

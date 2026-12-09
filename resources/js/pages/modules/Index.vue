@@ -4,6 +4,8 @@ import { MoreVertical, Pencil, Plus, Search, Trash } from '@lucide/vue';
 import { ref, watch } from 'vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
+import TableSkeletonRows from '@/components/TableSkeletonRows.vue';
+import type { TableSkeletonColumn } from '@/components/TableSkeletonRows.vue';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -83,6 +85,14 @@ const perPage = ref<string>(
         ? String(props.filters.per_page)
         : '10',
 );
+const isLoading = ref(false);
+
+const skeletonColumns: TableSkeletonColumn[] = [
+    { variant: 'text', widthClass: 'w-32' },
+    { variant: 'text', widthClass: 'w-36' },
+    { variant: 'text' },
+    { variant: 'actions', align: 'right' },
+];
 
 let searchDebounce: ReturnType<typeof setTimeout> | null = null;
 
@@ -90,18 +100,41 @@ function applyFilters() {
     const query: Record<string, string | number> = { page: 1 };
 
     if (search.value.trim() !== '') {
-query.search = search.value;
-}
+        query.search = search.value;
+    }
 
     if (perPage.value !== '10') {
-query.per_page = perPage.value;
-}
+        query.per_page = perPage.value;
+    }
 
     router.get(index().url, query, {
         preserveState: true,
         replace: true,
         preserveScroll: true,
+        onStart: () => {
+            isLoading.value = true;
+        },
+        onFinish: () => {
+            isLoading.value = false;
+        },
     });
+}
+
+function navigateToPage(pageNumber: number) {
+    router.get(
+        index().url,
+        { ...(props.filters ?? {}), page: pageNumber },
+        {
+            preserveState: true,
+            preserveScroll: true,
+            onStart: () => {
+                isLoading.value = true;
+            },
+            onFinish: () => {
+                isLoading.value = false;
+            },
+        },
+    );
 }
 
 watch(search, () => {
@@ -283,7 +316,7 @@ return;
                 </DialogFooter>
             </DialogContent>
         </Dialog>
-        <div class="crud-table-card">
+        <div class="crud-table-card" :aria-busy="isLoading">
             <table class="crud-table">
                 <thead class="crud-table-head">
                     <tr>
@@ -293,7 +326,13 @@ return;
                         <th class="crud-table-th text-right">Acciones</th>
                     </tr>
                 </thead>
-                <tbody class="crud-table-body">
+                <TableSkeletonRows
+                    v-if="isLoading"
+                    :columns="skeletonColumns"
+                    :rows="items.data.length || 6"
+                    label="Cargando módulos..."
+                />
+                <tbody v-else class="crud-table-body">
                     <tr
                         v-for="item in items.data"
                         :key="item.id"
@@ -370,28 +409,16 @@ return;
                         variant="outline"
                         size="sm"
                         class="bg-card"
-                        :disabled="items.current_page <= 1"
-                        @click="
-                            router.get(
-                                index().url,
-                                { ...(props.filters ?? {}), page: items.current_page - 1 },
-                                { preserveState: true, preserveScroll: true },
-                            )
-                        "
+                        :disabled="isLoading || items.current_page <= 1"
+                        @click="navigateToPage(items.current_page - 1)"
                         >Anterior</Button
                     >
                     <Button
                         variant="outline"
                         size="sm"
                         class="bg-card"
-                        :disabled="items.current_page >= items.last_page"
-                        @click="
-                            router.get(
-                                index().url,
-                                { ...(props.filters ?? {}), page: items.current_page + 1 },
-                                { preserveState: true, preserveScroll: true },
-                            )
-                        "
+                        :disabled="isLoading || items.current_page >= items.last_page"
+                        @click="navigateToPage(items.current_page + 1)"
                         >Siguiente</Button
                     >
                 </div>

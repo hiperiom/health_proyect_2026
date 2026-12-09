@@ -7,7 +7,9 @@ use App\Models\Role;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\App;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
+use Inertia\Inertia;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -80,12 +82,11 @@ class HandleInertiaRequests extends Middleware
      * The sidebar reads this map as the **source of truth** for the
      * human-readable title shown next to each module icon.
      *
+     * @param  list<string>  $accessible
      * @return array<string, string>
      */
-    private function moduleDisplayNamesForUser(User $user): array
+    private function moduleDisplayNamesForUser(array $accessible): array
     {
-        $accessible = $this->accessibleModuleNames($user);
-
         if ($accessible === []) {
             return [];
         }
@@ -155,32 +156,38 @@ class HandleInertiaRequests extends Middleware
      */
     private function loadTranslations(): array
     {
-        $result = [];
+        return Cache::remember(
+            'i18n:translations:v1',
+            now()->addHours(12),
+            function (): array {
+                $result = [];
 
-        foreach (self::SUPPORTED_LOCALES as $locale) {
-            $base = lang_path($locale);
+                foreach (self::SUPPORTED_LOCALES as $locale) {
+                    $base = lang_path($locale);
 
-            if (! File::isDirectory($base)) {
-                $result[$locale] = [];
+                    if (! File::isDirectory($base)) {
+                        $result[$locale] = [];
 
-                continue;
-            }
+                        continue;
+                    }
 
-            $merged = [];
-            foreach (File::files($base) as $file) {
-                if ($file->getExtension() !== 'php') {
-                    continue;
+                    $merged = [];
+                    foreach (File::files($base) as $file) {
+                        if ($file->getExtension() !== 'php') {
+                            continue;
+                        }
+                        $values = require $file->getPathname();
+                        if (is_array($values)) {
+                            $merged = array_replace_recursive($merged, $values);
+                        }
+                    }
+
+                    $result[$locale] = $merged;
                 }
-                $values = require $file->getPathname();
-                if (is_array($values)) {
-                    $merged = array_replace_recursive($merged, $values);
-                }
-            }
 
-            $result[$locale] = $merged;
-        }
-
-        return $result;
+                return $result;
+            },
+        );
     }
 
     /**
@@ -194,6 +201,7 @@ class HandleInertiaRequests extends Middleware
     {
         /** @var User|null $user */
         $user = $request->user();
+        $user?->loadMissing(['activeRole', 'roles']);
 
         $roles = $user?->selectableRoles()->map(fn (Role $role): array => [
             'id' => $role->id,
@@ -205,12 +213,15 @@ class HandleInertiaRequests extends Middleware
         ])->values()->all() ?? [];
 
         $locale = $this->resolveLocale($request);
+        $isSuperuser = $user ? $this->userIsSuperuser($user) : false;
+        $accessibleModules = $user ? $this->accessibleModuleNames($user) : [];
+        $moduleDisplayNames = $user ? $this->moduleDisplayNamesForUser($accessibleModules) : [];
 
         return [
             ...parent::share($request),
             'name' => config('app.name'),
             'locale' => $locale,
-            'translations' => $this->loadTranslations(),
+            'translations' => Inertia::once(fn (): array => $this->loadTranslations()),
             'auth' => [
                 'user' => $user ? [
                     'id' => $user->id,
@@ -227,9 +238,9 @@ class HandleInertiaRequests extends Middleware
                     'slug' => $user->activeRole?->slug,
                 ] : null,
                 'hasMultipleRoles' => (bool) (count($roles) > 1),
-                'isSuperuser' => $user ? $this->userIsSuperuser($user) : false,
-                'accessibleModules' => $user ? $this->accessibleModuleNames($user) : [],
-                'moduleDisplayNames' => $user ? $this->moduleDisplayNamesForUser($user) : [],
+                'isSuperuser' => $isSuperuser,
+                'accessibleModules' => $accessibleModules,
+                'moduleDisplayNames' => $moduleDisplayNames,
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];

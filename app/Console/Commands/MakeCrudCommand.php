@@ -1602,7 +1602,7 @@ class {$singular}Service implements {$singular}ServiceInterface
             \$perPage = 10;
         }
 
-        return \$query->latest()->paginate(\$perPage)->withQueryString();
+        return \$query->latest()->orderByDesc('id')->paginate(\$perPage)->withQueryString();
     }{$parentHelpers}
 
 {$storeBody}{$toggleBody}
@@ -1710,7 +1710,7 @@ PHP;
         \$this->service->toggleActive(\$item);
         Inertia::flash('toast', ['type' => 'success', 'message' => __('{$titleSingular} actualizado exitosamente.')]);
 
-        return to_route('{$kebab}.index');
+        return back(fallback: route('{$kebab}.index'));
     }
 PHP
             : '';
@@ -2053,6 +2053,8 @@ TS;
         import { computed, ref, watch } from 'vue';
         import Heading from '@/components/Heading.vue';
         import InputError from '@/components/InputError.vue';
+        import TableSkeletonRows from '@/components/TableSkeletonRows.vue';
+        import type { TableSkeletonColumn } from '@/components/TableSkeletonRows.vue';
         import { Button } from '@/components/ui/button';
         import {
             Dialog,
@@ -2138,6 +2140,13 @@ TS;
         const itemToDelete = ref<{modelNameSingular} | null>(null);
         const isNavigating = ref(false);
         const search = ref<string>(props.filters?.search ?? '');
+
+        const skeletonColumns: TableSkeletonColumn[] = [
+            { variant: 'text', widthClass: 'w-32' },
+            { variant: 'text' },
+            { variant: 'text', widthClass: 'w-20' },
+            { variant: 'actions', align: 'right' },
+        ];
         const perPage = ref<string>(
             props.filters?.per_page &&
                 [10, 25, 50, 100].includes(props.filters.per_page)
@@ -2383,11 +2392,15 @@ TS;
                                 variant="outline"
                                 size="icon"
                                 class="shrink-0 bg-card"
+                                :disabled="isNavigating"
                                 @click="reloadList"
                                 aria-label="Recargar listado"
                                 title="Recargar listado"
                             >
-                                <RefreshCw class="h-4 w-4" />
+                                <RefreshCw
+                                    class="h-4 w-4"
+                                    :class="{ 'animate-spin': isNavigating }"
+                                />
                             </Button>
                             <Button
                                 variant="outline"
@@ -2528,7 +2541,7 @@ TS;
 
                 <div
                     class="crud-table-card"
-                    :class="{ 'opacity-60': isNavigating }"
+                    :aria-busy="isNavigating"
                     id="tour-table"
                 >
                     <table class="crud-table">
@@ -2545,7 +2558,13 @@ TS;
                                 </th>
                             </tr>
                         </thead>
-                        <tbody class="crud-table-body">
+                        <TableSkeletonRows
+                            v-if="isNavigating"
+                            :columns="skeletonColumns"
+                            :rows="items?.data?.length || 6"
+                            label="Cargando registros..."
+                        />
+                        <tbody v-else class="crud-table-body">
                             <tr
                                 v-for="item in items?.data ?? []"
                                 :key="item.id"
@@ -2640,7 +2659,9 @@ TS;
                                 variant="outline"
                                 size="sm"
                                 class="bg-card"
-                                :disabled="pagination.current_page <= 1"
+                                :disabled="
+                                    isNavigating || pagination.current_page <= 1
+                                "
                                 @click="
                                     navigateToPage(pagination.current_page - 1)
                                 "
@@ -2652,8 +2673,9 @@ TS;
                                 size="sm"
                                 class="bg-card"
                                 :disabled="
+                                    isNavigating ||
                                     pagination.current_page >=
-                                    pagination.last_page
+                                        pagination.last_page
                                 "
                                 @click="
                                     navigateToPage(pagination.current_page + 1)
@@ -2982,12 +3004,14 @@ VUE;
 
         $thLines = [];
         $tdLines = [];
+        $skeletonColLines = [];
         $colCount = 1; // Actions column
 
         foreach ($displayFields as $idx => $field) {
             $colCount++;
             $thLines[] = "                        <th class=\"crud-table-th\">{$field['label']}</th>";
             if ($idx === 0 && $hasImage) {
+                $skeletonColLines[] = "    { variant: 'media', widthClass: 'w-36' },";
                 $tdLines[] = <<<VUE
                         <td class="crud-table-cell">
                             <div class="flex items-center gap-3">
@@ -3000,14 +3024,17 @@ VUE;
                         </td>
 VUE;
             } elseif ($idx === 0) {
+                $skeletonColLines[] = "    { variant: 'text', widthClass: 'w-32' },";
                 $tdLines[] = "                        <td class=\"crud-table-cell font-medium text-foreground\">{{ item.{$field['name']} ?? '—' }}</td>";
             } else {
+                $skeletonColLines[] = "    { variant: 'text' },";
                 $tdLines[] = "                        <td class=\"crud-table-cell text-muted-foreground\">{{ item.{$field['name']} ?? '—' }}</td>";
             }
         }
 
         if ($hasSelfParent) {
             $colCount++;
+            $skeletonColLines[] = "    { variant: 'badge', widthClass: 'w-24' },";
             $thLines[] = '                        <th class="crud-table-th">Padre</th>';
             $tdLines[] = <<<'VUE'
                         <td class="crud-table-cell">
@@ -3023,6 +3050,7 @@ VUE;
 
         if ($hasToggleActive) {
             $colCount++;
+            $skeletonColLines[] = "    { variant: 'switch' },";
             $thLines[] = '                        <th class="crud-table-th">Estado</th>';
             $tdLines[] = <<<'VUE'
                         <td class="crud-table-cell">
@@ -3040,6 +3068,9 @@ VUE;
                         </td>
 VUE;
         }
+
+        $skeletonColLines[] = "    { variant: 'actions', align: 'right' },";
+        $skeletonColsBlock = implode("\n", $skeletonColLines);
 
         $thBlock = implode("\n", $thLines);
         $tdBlock = implode("\n", $tdLines);
@@ -3084,6 +3115,8 @@ import 'driver.js/dist/driver.css';
 import { {$vueLifecycleImport} } from 'vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
+import TableSkeletonRows from '@/components/TableSkeletonRows.vue';
+import type { TableSkeletonColumn } from '@/components/TableSkeletonRows.vue';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -3170,6 +3203,10 @@ const deleteDialogOpen = ref(false);
 const itemToDelete = ref<{$singular} | null>(null);
 const isNavigating = ref(false);
 const search = ref<string>(props.filters?.search ?? '');
+
+const skeletonColumns: TableSkeletonColumn[] = [
+{$skeletonColsBlock}
+];
 const perPage = ref<string>(
     props.filters?.per_page &&
         [10, 25, 50, 100].includes(Number(props.filters.per_page))
@@ -3397,8 +3434,8 @@ const startTour = () => {
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
 {$parentFilterSelect}
-                    <Button type="button" variant="outline" size="icon" class="shrink-0 bg-card" aria-label="Recargar listado" title="Recargar listado" @click="reloadList">
-                        <RefreshCw class="size-4" />
+                    <Button type="button" variant="outline" size="icon" class="shrink-0 bg-card" aria-label="Recargar listado" title="Recargar listado" :disabled="isNavigating" @click="reloadList">
+                        <RefreshCw class="size-4" :class="{ 'animate-spin': isNavigating }" />
                     </Button>
                     <Button type="button" variant="outline" size="icon" class="shrink-0 bg-card" aria-label="Guía del módulo" title="Guía del módulo" @click="startTour">
                         <HelpCircle class="size-4" />
@@ -3453,7 +3490,7 @@ const startTour = () => {
             </DialogContent>
         </Dialog>
 
-        <div class="crud-table-card" :class="{ 'opacity-60': isNavigating }" id="tour-table">
+        <div class="crud-table-card" :aria-busy="isNavigating" id="tour-table">
             <table class="crud-table">
                 <thead class="crud-table-head">
                     <tr>
@@ -3461,7 +3498,13 @@ const startTour = () => {
                         <th class="crud-table-th text-right" id="tour-actions">Acciones</th>
                     </tr>
                 </thead>
-                <tbody class="crud-table-body">
+                <TableSkeletonRows
+                    v-if="isNavigating"
+                    :columns="skeletonColumns"
+                    :rows="items?.data?.length || 6"
+                    label="Cargando registros..."
+                />
+                <tbody v-else class="crud-table-body">
                     <tr v-for="item in items?.data ?? []" :key="item.id" class="crud-table-row">
 {$tdBlock}
                         <td class="crud-table-cell text-right">
@@ -3516,10 +3559,10 @@ const startTour = () => {
                     </Select>
                 </div>
                 <div class="flex items-center gap-2">
-                    <Button variant="outline" size="sm" class="bg-card" :disabled="pagination.current_page <= 1" @click="navigateToPage(pagination.current_page - 1)">
+                    <Button variant="outline" size="sm" class="bg-card" :disabled="isNavigating || pagination.current_page <= 1" @click="navigateToPage(pagination.current_page - 1)">
                         Anterior
                     </Button>
-                    <Button variant="outline" size="sm" class="bg-card" :disabled="pagination.current_page >= pagination.last_page" @click="navigateToPage(pagination.current_page + 1)">
+                    <Button variant="outline" size="sm" class="bg-card" :disabled="isNavigating || pagination.current_page >= pagination.last_page" @click="navigateToPage(pagination.current_page + 1)">
                         Siguiente
                     </Button>
                 </div>

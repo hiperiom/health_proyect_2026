@@ -17,6 +17,8 @@ import 'driver.js/dist/driver.css';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
+import TableSkeletonRows from '@/components/TableSkeletonRows.vue';
+import type { TableSkeletonColumn } from '@/components/TableSkeletonRows.vue';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -111,6 +113,13 @@ const editingItem = ref<MedicalSpecialty | null>(props.item ?? null);
 const deleteDialogOpen = ref(false);
 const itemToDelete = ref<MedicalSpecialty | null>(null);
 const isNavigating = ref(false);
+
+const skeletonColumns: TableSkeletonColumn[] = [
+    { variant: 'media', widthClass: 'w-36' },
+    { variant: 'badge', widthClass: 'w-24' },
+    { variant: 'text' },
+    { variant: 'actions', align: 'right' },
+];
 
 const search = ref<string>(props.filters?.search ?? '');
 const parentFilter = ref<string>(
@@ -538,9 +547,13 @@ const startTour = () => {
                         class="shrink-0 bg-card"
                         aria-label="Recargar listado"
                         title="Recargar listado"
+                        :disabled="isNavigating"
                         @click="reloadList"
                     >
-                        <RefreshCw class="size-4" />
+                        <RefreshCw
+                            class="size-4"
+                            :class="{ 'animate-spin': isNavigating }"
+                        />
                     </Button>
 
                     <Button
@@ -770,7 +783,7 @@ const startTour = () => {
 
         <div
             class="crud-table-card"
-            :class="{ 'opacity-60': isNavigating }"
+            :aria-busy="isNavigating"
             id="tour-table"
         >
             <table class="crud-table">
@@ -787,7 +800,13 @@ const startTour = () => {
                         </th>
                     </tr>
                 </thead>
-                <tbody class="crud-table-body">
+                <TableSkeletonRows
+                    v-if="isNavigating"
+                    :columns="skeletonColumns"
+                    :rows="items?.data?.length || 6"
+                    label="Cargando especialidades médicas..."
+                />
+                <tbody v-else class="crud-table-body">
                     <tr
                         v-for="item in items?.data ?? []"
                         :key="item.id"
@@ -917,7 +936,7 @@ const startTour = () => {
                         variant="outline"
                         size="sm"
                         class="bg-card"
-                        :disabled="pagination.current_page <= 1"
+                        :disabled="isNavigating || pagination.current_page <= 1"
                         @click="navigateToPage(pagination.current_page - 1)"
                     >
                         Anterior
@@ -927,6 +946,7 @@ const startTour = () => {
                         size="sm"
                         class="bg-card"
                         :disabled="
+                            isNavigating ||
                             pagination.current_page >= pagination.last_page
                         "
                         @click="navigateToPage(pagination.current_page + 1)"

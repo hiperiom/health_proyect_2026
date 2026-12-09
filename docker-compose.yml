@@ -9,15 +9,20 @@ services:
     working_dir: /var/www/html
     volumes:
       - ./:/var/www/html
+      - vendor_data:/var/www/html/vendor
+      - storage_views_data:/var/www/html/storage/framework/views
+      - bootstrap_cache_data:/var/www/html/bootstrap/cache
+      - ./docker/php/php.ini:/usr/local/etc/php/conf.d/99-medicalapp.ini:ro
     environment:
-      APP_ENV: ${APP_ENV:-local}
+      APP_ENV: ${DOCKER_APP_ENV:-local}
       DB_CONNECTION: pgsql
       DB_HOST: postgres
       DB_PORT: 5432
-      DB_DATABASE: ${DB_DATABASE:-medicalapp}
-      DB_USERNAME: ${DB_USERNAME:-medicalapp}
-      DB_PASSWORD: ${DB_PASSWORD:-secret}
-      CACHE_STORE: ${CACHE_STORE:-redis}
+      DB_DATABASE: ${DOCKER_DB_DATABASE:-medicalapp}
+      DB_USERNAME: ${DOCKER_DB_USERNAME:-medicalapp}
+      DB_PASSWORD: ${DOCKER_DB_PASSWORD:-secret}
+      CACHE_STORE: ${DOCKER_CACHE_STORE:-redis}
+      SESSION_DRIVER: ${DOCKER_SESSION_DRIVER:-redis}
       REDIS_CLIENT: phpredis
       REDIS_HOST: redis
       REDIS_PORT: 6379
@@ -40,15 +45,20 @@ services:
     command: php artisan queue:work --sleep=3 --tries=3 --max-time=3600
     volumes:
       - ./:/var/www/html
+      - vendor_data:/var/www/html/vendor
+      - storage_views_data:/var/www/html/storage/framework/views
+      - bootstrap_cache_data:/var/www/html/bootstrap/cache
+      - ./docker/php/php.ini:/usr/local/etc/php/conf.d/99-medicalapp.ini:ro
     environment:
-      APP_ENV: ${APP_ENV:-local}
+      APP_ENV: ${DOCKER_APP_ENV:-local}
       DB_CONNECTION: pgsql
       DB_HOST: postgres
       DB_PORT: 5432
-      DB_DATABASE: ${DB_DATABASE:-medicalapp}
-      DB_USERNAME: ${DB_USERNAME:-medicalapp}
-      DB_PASSWORD: ${DB_PASSWORD:-secret}
-      CACHE_STORE: ${CACHE_STORE:-redis}
+      DB_DATABASE: ${DOCKER_DB_DATABASE:-medicalapp}
+      DB_USERNAME: ${DOCKER_DB_USERNAME:-medicalapp}
+      DB_PASSWORD: ${DOCKER_DB_PASSWORD:-secret}
+      CACHE_STORE: ${DOCKER_CACHE_STORE:-redis}
+      SESSION_DRIVER: ${DOCKER_SESSION_DRIVER:-redis}
       REDIS_CLIENT: phpredis
       REDIS_HOST: redis
       REDIS_PORT: 6379
@@ -81,14 +91,14 @@ services:
     ports:
       - "${DB_EXTERNAL_PORT:-5432}:5432"
     environment:
-      POSTGRES_DB: ${DB_DATABASE:-medicalapp}
-      POSTGRES_USER: ${DB_USERNAME:-medicalapp}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-secret}
+      POSTGRES_DB: ${DOCKER_DB_DATABASE:-medicalapp}
+      POSTGRES_USER: ${DOCKER_DB_USERNAME:-medicalapp}
+      POSTGRES_PASSWORD: ${DOCKER_DB_PASSWORD:-secret}
       TZ: America/Caracas
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-medicalapp} -d ${DB_DATABASE:-medicalapp}"]
+      test: ["CMD-SHELL", "pg_isready -U ${DOCKER_DB_USERNAME:-medicalapp} -d ${DOCKER_DB_DATABASE:-medicalapp}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -135,6 +145,9 @@ volumes:
   postgres_data:
   pgadmin_data:
   redis_data:
+  vendor_data:
+  storage_views_data:
+  bootstrap_cache_data:
 
 networks:
   medicalapp_net:

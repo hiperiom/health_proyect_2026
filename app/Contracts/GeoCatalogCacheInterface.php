@@ -2,6 +2,8 @@
 
 namespace App\Contracts;
 
+use Closure;
+
 interface GeoCatalogCacheInterface
 {
     /**
@@ -33,6 +35,17 @@ interface GeoCatalogCacheInterface
      * @return list<array{id: int, name: string, municipality_id: int, value: string|null}>
      */
     public function parishesByMunicipality(int $municipalityId, bool $onlyActive = false): array;
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @param  Closure(): array<string, mixed>  $resolver
+     * @return array{
+     *     items: array<string, mixed>,
+     *     cacheStatus: 'HIT'|'MISS',
+     *     cacheKey: string,
+     * }
+     */
+    public function rememberTablePage(string $resource, array $filters, Closure $resolver): array;
 
     /**
      * @return array{

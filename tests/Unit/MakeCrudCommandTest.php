@@ -137,6 +137,8 @@ test('make:crud generates SOLID, secure, and DESIGN.md-standardized module files
             ->toContain('class="crud-page"')
             ->toContain('id="qa-specialties-temp-search"')
             ->toContain('class="crud-table-card"')
+            ->toContain('TableSkeletonRows')
+            ->toContain(':aria-busy="isNavigating"')
             ->toContain('class="crud-table-row"')
             ->toContain('class="crud-pagination"')
             ->toContain('class="crud-sheet-footer"')
@@ -302,6 +304,8 @@ test('make:crud supports custom --fields, --soft-deletes, --with-image, --with-a
             ->toContain('class="status-switch"')
             ->toContain('selectableParents')
             ->toContain('previewImageUrl')
+            ->toContain('TableSkeletonRows')
+            ->toContain(':aria-busy="isNavigating"')
             ->toContain('breadcrumbs: [');
 
         expect($featureTest)

@@ -10,6 +10,10 @@ mkdir -p /var/www/html/storage/framework/cache \
 chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache 2>/dev/null || true
 chmod -R 775 /var/www/html/storage /var/www/html/bootstrap/cache 2>/dev/null || true
 
+if [ ! -f /var/www/html/vendor/autoload.php ] && [ -f /var/www/html/composer.json ]; then
+    composer install --prefer-dist --no-interaction --optimize-autoloader
+fi
+
 if [ ! -L /var/www/html/public/storage ] && [ -f /var/www/html/artisan ]; then
     php /var/www/html/artisan storage:link --no-interaction 2>/dev/null || true
 fi

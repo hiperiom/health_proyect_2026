@@ -14,6 +14,16 @@ interface ParishServiceInterface
     public function getList(array $filters): LengthAwarePaginator;
 
     /**
+     * @param  array<string, mixed>  $filters
+     * @return array{
+     *     items: array<string, mixed>,
+     *     cacheStatus: 'HIT'|'MISS',
+     *     cacheKey: string,
+     * }
+     */
+    public function getCachedList(array $filters): array;
+
+    /**
      * @return list<array{id: int, name: string}>
      */
     public function getStateOptions(): array;

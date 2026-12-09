@@ -4,6 +4,7 @@ namespace App\Services\Parish;
 
 use App\Contracts\GeoCatalogCacheInterface;
 use App\Contracts\ParishServiceInterface;
+use App\Http\Resources\Parish\ParishResource;
 use App\Models\Parish;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -49,6 +50,12 @@ class ParishService implements ParishServiceInterface
             });
         }
 
+        if (($filters['status'] ?? null) === 'active') {
+            $query->where('is_active', true);
+        } elseif (($filters['status'] ?? null) === 'inactive') {
+            $query->where('is_active', false);
+        }
+
         $perPage = (int) ($filters['per_page'] ?? 10);
         if (! in_array($perPage, [10, 25, 50, 100], true)) {
             $perPage = 10;
@@ -56,8 +63,39 @@ class ParishService implements ParishServiceInterface
 
         return $query
             ->orderBy('name')
+            ->orderBy('id')
             ->paginate($perPage)
             ->withQueryString();
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return array{
+     *     items: array<string, mixed>,
+     *     cacheStatus: 'HIT'|'MISS',
+     *     cacheKey: string,
+     * }
+     */
+    public function getCachedList(array $filters): array
+    {
+        return $this->geoCache->rememberTablePage(
+            'parishes',
+            $filters,
+            function () use ($filters): array {
+                $paginator = $this->getList($filters)
+                    ->through(fn (Parish $parish): array => (new ParishResource($parish))->resolve());
+
+                return [
+                    'data' => $paginator->items(),
+                    'current_page' => $paginator->currentPage(),
+                    'last_page' => $paginator->lastPage(),
+                    'per_page' => $paginator->perPage(),
+                    'total' => $paginator->total(),
+                    'from' => $paginator->firstItem(),
+                    'to' => $paginator->lastItem(),
+                ];
+            },
+        );
     }
 
     /**

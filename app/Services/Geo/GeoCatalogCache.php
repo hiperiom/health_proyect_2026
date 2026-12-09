@@ -6,6 +6,7 @@ use App\Contracts\GeoCatalogCacheInterface;
 use App\Models\Municipality;
 use App\Models\Parish;
 use App\Models\State;
+use Closure;
 use Illuminate\Support\Facades\Cache;
 
 class GeoCatalogCache implements GeoCatalogCacheInterface
@@ -172,6 +173,41 @@ class GeoCatalogCache implements GeoCatalogCacheInterface
     }
 
     /**
+     * @param  array<string, mixed>  $filters
+     * @param  Closure(): array<string, mixed>  $resolver
+     * @return array{
+     *     items: array<string, mixed>,
+     *     cacheStatus: 'HIT'|'MISS',
+     *     cacheKey: string,
+     * }
+     */
+    public function rememberTablePage(string $resource, array $filters, Closure $resolver): array
+    {
+        $version = (int) Cache::get(self::listVersionKey($resource), 1);
+        $normalized = $this->normalizeFilters($filters);
+        $hash = sha1((string) json_encode($normalized));
+        $cacheKey = sprintf('geo:list:%s:v%d:%s', $resource, $version, $hash);
+
+        $cached = Cache::get($cacheKey);
+        if (is_array($cached)) {
+            return [
+                'items' => $cached,
+                'cacheStatus' => 'HIT',
+                'cacheKey' => $cacheKey,
+            ];
+        }
+
+        $resolved = $resolver();
+        Cache::put($cacheKey, $resolved, now()->addHours(self::TTL_HOURS));
+
+        return [
+            'items' => $resolved,
+            'cacheStatus' => 'MISS',
+            'cacheKey' => $cacheKey,
+        ];
+    }
+
+    /**
      * @return array{
      *     totalStates: int,
      *     activeStates: int,
@@ -202,6 +238,9 @@ class GeoCatalogCache implements GeoCatalogCacheInterface
         Cache::forget(self::KEY_STATES_ALL);
         Cache::forget(self::KEY_STATES_ACTIVE);
         Cache::forget(self::KEY_GEO_COUNTS);
+        $this->bumpListVersion('states');
+        $this->bumpListVersion('municipalities');
+        $this->bumpListVersion('parishes');
     }
 
     public function forgetMunicipalities(?int $stateId = null): void
@@ -209,6 +248,8 @@ class GeoCatalogCache implements GeoCatalogCacheInterface
         Cache::forget(self::KEY_MUNICIPALITIES_ALL);
         Cache::forget(self::KEY_MUNICIPALITIES_ACTIVE);
         Cache::forget(self::KEY_GEO_COUNTS);
+        $this->bumpListVersion('municipalities');
+        $this->bumpListVersion('parishes');
 
         if ($stateId !== null) {
             Cache::forget(self::municipalitiesByStateKey($stateId, false));
@@ -219,11 +260,54 @@ class GeoCatalogCache implements GeoCatalogCacheInterface
     public function forgetParishes(?int $municipalityId = null): void
     {
         Cache::forget(self::KEY_GEO_COUNTS);
+        $this->bumpListVersion('parishes');
 
         if ($municipalityId !== null) {
             Cache::forget(self::parishesByMunicipalityKey($municipalityId, false));
             Cache::forget(self::parishesByMunicipalityKey($municipalityId, true));
         }
+    }
+
+    public static function listVersionKey(string $resource): string
+    {
+        return sprintf('geo:list:version:%s', $resource);
+    }
+
+    protected function bumpListVersion(string $resource): void
+    {
+        $versionKey = self::listVersionKey($resource);
+        $current = (int) Cache::get($versionKey, 1);
+        Cache::forever($versionKey, $current + 1);
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return array<string, mixed>
+     */
+    protected function normalizeFilters(array $filters): array
+    {
+        $normalized = [];
+
+        foreach ($filters as $key => $value) {
+            if ($value === null || $value === '' || $value === 'all') {
+                continue;
+            }
+
+            $normalized[(string) $key] = is_string($value) ? trim($value) : $value;
+        }
+
+        $page = isset($normalized['page']) && ctype_digit((string) $normalized['page'])
+            ? max(1, (int) $normalized['page'])
+            : 1;
+        $perPage = isset($normalized['per_page']) && in_array((int) $normalized['per_page'], [10, 25, 50, 100], true)
+            ? (int) $normalized['per_page']
+            : 10;
+
+        $normalized['page'] = $page;
+        $normalized['per_page'] = $perPage;
+        ksort($normalized);
+
+        return $normalized;
     }
 
     public static function municipalitiesByStateKey(int $stateId, bool $onlyActive): string

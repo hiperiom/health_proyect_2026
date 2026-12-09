@@ -3,6 +3,8 @@ import { Head, router } from '@inertiajs/vue3';
 import { Eye, RefreshCw, Search } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import Heading from '@/components/Heading.vue';
+import TableSkeletonRows from '@/components/TableSkeletonRows.vue';
+import type { TableSkeletonColumn } from '@/components/TableSkeletonRows.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -86,6 +88,16 @@ const perPage = ref<string>(
 const detailOpen = ref(false);
 const selectedLog = ref<AuditLogItem | null>(null);
 const isReloading = ref(false);
+const isLoading = ref(false);
+
+const skeletonColumns: TableSkeletonColumn[] = [
+    { variant: 'two-line', widthClass: 'w-28' },
+    { variant: 'two-line', widthClass: 'w-32' },
+    { variant: 'badge', widthClass: 'w-20' },
+    { variant: 'text', widthClass: 'w-36' },
+    { variant: 'text', widthClass: 'w-24' },
+    { variant: 'actions', align: 'right' },
+];
 
 let searchDebounce: ReturnType<typeof setTimeout> | null = null;
 
@@ -112,15 +124,40 @@ function applyFilters(): void {
         preserveState: true,
         replace: true,
         preserveScroll: true,
+        onStart: () => {
+            isLoading.value = true;
+        },
+        onFinish: () => {
+            isLoading.value = false;
+        },
     });
+}
+
+function navigateToPage(pageNumber: number): void {
+    router.get(
+        '/audit-logs',
+        { ...filters.value, page: pageNumber },
+        {
+            preserveState: true,
+            preserveScroll: true,
+            onStart: () => {
+                isLoading.value = true;
+            },
+            onFinish: () => {
+                isLoading.value = false;
+            },
+        },
+    );
 }
 
 function reloadLogs(): void {
     isReloading.value = true;
+    isLoading.value = true;
     router.reload({
         only: ['items'],
         onFinish: () => {
             isReloading.value = false;
+            isLoading.value = false;
         },
     });
 }
@@ -225,7 +262,7 @@ const formattedPayload = computed(() => {
             </div>
         </div>
 
-        <div class="crud-table-card">
+        <div class="crud-table-card" :aria-busy="isLoading">
             <table class="crud-table">
                 <thead class="crud-table-head">
                     <tr>
@@ -237,7 +274,13 @@ const formattedPayload = computed(() => {
                         <th class="crud-table-th text-right">Detalle</th>
                     </tr>
                 </thead>
-                <tbody class="crud-table-body">
+                <TableSkeletonRows
+                    v-if="isLoading"
+                    :columns="skeletonColumns"
+                    :rows="items.data.length || 6"
+                    label="Cargando registros de auditoría..."
+                />
+                <tbody v-else class="crud-table-body">
                     <tr
                         v-for="item in items.data"
                         :key="item.id"
@@ -337,17 +380,8 @@ const formattedPayload = computed(() => {
                         variant="outline"
                         size="sm"
                         class="bg-card"
-                        :disabled="items.current_page <= 1"
-                        @click="
-                            router.get(
-                                '/audit-logs',
-                                {
-                                    ...filters,
-                                    page: items.current_page - 1,
-                                },
-                                { preserveState: true, preserveScroll: true },
-                            )
-                        "
+                        :disabled="isLoading || items.current_page <= 1"
+                        @click="navigateToPage(items.current_page - 1)"
                     >
                         Anterior
                     </Button>
@@ -355,17 +389,8 @@ const formattedPayload = computed(() => {
                         variant="outline"
                         size="sm"
                         class="bg-card"
-                        :disabled="items.current_page >= items.last_page"
-                        @click="
-                            router.get(
-                                '/audit-logs',
-                                {
-                                    ...filters,
-                                    page: items.current_page + 1,
-                                },
-                                { preserveState: true, preserveScroll: true },
-                            )
-                        "
+                        :disabled="isLoading || items.current_page >= items.last_page"
+                        @click="navigateToPage(items.current_page + 1)"
                     >
                         Siguiente
                     </Button>

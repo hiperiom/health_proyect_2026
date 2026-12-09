@@ -11,21 +11,25 @@ use App\Services\Municipality\MunicipalityService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
-use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 class MunicipalitiesController extends Controller
 {
     public function __construct(protected MunicipalityService $service) {}
 
-    public function index(Request $request): Response
+    public function index(Request $request): HttpResponse
     {
-        $items = $this->service->getList($request->query())
-            ->through(fn (Municipality $municipality): array => (new MunicipalityResource($municipality))->resolve());
+        $cached = $this->service->getCachedList($request->query());
 
-        return Inertia::render('municipalities/Index', [
-            'items' => fn () => $items,
-            'filters' => $request->only(['search', 'per_page']),
-        ]);
+        $response = Inertia::render('municipalities/Index', [
+            'items' => fn () => $cached['items'],
+            'filters' => $request->only(['search', 'status', 'per_page']),
+        ])->toResponse($request);
+
+        $response->headers->set('X-Geo-Cache', $cached['cacheStatus']);
+        $response->headers->set('X-Geo-Cache-Key', $cached['cacheKey']);
+
+        return $response;
     }
 
     public function store(StoreMunicipalityRequest $request): RedirectResponse
@@ -36,16 +40,20 @@ class MunicipalitiesController extends Controller
         return to_route('municipalities.index');
     }
 
-    public function edit(Request $request, Municipality $item): Response
+    public function edit(Request $request, Municipality $item): HttpResponse
     {
-        $items = $this->service->getList($request->query())
-            ->through(fn (Municipality $municipality): array => (new MunicipalityResource($municipality))->resolve());
+        $cached = $this->service->getCachedList($request->query());
 
-        return Inertia::render('municipalities/Index', [
-            'items' => fn () => $items,
-            'filters' => $request->only(['search', 'per_page']),
+        $response = Inertia::render('municipalities/Index', [
+            'items' => fn () => $cached['items'],
+            'filters' => $request->only(['search', 'status', 'per_page']),
             'item' => fn () => (new MunicipalityResource($item))->resolve(),
-        ]);
+        ])->toResponse($request);
+
+        $response->headers->set('X-Geo-Cache', $cached['cacheStatus']);
+        $response->headers->set('X-Geo-Cache-Key', $cached['cacheKey']);
+
+        return $response;
     }
 
     public function update(UpdateMunicipalityRequest $request, Municipality $item): RedirectResponse
@@ -58,10 +66,16 @@ class MunicipalitiesController extends Controller
 
     public function toggleActive(Request $request, Municipality $item): RedirectResponse
     {
-        $this->service->toggleActive($item);
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Municipio actualizado exitosamente.')]);
+        $updated = $this->service->toggleActive($item);
+        $message = $updated->is_active
+            ? __('Municipio activado exitosamente.')
+            : __('Municipio desactivado junto con sus parroquias.');
 
-        return to_route('municipalities.index');
+        Inertia::flash('toast', ['type' => 'success', 'message' => $message]);
+
+        return str_contains(url()->previous(), '/edit')
+            ? to_route('municipalities.index')
+            : back(fallback: route('municipalities.index'));
     }
 
     public function destroy(Request $request, Municipality $item): RedirectResponse

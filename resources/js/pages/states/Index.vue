@@ -33,6 +33,8 @@
 
     import Heading from '@/components/Heading.vue';
     import InputError from '@/components/InputError.vue';
+    import TableSkeletonRows from '@/components/TableSkeletonRows.vue';
+    import type { TableSkeletonColumn } from '@/components/TableSkeletonRows.vue';
     import type { State } from '@/types/states';
     import { index, store, update, destroy, toggleActive as toggleActiveRoute } from '@/routes/states';
 
@@ -52,7 +54,7 @@
             data: State[];
             meta?: PaginationMeta;
         };
-        filters?: { search?: string; per_page?: number; };
+        filters?: { search?: string; status?: string; per_page?: number; };
     };
 
     const props = withDefaults(defineProps<Props>(), {});
@@ -72,28 +74,81 @@
     const deleteDialogOpen = ref(false);
     const itemToDelete = ref<State | null>(null);
     const search = ref<string>(props.filters?.search ?? '');
+    const statusFilter = ref<string>(
+        props.filters?.status && ['active', 'inactive'].includes(props.filters.status)
+            ? props.filters.status
+            : 'all',
+    );
     const perPage = ref<string>(props.filters?.per_page && [10, 25, 50, 100].includes(props.filters.per_page) ? String(props.filters.per_page) : '10');
+    const isLoading = ref(false);
+
+    const skeletonColumns: TableSkeletonColumn[] = [
+        { variant: 'text', widthClass: 'w-32' },
+        { variant: 'text' },
+        { variant: 'text', widthClass: 'w-16' },
+        { variant: 'switch-label' },
+        { variant: 'actions', align: 'right' },
+    ];
 
     let searchDebounce: ReturnType<typeof setTimeout> | null = null;
 
-    function applyFilters() {
-        const query: Record<string, string | number> = { page: 1 };
-        if (search.value.trim() !== '') query.search = search.value;
+    function buildQuery(pageNumber: number): Record<string, string | number> {
+        const query: Record<string, string | number> = { page: pageNumber };
+        if (search.value.trim() !== '') query.search = search.value.trim();
+        if (statusFilter.value !== 'all') query.status = statusFilter.value;
         if (perPage.value !== '10') query.per_page = perPage.value;
-        router.get(index().url, query, { preserveState: true, replace: true, preserveScroll: true });
+
+        return query;
+    }
+
+    function applyFilters() {
+        router.get(index().url, buildQuery(1), {
+            preserveState: true,
+            replace: true,
+            preserveScroll: true,
+            onStart: () => {
+                isLoading.value = true;
+            },
+            onFinish: () => {
+                isLoading.value = false;
+            },
+        });
+    }
+
+    function navigateToPage(pageNumber: number) {
+        router.get(
+            index().url,
+            buildQuery(pageNumber),
+            {
+                preserveState: true,
+                preserveScroll: true,
+                onStart: () => {
+                    isLoading.value = true;
+                },
+                onFinish: () => {
+                    isLoading.value = false;
+                },
+            },
+        );
     }
 
     watch(search, () => {
         if (searchDebounce) clearTimeout(searchDebounce);
         searchDebounce = setTimeout(() => applyFilters(), 300);
     });
+    watch(statusFilter, () => applyFilters());
     watch(perPage, () => applyFilters());
 
     function openEditSheet(item: State) { editingItem.value = item; open.value = true; }
     function toggleItemStatus(item: State) {
-        router.patch(toggleActiveRoute(item.id), {
-            preserveScroll: true,
-        });
+        router.patch(
+            toggleActiveRoute(item.id).url,
+            {},
+            {
+                preserveScroll: true,
+                preserveState: true,
+            },
+        );
     }
     function confirmDelete(item: State) { itemToDelete.value = item; deleteDialogOpen.value = true; }
     function deleteItem() {
@@ -215,7 +270,17 @@
                     <Search class="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                     <Input id="states-search" name="search" v-model="search" type="search" placeholder="Buscar por estado..." class="bg-card pl-8" />
                 </div>
-                <div class="flex items-center gap-2">
+                <div class="flex flex-wrap items-center gap-2">
+                    <Select v-model="statusFilter">
+                        <SelectTrigger class="w-40 bg-card" aria-label="Filtrar por estatus">
+                            <SelectValue placeholder="Todos los estatus" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">Todos los estatus</SelectItem>
+                            <SelectItem value="active">Activos</SelectItem>
+                            <SelectItem value="inactive">Inactivos</SelectItem>
+                        </SelectContent>
+                    </Select>
                     <Button variant="outline" size="icon" class="shrink-0 bg-card" @click="startTour" aria-label="Guía del módulo" title="Guía del módulo">
                         <HelpCircle class="h-4 w-4" />
                     </Button>
@@ -271,7 +336,7 @@
             </DialogContent>
         </Dialog>
 
-        <div class="crud-table-card" id="tour-table">
+        <div class="crud-table-card" :aria-busy="isLoading" id="tour-table">
             <table class="crud-table">
                 <thead class="crud-table-head">
                     <tr>
@@ -282,7 +347,13 @@
                         <th class="crud-table-th text-right" id="tour-actions">Acciones</th>
                     </tr>
                 </thead>
-                <tbody class="crud-table-body">
+                <TableSkeletonRows
+                    v-if="isLoading"
+                    :columns="skeletonColumns"
+                    :rows="items.data.length || 6"
+                    label="Cargando estados..."
+                />
+                <tbody v-else class="crud-table-body">
                     <tr v-for="item in items.data" :key="item.id" class="crud-table-row">
                         <td class="crud-table-cell font-medium text-foreground">{{ item.name }}</td>
                         <td class="crud-table-cell text-muted-foreground">{{ item.description }}</td>
@@ -346,8 +417,8 @@
                     </Select>
                 </div>
                 <div class="flex items-center gap-2">
-                    <Button variant="outline" size="sm" class="bg-card" :disabled="pagination.current_page <= 1" @click="router.get(index().url, { ...filters, page: pagination.current_page - 1 }, { preserveState: true, preserveScroll: true })">Anterior</Button>
-                    <Button variant="outline" size="sm" class="bg-card" :disabled="pagination.current_page >= pagination.last_page" @click="router.get(index().url, { ...filters, page: pagination.current_page + 1 }, { preserveState: true, preserveScroll: true })">Siguiente</Button>
+                    <Button variant="outline" size="sm" class="bg-card" :disabled="isLoading || pagination.current_page <= 1" @click="navigateToPage(pagination.current_page - 1)">Anterior</Button>
+                    <Button variant="outline" size="sm" class="bg-card" :disabled="isLoading || pagination.current_page >= pagination.last_page" @click="navigateToPage(pagination.current_page + 1)">Siguiente</Button>
                 </div>
             </div>
         </div>

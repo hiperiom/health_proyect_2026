@@ -4,6 +4,8 @@ import { MoreVertical, Pencil, Plus, Search, Trash } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
+import TableSkeletonRows from '@/components/TableSkeletonRows.vue';
+import type { TableSkeletonColumn } from '@/components/TableSkeletonRows.vue';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -96,6 +98,15 @@ const perPage = ref<string>(
         ? String(props.filters.per_page)
         : '10',
 );
+const isLoading = ref(false);
+
+const skeletonColumns: TableSkeletonColumn[] = [
+    { variant: 'text', widthClass: 'w-28' },
+    { variant: 'text', widthClass: 'w-36' },
+    { variant: 'badge', widthClass: 'w-24' },
+    { variant: 'text' },
+    { variant: 'actions', align: 'right' },
+];
 
 let searchDebounce: ReturnType<typeof setTimeout> | null = null;
 
@@ -118,7 +129,30 @@ function applyFilters() {
         preserveState: true,
         replace: true,
         preserveScroll: true,
+        onStart: () => {
+            isLoading.value = true;
+        },
+        onFinish: () => {
+            isLoading.value = false;
+        },
     });
+}
+
+function navigateToPage(pageNumber: number) {
+    router.get(
+        index().url,
+        { ...filters.value, page: pageNumber },
+        {
+            preserveState: true,
+            preserveScroll: true,
+            onStart: () => {
+                isLoading.value = true;
+            },
+            onFinish: () => {
+                isLoading.value = false;
+            },
+        },
+    );
 }
 
 watch(search, () => {
@@ -325,7 +359,7 @@ function deleteItem() {
             </DialogContent>
         </Dialog>
 
-        <div class="crud-table-card">
+        <div class="crud-table-card" :aria-busy="isLoading">
             <table class="crud-table">
                 <thead class="crud-table-head">
                     <tr>
@@ -336,7 +370,13 @@ function deleteItem() {
                         <th class="crud-table-th text-right">Acciones</th>
                     </tr>
                 </thead>
-                <tbody class="crud-table-body">
+                <TableSkeletonRows
+                    v-if="isLoading"
+                    :columns="skeletonColumns"
+                    :rows="items.data.length || 6"
+                    label="Cargando permisos..."
+                />
+                <tbody v-else class="crud-table-body">
                     <tr v-for="item in items.data" :key="item.id" class="crud-table-row">
                         <td class="crud-table-cell font-medium text-foreground">{{ item.name }}</td>
                         <td class="crud-table-cell text-muted-foreground">
@@ -420,14 +460,8 @@ function deleteItem() {
                         variant="outline"
                         size="sm"
                         class="bg-card"
-                        :disabled="items.current_page <= 1"
-                        @click="
-                            router.get(
-                                index().url,
-                                { ...filters, page: items.current_page - 1 },
-                                { preserveState: true, preserveScroll: true },
-                            )
-                        "
+                        :disabled="isLoading || items.current_page <= 1"
+                        @click="navigateToPage(items.current_page - 1)"
                     >
                         Anterior
                     </Button>
@@ -435,14 +469,8 @@ function deleteItem() {
                         variant="outline"
                         size="sm"
                         class="bg-card"
-                        :disabled="items.current_page >= items.last_page"
-                        @click="
-                            router.get(
-                                index().url,
-                                { ...filters, page: items.current_page + 1 },
-                                { preserveState: true, preserveScroll: true },
-                            )
-                        "
+                        :disabled="isLoading || items.current_page >= items.last_page"
+                        @click="navigateToPage(items.current_page + 1)"
                     >
                         Siguiente
                     </Button>

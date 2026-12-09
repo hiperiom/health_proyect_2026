@@ -7,6 +7,8 @@ import {
     Shield,
     Trash,
 } from '@lucide/vue';
+import TableSkeletonRows from '@/components/TableSkeletonRows.vue';
+import type { TableSkeletonColumn } from '@/components/TableSkeletonRows.vue';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import {
@@ -56,6 +58,16 @@ const emit = defineEmits<{
     delete: [item: UserModel];
 }>();
 
+const skeletonColumns: TableSkeletonColumn[] = [
+    { variant: 'avatar' },
+    { variant: 'text', widthClass: 'w-36' },
+    { variant: 'text', widthClass: 'w-48' },
+    { variant: 'badge', widthClass: 'w-20' },
+    { variant: 'badges' },
+    { variant: 'progress' },
+    { variant: 'actions', align: 'right' },
+];
+
 function userRoleIcon(role: UserRole): string | null {
     return role.icon_svg ?? null;
 }
@@ -77,7 +89,7 @@ function progressBarClass(percent: number): string {
     <TooltipProvider :delay-duration="150">
         <div
             class="crud-table-card"
-            :class="{ 'opacity-60': loading }"
+            :aria-busy="loading"
             id="tour-table"
         >
             <table class="crud-table">
@@ -94,7 +106,13 @@ function progressBarClass(percent: number): string {
                         </th>
                     </tr>
                 </thead>
-                <tbody class="crud-table-body">
+                <TableSkeletonRows
+                    v-if="loading"
+                    :columns="skeletonColumns"
+                    :rows="items?.data?.length || 6"
+                    label="Cargando usuarios..."
+                />
+                <tbody v-else class="crud-table-body">
                     <tr
                         v-for="item in items?.data ?? []"
                         :key="item.id"
@@ -319,7 +337,7 @@ function progressBarClass(percent: number): string {
                         variant="outline"
                         size="sm"
                         class="bg-card"
-                        :disabled="items.current_page <= 1"
+                        :disabled="loading || items.current_page <= 1"
                         @click="emit('navigate', items.current_page - 1)"
                     >
                         Anterior
@@ -328,7 +346,7 @@ function progressBarClass(percent: number): string {
                         variant="outline"
                         size="sm"
                         class="bg-card"
-                        :disabled="items.current_page >= items.last_page"
+                        :disabled="loading || items.current_page >= items.last_page"
                         @click="emit('navigate', items.current_page + 1)"
                     >
                         Siguiente

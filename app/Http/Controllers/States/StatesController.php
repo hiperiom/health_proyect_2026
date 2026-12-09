@@ -11,21 +11,25 @@ use App\Services\State\StateService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
-use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 class StatesController extends Controller
 {
     public function __construct(protected StateService $service) {}
 
-    public function index(Request $request): Response
+    public function index(Request $request): HttpResponse
     {
-        $items = $this->service->getList($request->query())
-            ->through(fn (State $state): array => (new StateResource($state))->resolve());
+        $cached = $this->service->getCachedList($request->query());
 
-        return Inertia::render('states/Index', [
-            'items' => fn () => $items,
-            'filters' => $request->only(['search', 'per_page']),
-        ]);
+        $response = Inertia::render('states/Index', [
+            'items' => fn () => $cached['items'],
+            'filters' => $request->only(['search', 'status', 'per_page']),
+        ])->toResponse($request);
+
+        $response->headers->set('X-Geo-Cache', $cached['cacheStatus']);
+        $response->headers->set('X-Geo-Cache-Key', $cached['cacheKey']);
+
+        return $response;
     }
 
     public function store(StoreStateRequest $request): RedirectResponse
@@ -36,16 +40,20 @@ class StatesController extends Controller
         return to_route('states.index');
     }
 
-    public function edit(Request $request, State $item): Response
+    public function edit(Request $request, State $item): HttpResponse
     {
-        $items = $this->service->getList($request->query())
-            ->through(fn (State $state): array => (new StateResource($state))->resolve());
+        $cached = $this->service->getCachedList($request->query());
 
-        return Inertia::render('states/Index', [
-            'items' => fn () => $items,
-            'filters' => $request->only(['search', 'per_page']),
+        $response = Inertia::render('states/Index', [
+            'items' => fn () => $cached['items'],
+            'filters' => $request->only(['search', 'status', 'per_page']),
             'item' => fn () => (new StateResource($item))->resolve(),
-        ]);
+        ])->toResponse($request);
+
+        $response->headers->set('X-Geo-Cache', $cached['cacheStatus']);
+        $response->headers->set('X-Geo-Cache-Key', $cached['cacheKey']);
+
+        return $response;
     }
 
     public function update(UpdateStateRequest $request, State $item): RedirectResponse
@@ -58,10 +66,16 @@ class StatesController extends Controller
 
     public function toggleActive(Request $request, State $item): RedirectResponse
     {
-        $this->service->toggleActive($item);
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Estado actualizado exitosamente.')]);
+        $updated = $this->service->toggleActive($item);
+        $message = $updated->is_active
+            ? __('Estado activado exitosamente.')
+            : __('Estado desactivado junto con sus municipios y parroquias.');
 
-        return to_route('states.index');
+        Inertia::flash('toast', ['type' => 'success', 'message' => $message]);
+
+        return str_contains(url()->previous(), '/edit')
+            ? to_route('states.index')
+            : back(fallback: route('states.index'));
     }
 
     public function destroy(Request $request, State $item): RedirectResponse

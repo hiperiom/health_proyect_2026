@@ -15,6 +15,8 @@ import 'driver.js/dist/driver.css';
 import { computed, nextTick, ref, watch } from 'vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
+import TableSkeletonRows from '@/components/TableSkeletonRows.vue';
+import type { TableSkeletonColumn } from '@/components/TableSkeletonRows.vue';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -93,6 +95,7 @@ type Props = {
         search?: string;
         state_id?: string;
         municipality_id?: string;
+        status?: string;
         per_page?: number;
     };
 };
@@ -121,7 +124,22 @@ const itemToDelete = ref<Parish | null>(null);
 const isNavigating = ref(false);
 const isHydratingForm = ref(false);
 
+const skeletonColumns: TableSkeletonColumn[] = [
+    { variant: 'icon-text', widthClass: 'w-32' },
+    { variant: 'two-line', widthClass: 'w-28' },
+    { variant: 'badge', widthClass: 'w-16' },
+    { variant: 'text' },
+    { variant: 'switch-label' },
+    { variant: 'actions', align: 'right' },
+];
+
 const search = ref<string>(props.filters?.search ?? '');
+const statusFilter = ref<string>(
+    props.filters?.status &&
+        ['active', 'inactive'].includes(props.filters.status)
+        ? props.filters.status
+        : 'all',
+);
 const stateFilter = ref<string>(
     props.filters?.state_id && props.filters.state_id !== ''
         ? String(props.filters.state_id)
@@ -202,6 +220,10 @@ function buildQuery(pageNumber: number): Record<string, string | number> {
         query.municipality_id = municipalityFilter.value;
     }
 
+    if (statusFilter.value !== 'all') {
+        query.status = statusFilter.value;
+    }
+
     if (perPage.value !== '10') {
         query.per_page = perPage.value;
     }
@@ -277,6 +299,7 @@ watch(stateFilter, () => {
 });
 
 watch(municipalityFilter, () => applyFilters());
+watch(statusFilter, () => applyFilters());
 watch(perPage, () => applyFilters());
 
 watch(selectedFormStateId, () => {
@@ -352,7 +375,14 @@ function submitForm(): void {
 }
 
 function toggleStatus(item: Parish): void {
-    router.patch(toggleActiveRoute(item.id).url, {}, { preserveScroll: true });
+    router.patch(
+        toggleActiveRoute(item.id).url,
+        {},
+        {
+            preserveScroll: true,
+            preserveState: true,
+        },
+    );
 }
 
 function confirmDelete(item: Parish): void {
@@ -545,6 +575,22 @@ const startTour = () => {
                         </SelectContent>
                     </Select>
 
+                    <Select v-model="statusFilter">
+                        <SelectTrigger
+                            class="w-40 bg-card"
+                            aria-label="Filtrar por estatus"
+                        >
+                            <SelectValue placeholder="Todos los estatus" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">
+                                Todos los estatus
+                            </SelectItem>
+                            <SelectItem value="active">Activos</SelectItem>
+                            <SelectItem value="inactive">Inactivos</SelectItem>
+                        </SelectContent>
+                    </Select>
+
                     <Button
                         type="button"
                         variant="outline"
@@ -552,9 +598,13 @@ const startTour = () => {
                         class="shrink-0 bg-card"
                         aria-label="Recargar listado"
                         title="Recargar listado"
+                        :disabled="isNavigating"
                         @click="reloadList"
                     >
-                        <RefreshCw class="size-4" />
+                        <RefreshCw
+                            class="size-4"
+                            :class="{ 'animate-spin': isNavigating }"
+                        />
                     </Button>
 
                     <Button
@@ -708,7 +758,9 @@ const startTour = () => {
                                 aria-label="Alternar estado activo de la parroquia"
                                 class="status-switch"
                                 :class="
-                                    form.is_active ? 'bg-primary' : 'bg-input'
+                                    form.is_active
+                                        ? 'bg-primary'
+                                        : 'bg-muted-foreground/30'
                                 "
                                 @click="form.is_active = !form.is_active"
                             >
@@ -716,8 +768,8 @@ const startTour = () => {
                                     class="status-switch-thumb"
                                     :class="
                                         form.is_active
-                                            ? 'translate-x-5'
-                                            : 'translate-x-0'
+                                            ? 'translate-x-4'
+                                            : 'translate-x-0.5'
                                     "
                                 />
                             </button>
@@ -774,7 +826,7 @@ const startTour = () => {
 
         <div
             class="crud-table-card"
-            :class="{ 'opacity-60': isNavigating }"
+            :aria-busy="isNavigating"
             id="tour-table"
         >
             <table class="crud-table">
@@ -793,7 +845,13 @@ const startTour = () => {
                         </th>
                     </tr>
                 </thead>
-                <tbody class="crud-table-body">
+                <TableSkeletonRows
+                    v-if="isNavigating"
+                    :columns="skeletonColumns"
+                    :rows="items?.data?.length || 6"
+                    label="Cargando parroquias..."
+                />
+                <tbody v-else class="crud-table-body">
                     <tr
                         v-for="item in items?.data ?? []"
                         :key="item.id"
@@ -839,26 +897,40 @@ const startTour = () => {
                             </p>
                         </td>
                         <td class="crud-table-cell">
-                            <button
-                                type="button"
-                                role="switch"
-                                :aria-checked="item.is_active"
-                                :aria-label="`Cambiar estado de ${item.name}`"
-                                class="status-switch"
-                                :class="
-                                    item.is_active ? 'bg-primary' : 'bg-input'
-                                "
-                                @click="toggleStatus(item)"
-                            >
-                                <span
-                                    class="status-switch-thumb"
+                            <div class="flex items-center gap-2">
+                                <button
+                                    type="button"
+                                    role="switch"
+                                    :aria-checked="item.is_active"
+                                    :aria-label="`Cambiar estatus de ${item.name}`"
+                                    class="status-switch"
                                     :class="
                                         item.is_active
-                                            ? 'translate-x-5'
-                                            : 'translate-x-0'
+                                            ? 'bg-primary'
+                                            : 'bg-muted-foreground/30'
                                     "
-                                />
-                            </button>
+                                    @click="toggleStatus(item)"
+                                >
+                                    <span
+                                        class="status-switch-thumb"
+                                        :class="
+                                            item.is_active
+                                                ? 'translate-x-4'
+                                                : 'translate-x-0.5'
+                                        "
+                                    />
+                                </button>
+                                <span
+                                    class="text-xs font-medium"
+                                    :class="
+                                        item.is_active
+                                            ? 'text-primary'
+                                            : 'text-muted-foreground'
+                                    "
+                                >
+                                    {{ item.is_active ? 'Activo' : 'Inactivo' }}
+                                </span>
+                            </div>
                         </td>
                         <td class="crud-table-cell text-right">
                             <div class="flex items-center justify-end">
@@ -931,7 +1003,7 @@ const startTour = () => {
                         variant="outline"
                         size="sm"
                         class="bg-card"
-                        :disabled="pagination.current_page <= 1"
+                        :disabled="isNavigating || pagination.current_page <= 1"
                         @click="navigateToPage(pagination.current_page - 1)"
                     >
                         Anterior
@@ -941,6 +1013,7 @@ const startTour = () => {
                         size="sm"
                         class="bg-card"
                         :disabled="
+                            isNavigating ||
                             pagination.current_page >= pagination.last_page
                         "
                         @click="navigateToPage(pagination.current_page + 1)"

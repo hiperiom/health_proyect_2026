@@ -12,7 +12,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
-use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 class ParishesController extends Controller
 {
@@ -20,19 +20,23 @@ class ParishesController extends Controller
         protected ParishServiceInterface $service,
     ) {}
 
-    public function index(Request $request): Response
+    public function index(Request $request): HttpResponse
     {
         Gate::authorize('viewAny', Parish::class);
 
-        $items = $this->service->getList($request->query())
-            ->through(fn (Parish $item): array => (new ParishResource($item))->resolve());
+        $cached = $this->service->getCachedList($request->query());
 
-        return Inertia::render('parishes/Index', [
-            'items' => fn () => $items,
+        $response = Inertia::render('parishes/Index', [
+            'items' => fn () => $cached['items'],
             'availableStates' => fn () => $this->service->getStateOptions(),
             'availableMunicipalities' => fn () => $this->service->getMunicipalityOptions(),
-            'filters' => $request->only(['search', 'state_id', 'municipality_id', 'per_page']),
-        ]);
+            'filters' => $request->only(['search', 'state_id', 'municipality_id', 'status', 'per_page']),
+        ])->toResponse($request);
+
+        $response->headers->set('X-Geo-Cache', $cached['cacheStatus']);
+        $response->headers->set('X-Geo-Cache-Key', $cached['cacheKey']);
+
+        return $response;
     }
 
     public function store(StoreParishRequest $request): RedirectResponse
@@ -47,22 +51,26 @@ class ParishesController extends Controller
         return to_route('parishes.index');
     }
 
-    public function edit(Request $request, Parish $item): Response
+    public function edit(Request $request, Parish $item): HttpResponse
     {
         Gate::authorize('update', $item);
 
         $item->load(['municipality:id,name,state_id', 'municipality.state:id,name']);
 
-        $items = $this->service->getList($request->query())
-            ->through(fn (Parish $record): array => (new ParishResource($record))->resolve());
+        $cached = $this->service->getCachedList($request->query());
 
-        return Inertia::render('parishes/Index', [
-            'items' => fn () => $items,
+        $response = Inertia::render('parishes/Index', [
+            'items' => fn () => $cached['items'],
             'availableStates' => fn () => $this->service->getStateOptions(),
             'availableMunicipalities' => fn () => $this->service->getMunicipalityOptions(),
-            'filters' => $request->only(['search', 'state_id', 'municipality_id', 'per_page']),
+            'filters' => $request->only(['search', 'state_id', 'municipality_id', 'status', 'per_page']),
             'item' => fn () => (new ParishResource($item))->resolve(),
-        ]);
+        ])->toResponse($request);
+
+        $response->headers->set('X-Geo-Cache', $cached['cacheStatus']);
+        $response->headers->set('X-Geo-Cache-Key', $cached['cacheKey']);
+
+        return $response;
     }
 
     public function update(UpdateParishRequest $request, Parish $item): RedirectResponse
@@ -81,14 +89,19 @@ class ParishesController extends Controller
     {
         Gate::authorize('update', $item);
 
-        $this->service->toggleActive($item);
+        $updated = $this->service->toggleActive($item);
+        $message = $updated->is_active
+            ? __('Parroquia activada exitosamente.')
+            : __('Parroquia desactivada exitosamente.');
 
         Inertia::flash('toast', [
             'type' => 'success',
-            'message' => __('Estado de la parroquia actualizado exitosamente.'),
+            'message' => $message,
         ]);
 
-        return to_route('parishes.index');
+        return str_contains(url()->previous(), '/edit')
+            ? to_route('parishes.index')
+            : back(fallback: route('parishes.index'));
     }
 
     public function destroy(Parish $item): RedirectResponse

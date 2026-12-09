@@ -5,6 +5,8 @@ import { computed, ref, watch } from 'vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import RoleColorPicker from '@/components/RoleColorPicker.vue';
+import TableSkeletonRows from '@/components/TableSkeletonRows.vue';
+import type { TableSkeletonColumn } from '@/components/TableSkeletonRows.vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -116,6 +118,14 @@ const perPage = ref<string>(
         ? String(props.filters.per_page)
         : '10',
 );
+const isLoading = ref(false);
+
+const skeletonColumns: TableSkeletonColumn[] = [
+    { variant: 'badge', widthClass: 'w-28' },
+    { variant: 'text', widthClass: 'w-28' },
+    { variant: 'badges' },
+    { variant: 'actions', align: 'right' },
+];
 
 let searchDebounce: ReturnType<typeof setTimeout> | null = null;
 
@@ -134,7 +144,30 @@ function applyFilters() {
         preserveState: true,
         replace: true,
         preserveScroll: true,
+        onStart: () => {
+            isLoading.value = true;
+        },
+        onFinish: () => {
+            isLoading.value = false;
+        },
     });
+}
+
+function navigateToPage(pageNumber: number) {
+    router.get(
+        index().url,
+        { ...(props.filters ?? {}), page: pageNumber },
+        {
+            preserveState: true,
+            preserveScroll: true,
+            onStart: () => {
+                isLoading.value = true;
+            },
+            onFinish: () => {
+                isLoading.value = false;
+            },
+        },
+    );
 }
 
 watch(search, () => {
@@ -419,7 +452,7 @@ function moduleBadgeClasses(m: {
                 <DialogFooter class="gap-2"><DialogClose as-child><Button variant="secondary">Cancelar</Button></DialogClose><Button @click="saveModulePermissions">Guardar permisos</Button></DialogFooter>
             </DialogContent>
         </Dialog>
-        <div class="crud-table-card">
+        <div class="crud-table-card" :aria-busy="isLoading">
             <table class="crud-table">
                 <thead class="crud-table-head">
                     <tr>
@@ -429,7 +462,13 @@ function moduleBadgeClasses(m: {
                         <th class="crud-table-th text-right">Acciones</th>
                     </tr>
                 </thead>
-                <tbody class="crud-table-body">
+                <TableSkeletonRows
+                    v-if="isLoading"
+                    :columns="skeletonColumns"
+                    :rows="items.data.length || 6"
+                    label="Cargando roles..."
+                />
+                <tbody v-else class="crud-table-body">
                     <tr v-for="item in items.data" :key="item.id" class="crud-table-row">
                         <td class="crud-table-cell">
                             <span class="role-badge" :class="roleBadgeClasses(item)">
@@ -480,8 +519,8 @@ function moduleBadgeClasses(m: {
                     </Select>
                 </div>
                 <div class="flex items-center gap-2">
-                    <Button variant="outline" size="sm" class="bg-card" :disabled="items.current_page <= 1" @click="router.get(index().url, { ...filters, page: items.current_page - 1 }, { preserveState: true, preserveScroll: true })">Anterior</Button>
-                    <Button variant="outline" size="sm" class="bg-card" :disabled="items.current_page >= items.last_page" @click="router.get(index().url, { ...filters, page: items.current_page + 1 }, { preserveState: true, preserveScroll: true })">Siguiente</Button>
+                    <Button variant="outline" size="sm" class="bg-card" :disabled="isLoading || items.current_page <= 1" @click="navigateToPage(items.current_page - 1)">Anterior</Button>
+                    <Button variant="outline" size="sm" class="bg-card" :disabled="isLoading || items.current_page >= items.last_page" @click="navigateToPage(items.current_page + 1)">Siguiente</Button>
                 </div>
             </div>
         </div>

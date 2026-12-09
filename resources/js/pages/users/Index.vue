@@ -185,6 +185,12 @@ function reloadList() {
     router.get(index().url, {}, {
         preserveState: false,
         preserveScroll: true,
+        onStart: () => {
+            isNavigating.value = true;
+        },
+        onFinish: () => {
+            isNavigating.value = false;
+        },
     });
 }
 
@@ -472,11 +478,15 @@ const startTour = () => {
                         variant="outline"
                         size="icon"
                         class="shrink-0 bg-card"
+                        :disabled="isNavigating"
                         @click="reloadList"
                         aria-label="Recargar listado"
                         title="Recargar listado"
                     >
-                        <RefreshCw class="h-4 w-4" />
+                        <RefreshCw
+                            class="h-4 w-4"
+                            :class="{ 'animate-spin': isNavigating }"
+                        />
                     </Button>
                     <Button
                         variant="outline"

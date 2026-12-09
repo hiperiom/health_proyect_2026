@@ -6,6 +6,7 @@ use App\Observers\GeoCatalogObserver;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[ObservedBy(GeoCatalogObserver::class)]
 class State extends Model
@@ -19,5 +20,13 @@ class State extends Model
         return [
             'is_active' => 'boolean',
         ];
+    }
+
+    /**
+     * @return HasMany<Municipality, $this>
+     */
+    public function municipalities(): HasMany
+    {
+        return $this->hasMany(Municipality::class);
     }
 }

@@ -3,7 +3,9 @@
 use App\Contracts\GeoCatalogCacheInterface;
 use App\Models\Municipality;
 use App\Models\Parish;
+use App\Models\Role;
 use App\Models\State;
+use App\Models\User;
 use App\Services\Geo\GeoCatalogCache;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -131,4 +133,96 @@ it('automatically invalidates parish cache on create, update, soft-delete, and r
     // Restore -> invalidates munB again
     $parish->restore();
     expect($geoCache->parishesByMunicipality($munB->id, true))->toHaveCount(1);
+});
+
+it('caches paginated tables for states, municipalities, and parishes with X-Geo-Cache headers and granular invalidation', function (): void {
+    Cache::flush();
+
+    $superRole = Role::query()->firstOrCreate(
+        ['slug' => Role::SUPERUSER_SLUG],
+        ['name' => 'Superusuario']
+    );
+
+    $user = User::factory()->create(['active_role_id' => $superRole->id]);
+    $user->roles()->sync([$superRole->id]);
+
+    $state = State::factory()->create(['name' => 'Miranda', 'is_active' => true]);
+    $municipality = Municipality::factory()->create([
+        'name' => 'Chacao',
+        'state_id' => $state->id,
+        'is_active' => true,
+    ]);
+    $parish = Parish::factory()->forMunicipality($municipality)->create([
+        'name' => 'Chacao Centro',
+        'is_active' => true,
+    ]);
+
+    // 1. First visits are MISS and populate versioned cache keys
+    $statesFirst = $this->actingAs($user)->get('/states');
+    $statesFirst->assertOk()->assertHeader('X-Geo-Cache', 'MISS');
+    $statesKeyV1 = $statesFirst->headers->get('X-Geo-Cache-Key');
+    expect($statesKeyV1)->toStartWith('geo:list:states:v');
+
+    $muniFirst = $this->actingAs($user)->get('/municipalities');
+    $muniFirst->assertOk()->assertHeader('X-Geo-Cache', 'MISS');
+
+    $parishFirst = $this->actingAs($user)->get('/parishes');
+    $parishFirst->assertOk()->assertHeader('X-Geo-Cache', 'MISS');
+
+    // 2. Second visits (including normalized ?page=1&per_page=10) are HIT with 0 catalog SQL queries
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+
+    $statesSecond = $this->actingAs($user)->get('/states?page=1&per_page=10');
+    $statesSecond->assertOk()
+        ->assertHeader('X-Geo-Cache', 'HIT')
+        ->assertHeader('X-Geo-Cache-Key', $statesKeyV1);
+
+    $muniSecond = $this->actingAs($user)->get('/municipalities');
+    $muniSecond->assertOk()->assertHeader('X-Geo-Cache', 'HIT');
+
+    $parishSecond = $this->actingAs($user)->get('/parishes');
+    $parishSecond->assertOk()->assertHeader('X-Geo-Cache', 'HIT');
+
+    $geoQueries = collect(DB::getQueryLog())
+        ->pluck('query')
+        ->filter(fn (string $sql): bool => str_contains($sql, '"states"')
+            || str_contains($sql, '`states`')
+            || str_contains($sql, '"municipalities"')
+            || str_contains($sql, '`municipalities`')
+            || str_contains($sql, '"parishes"')
+            || str_contains($sql, '`parishes`')
+        );
+
+    DB::disableQueryLog();
+    expect($geoQueries)->toBeEmpty();
+
+    // 3. Updating a Parish invalidates ONLY parishes table (states & municipalities stay HIT)
+    $parish->update(['name' => 'Chacao Norte']);
+
+    $this->actingAs($user)->get('/states')->assertOk()->assertHeader('X-Geo-Cache', 'HIT');
+    $this->actingAs($user)->get('/municipalities')->assertOk()->assertHeader('X-Geo-Cache', 'HIT');
+    $this->actingAs($user)->get('/parishes')->assertOk()->assertHeader('X-Geo-Cache', 'MISS');
+    $this->actingAs($user)->get('/parishes')->assertOk()->assertHeader('X-Geo-Cache', 'HIT');
+
+    // 4. Updating a Municipality invalidates municipalities & parishes (states stays HIT)
+    $municipality->update(['name' => 'Chacao Renovado']);
+
+    $this->actingAs($user)->get('/states')->assertOk()->assertHeader('X-Geo-Cache', 'HIT');
+    $this->actingAs($user)->get('/municipalities')->assertOk()->assertHeader('X-Geo-Cache', 'MISS');
+    $this->actingAs($user)->get('/parishes')->assertOk()->assertHeader('X-Geo-Cache', 'MISS');
+
+    // Re-warm municipalities & parishes
+    $this->actingAs($user)->get('/municipalities')->assertOk()->assertHeader('X-Geo-Cache', 'HIT');
+    $this->actingAs($user)->get('/parishes')->assertOk()->assertHeader('X-Geo-Cache', 'HIT');
+
+    // 5. Updating a State invalidates states, municipalities, AND parishes
+    $state->update(['name' => 'Estado Miranda']);
+
+    $statesAfter = $this->actingAs($user)->get('/states');
+    $statesAfter->assertOk()->assertHeader('X-Geo-Cache', 'MISS');
+    expect($statesAfter->headers->get('X-Geo-Cache-Key'))->not->toBe($statesKeyV1);
+
+    $this->actingAs($user)->get('/municipalities')->assertOk()->assertHeader('X-Geo-Cache', 'MISS');
+    $this->actingAs($user)->get('/parishes')->assertOk()->assertHeader('X-Geo-Cache', 'MISS');
 });
