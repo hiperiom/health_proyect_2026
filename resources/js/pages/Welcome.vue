@@ -1,45 +1,53 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
-import { login } from '@/routes';
-import { register } from '@/routes';
+import { Head, Link, usePage } from '@inertiajs/vue3';
+import { computed } from 'vue';
+import AppLogo from '@/components/AppLogo.vue';
+import { Button } from '@/components/ui/button';
+import { dashboard, login, register } from '@/routes';
 
-const dashboardUrl = (): string => '/dashboard';
+const page = usePage();
+const isAuthenticated = computed(() =>
+    Boolean(
+        (page.props.auth as { user?: { id?: number } | null } | undefined)
+            ?.user,
+    ),
+);
 </script>
 
 <template>
-    <Head title="Welcome">
-        <link rel="preconnect" href="https://rsms.me/" />
-        <link rel="stylesheet" href="https://rsms.me/inter/inter.css" />
-    </Head>
     <div
-        class="page-enter flex min-h-screen flex-col items-center bg-[#FDFDFC] p-6 text-[#1b1b18] lg:justify-center lg:p-8 dark:bg-[#0a0a0a]"
+        class="page-enter flex min-h-dvh flex-col items-center justify-center bg-background p-6 text-foreground"
     >
-        <header
-            class="mb-6 w-full max-w-[335px] text-sm not-has-[nav]:hidden lg:max-w-4xl"
-        >
-            <nav class="flex items-center justify-end gap-4">
-                <Link
-                    v-if="$page.props.auth.user"
-                    :href="dashboardUrl()"
-                    class="inline-block rounded-sm border border-[#19140035] px-5 py-1.5 text-sm leading-normal text-[#1b1b18] hover:border-[#1915014a] dark:border-[#3E3E3A] dark:text-[#EDEDEC] dark:hover:border-[#62605b]"
-                >
-                    Dashboard
-                </Link>
+        <Head title="Inicio" />
+
+        <div class="app-surface-card w-full max-w-md space-y-6 p-8 text-center">
+            <div class="flex justify-center">
+                <AppLogo />
+            </div>
+
+            <div class="space-y-2">
+                <h1 class="text-2xl font-semibold tracking-tight text-foreground">
+                    Plataforma de gestión clínica
+                </h1>
+                <p class="text-sm text-muted-foreground">
+                    Accede con tu cuenta para gestionar usuarios, roles y
+                    operaciones del sistema.
+                </p>
+            </div>
+
+            <div class="flex flex-col gap-3 sm:flex-row sm:justify-center">
+                <Button v-if="isAuthenticated" as-child>
+                    <Link :href="dashboard()">Ir al panel principal</Link>
+                </Button>
                 <template v-else>
-                    <Link
-                        :href="login()"
-                        class="inline-block rounded-sm border border-transparent px-5 py-1.5 text-sm leading-normal text-[#1b1b18] hover:border-[#19140035] dark:text-[#EDEDEC] dark:hover:border-[#3E3E3A]"
-                    >
-                        Log in
-                    </Link>
-                    <Link
-                        :href="register()"
-                        class="inline-block rounded-sm border border-[#19140035] px-5 py-1.5 text-sm leading-normal text-[#1b1b18] hover:border-[#1915014a] dark:border-[#3E3E3A] dark:text-[#EDEDEC] dark:hover:border-[#62605b]"
-                    >
-                        Register
-                    </Link>
+                    <Button as-child>
+                        <Link :href="login()">Iniciar sesión</Link>
+                    </Button>
+                    <Button variant="outline" as-child>
+                        <Link :href="register()">Crear cuenta</Link>
+                    </Button>
                 </template>
-            </nav>
-        </header>
+            </div>
+        </div>
     </div>
 </template>

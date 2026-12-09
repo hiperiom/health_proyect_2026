@@ -6,7 +6,7 @@ import PageTransition from '@/components/PageTransition.vue';
 import { home } from '@/routes';
 
 const page = usePage();
-const name = (page.props.name as string) || 'HealthAgent';
+const name = (page.props.name as string) || 'MedicalApp';
 
 defineProps<{
     title?: string;

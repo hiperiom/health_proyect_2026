@@ -8,9 +8,9 @@ import { send } from '@/routes/verification';
 
 defineOptions({
     layout: {
-        title: 'Email verification',
+        title: 'Verifica tu correo electrónico',
         description:
-            'Please verify your email address by clicking on the link we just emailed to you.',
+            'Confirma tu dirección de correo haciendo clic en el enlace que te enviamos.',
     },
 });
 
@@ -20,28 +20,34 @@ defineProps<{
 </script>
 
 <template>
-    <Head title="Email verification" />
+    <div>
+        <Head title="Verificación de correo" />
 
-    <div
-        v-if="status === 'verification-link-sent'"
-        class="mb-4 text-center text-sm font-medium text-green-600"
-    >
-        A new verification link has been sent to the email address you provided
-        during registration.
+        <div
+            v-if="status === 'verification-link-sent'"
+            class="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-center text-sm font-medium text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/50 dark:text-emerald-300"
+        >
+            Se ha enviado un nuevo enlace de verificación a tu dirección de
+            correo electrónico.
+        </div>
+
+        <Form
+            v-bind="send.form()"
+            class="space-y-6 text-center"
+            v-slot="{ processing }"
+        >
+            <Button :disabled="processing" variant="outline" class="w-full">
+                <Spinner v-if="processing" />
+                Reenviar correo de verificación
+            </Button>
+
+            <TextLink
+                :href="logout()"
+                as="button"
+                class="mx-auto block text-sm"
+            >
+                Cerrar sesión
+            </TextLink>
+        </Form>
     </div>
-
-    <Form
-        v-bind="send.form()"
-        class="space-y-6 text-center"
-        v-slot="{ processing }"
-    >
-        <Button :disabled="processing" variant="secondary">
-            <Spinner v-if="processing" />
-            Resend verification email
-        </Button>
-
-        <TextLink :href="logout()" as="button" class="mx-auto block text-sm">
-            Log out
-        </TextLink>
-    </Form>
 </template>

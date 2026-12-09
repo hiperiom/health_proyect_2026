@@ -32,88 +32,90 @@ defineOptions({
 </script>
 
 <template>
-    <Head title="Configuración de seguridad" />
+    <div class="space-y-10">
+        <Head title="Configuración de seguridad" />
 
-    <h1 class="sr-only">Configuración de seguridad</h1>
+        <div class="space-y-6">
+            <Heading
+                variant="small"
+                title="Actualizar contraseña"
+                description="Asegúrate de que tu cuenta utilice una contraseña larga y aleatoria para mantenerse segura"
+            />
 
-    <div class="space-y-6">
-        <Heading
-            variant="small"
-            title="Actualizar contraseña"
-            description="Asegúrate de que tu cuenta utilice una contraseña larga y aleatoria para mantenerse segura"
+            <Form
+                v-bind="SecurityController.update.form()"
+                :options="{
+                    preserveScroll: true,
+                }"
+                reset-on-success
+                :reset-on-error="[
+                    'password',
+                    'password_confirmation',
+                    'current_password',
+                ]"
+                class="space-y-6"
+                v-slot="{ errors, processing }"
+            >
+                <div class="grid gap-2">
+                    <Label for="current_password">Contraseña actual</Label>
+                    <PasswordInput
+                        id="current_password"
+                        name="current_password"
+                        class="mt-1 block w-full"
+                        autocomplete="current-password"
+                        placeholder="Contraseña actual"
+                    />
+                    <InputError :message="errors.current_password" />
+                </div>
+
+                <div class="grid gap-2">
+                    <Label for="password">Nueva contraseña</Label>
+                    <PasswordInput
+                        id="password"
+                        name="password"
+                        class="mt-1 block w-full"
+                        autocomplete="new-password"
+                        placeholder="Nueva contraseña"
+                        :passwordrules="props.passwordRules"
+                    />
+                    <InputError :message="errors.password" />
+                </div>
+
+                <div class="grid gap-2">
+                    <Label for="password_confirmation"
+                        >Confirmar contraseña</Label
+                    >
+                    <PasswordInput
+                        id="password_confirmation"
+                        name="password_confirmation"
+                        class="mt-1 block w-full"
+                        autocomplete="new-password"
+                        placeholder="Confirmar contraseña"
+                        :passwordrules="props.passwordRules"
+                    />
+                    <InputError :message="errors.password_confirmation" />
+                </div>
+
+                <div class="flex items-center gap-4">
+                    <Button
+                        :disabled="processing"
+                        data-test="update-password-button"
+                    >
+                        Guardar
+                    </Button>
+                </div>
+            </Form>
+        </div>
+
+        <ManageTwoFactor
+            :canManageTwoFactor="canManageTwoFactor"
+            :requiresConfirmation="requiresConfirmation"
+            :twoFactorEnabled="twoFactorEnabled"
         />
 
-        <Form
-            v-bind="SecurityController.update.form()"
-            :options="{
-                preserveScroll: true,
-            }"
-            reset-on-success
-            :reset-on-error="[
-                'password',
-                'password_confirmation',
-                'current_password',
-            ]"
-            class="space-y-6"
-            v-slot="{ errors, processing }"
-        >
-            <div class="grid gap-2">
-                <Label for="current_password">Contraseña actual</Label>
-                <PasswordInput
-                    id="current_password"
-                    name="current_password"
-                    class="mt-1 block w-full"
-                    autocomplete="current-password"
-                    placeholder="Contraseña actual"
-                />
-                <InputError :message="errors.current_password" />
-            </div>
-
-            <div class="grid gap-2">
-                <Label for="password">Nueva contraseña</Label>
-                <PasswordInput
-                    id="password"
-                    name="password"
-                    class="mt-1 block w-full"
-                    autocomplete="new-password"
-                    placeholder="Nueva contraseña"
-                    :passwordrules="props.passwordRules"
-                />
-                <InputError :message="errors.password" />
-            </div>
-
-            <div class="grid gap-2">
-                <Label for="password_confirmation">Confirmar contraseña</Label>
-                <PasswordInput
-                    id="password_confirmation"
-                    name="password_confirmation"
-                    class="mt-1 block w-full"
-                    autocomplete="new-password"
-                    placeholder="Confirmar contraseña"
-                    :passwordrules="props.passwordRules"
-                />
-                <InputError :message="errors.password_confirmation" />
-            </div>
-
-            <div class="flex items-center gap-4">
-                <Button
-                    :disabled="processing"
-                    data-test="update-password-button"
-                >
-                    Guardar
-                </Button>
-            </div>
-        </Form>
+        <ManagePasskeys
+            :canManagePasskeys="canManagePasskeys"
+            :passkeys="passkeys"
+        />
     </div>
-
-    <ManageTwoFactor
-        :canManageTwoFactor="canManageTwoFactor"
-        :requiresConfirmation="requiresConfirmation"
-        :twoFactorEnabled="twoFactorEnabled"
-    />
-
-    <ManagePasskeys
-        :canManagePasskeys="canManagePasskeys"
-        :passkeys="passkeys"
-    />
 </template>

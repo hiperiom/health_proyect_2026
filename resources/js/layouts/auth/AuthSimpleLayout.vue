@@ -1,8 +1,12 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
+import { Link, usePage } from '@inertiajs/vue3';
+import { computed } from 'vue';
 import AppLogoIcon from '@/components/AppLogoIcon.vue';
 import PageTransition from '@/components/PageTransition.vue';
 import { home } from '@/routes';
+
+const page = usePage();
+const appName = computed(() => (page.props.name as string) || 'MedicalApp');
 
 defineProps<{
     title?: string;
@@ -17,28 +21,30 @@ defineProps<{
         <div class="w-full max-w-sm">
             <PageTransition :fill="false">
                 <div class="flex flex-col gap-8">
-                <div class="flex flex-col items-center gap-4">
-                    <Link
-                        :href="home()"
-                        class="flex flex-col items-center gap-2 font-medium"
-                    >
-                        <div
-                            class="mb-1 flex h-9 w-9 items-center justify-center rounded-md"
+                    <div class="flex flex-col items-center gap-4">
+                        <Link
+                            :href="home()"
+                            class="inline-flex items-center gap-2.5 font-medium"
                         >
-                            <AppLogoIcon
-                                class="size-9 fill-current text-[var(--foreground)] dark:text-white"
-                            />
+                            <span
+                                class="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs"
+                            >
+                                <AppLogoIcon class="size-5" />
+                            </span>
+                            <span class="text-base font-semibold tracking-tight text-foreground">
+                                {{ appName }}
+                            </span>
+                        </Link>
+                        <div class="space-y-1.5 text-center">
+                            <h1 class="text-2xl font-semibold tracking-tight text-foreground">
+                                {{ title }}
+                            </h1>
+                            <p class="text-center text-sm text-muted-foreground">
+                                {{ description }}
+                            </p>
                         </div>
-                        <span class="sr-only">{{ title }}</span>
-                    </Link>
-                    <div class="space-y-2 text-center">
-                        <h1 class="text-xl font-medium">{{ title }}</h1>
-                        <p class="text-center text-sm text-muted-foreground">
-                            {{ description }}
-                        </p>
                     </div>
-                </div>
-                <slot />
+                    <slot />
                 </div>
             </PageTransition>
         </div>

@@ -17,11 +17,9 @@ defineOptions({
 </script>
 
 <template>
-    <Head title="Configuración de apariencia" />
-
-    <h1 class="sr-only">Configuración de apariencia</h1>
-
     <div class="space-y-6">
+        <Head title="Configuración de apariencia" />
+
         <Heading
             variant="small"
             title="Configuración de apariencia"

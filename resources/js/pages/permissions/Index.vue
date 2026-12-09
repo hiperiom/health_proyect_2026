@@ -39,8 +39,18 @@ import {
     SheetTitle,
     SheetTrigger,
 } from '@/components/ui/sheet';
+import { dashboard } from '@/routes';
 import { index, store, update, destroy } from '@/routes/permissions';
 import type { PermissionModel } from '@/types/permissions';
+
+defineOptions({
+    layout: () => ({
+        breadcrumbs: [
+            { title: 'Panel Principal', href: dashboard().url },
+            { title: 'Permisos', href: index().url },
+        ],
+    }),
+});
 
 type Props = {
     items: {
@@ -191,7 +201,10 @@ function deleteItem() {
                     </Select>
                     <Sheet v-model:open="open">
                         <SheetTrigger as-child>
-                            <Button class="shrink-0">
+                            <Button
+                                class="shrink-0"
+                                @click="editingItem = null"
+                            >
                                 <Plus class="h-4 w-4" />
                                 Nuevo permiso
                             </Button>
@@ -303,7 +316,7 @@ function deleteItem() {
                 </DialogHeader>
                 <DialogFooter class="gap-2">
                     <DialogClose as-child>
-                        <Button variant="secondary">Cancelar</Button>
+                        <Button variant="outline">Cancelar</Button>
                     </DialogClose>
                     <Button variant="destructive" @click="deleteItem">
                         Eliminar
@@ -360,6 +373,7 @@ function deleteItem() {
                                             Editar
                                         </DropdownMenuItem>
                                         <DropdownMenuItem
+                                            class="text-destructive focus:text-destructive"
                                             @click="confirmDelete(item)"
                                         >
                                             <Trash class="mr-2 h-4 w-4" />

@@ -4,7 +4,7 @@ import { computed } from 'vue';
 import AppLogoIcon from '@/components/AppLogoIcon.vue';
 
 const page = usePage();
-const appName = computed(() => (page.props.name as string) || 'HealthAgent');
+const appName = computed(() => (page.props.name as string) || 'MedicalApp');
 </script>
 
 <template>

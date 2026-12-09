@@ -2,6 +2,7 @@
 import { Link, usePage } from '@inertiajs/vue3';
 import {
     Blocks,
+    ClipboardList,
     FileText,
     KeyRound,
     LayoutGrid,
@@ -114,6 +115,7 @@ const MODULE_ICON_MAP: Record<string, Component> = {
     roles: Shield,
     permissions: KeyRound,
     modules: Blocks,
+    'audit-logs': ClipboardList,
 };
 
 const moduleIcon = (moduleName: string): Component =>

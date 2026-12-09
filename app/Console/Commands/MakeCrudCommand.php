@@ -18,117 +18,94 @@ class MakeCrudCommand extends Command
         {--modelNamePlural= : Nombre del modelo en inglés y plural (ej. MedicalSpecialties)}
         {--modelNameKebabCase= : Nombre del modelo en formato kebab-case (ej. medical-specialties)}
         {--modelNameRoutes= : Nombre del prefijo o grupo de rutas (ej. medical-specialties)}
-        {--modelNameController= : Nombre de la clase del controlador (ej. MedicalSpecialtyController)}
+        {--modelNameController= : Nombre de la clase del controlador (ej. MedicalSpecialtiesController)}
         {--modelNameTable= : Nombre en minúscula unido por underscore}
-        {--migrate : Run standard migration} 
-        {--fresh : Run migrate:fresh --seed automatically without asking} 
-        {--rundev : Run composer run dev automatically}
-        {--skip-tests : Omitir la ejecucion automatica de test:modules al final}';
+        {--branch : Crear una rama Git aislada antes de generar archivos}
+        {--migrate : Ejecutar php artisan migrate al finalizar}
+        {--fresh : Ejecutar migrate:fresh --seed automáticamente}
+        {--rundev : Iniciar composer run dev al finalizar}
+        {--skip-tests : Omitir la ejecución automática de test:modules al final}';
 
     protected $description = 'Generate a full CRUD (backend + frontend Inertia/Vue) following SOLID principles.';
 
-    public function handle(): void
+    public function handle(): int
     {
+        $config = $this->resolveConfig();
 
-        $config = [];
-        $config['timestamp'] = $this->option('timestamp') ?: now()->format('Y_m_d_His');
-        $config['modelTitle'] = $this->option('modelTitle');
-        $this->warn($config['modelTitle']);
-        $config['modelTitleSingular'] = $this->option('modelTitleSingular');
-        $this->warn($config['modelTitleSingular']);
-        $config['modelNameSingular'] = $this->option('modelNameSingular');
-        $this->warn($config['modelNameSingular']);
-        $config['modelNamePlural'] = $this->option('modelNamePlural');
-        $this->warn($config['modelNamePlural']);
-        $config['modelNameKebabCase'] = $this->option('modelNameKebabCase');
-        $this->warn($config['modelNameKebabCase']);
-        $config['modelNameRoutes'] = $this->option('modelNameRoutes');
-        $this->warn($config['modelNameRoutes']);
-        $config['modelNameController'] = $this->option('modelNameController');
-        $this->warn($config['modelNameController']);
-        $config['modelNameTable'] = $this->option('modelNameTable');
-        $this->warn($config['modelNameTable']);
+        if ($config === null) {
+            return self::FAILURE;
+        }
 
-        // $this->info("Generating CRUD for: {$model} ({$plural})");
-        $nombreRama = $this->option('modelNameTable');
+        if ($this->option('branch')) {
+            $branchName = 'feature/'.$config['modelNameKebabCase'];
+            $this->info("Creando y cambiando a la rama: {$branchName}...");
+            $result = Process::path(base_path())->run("git checkout -b {$branchName}");
 
-        $this->info("Creando y cambiando a la rama: {$nombreRama}...");
+            if ($result->failed()) {
+                $this->warn("No se pudo crear la rama {$branchName}: ".trim($result->errorOutput()));
+            }
+        }
 
-        // Ejecutamos el comando en la raíz del proyecto Laravel
-        $result = Process::path(base_path())
-            ->run("git checkout -b {$nombreRama}");
+        $this->info("🚀 Iniciando scaffolding SOLID para: {$config['modelNameSingular']}");
 
-        $this->info("🚀 Iniciando scaffolding integral para: {$config['modelNameSingular']}");
-
-        // Backend Generation
+        // Backend Generation (SOLID layered architecture)
         $this->createModel($config);
         $this->createMigration($config);
         $this->createFactory($config);
         $this->createSeeder($config);
         $this->createPolicy($config);
         $this->createRequests($config);
-
         $this->createResource($config);
+        $this->createServiceContract($config);
         $this->createService($config);
+        $this->registerServiceBinding($config);
         $this->createController($config);
         $this->updateWebRoutes($config);
 
-        // Frontend Generation
+        // Frontend Generation (DESIGN.md + Inertia v3)
         $this->createTypeScriptTypes($config);
-        $this->createWayfinderRoutes($config);
         $this->createIndexPage($config);
         $this->updateTypeScriptIndex($config);
-        $this->updateTypeScriptRoutesIndex($config);
-        $this->appendToModuleSidebarConfig($config);
+        $this->registerSidebarModuleIcon($config);
 
         $this->newLine();
 
-        // Persist the new module + CRUD permissions into the seed data
-        // files BEFORE `migrate:fresh --seed` runs, so the registry
-        // survives any future `migrate:fresh` (the files are read by
-        // `DatabaseSeeder::seedModules()` and `seedPermissions()`).
+        // Persist module + CRUD permissions in seed data files before migrations run.
         $this->appendToSeedDataFiles($config);
 
-        $wantsFresh = $this->option('fresh') || true;
-
-        if ($wantsFresh) {
+        if ($this->option('fresh')) {
             $this->info('Ejecutando migrate:fresh --seed...');
             $this->call('migrate:fresh', ['--seed' => true]);
+        } elseif ($this->option('migrate')) {
+            $this->info('Ejecutando migrate...');
+            $this->call('migrate', ['--no-interaction' => true]);
         }
 
-        // System registry: register the new module + CRUD permissions so the
-        // EnsureModuleAccess middleware and the superuser permission grants
-        // know about it right after `migrate:fresh --seed` finishes.
+        // System registry: register module + CRUD permissions + superuser association.
         $this->registerModuleAndPermissions($config);
 
-        $this->info('Regenerating Wayfinder types...');
+        $this->info('Regenerando rutas y formularios Wayfinder...');
         $this->call('wayfinder:generate', ['--with-form' => true]);
-        $this->info('CRUD generated successfully!');
+        $this->call('optimize:clear');
+        $this->info('CRUD generado exitosamente.');
 
-        $skiptests = $this->option('skip-tests') ? true : false;
-        if (! $skiptests) {
+        if (! $this->option('skip-tests')) {
             $this->newLine();
-            $this->info('Ejecutando auditoria de tests criticos del modulo recien creado...');
-            // Invoke test:modules scoped to the module we just generated.
-            // We use --module= so only the new module is processed (much
-            // faster than running the suite for every registered module).
+            $this->info('Ejecutando auditoría de tests críticos del módulo recién creado...');
             $this->call('test:modules', [
                 '--module' => [$config['modelNameKebabCase']],
             ]);
         } else {
             $this->newLine();
-            $this->warn('Se omitio la ejecucion de test:modules (--skip-tests).');
+            $this->warn('Se omitió la ejecución de test:modules (--skip-tests).');
         }
 
-        $runDev = $this->option('rundev') || true;
-        if ($runDev) {
+        if ($this->option('rundev')) {
             $this->newLine();
             $this->info('🚀 Iniciando entorno de desarrollo...');
             $this->info('💡 Presiona Ctrl+C en tu teclado para detener los servidores y volver a la terminal.');
             $this->newLine();
 
-            // passthru() ejecuta el comando y deja que su salida (logs de Vite/PHP)
-            // se imprima directamente en la terminal, transfiriendo el control al usuario.
             passthru('composer run dev');
 
             $this->newLine();
@@ -141,6 +118,44 @@ class MakeCrudCommand extends Command
             $this->newLine();
         }
 
+        return self::SUCCESS;
+    }
+
+    /**
+     * Normalize and validate the naming matrix required by the scaffolder.
+     *
+     * @return array<string, string>|null
+     */
+    protected function resolveConfig(): ?array
+    {
+        $singular = trim((string) $this->option('modelNameSingular'));
+
+        if ($singular === '') {
+            $this->error('La opción --modelNameSingular es obligatoria (ej. MedicalSpecialty).');
+
+            return null;
+        }
+
+        $singular = Str::studly($singular);
+        $plural = trim((string) $this->option('modelNamePlural')) ?: Str::pluralStudly($singular);
+        $kebab = trim((string) $this->option('modelNameKebabCase')) ?: Str::kebab($plural);
+        $table = trim((string) $this->option('modelNameTable')) ?: Str::snake($plural);
+        $routes = trim((string) $this->option('modelNameRoutes')) ?: $kebab;
+        $controller = trim((string) $this->option('modelNameController')) ?: "{$plural}Controller";
+        $title = trim((string) $this->option('modelTitle')) ?: Str::headline($plural);
+        $titleSingular = trim((string) $this->option('modelTitleSingular')) ?: Str::headline($singular);
+
+        return [
+            'timestamp' => trim((string) $this->option('timestamp')) ?: now()->format('Y_m_d_His'),
+            'modelTitle' => $title,
+            'modelTitleSingular' => $titleSingular,
+            'modelNameSingular' => $singular,
+            'modelNamePlural' => $plural,
+            'modelNameKebabCase' => $kebab,
+            'modelNameRoutes' => $routes,
+            'modelNameController' => $controller,
+            'modelNameTable' => $table,
+        ];
     }
 
     /**
@@ -199,16 +214,20 @@ class MakeCrudCommand extends Command
         ];
 
         $inserted = 0;
-        foreach ($crudActions as $action) {
-            $exists = DB::table('permissions')
-                ->where('slug', $action['slug'])
-                ->exists();
+        $permissionIds = [];
 
-            if ($exists) {
+        foreach ($crudActions as $action) {
+            $existingId = DB::table('permissions')
+                ->where('slug', $action['slug'])
+                ->value('id');
+
+            if ($existingId !== null) {
+                $permissionIds[] = (int) $existingId;
+
                 continue;
             }
 
-            DB::table('permissions')->insert([
+            $permissionIds[] = (int) DB::table('permissions')->insertGetId([
                 'name' => $action['name'],
                 'slug' => $action['slug'],
                 'module' => $moduleKey,
@@ -224,6 +243,49 @@ class MakeCrudCommand extends Command
         } else {
             $this->warn("Los permisos CRUD para \"{$moduleKey}\" ya existían. Se omiten.");
         }
+
+        // 3) Attach module and permissions to superusuario role when tables exist.
+        if (
+            Schema::hasTable('roles') &&
+            Schema::hasTable('roles_modules') &&
+            Schema::hasTable('roles_modules_permissions')
+        ) {
+            $superuserId = DB::table('roles')->where('slug', 'superusuario')->value('id');
+
+            if ($superuserId !== null) {
+                $hasModule = DB::table('roles_modules')
+                    ->where('role_id', $superuserId)
+                    ->where('module_id', $moduleId)
+                    ->exists();
+
+                if (! $hasModule) {
+                    DB::table('roles_modules')->insert([
+                        'role_id' => $superuserId,
+                        'module_id' => $moduleId,
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ]);
+                }
+
+                foreach ($permissionIds as $permissionId) {
+                    $hasPerm = DB::table('roles_modules_permissions')
+                        ->where('role_id', $superuserId)
+                        ->where('module_id', $moduleId)
+                        ->where('permission_id', $permissionId)
+                        ->exists();
+
+                    if (! $hasPerm) {
+                        DB::table('roles_modules_permissions')->insert([
+                            'role_id' => $superuserId,
+                            'module_id' => $moduleId,
+                            'permission_id' => $permissionId,
+                            'created_at' => $now,
+                            'updated_at' => $now,
+                        ]);
+                    }
+                }
+            }
+        }
     }
 
     protected function createModel(array $config): void
@@ -234,14 +296,27 @@ class MakeCrudCommand extends Command
         }
         $content = <<<PHP
             <?php
+
             namespace App\Models;
+
+            use Database\Factories\\{$config['modelNameSingular']}Factory;
+            use Illuminate\Database\Eloquent\Attributes\Fillable;
             use Illuminate\Database\Eloquent\Factories\HasFactory;
             use Illuminate\Database\Eloquent\Model;
 
+            #[Fillable(['name', 'description', 'value'])]
             class {$config['modelNameSingular']} extends Model
             {
+                /** @use HasFactory<{$config['modelNameSingular']}Factory> */
                 use HasFactory;
-                protected \$fillable = ['name', 'description', 'value'];
+
+                /**
+                 * @return array<string, string>
+                 */
+                protected function casts(): array
+                {
+                    return [];
+                }
             }
             PHP;
         File::put($path, $content);
@@ -328,17 +403,36 @@ class MakeCrudCommand extends Command
         if (File::exists($path)) {
             return;
         }
+        $kebab = $config['modelNameKebabCase'];
         $content = <<<PHP
             <?php
-            namespace App\Policies;
-            use App\Models\User;
-            use App\Models\\{$config['modelNameSingular']};
 
-            class {$config['modelNameSingular']}Policy {
-                public function viewAny(User \$user): bool { return true; }
-                public function create(User \$user): bool { return true; }
-                public function update(User \$user, {$config['modelNameSingular']} \$model): bool { return true; }
-                public function delete(User \$user, {$config['modelNameSingular']} \$model): bool { return true; }
+            namespace App\Policies;
+
+            use App\Models\\{$config['modelNameSingular']};
+            use App\Models\User;
+
+            class {$config['modelNameSingular']}Policy
+            {
+                public function viewAny(User \$user): bool
+                {
+                    return in_array('{$kebab}.read', \$user->permissionSlugs(), true);
+                }
+
+                public function create(User \$user): bool
+                {
+                    return in_array('{$kebab}.create', \$user->permissionSlugs(), true);
+                }
+
+                public function update(User \$user, {$config['modelNameSingular']} \$model): bool
+                {
+                    return in_array('{$kebab}.update', \$user->permissionSlugs(), true);
+                }
+
+                public function delete(User \$user, {$config['modelNameSingular']} \$model): bool
+                {
+                    return in_array('{$kebab}.delete', \$user->permissionSlugs(), true);
+                }
             }
             PHP;
         File::put($path, $content);
@@ -351,11 +445,24 @@ class MakeCrudCommand extends Command
 
         $storeContent = <<<PHP
             <?php
+
             namespace App\Http\Requests\\{$config['modelNameSingular']};
+
+            use App\Models\\{$config['modelNameSingular']};
             use Illuminate\Foundation\Http\FormRequest;
 
-            class Store{$config['modelNameSingular']}Request extends FormRequest {
-                public function rules(): array {
+            class Store{$config['modelNameSingular']}Request extends FormRequest
+            {
+                public function authorize(): bool
+                {
+                    return \$this->user()?->can('create', {$config['modelNameSingular']}::class) ?? false;
+                }
+
+                /**
+                 * @return array<string, array<int, mixed>>
+                 */
+                public function rules(): array
+                {
                     return [
                         'name' => ['required', 'string', 'max:255'],
                         'description' => ['nullable', 'string'],
@@ -367,20 +474,34 @@ class MakeCrudCommand extends Command
         File::put("{$dir}/Store{$config['modelNameSingular']}Request.php", $storeContent);
 
         $updateContent = <<<PHP
-        <?php
-        namespace App\Http\Requests\\{$config['modelNameSingular']};
-        use Illuminate\Foundation\Http\FormRequest;
+            <?php
 
-        class Update{$config['modelNameSingular']}Request extends FormRequest {
-            public function rules(): array {
-                return [
-                    'name' => ['required', 'string', 'max:255'],
-                    'description' => ['nullable', 'string'],
-                    'value' => ['nullable', 'string', 'max:255'],
-                ];
+            namespace App\Http\Requests\\{$config['modelNameSingular']};
+
+            use Illuminate\Foundation\Http\FormRequest;
+
+            class Update{$config['modelNameSingular']}Request extends FormRequest
+            {
+                public function authorize(): bool
+                {
+                    \$item = \$this->route('item');
+
+                    return \$item !== null && (\$this->user()?->can('update', \$item) ?? false);
+                }
+
+                /**
+                 * @return array<string, array<int, mixed>>
+                 */
+                public function rules(): array
+                {
+                    return [
+                        'name' => ['required', 'string', 'max:255'],
+                        'description' => ['nullable', 'string'],
+                        'value' => ['nullable', 'string', 'max:255'],
+                    ];
+                }
             }
-        }
-        PHP;
+            PHP;
         File::put("{$dir}/Update{$config['modelNameSingular']}Request.php", $updateContent);
     }
 
@@ -415,6 +536,47 @@ class MakeCrudCommand extends Command
         File::put($path, $content);
     }
 
+    protected function createServiceContract(array $config): void
+    {
+        $dir = app_path('Contracts');
+        File::ensureDirectoryExists($dir);
+        $path = "{$dir}/{$config['modelNameSingular']}ServiceInterface.php";
+        if (File::exists($path)) {
+            return;
+        }
+
+        $content = <<<PHP
+            <?php
+
+            namespace App\Contracts;
+
+            use App\Models\\{$config['modelNameSingular']};
+            use Illuminate\Pagination\LengthAwarePaginator;
+
+            interface {$config['modelNameSingular']}ServiceInterface
+            {
+                /**
+                 * @param  array<string, mixed>  \$filters
+                 * @return LengthAwarePaginator<int, {$config['modelNameSingular']}>
+                 */
+                public function getList(array \$filters): LengthAwarePaginator;
+
+                /**
+                 * @param  array<string, mixed>  \$data
+                 */
+                public function store(array \$data): {$config['modelNameSingular']};
+
+                /**
+                 * @param  array<string, mixed>  \$data
+                 */
+                public function update({$config['modelNameSingular']} \$item, array \$data): {$config['modelNameSingular']};
+
+                public function destroy({$config['modelNameSingular']} \$item): bool;
+            }
+            PHP;
+        File::put($path, $content);
+    }
+
     protected function createService(array $config): void
     {
         $dir = app_path("Services/{$config['modelNameSingular']}");
@@ -426,27 +588,107 @@ class MakeCrudCommand extends Command
 
         $content = <<<PHP
             <?php
+
             namespace App\Services\\{$config['modelNameSingular']};
+
+            use App\Contracts\\{$config['modelNameSingular']}ServiceInterface;
             use App\Models\\{$config['modelNameSingular']};
             use Illuminate\Pagination\LengthAwarePaginator;
 
-            class {$config['modelNameSingular']}Service {
-                public function getList(array \$filters): LengthAwarePaginator {
+            class {$config['modelNameSingular']}Service implements {$config['modelNameSingular']}ServiceInterface
+            {
+                /**
+                 * @param  array<string, mixed>  \$filters
+                 * @return LengthAwarePaginator<int, {$config['modelNameSingular']}>
+                 */
+                public function getList(array \$filters): LengthAwarePaginator
+                {
                     \$query = {$config['modelNameSingular']}::query();
+
                     if (! empty(\$filters['search'])) {
-                        \$query->where('name', 'like', '%' . \$filters['search'] . '%');
+                        \$search = (string) \$filters['search'];
+                        \$query->where(function (\$builder) use (\$search): void {
+                            \$builder
+                                ->where('name', 'like', "%{\$search}%")
+                                ->orWhere('description', 'like', "%{\$search}%");
+                        });
                     }
+
                     \$perPage = (int) (\$filters['per_page'] ?? 10);
                     if (! in_array(\$perPage, [10, 25, 50, 100], true)) {
                         \$perPage = 10;
                     }
+
                     return \$query->latest()->paginate(\$perPage)->withQueryString();
                 }
-                public function store(array \$data): {$config['modelNameSingular']} { return {$config['modelNameSingular']}::create(\$data); }
-                public function update({$config['modelNameSingular']} \$item, array \$data): {$config['modelNameSingular']} { \$item->update(\$data); return \$item; }
-                public function destroy({$config['modelNameSingular']} \$item): bool { return \$item->delete(); }
+
+                /**
+                 * @param  array<string, mixed>  \$data
+                 */
+                public function store(array \$data): {$config['modelNameSingular']}
+                {
+                    return {$config['modelNameSingular']}::create(\$data);
+                }
+
+                /**
+                 * @param  array<string, mixed>  \$data
+                 */
+                public function update({$config['modelNameSingular']} \$item, array \$data): {$config['modelNameSingular']}
+                {
+                    \$item->update(\$data);
+
+                    return \$item;
+                }
+
+                public function destroy({$config['modelNameSingular']} \$item): bool
+                {
+                    return (bool) \$item->delete();
+                }
             }
             PHP;
+        File::put($path, $content);
+    }
+
+    protected function registerServiceBinding(array $config): void
+    {
+        $path = app_path('Providers/AppServiceProvider.php');
+        if (! File::exists($path)) {
+            return;
+        }
+
+        $content = File::get($path);
+        $interfaceImport = "use App\\Contracts\\{$config['modelNameSingular']}ServiceInterface;";
+        $serviceImport = "use App\\Services\\{$config['modelNameSingular']}\\{$config['modelNameSingular']}Service;";
+        $bindingLine = "        \$this->app->bind({$config['modelNameSingular']}ServiceInterface::class, {$config['modelNameSingular']}Service::class);";
+
+        if (Str::contains($content, "{$config['modelNameSingular']}ServiceInterface::class")) {
+            return;
+        }
+
+        $importsToAdd = [];
+        if (! Str::contains($content, $interfaceImport)) {
+            $importsToAdd[] = $interfaceImport;
+        }
+        if (! Str::contains($content, $serviceImport)) {
+            $importsToAdd[] = $serviceImport;
+        }
+
+        if ($importsToAdd !== []) {
+            $content = preg_replace(
+                '/^(use\s+[^;]+;\s*\r?\n)/m',
+                implode(PHP_EOL, $importsToAdd).PHP_EOL.'$1',
+                $content,
+                1
+            ) ?? $content;
+        }
+
+        $content = preg_replace(
+            '/(public function register\(\): void\s*\{\s*)/',
+            '$1'.$bindingLine.PHP_EOL,
+            $content,
+            1
+        ) ?? $content;
+
         File::put($path, $content);
     }
 
@@ -461,22 +703,29 @@ class MakeCrudCommand extends Command
 
         $content = <<<PHP
             <?php
+
             namespace App\Http\Controllers\\{$config['modelNamePlural']};
+
+            use App\Contracts\\{$config['modelNameSingular']}ServiceInterface;
             use App\Http\Controllers\Controller;
             use App\Http\Requests\\{$config['modelNameSingular']}\\Store{$config['modelNameSingular']}Request;
             use App\Http\Requests\\{$config['modelNameSingular']}\\Update{$config['modelNameSingular']}Request;
             use App\Http\Resources\\{$config['modelNameSingular']}\\{$config['modelNameSingular']}Resource;
             use App\Models\\{$config['modelNameSingular']};
-            use App\Services\\{$config['modelNameSingular']}\\{$config['modelNameSingular']}Service;
             use Illuminate\Http\RedirectResponse;
             use Illuminate\Http\Request;
+            use Illuminate\Support\Facades\Gate;
             use Inertia\Inertia;
             use Inertia\Response;
 
-            class {$config['modelNamePlural']}Controller extends Controller {
-                public function __construct(protected {$config['modelNameSingular']}Service \$service) {}
+            class {$config['modelNamePlural']}Controller extends Controller
+            {
+                public function __construct(protected {$config['modelNameSingular']}ServiceInterface \$service) {}
 
-                public function index(Request \$request): Response {
+                public function index(Request \$request): Response
+                {
+                    Gate::authorize('viewAny', {$config['modelNameSingular']}::class);
+
                     \$items = \$this->service->getList(\$request->query())
                         ->through(fn ({$config['modelNameSingular']} \$item): array => (new {$config['modelNameSingular']}Resource(\$item))->resolve());
 
@@ -485,12 +734,19 @@ class MakeCrudCommand extends Command
                         'filters' => \$request->only(['search', 'per_page']),
                     ]);
                 }
-                public function store(Store{$config['modelNameSingular']}Request \$request): RedirectResponse {
+
+                public function store(Store{$config['modelNameSingular']}Request \$request): RedirectResponse
+                {
                     \$this->service->store(\$request->validated());
                     Inertia::flash('toast', ['type' => 'success', 'message' => __('{$config['modelTitleSingular']} creado exitosamente.')]);
+
                     return to_route('{$config['modelNameKebabCase']}.index');
                 }
-                public function edit(Request \$request, {$config['modelNameSingular']} \$item): Response {
+
+                public function edit(Request \$request, {$config['modelNameSingular']} \$item): Response
+                {
+                    Gate::authorize('update', \$item);
+
                     \$items = \$this->service->getList(\$request->query())
                         ->through(fn ({$config['modelNameSingular']} \$record): array => (new {$config['modelNameSingular']}Resource(\$record))->resolve());
 
@@ -500,14 +756,22 @@ class MakeCrudCommand extends Command
                         'item' => fn () => (new {$config['modelNameSingular']}Resource(\$item))->resolve(),
                     ]);
                 }
-                public function update(Update{$config['modelNameSingular']}Request \$request, {$config['modelNameSingular']} \$item): RedirectResponse {
+
+                public function update(Update{$config['modelNameSingular']}Request \$request, {$config['modelNameSingular']} \$item): RedirectResponse
+                {
                     \$this->service->update(\$item, \$request->validated());
                     Inertia::flash('toast', ['type' => 'success', 'message' => __('{$config['modelTitleSingular']} actualizado exitosamente.')]);
+
                     return to_route('{$config['modelNameKebabCase']}.index');
                 }
-                public function destroy(Request \$request, {$config['modelNameSingular']} \$item): RedirectResponse {
+
+                public function destroy({$config['modelNameSingular']} \$item): RedirectResponse
+                {
+                    Gate::authorize('delete', \$item);
+
                     \$this->service->destroy(\$item);
                     Inertia::flash('toast', ['type' => 'success', 'message' => __('{$config['modelTitleSingular']} eliminado exitosamente.')]);
+
                     return to_route('{$config['modelNameKebabCase']}.index');
                 }
             }
@@ -519,21 +783,36 @@ class MakeCrudCommand extends Command
     {
         $path = base_path('routes/web.php');
         $content = File::get($path);
-        if (Str::contains($content, "'{$config['modelNameKebabCase']}.index'")) {
+        if (Str::contains($content, "->name('{$config['modelNameKebabCase']}.')") || Str::contains($content, "'{$config['modelNameKebabCase']}.index'")) {
             return;
         }
 
+        $controllerImport = "use App\\Http\\Controllers\\{$config['modelNamePlural']}\\{$config['modelNamePlural']}Controller;";
+        if (! Str::contains($content, $controllerImport)) {
+            $content = preg_replace(
+                '/^(use\s+[^;]+;\s*\r?\n)/m',
+                $controllerImport.PHP_EOL.'$1',
+                $content,
+                1
+            ) ?? $content;
+        }
+
         $routeBlock = <<<PHP
-        use App\Http\Controllers\\{$config['modelNamePlural']}\\{$config['modelNamePlural']}Controller;
-        Route::middleware(['auth', 'verified'])->group(function () {
-            Route::get('{$config['modelNameKebabCase']}', [{$config['modelNamePlural']}Controller::class, 'index'])->name('{$config['modelNameKebabCase']}.index');
-            Route::post('{$config['modelNameKebabCase']}', [{$config['modelNamePlural']}Controller::class, 'store'])->name('{$config['modelNameKebabCase']}.store');
-            Route::get('{$config['modelNameKebabCase']}/{item}/edit', [{$config['modelNamePlural']}Controller::class, 'edit'])->name('{$config['modelNameKebabCase']}.edit');
-            Route::patch('{$config['modelNameKebabCase']}/{item}', [{$config['modelNamePlural']}Controller::class, 'update'])->name('{$config['modelNameKebabCase']}.update');
-            Route::delete('{$config['modelNameKebabCase']}/{item}', [{$config['modelNamePlural']}Controller::class, 'destroy'])->name('{$config['modelNameKebabCase']}.destroy');
-        });
-        PHP;
-        File::append($path, $routeBlock);
+
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('{$config['modelNameKebabCase']}')
+    ->name('{$config['modelNameKebabCase']}.')
+    ->group(function () {
+        Route::get('/', [{$config['modelNamePlural']}Controller::class, 'index'])->name('index');
+        Route::post('/', [{$config['modelNamePlural']}Controller::class, 'store'])->name('store');
+        Route::get('/{item}/edit', [{$config['modelNamePlural']}Controller::class, 'edit'])->name('edit');
+        Route::patch('/{item}', [{$config['modelNamePlural']}Controller::class, 'update'])->name('update');
+        Route::delete('/{item}', [{$config['modelNamePlural']}Controller::class, 'destroy'])->name('destroy');
+    });
+PHP;
+
+        File::put($path, rtrim($content).$routeBlock.PHP_EOL);
     }
 
     protected function createTypeScriptTypes(array $config): void
@@ -555,65 +834,6 @@ class MakeCrudCommand extends Command
                 updatedAt: string;
             };
             TS;
-        File::put($path, $content);
-    }
-
-    protected function createWayfinderRoutes(array $config): void
-    {
-        $dir = resource_path("js/routes/{$config['modelNameTable']}");
-        File::ensureDirectoryExists($dir);
-        $path = "{$dir}/index.ts";
-        if (File::exists($path)) {
-            return;
-        }
-
-        $content = <<<'TS'
-        import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFormDefinition, applyUrlDefaults } from './../../wayfinder'
-
-        export const index = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({ url: index.url(options), method: 'get' })
-        index.definition = { methods: ["get","head"], url: '/{models}' } satisfies RouteDefinition<["get","head"]>
-        index.url = (options?: RouteQueryOptions) => index.definition.url + queryParams(options)
-        index.form = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({ action: index.url(options), method: 'get' })
-
-        export const store = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({ url: store.url(options), method: 'post' })
-        store.definition = { methods: ["post"], url: '/{models}' } satisfies RouteDefinition<["post"]>
-        store.url = (options?: RouteQueryOptions) => store.definition.url + queryParams(options)
-        store.form = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({ action: store.url(options), method: 'post' })
-
-        export const edit = (args: any, options?: RouteQueryOptions): RouteDefinition<'get'> => ({ url: edit.url(args, options), method: 'get' })
-        edit.definition = { methods: ["get","head"], url: '/{models}/{item}' } satisfies RouteDefinition<["get","head"]>
-        edit.url = (args: any, options?: RouteQueryOptions) => {
-        if (typeof args === 'string' || typeof args === 'number') args = { item: args }
-        if (Array.isArray(args)) args = { item: args[0] }
-        args = applyUrlDefaults(args)
-        return edit.definition.url.replace('{item}', args.item.toString()) + queryParams(options)
-        }
-        edit.form = (args: any, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({ action: edit.url(args, options), method: 'get' })
-
-        export const update = (args: any, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({ url: update.url(args, options), method: 'patch' })
-        update.definition = { methods: ["patch"], url: '/{models}/{item}' } satisfies RouteDefinition<["patch"]>
-        update.url = (args: any, options?: RouteQueryOptions) => {
-        if (typeof args === 'string' || typeof args === 'number') args = { item: args }
-        if (Array.isArray(args)) args = { item: args[0] }
-        args = applyUrlDefaults(args)
-        return update.definition.url.replace('{item}', args.item.toString()) + queryParams(options)
-        }
-        update.form = (args: any, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({ action: update.url(args, options), method: 'post' })
-
-        export const destroy = (args: any, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({ url: destroy.url(args, options), method: 'delete' })
-        destroy.definition = { methods: ["delete"], url: '/{models}/{item}' } satisfies RouteDefinition<["delete"]>
-        destroy.url = (args: any, options?: RouteQueryOptions) => {
-        if (typeof args === 'string' || typeof args === 'number') args = { item: args }
-        if (Array.isArray(args)) args = { item: args[0] }
-        args = applyUrlDefaults(args)
-        return destroy.definition.url.replace('{item}', args.item.toString()) + queryParams(options)
-        }
-        destroy.form = (args: any, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({ action: destroy.url(args, options), method: 'post' })
-
-        const {models} = { index, store, edit, update, destroy }
-        export default {models}
-        TS;
-        $content = str_replace('{models}', $config['modelNameSingular'], $content);
         File::put($path, $content);
     }
 
@@ -677,8 +897,18 @@ class MakeCrudCommand extends Command
             SheetHeader,
             SheetTitle,
         } from '@/components/ui/sheet';
+        import { dashboard } from '@/routes';
         import { destroy, index, store, update } from '@/routes/{modelNameKebabCase}';
         import type { {modelNameSingular} } from '@/types/{modelNameTable}';
+
+        defineOptions({
+            layout: () => ({
+                breadcrumbs: [
+                    { title: 'Panel Principal', href: dashboard().url },
+                    { title: '{modelTitle}', href: index().url },
+                ],
+            }),
+        });
 
         type PaginationMeta = {
             current_page?: number;
@@ -936,9 +1166,8 @@ class MakeCrudCommand extends Command
         </script>
 
         <template>
-            <Head title="{modelTitle}" />
-
             <div class="crud-page">
+                <Head title="{modelTitle}" />
                 <div class="crud-header">
                     <Heading
                         variant="page"
@@ -1168,6 +1397,7 @@ class MakeCrudCommand extends Command
                                                     Editar
                                                 </DropdownMenuItem>
                                                 <DropdownMenuItem
+                                                    class="text-destructive focus:text-destructive"
                                                     @click="confirmDelete(item)"
                                                 >
                                                     <Trash
@@ -1273,139 +1503,37 @@ class MakeCrudCommand extends Command
         }
     }
 
-    protected function updateTypeScriptRoutesIndex(array $config): void
-    {
-        $path = resource_path('js/routes/index.ts');
-        if (! File::exists($path)) {
-            return;
-        }
-        $content = File::get($path);
-        $identifier = Str::camel($config['modelNameKebabCase']);
-        $line = "import {$identifier} from './{$config['modelNameKebabCase']}';";
-        if (! Str::contains($content, $line)) {
-            File::append($path, PHP_EOL.$line);
-        }
-    }
-
-    protected function addSidebarNavigation(array $config): void
+    /**
+     * Register a default sidebar icon mapping in `AppSidebar.vue` (`MODULE_ICON_MAP`).
+     * The sidebar items themselves are built dynamically from `auth.accessibleModules`
+     * and `auth.moduleDisplayNames` shared by `HandleInertiaRequests`.
+     */
+    protected function registerSidebarModuleIcon(array $config): void
     {
         $path = resource_path('js/components/AppSidebar.vue');
         if (! File::exists($path)) {
-            $this->warn("AppSidebar.vue not found at {$path}");
-
             return;
         }
 
-        $content = File::get($path);
-
-        // 1. Verificar si ya fue agregado para evitar duplicados
-        if (Str::contains($content, "title: '{$config['modelTitle']}'")) {
-            $this->warn("Navigation item for '{$config['modelTitle']}' already exists in AppSidebar.vue");
-
-            return;
-        }
-
-        // 2. Agregar el icono si no existe (usando regex para ser flexible con el formato de importación)
-        $icon = 'FileText';
-        if (! Str::contains($content, $icon)) {
-            $content = preg_replace(
-                "/(import \{[^}]+) from '@lucide\/vue';/",
-                "\$1, {$icon} } from '@lucide/vue';",
-                $content
-            );
-        }
-
-        // 3. Agregar la importación de la ruta si no existe
-        $routeImport = "import { index as {$config['modelNameSingular']}Index } from '@/routes/{$config['modelNameKebabCase']}';";
-        if (! Str::contains($content, $routeImport)) {
-            $content = str_replace(
-                "import type { NavItem } from '@/types';",
-                "import type { NavItem } from '@/types';\n{$routeImport}",
-                $content
-            );
-        }
-
-        // 4. Inyección segura del nuevo ítem del menú después de 'Dashboard' usando Regex
-        // Esto busca el objeto del Dashboard sin importar los espacios o saltos de línea exactos
-        $pattern = "/(\{\s*title:\s*['\"]Dashboard['\"],\s*href:\s*dashboardUrl\.value,\s*icon:\s*LayoutGrid,\s*\},)/";
-        $replacement = "\$1\n        {\n            title: '{$config['modelTitle']}',\n            href: {$config['modelNameSingular']}Index().url,\n            icon: {$icon},\n        },";
-
-        if (preg_match($pattern, $content)) {
-            $content = preg_replace($pattern, $replacement, $content);
-            File::put($path, $content);
-            $this->info("Updated: {$path}");
-        } else {
-            $this->warn("Could not find the 'Dashboard' menu item structure to append to. Please add the '{$config['modelNameSingular']}' navigation item manually.");
-        }
-    }
-
-    /**
-     * Persist the sidebar metadata for the freshly generated module
-     * into `resources/js/config/modules.ts`. The AppSidebar reads
-     * that file at runtime to build its `mainNavItems`, so as soon
-     * as the entry is in place the new module shows up in the
-     * sidebar for any user that has access to it.
-     *
-     * Idempotent: if an entry for the same module key already
-     * exists, this method does nothing.
-     */
-    protected function appendToModuleSidebarConfig(array $config): void
-    {
         $moduleKey = $config['modelNameKebabCase'];
-        $displayName = $config['modelTitle'];
-        $iconName = 'FileText';
-
-        $path = resource_path('js/config/modules.ts');
-        if (! File::exists($path)) {
-            File::ensureDirectoryExists(dirname($path));
-            File::put($path, $this->moduleSidebarConfigTemplate());
-        }
-
         $contents = File::get($path);
 
-        // Idempotency: skip if a key for this module already exists.
-        if (preg_match("/['\"]".preg_quote($moduleKey, '/')."['\"]\s*:/", $contents) === 1) {
-            $this->warn("La entrada para \"{$moduleKey}\" ya existe en moduleSidebarConfig. Se omite.");
-
+        if (preg_match("/['\"]?".preg_quote($moduleKey, '/')."['\"]?\s*:/", $contents) === 1) {
             return;
         }
 
-        $entry = "    '{$moduleKey}': { title: '{$displayName}', icon: {$iconName} },";
-        $contents = preg_replace(
-            '/(\};)(\s*)$/',
-            $entry."\n$1$2",
+        $entry = "    '{$moduleKey}': FileText,";
+        $updated = preg_replace(
+            '/(const MODULE_ICON_MAP:\s*Record<string,\s*Component>\s*=\s*\{[\s\S]*?)(\};)/',
+            "$1{$entry}\n$2",
             $contents,
             1
         );
 
-        File::put($path, $contents);
-        $this->info("moduleSidebarConfig actualizado con el módulo \"{$moduleKey}\".");
-    }
-
-    /**
-     * Return a minimal starting template for the moduleSidebarConfig
-     * file in case it does not exist yet.
-     */
-    protected function moduleSidebarConfigTemplate(): string
-    {
-        return <<<'TPL'
-import { FileText } from '@lucide/vue';
-import type { LucideIcon } from '@lucide/vue';
-
-export type ModuleSidebarConfig = {
-    title: string;
-    icon: LucideIcon;
-    iconFallback?: string;
-};
-
-export const moduleSidebarConfig: Record<string, ModuleSidebarConfig> = {
-};
-
-export const defaultModuleSidebarEntry: ModuleSidebarConfig = {
-    title: '',
-    icon: FileText,
-};
-TPL;
+        if ($updated !== null && $updated !== $contents) {
+            File::put($path, $updated);
+            $this->info("AppSidebar.vue actualizado con el ícono para \"{$moduleKey}\".");
+        }
     }
 
     /**

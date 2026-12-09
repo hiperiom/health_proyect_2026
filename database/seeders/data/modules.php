@@ -17,4 +17,5 @@ return [
     ['name' => 'modules',      'display_name' => 'Módulos',         'description' => 'Gestión y administración de Módulos.'],
     ['name' => 'states', 'display_name' => 'Estados', 'description' => 'Gestión y administración de Estados.'],
     ['name' => 'municipalities', 'display_name' => 'Municipios', 'description' => 'Gestión y administración de Municipios.'],
+    ['name' => 'audit-logs', 'display_name' => 'Auditoría', 'description' => 'Registro de auditoría y trazabilidad de operaciones del sistema.'],
 ];

@@ -19,7 +19,7 @@
 return [
 
     'app' => [
-        'name' => 'HealthAgent',
+        'name' => 'MedicalApp',
         'tagline' => 'Manage your health with confidence',
     ],
 

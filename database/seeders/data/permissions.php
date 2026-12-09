@@ -45,4 +45,7 @@ return [
     ['name' => 'Create', 'slug' => 'municipalities.create', 'module' => 'municipalities', 'description' => 'Create new Municipios'],
     ['name' => 'Update', 'slug' => 'municipalities.update', 'module' => 'municipalities', 'description' => 'Edit existing Municipios'],
     ['name' => 'Delete', 'slug' => 'municipalities.delete', 'module' => 'municipalities', 'description' => 'Delete Municipios'],
+
+    // Auditoría
+    ['name' => 'View',   'slug' => 'audit-logs.read',       'module' => 'audit-logs',     'description' => 'View system audit logs'],
 ];

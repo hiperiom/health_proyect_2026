@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AuditLogs\AuditLogController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\LocaleController;
 use App\Http\Controllers\Modules\ModuleController;
@@ -70,6 +71,10 @@ Route::middleware(['auth', EnsureModuleAccess::class])->prefix('modules')->name(
     Route::get('/{item}/edit', [ModuleController::class, 'edit'])->name('edit');
     Route::patch('/{item}', [ModuleController::class, 'update'])->name('update');
     Route::delete('/{item}', [ModuleController::class, 'destroy'])->name('destroy');
+});
+
+Route::middleware(['auth', EnsureRoleSelection::class, EnsureModuleAccess::class])->prefix('audit-logs')->name('audit-logs.')->group(function () {
+    Route::get('/', [AuditLogController::class, 'index'])->name('index');
 });
 
 Route::middleware(['auth', 'verified'])->group(function () {

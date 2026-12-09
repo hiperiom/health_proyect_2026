@@ -69,9 +69,8 @@ const CONTENT: Record<number, ErrorContent> = {
         title: 'Error interno del servidor',
         description: 'Ocurrió un problema inesperado. Por favor, inténtalo de nuevo en unos momentos.',
         icon: Wrench,
-        iconClasses: 'bg-teal-100 text-teal-600 dark:bg-teal-900/40 dark:text-teal-400',
-        badgeClasses:
-            'bg-teal-50 text-teal-600 ring-teal-200/70 dark:bg-teal-900/30 dark:text-teal-300 dark:ring-teal-800',
+        iconClasses: 'bg-primary/15 text-primary',
+        badgeClasses: 'bg-primary/10 text-primary ring-primary/20',
     },
     503: {
         code: '503',
@@ -120,53 +119,49 @@ function goBack(): void {
     <Head :title="pageTitle" />
 
     <div
-        class="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-slate-50 p-4 dark:bg-slate-900 sm:p-6"
+        class="flex min-h-dvh flex-col items-center justify-center bg-background p-4 sm:p-6"
     >
-        <!-- Fondo decorativo: mismo lenguaje visual de las pantallas de autenticación -->
-        <div class="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-            <div class="absolute -top-24 -left-24 h-72 w-72 rounded-full bg-emerald-200/40 blur-3xl dark:bg-emerald-900/20" />
-            <div class="absolute top-10 right-0 h-64 w-64 rounded-full bg-cyan-200/40 blur-3xl dark:bg-cyan-900/20" />
-            <div class="absolute -bottom-20 left-10 h-72 w-72 rounded-full bg-teal-200/40 blur-3xl dark:bg-teal-900/20" />
-        </div>
-
-        <div class="page-enter relative z-10 flex w-full max-w-md flex-col items-center gap-6">
+        <div class="page-enter flex w-full max-w-md flex-col items-center gap-6">
             <Link
                 :href="home().url"
-                class="mb-1 flex h-11 w-11 items-center justify-center rounded-xl font-medium"
+                class="inline-flex items-center gap-2.5"
             >
-                <AppLogoIcon class="size-8 fill-current text-[var(--foreground)] dark:text-white" />
-                <span class="sr-only">{{ page.props.name ?? 'HealthAgent' }}</span>
+                <span
+                    class="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-xs"
+                >
+                    <AppLogoIcon class="size-5" />
+                </span>
+                <span class="text-lg font-semibold tracking-tight text-foreground">
+                    {{ page.props.name ?? 'MedicalApp' }}
+                </span>
             </Link>
 
-            <div class="w-full overflow-hidden rounded-3xl bg-white shadow-xl dark:border dark:border-slate-700 dark:bg-slate-800">
+            <div class="app-surface-card w-full overflow-hidden rounded-2xl shadow-lg">
                 <div class="p-8 text-center sm:p-10">
                     <span
-                        class="inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ring-1 ring-inset"
+                        class="inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold tabular-nums ring-1 ring-inset"
                         :class="content.badgeClasses"
                     >
                         Código {{ content.code }}
                     </span>
 
                     <div
-                        class="mx-auto mt-6 flex h-16 w-16 items-center justify-center rounded-2xl"
+                        class="mx-auto mt-6 flex size-16 items-center justify-center rounded-2xl"
                         :class="content.iconClasses"
                     >
                         <component :is="content.icon" class="size-8" />
                     </div>
 
-                    <h1 class="mt-6 text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+                    <h1 class="mt-6 text-2xl font-semibold tracking-tight text-foreground">
                         {{ content.title }}
                     </h1>
 
-                    <p class="mt-3 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
+                    <p class="mt-3 text-sm leading-relaxed text-muted-foreground">
                         {{ description }}
                     </p>
 
                     <div class="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center">
-                        <Button
-                            as-child
-                            class="bg-teal-600 hover:bg-teal-500 dark:bg-teal-500 dark:hover:bg-teal-400"
-                        >
+                        <Button as-child>
                             <Link :href="homeUrl">
                                 <component :is="isAuthenticated ? Home : LogIn" class="size-4" />
                                 {{ homeLabel }}
@@ -174,8 +169,7 @@ function goBack(): void {
                         </Button>
 
                         <Button
-                            variant="ghost"
-                            class="text-slate-600 dark:text-slate-300"
+                            variant="outline"
                             @click="goBack"
                         >
                             <RotateCcw class="size-4" />
@@ -185,8 +179,8 @@ function goBack(): void {
                 </div>
             </div>
 
-            <p class="text-center text-xs text-slate-400 dark:text-slate-500">
-                © {{ new Date().getFullYear() }} {{ page.props.name ?? 'HealthAgent' }}. Todos los derechos reservados.
+            <p class="text-center text-xs text-muted-foreground">
+                © {{ new Date().getFullYear() }} {{ page.props.name ?? 'MedicalApp' }}. Todos los derechos reservados.
             </p>
         </div>
     </div>

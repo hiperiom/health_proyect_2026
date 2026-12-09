@@ -39,8 +39,18 @@ import {
     SheetTitle,
     SheetTrigger,
 } from '@/components/ui/sheet';
+import { dashboard } from '@/routes';
 import { index, store, update, destroy } from '@/routes/modules';
 import type { ModuleModel } from '@/types/modules';
+
+defineOptions({
+    layout: () => ({
+        breadcrumbs: [
+            { title: 'Panel Principal', href: dashboard().url },
+            { title: 'Módulos', href: index().url },
+        ],
+    }),
+});
 
 usePage();
 
@@ -150,7 +160,9 @@ return;
                 </div>
                 <Sheet v-model:open="open">
                     <SheetTrigger as-child>
-                        <Button class="shrink-0"><Plus class="h-4 w-4" />Nuevo módulo</Button>
+                        <Button class="shrink-0" @click="editingItem = null"
+                            ><Plus class="h-4 w-4" />Nuevo módulo</Button
+                        >
                     </SheetTrigger>
                     <SheetContent>
                         <SheetHeader>
@@ -261,7 +273,7 @@ return;
                 </DialogHeader>
                 <DialogFooter class="gap-2">
                     <DialogClose as-child
-                        ><Button variant="secondary"
+                        ><Button variant="outline"
                             >Cancelar</Button
                         ></DialogClose
                     >
@@ -313,6 +325,7 @@ return;
                                             <Pencil class="mr-2 h-4 w-4" />Editar
                                         </DropdownMenuItem>
                                         <DropdownMenuItem
+                                            class="text-destructive focus:text-destructive"
                                             @click="confirmDelete(item)"
                                         >
                                             <Trash class="mr-2 h-4 w-4" />Eliminar

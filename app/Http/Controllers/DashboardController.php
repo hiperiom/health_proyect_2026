@@ -8,13 +8,64 @@ use App\Models\Municipality;
 use App\Models\Role;
 use App\Models\State;
 use App\Models\User;
+use App\Models\UsersProfile;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class DashboardController extends Controller
 {
+    private const ADMIN_ROLE_SLUGS = [
+        Role::SUPERUSER_SLUG,
+        'administrador',
+    ];
+
+    private const CLINICAL_ROLE_SLUGS = [
+        'doctor',
+        'enfermeria',
+        'asistencial',
+    ];
+
     public function __invoke(Request $request): Response
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $activeRole = $user->activeRole ?? $user->primaryRole();
+        $roleSlug = $activeRole?->slug ?? 'paciente';
+
+        $dashboardMode = $this->resolveDashboardMode($roleSlug);
+
+        if ($dashboardMode === 'admin') {
+            return Inertia::render('Dashboard', $this->buildAdminPayload());
+        }
+
+        if ($dashboardMode === 'clinical') {
+            return Inertia::render('Dashboard', $this->buildClinicalPayload($user));
+        }
+
+        return Inertia::render('Dashboard', $this->buildPatientPayload($user));
+    }
+
+    private function resolveDashboardMode(string $roleSlug): string
+    {
+        if (in_array($roleSlug, self::ADMIN_ROLE_SLUGS, true)) {
+            return 'admin';
+        }
+
+        if (in_array($roleSlug, self::CLINICAL_ROLE_SLUGS, true)) {
+            return 'clinical';
+        }
+
+        return 'patient';
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildAdminPayload(): array
     {
         $totalUsers = User::query()->count();
         $activeUsers = User::query()->where('status', UserStatus::Active)->count();
@@ -23,31 +74,69 @@ class DashboardController extends Controller
         $totalStates = State::query()->count();
         $totalMunicipalities = Municipality::query()->count();
 
+        $totalAuditLogs = 0;
+        $todayAuditLogs = 0;
+        $recentAuditLogs = [];
+
+        if (Schema::hasTable('audit_logs')) {
+            $totalAuditLogs = DB::table('audit_logs')->count();
+            $todayAuditLogs = DB::table('audit_logs')
+                ->where('performed_at', '>=', now()->startOfDay())
+                ->count();
+
+            $recentAuditLogs = DB::table('audit_logs')
+                ->leftJoin('users', 'users.id', '=', 'audit_logs.user_id')
+                ->select([
+                    'audit_logs.id',
+                    'audit_logs.action',
+                    'audit_logs.target_resource',
+                    'audit_logs.ip_address',
+                    'audit_logs.performed_at',
+                    'users.name as user_name',
+                ])
+                ->orderByDesc('audit_logs.performed_at')
+                ->orderByDesc('audit_logs.id')
+                ->limit(5)
+                ->get()
+                ->map(fn (object $log): array => [
+                    'id' => (int) $log->id,
+                    'action' => (string) $log->action,
+                    'targetResource' => (string) $log->target_resource,
+                    'userName' => $log->user_name ? (string) $log->user_name : 'Sistema',
+                    'ipAddress' => $log->ip_address ? (string) $log->ip_address : null,
+                    'performedAt' => $log->performed_at
+                        ? Carbon::parse((string) $log->performed_at)->diffForHumans()
+                        : null,
+                ])
+                ->all();
+        }
+
         $recentUsers = User::query()
             ->with(['roles:id,slug,name,color_class,text_class,icon_svg'])
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->limit(6)
             ->get()
-            ->map(fn (User $user): array => [
-                'id' => $user->id,
-                'name' => $user->name,
-                'email' => $user->email,
-                'status' => $user->status?->value,
-                'statusLabel' => $user->status?->label(),
-                'statusColorClass' => $user->status?->colorClass(),
-                'roles' => $user->roles->map(fn (Role $role): array => [
+            ->map(fn (User $item): array => [
+                'id' => $item->id,
+                'name' => $item->name,
+                'email' => $item->email,
+                'status' => $item->status?->value,
+                'statusLabel' => $item->status?->label(),
+                'statusColorClass' => $item->status?->colorClass(),
+                'roles' => $item->roles->map(fn (Role $role): array => [
                     'slug' => $role->slug,
                     'name' => $role->name,
                     'color_class' => $role->color_class,
                     'text_class' => $role->text_class,
                     'icon_svg' => $role->icon_svg,
                 ])->values()->all(),
-                'createdAt' => $user->created_at?->diffForHumans(),
+                'createdAt' => $item->created_at?->diffForHumans(),
             ])
             ->all();
 
-        return Inertia::render('Dashboard', [
+        return [
+            'dashboardMode' => 'admin',
             'metrics' => [
                 'totalUsers' => $totalUsers,
                 'activeUsers' => $activeUsers,
@@ -55,8 +144,168 @@ class DashboardController extends Controller
                 'totalModules' => $totalModules,
                 'totalStates' => $totalStates,
                 'totalMunicipalities' => $totalMunicipalities,
+                'totalAuditLogs' => $totalAuditLogs,
+                'todayAuditLogs' => $todayAuditLogs,
             ],
             'recentUsers' => $recentUsers,
-        ]);
+            'recentAuditLogs' => $recentAuditLogs,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildClinicalPayload(User $user): array
+    {
+        $patientsQuery = User::query()->whereHas('roles', fn ($q) => $q->where('slug', 'paciente'));
+
+        $totalPatients = (clone $patientsQuery)->count();
+        $activePatients = (clone $patientsQuery)
+            ->where('status', UserStatus::Active)
+            ->count();
+
+        $totalProfiles = UsersProfile::query()->count();
+        $profilesWithLocation = UsersProfile::query()
+            ->whereNotNull('state_id')
+            ->count();
+        $activeStates = State::query()->where('is_active', true)->count();
+        $activeMunicipalities = Municipality::query()->where('is_active', true)->count();
+
+        $ownProfile = $user->usersProfile()->with(['state:id,name', 'municipality:id,name'])->first();
+        [$ownProfileCompletion] = $this->calculateProfileCompletion($ownProfile);
+
+        $recentPatients = (clone $patientsQuery)
+            ->with([
+                'usersProfile' => fn ($q) => $q->with(['state:id,name', 'municipality:id,name'])->limit(1),
+            ])
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(6)
+            ->get()
+            ->map(function (User $patient): array {
+                /** @var UsersProfile|null $profile */
+                $profile = $patient->usersProfile->first();
+                [$completion] = $this->calculateProfileCompletion($profile);
+
+                $location = collect([
+                    $profile?->municipality?->name,
+                    $profile?->state?->name,
+                ])->filter()->implode(', ');
+
+                return [
+                    'id' => $patient->id,
+                    'name' => $patient->name,
+                    'email' => $patient->email,
+                    'status' => $patient->status?->value,
+                    'statusLabel' => $patient->status?->label(),
+                    'statusColorClass' => $patient->status?->colorClass(),
+                    'location' => $location !== '' ? $location : null,
+                    'profileCompletion' => $completion,
+                    'createdAt' => $patient->created_at?->diffForHumans(),
+                ];
+            })
+            ->all();
+
+        return [
+            'dashboardMode' => 'clinical',
+            'clinicalMetrics' => [
+                'totalPatients' => $totalPatients,
+                'activePatients' => $activePatients,
+                'totalProfiles' => $totalProfiles,
+                'profilesWithLocation' => $profilesWithLocation,
+                'activeStates' => $activeStates,
+                'activeMunicipalities' => $activeMunicipalities,
+                'ownProfileCompletion' => $ownProfileCompletion,
+            ],
+            'recentPatients' => $recentPatients,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildPatientPayload(User $user): array
+    {
+        /** @var UsersProfile|null $profile */
+        $profile = $user->usersProfile()
+            ->with(['state:id,name', 'municipality:id,name'])
+            ->first();
+
+        [$profileCompletion, $missingFields] = $this->calculateProfileCompletion($profile);
+
+        $document = $profile && $profile->dni
+            ? trim(($profile->nacionality?->value ?? '').'-'.$profile->dni, '-')
+            : null;
+
+        $location = collect([
+            $profile?->municipality?->name,
+            $profile?->state?->name,
+        ])->filter()->implode(', ');
+
+        $passkeysCount = Schema::hasTable('passkeys')
+            ? $user->passkeys()->count()
+            : 0;
+
+        return [
+            'dashboardMode' => 'patient',
+            'patientSummary' => [
+                'statusLabel' => $user->status?->label() ?? 'Activo',
+                'statusColorClass' => $user->status?->colorClass() ?? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300',
+                'emailVerified' => $user->email_verified_at !== null,
+                'twoFactorEnabled' => $user->two_factor_confirmed_at !== null,
+                'passkeysCount' => $passkeysCount,
+                'profileCompletion' => $profileCompletion,
+                'missingFields' => $missingFields,
+                'memberSince' => $user->created_at?->translatedFormat('d M Y'),
+                'profile' => $profile ? [
+                    'fullName' => trim($profile->first_name.' '.$profile->last_name),
+                    'document' => $document,
+                    'birthDate' => $profile->birth_date?->format('d/m/Y'),
+                    'gender' => $profile->gender?->value,
+                    'phoneMobile' => $profile->phone_mobile,
+                    'location' => $location !== '' ? $location : null,
+                    'address' => $profile->address,
+                ] : null,
+            ],
+        ];
+    }
+
+    /**
+     * @return array{0: int, 1: list<string>}
+     */
+    private function calculateProfileCompletion(?UsersProfile $profile): array
+    {
+        $fields = [
+            'first_name' => 'Nombre',
+            'last_name' => 'Apellido',
+            'dni' => 'Documento de identidad',
+            'birth_date' => 'Fecha de nacimiento',
+            'gender' => 'Género',
+            'phone_mobile' => 'Teléfono móvil',
+            'state_id' => 'Estado',
+            'municipality_id' => 'Municipio',
+            'address' => 'Dirección',
+        ];
+
+        if ($profile === null) {
+            return [0, array_values($fields)];
+        }
+
+        $filled = 0;
+        $missing = [];
+
+        foreach ($fields as $attribute => $label) {
+            $value = $profile->{$attribute};
+
+            if ($value !== null && $value !== '') {
+                $filled++;
+            } else {
+                $missing[] = $label;
+            }
+        }
+
+        $percentage = (int) round(($filled / count($fields)) * 100);
+
+        return [$percentage, $missing];
     }
 }

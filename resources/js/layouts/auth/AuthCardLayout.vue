@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
+import { Link, usePage } from '@inertiajs/vue3';
+import { computed } from 'vue';
 import AppLogoIcon from '@/components/AppLogoIcon.vue';
 import PageTransition from '@/components/PageTransition.vue';
 import {
@@ -11,6 +12,9 @@ import {
 } from '@/components/ui/card';
 import { home } from '@/routes';
 
+const page = usePage();
+const appName = computed(() => (page.props.name as string) || 'MedicalApp');
+
 defineProps<{
     title?: string;
     description?: string;
@@ -19,29 +23,34 @@ defineProps<{
 
 <template>
     <div
-        class="flex min-h-svh flex-col items-center justify-center gap-6 bg-muted p-6 md:p-10 dark:bg-slate-900"
+        class="flex min-h-svh flex-col items-center justify-center gap-6 bg-background p-6 md:p-10"
     >
         <div class="page-enter flex w-full max-w-md flex-col gap-6">
             <Link
                 :href="home()"
-                class="flex items-center gap-2 self-center font-medium"
+                class="inline-flex items-center gap-2.5 self-center font-medium"
             >
-                <div class="flex h-9 w-9 items-center justify-center">
-                    <AppLogoIcon
-                        class="size-9 fill-current text-black dark:text-white"
-                    />
-                </div>
+                <span
+                    class="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs"
+                >
+                    <AppLogoIcon class="size-5" />
+                </span>
+                <span class="text-base font-semibold tracking-tight text-foreground">
+                    {{ appName }}
+                </span>
             </Link>
 
             <div class="flex flex-col gap-6">
-                <Card class="rounded-xl dark:border-slate-700 dark:bg-slate-800">
-                    <CardHeader class="px-10 pt-8 pb-0 text-center">
-                        <CardTitle class="text-xl text-slate-900 dark:text-slate-100">{{ title }}</CardTitle>
-                        <CardDescription class="text-slate-500 dark:text-slate-400">
+                <Card class="rounded-xl border-border bg-card shadow-sm">
+                    <CardHeader class="px-8 pt-8 pb-0 text-center sm:px-10">
+                        <CardTitle class="text-xl font-semibold tracking-tight text-foreground">
+                            {{ title }}
+                        </CardTitle>
+                        <CardDescription class="text-muted-foreground">
                             {{ description }}
                         </CardDescription>
                     </CardHeader>
-                    <CardContent class="px-10 py-8">
+                    <CardContent class="px-8 py-8 sm:px-10">
                         <PageTransition :fill="false">
                             <slot />
                         </PageTransition>

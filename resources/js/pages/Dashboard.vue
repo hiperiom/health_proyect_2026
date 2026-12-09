@@ -1,14 +1,20 @@
 <script setup lang="ts">
 import { Head, Link, usePage } from '@inertiajs/vue3';
 import {
+    Activity,
     ArrowUpRight,
     Blocks,
+    ClipboardList,
     FileText,
     KeyRound,
+    Lock,
     Map,
     MapPin,
+    Palette,
     Shield,
+    ShieldCheck,
     UserCheck,
+    UserCog,
     Users,
 } from '@lucide/vue';
 import type { Component } from 'vue';
@@ -19,6 +25,9 @@ import { Button } from '@/components/ui/button';
 import { getInitials } from '@/composables/useInitials';
 import { resolveRoleBadgeClasses } from '@/lib/roleBadge';
 import { dashboard } from '@/routes';
+import { edit as editAppearance } from '@/routes/appearance';
+import { edit as editProfile } from '@/routes/profile';
+import { edit as editSecurity } from '@/routes/security';
 
 defineOptions({
     layout: () => ({
@@ -30,6 +39,8 @@ defineOptions({
         ],
     }),
 });
+
+type DashboardMode = 'admin' | 'clinical' | 'patient';
 
 type DashboardRole = {
     slug: string;
@@ -50,21 +61,80 @@ type RecentUser = {
     createdAt: string | null;
 };
 
-type Metrics = {
+type RecentAuditLog = {
+    id: number;
+    action: string;
+    targetResource: string;
+    userName: string;
+    ipAddress: string | null;
+    performedAt: string | null;
+};
+
+type AdminMetrics = {
     totalUsers: number;
     activeUsers: number;
     totalRoles: number;
     totalModules: number;
     totalStates: number;
     totalMunicipalities: number;
+    totalAuditLogs: number;
+    todayAuditLogs: number;
+};
+
+type ClinicalMetrics = {
+    totalPatients: number;
+    activePatients: number;
+    totalProfiles: number;
+    profilesWithLocation: number;
+    activeStates: number;
+    activeMunicipalities: number;
+    ownProfileCompletion: number;
+};
+
+type RecentPatient = {
+    id: number;
+    name: string;
+    email: string;
+    status: string | null;
+    statusLabel: string | null;
+    statusColorClass: string | null;
+    location: string | null;
+    profileCompletion: number;
+    createdAt: string | null;
+};
+
+type PatientSummary = {
+    statusLabel: string;
+    statusColorClass: string;
+    emailVerified: boolean;
+    twoFactorEnabled: boolean;
+    passkeysCount: number;
+    profileCompletion: number;
+    missingFields: string[];
+    memberSince: string | null;
+    profile: {
+        fullName: string;
+        document: string | null;
+        birthDate: string | null;
+        gender: string | null;
+        phoneMobile: string | null;
+        location: string | null;
+        address: string | null;
+    } | null;
 };
 
 const props = withDefaults(
     defineProps<{
-        metrics?: Metrics;
+        dashboardMode?: DashboardMode;
+        metrics?: AdminMetrics;
         recentUsers?: RecentUser[];
+        recentAuditLogs?: RecentAuditLog[];
+        clinicalMetrics?: ClinicalMetrics;
+        recentPatients?: RecentPatient[];
+        patientSummary?: PatientSummary | null;
     }>(),
     {
+        dashboardMode: 'admin',
         metrics: () => ({
             totalUsers: 0,
             activeUsers: 0,
@@ -72,8 +142,22 @@ const props = withDefaults(
             totalModules: 0,
             totalStates: 0,
             totalMunicipalities: 0,
+            totalAuditLogs: 0,
+            todayAuditLogs: 0,
         }),
         recentUsers: () => [],
+        recentAuditLogs: () => [],
+        clinicalMetrics: () => ({
+            totalPatients: 0,
+            activePatients: 0,
+            totalProfiles: 0,
+            profilesWithLocation: 0,
+            activeStates: 0,
+            activeMunicipalities: 0,
+            ownProfileCompletion: 0,
+        }),
+        recentPatients: () => [],
+        patientSummary: null,
     },
 );
 
@@ -81,8 +165,11 @@ const page = usePage();
 
 const authUser = computed(
     () =>
-        (page.props.auth as { user?: { name?: string } | null } | undefined)
-            ?.user,
+        (
+            page.props.auth as
+                | { user?: { name?: string; email?: string } | null }
+                | undefined
+        )?.user,
 );
 
 const activeRoleName = computed(
@@ -116,6 +203,7 @@ const MODULE_ICONS: Record<string, Component> = {
     modules: Blocks,
     states: Map,
     municipalities: MapPin,
+    'audit-logs': ClipboardList,
 };
 
 const MODULE_DESCRIPTIONS: Record<string, string> = {
@@ -125,10 +213,11 @@ const MODULE_DESCRIPTIONS: Record<string, string> = {
     modules: 'Catálogo de módulos habilitados',
     states: 'Entidades federales activas del sistema',
     municipalities: 'Catálogo municipal vinculado a estados',
+    'audit-logs': 'Registro de actividad y trazabilidad del sistema',
 };
 
 const quickModules = computed(() =>
-    accessibleModules.value.slice(0, 6).map((name) => ({
+    accessibleModules.value.slice(0, 7).map((name) => ({
         name,
         title:
             moduleDisplayNames.value[name] ??
@@ -140,6 +229,30 @@ const quickModules = computed(() =>
     })),
 );
 
+const accountShortcuts = computed(() => [
+    {
+        name: 'settings-profile',
+        title: 'Mi perfil',
+        description: 'Actualiza tu nombre y correo electrónico',
+        href: editProfile().url,
+        icon: UserCog,
+    },
+    {
+        name: 'settings-security',
+        title: 'Seguridad y 2FA',
+        description: 'Contraseña, verificación en dos pasos y llaves',
+        href: editSecurity().url,
+        icon: Lock,
+    },
+    {
+        name: 'settings-appearance',
+        title: 'Apariencia',
+        description: 'Alterna entre modo claro, oscuro o del sistema',
+        href: editAppearance().url,
+        icon: Palette,
+    },
+]);
+
 const activeRate = computed(() => {
     if (props.metrics.totalUsers === 0) {
         return 0;
@@ -150,247 +263,981 @@ const activeRate = computed(() => {
     );
 });
 
+const patientActiveRate = computed(() => {
+    if (props.clinicalMetrics.totalPatients === 0) {
+        return 0;
+    }
+
+    return Math.round(
+        (props.clinicalMetrics.activePatients /
+            props.clinicalMetrics.totalPatients) *
+            100,
+    );
+});
+
 const canAccessUsers = computed(() =>
     accessibleModules.value.includes('users'),
 );
+
+const canAccessAuditLogs = computed(() =>
+    accessibleModules.value.includes('audit-logs'),
+);
+
+const headerDescription = computed(() => {
+    const prefix = activeRoleName.value
+        ? `Sesión activa como ${activeRoleName.value} · `
+        : '';
+
+    if (props.dashboardMode === 'admin') {
+        return `${prefix}Resumen administrativo y trazabilidad de la plataforma`;
+    }
+
+    if (props.dashboardMode === 'clinical') {
+        return `${prefix}Seguimiento operativo de pacientes y cobertura del sistema`;
+    }
+
+    return `${prefix}Estado de tu cuenta y datos personales registrados`;
+});
+
+function progressBarClass(percent: number): string {
+    if (percent >= 100) {
+        return 'bg-emerald-500';
+    }
+
+    if (percent >= 40) {
+        return 'bg-primary';
+    }
+
+    return 'bg-amber-500';
+}
+
+function actionBadgeClass(action: string): string {
+    switch (action) {
+        case 'INSERT':
+            return 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300';
+        case 'UPDATE':
+            return 'bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300';
+        case 'DELETE':
+            return 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300';
+        default:
+            return 'bg-muted text-muted-foreground';
+    }
+}
 </script>
 
 <template>
-    <Head title="Panel Principal" />
-
     <div class="flex flex-1 flex-col gap-6 px-4 py-6 sm:px-6">
+        <Head title="Panel Principal" />
+
         <div
             class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"
         >
             <Heading
                 variant="page"
                 :title="`Hola, ${authUser?.name ?? 'Usuario'}`"
-                :description="
-                    activeRoleName
-                        ? `Sesión activa como ${activeRoleName} · Resumen general de la plataforma`
-                        : 'Resumen general de la plataforma'
-                "
+                :description="headerDescription"
             />
-            <Button v-if="canAccessUsers" as-child>
-                <Link href="/users">
-                    <Users class="size-4" />
-                    Gestionar usuarios
-                </Link>
-            </Button>
-        </div>
-
-        <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <div class="app-surface-card p-5">
-                <div class="flex items-center justify-between">
-                    <span class="text-xs font-medium text-muted-foreground">
-                        Usuarios registrados
-                    </span>
-                    <Users class="size-4 text-primary" />
-                </div>
-                <div class="mt-3 flex items-baseline gap-2">
-                    <span
-                        class="text-3xl font-semibold tracking-tight tabular-nums text-foreground"
-                    >
-                        {{ metrics.totalUsers }}
-                    </span>
-                    <span class="text-xs text-muted-foreground tabular-nums">
-                        {{ activeRate }}% activos
-                    </span>
-                </div>
-            </div>
-
-            <div class="app-surface-card p-5">
-                <div class="flex items-center justify-between">
-                    <span class="text-xs font-medium text-muted-foreground">
-                        Cuentas activas
-                    </span>
-                    <UserCheck class="size-4 text-primary" />
-                </div>
-                <div class="mt-3 flex items-baseline gap-2">
-                    <span
-                        class="text-3xl font-semibold tracking-tight tabular-nums text-foreground"
-                    >
-                        {{ metrics.activeUsers }}
-                    </span>
-                    <span class="text-xs text-muted-foreground">
-                        con acceso vigente
-                    </span>
-                </div>
-            </div>
-
-            <div class="app-surface-card p-5">
-                <div class="flex items-center justify-between">
-                    <span class="text-xs font-medium text-muted-foreground">
-                        Roles y módulos
-                    </span>
-                    <Shield class="size-4 text-primary" />
-                </div>
-                <div class="mt-3 flex items-baseline gap-2">
-                    <span
-                        class="text-3xl font-semibold tracking-tight tabular-nums text-foreground"
-                    >
-                        {{ metrics.totalRoles }}
-                    </span>
-                    <span class="text-xs text-muted-foreground tabular-nums">
-                        roles · {{ metrics.totalModules }} módulos
-                    </span>
-                </div>
-            </div>
-
-            <div class="app-surface-card p-5">
-                <div class="flex items-center justify-between">
-                    <span class="text-xs font-medium text-muted-foreground">
-                        Cobertura geográfica
-                    </span>
-                    <Map class="size-4 text-primary" />
-                </div>
-                <div class="mt-3 flex items-baseline gap-2">
-                    <span
-                        class="text-3xl font-semibold tracking-tight tabular-nums text-foreground"
-                    >
-                        {{ metrics.totalStates }}
-                    </span>
-                    <span class="text-xs text-muted-foreground tabular-nums">
-                        estados · {{ metrics.totalMunicipalities }} municipios
-                    </span>
-                </div>
-            </div>
-        </div>
-
-        <div class="grid gap-6 lg:grid-cols-12">
-            <section class="app-surface-card flex flex-col lg:col-span-8">
-                <div
-                    class="flex items-center justify-between border-b border-border px-5 py-4"
+            <div class="flex flex-wrap items-center gap-2">
+                <Button
+                    v-if="dashboardMode === 'admin' && canAccessAuditLogs"
+                    variant="outline"
+                    class="bg-card"
+                    as-child
                 >
-                    <div>
+                    <Link href="/audit-logs">
+                        <ClipboardList class="size-4" />
+                        Ver auditoría
+                    </Link>
+                </Button>
+                <Button v-if="canAccessUsers" as-child>
+                    <Link href="/users">
+                        <Users class="size-4" />
+                        Gestionar usuarios
+                    </Link>
+                </Button>
+                <Button
+                    v-else-if="dashboardMode === 'patient'"
+                    variant="outline"
+                    class="bg-card"
+                    as-child
+                >
+                    <Link :href="editProfile()">
+                        <UserCog class="size-4" />
+                        Configurar cuenta
+                    </Link>
+                </Button>
+            </div>
+        </div>
+
+        <!-- VISTA ADMINISTRATIVA (Superusuario / Administrador) -->
+        <template v-if="dashboardMode === 'admin'">
+            <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <div class="app-surface-card p-5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-medium text-muted-foreground">
+                            Usuarios registrados
+                        </span>
+                        <Users class="size-4 text-primary" />
+                    </div>
+                    <div class="mt-3 flex items-baseline gap-2">
+                        <span
+                            class="text-3xl font-semibold tracking-tight tabular-nums text-foreground"
+                        >
+                            {{ metrics.totalUsers }}
+                        </span>
+                        <span
+                            class="text-xs text-muted-foreground tabular-nums"
+                        >
+                            {{ activeRate }}% activos
+                        </span>
+                    </div>
+                </div>
+
+                <div class="app-surface-card p-5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-medium text-muted-foreground">
+                            Cuentas activas
+                        </span>
+                        <UserCheck class="size-4 text-primary" />
+                    </div>
+                    <div class="mt-3 flex items-baseline gap-2">
+                        <span
+                            class="text-3xl font-semibold tracking-tight tabular-nums text-foreground"
+                        >
+                            {{ metrics.activeUsers }}
+                        </span>
+                        <span class="text-xs text-muted-foreground">
+                            con acceso vigente
+                        </span>
+                    </div>
+                </div>
+
+                <div class="app-surface-card p-5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-medium text-muted-foreground">
+                            Roles y módulos
+                        </span>
+                        <Shield class="size-4 text-primary" />
+                    </div>
+                    <div class="mt-3 flex items-baseline gap-2">
+                        <span
+                            class="text-3xl font-semibold tracking-tight tabular-nums text-foreground"
+                        >
+                            {{ metrics.totalRoles }}
+                        </span>
+                        <span
+                            class="text-xs text-muted-foreground tabular-nums"
+                        >
+                            roles · {{ metrics.totalModules }} módulos
+                        </span>
+                    </div>
+                </div>
+
+                <div class="app-surface-card p-5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-medium text-muted-foreground">
+                            Eventos de auditoría
+                        </span>
+                        <ClipboardList class="size-4 text-primary" />
+                    </div>
+                    <div class="mt-3 flex items-baseline gap-2">
+                        <span
+                            class="text-3xl font-semibold tracking-tight tabular-nums text-foreground"
+                        >
+                            {{ metrics.totalAuditLogs }}
+                        </span>
+                        <span
+                            class="text-xs text-muted-foreground tabular-nums"
+                        >
+                            {{ metrics.todayAuditLogs }} hoy ·
+                            {{ metrics.totalStates }} estados
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid gap-6 lg:grid-cols-12">
+                <div class="flex flex-col gap-6 lg:col-span-8">
+                    <section class="app-surface-card flex flex-col">
+                        <div
+                            class="flex items-center justify-between border-b border-border px-5 py-4"
+                        >
+                            <div>
+                                <h2
+                                    class="text-base font-semibold tracking-tight text-foreground"
+                                >
+                                    Usuarios recientes
+                                </h2>
+                                <p class="text-xs text-muted-foreground">
+                                    Últimas cuentas incorporadas al sistema
+                                </p>
+                            </div>
+                            <Button
+                                v-if="canAccessUsers"
+                                variant="ghost"
+                                size="sm"
+                                as-child
+                            >
+                                <Link href="/users">
+                                    Ver todos
+                                    <ArrowUpRight class="size-3.5" />
+                                </Link>
+                            </Button>
+                        </div>
+
+                        <div class="divide-y divide-border">
+                            <div
+                                v-for="user in recentUsers"
+                                :key="user.id"
+                                class="flex items-center justify-between gap-4 px-5 py-3.5 transition-colors hover:bg-muted/40"
+                            >
+                                <div class="flex min-w-0 items-center gap-3">
+                                    <Avatar class="size-9 shrink-0">
+                                        <AvatarFallback
+                                            class="bg-primary/10 text-xs font-semibold text-primary"
+                                        >
+                                            {{ getInitials(user.name) }}
+                                        </AvatarFallback>
+                                    </Avatar>
+                                    <div class="min-w-0">
+                                        <p
+                                            class="truncate text-sm font-medium text-foreground"
+                                        >
+                                            {{ user.name }}
+                                        </p>
+                                        <p
+                                            class="truncate text-xs text-muted-foreground"
+                                        >
+                                            {{ user.email }}
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div class="flex shrink-0 items-center gap-2">
+                                    <span
+                                        v-for="role in user.roles.slice(0, 2)"
+                                        :key="role.slug"
+                                        class="role-badge hidden font-medium sm:inline-flex"
+                                        :class="resolveRoleBadgeClasses(role)"
+                                    >
+                                        {{ role.name }}
+                                    </span>
+                                    <span
+                                        v-if="user.status"
+                                        class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium"
+                                        :class="
+                                            user.statusColorClass ??
+                                            'bg-muted text-muted-foreground'
+                                        "
+                                    >
+                                        {{ user.statusLabel ?? user.status }}
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div
+                                v-if="recentUsers.length === 0"
+                                class="px-5 py-10 text-center text-sm text-muted-foreground"
+                            >
+                                Aún no hay usuarios registrados.
+                            </div>
+                        </div>
+                    </section>
+
+                    <section
+                        v-if="recentAuditLogs.length > 0"
+                        class="app-surface-card flex flex-col"
+                    >
+                        <div
+                            class="flex items-center justify-between border-b border-border px-5 py-4"
+                        >
+                            <div>
+                                <h2
+                                    class="text-base font-semibold tracking-tight text-foreground"
+                                >
+                                    Actividad reciente de auditoría
+                                </h2>
+                                <p class="text-xs text-muted-foreground">
+                                    Últimos eventos registrados automáticamente
+                                </p>
+                            </div>
+                            <Button
+                                v-if="canAccessAuditLogs"
+                                variant="ghost"
+                                size="sm"
+                                as-child
+                            >
+                                <Link href="/audit-logs">
+                                    Explorar registros
+                                    <ArrowUpRight class="size-3.5" />
+                                </Link>
+                            </Button>
+                        </div>
+
+                        <div class="divide-y divide-border">
+                            <div
+                                v-for="log in recentAuditLogs"
+                                :key="log.id"
+                                class="flex items-center justify-between gap-4 px-5 py-3 text-sm transition-colors hover:bg-muted/40"
+                            >
+                                <div class="flex min-w-0 items-center gap-3">
+                                    <span
+                                        class="inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] font-semibold"
+                                        :class="actionBadgeClass(log.action)"
+                                    >
+                                        {{ log.action }}
+                                    </span>
+                                    <div class="min-w-0">
+                                        <p
+                                            class="truncate font-medium text-foreground"
+                                        >
+                                            {{ log.targetResource }}
+                                        </p>
+                                        <p
+                                            class="truncate text-xs text-muted-foreground"
+                                        >
+                                            {{ log.userName }}
+                                            <template v-if="log.ipAddress">
+                                                · {{ log.ipAddress }}
+                                            </template>
+                                        </p>
+                                    </div>
+                                </div>
+                                <span
+                                    class="shrink-0 text-xs text-muted-foreground tabular-nums"
+                                >
+                                    {{ log.performedAt ?? '—' }}
+                                </span>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+
+                <section class="app-surface-card flex flex-col lg:col-span-4">
+                    <div class="border-b border-border px-5 py-4">
                         <h2
                             class="text-base font-semibold tracking-tight text-foreground"
                         >
-                            Usuarios recientes
+                            Accesos rápidos
                         </h2>
                         <p class="text-xs text-muted-foreground">
-                            Últimas cuentas incorporadas al sistema
+                            Módulos habilitados para tu rol actual
                         </p>
                     </div>
-                    <Button
-                        v-if="canAccessUsers"
-                        variant="ghost"
-                        size="sm"
-                        as-child
-                    >
-                        <Link href="/users">
-                            Ver todos
-                            <ArrowUpRight class="size-3.5" />
-                        </Link>
-                    </Button>
-                </div>
 
-                <div class="divide-y divide-border">
-                    <div
-                        v-for="user in recentUsers"
-                        :key="user.id"
-                        class="flex items-center justify-between gap-4 px-5 py-3.5 transition-colors hover:bg-muted/40"
-                    >
-                        <div class="flex min-w-0 items-center gap-3">
-                            <Avatar class="size-9 shrink-0">
-                                <AvatarFallback
-                                    class="bg-primary/10 text-xs font-semibold text-primary"
-                                >
-                                    {{ getInitials(user.name) }}
-                                </AvatarFallback>
-                            </Avatar>
-                            <div class="min-w-0">
+                    <div class="divide-y divide-border">
+                        <Link
+                            v-for="mod in quickModules"
+                            :key="mod.name"
+                            :href="mod.href"
+                            class="group flex items-center gap-3 px-5 py-3.5 transition-colors hover:bg-muted/40"
+                        >
+                            <span
+                                class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground"
+                            >
+                                <component :is="mod.icon" class="size-4" />
+                            </span>
+                            <div class="min-w-0 flex-1">
                                 <p
                                     class="truncate text-sm font-medium text-foreground"
                                 >
-                                    {{ user.name }}
+                                    {{ mod.title }}
                                 </p>
                                 <p
                                     class="truncate text-xs text-muted-foreground"
                                 >
-                                    {{ user.email }}
+                                    {{ mod.description }}
                                 </p>
+                            </div>
+                            <ArrowUpRight
+                                class="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground"
+                            />
+                        </Link>
+
+                        <div
+                            v-if="quickModules.length === 0"
+                            class="px-5 py-10 text-center text-sm text-muted-foreground"
+                        >
+                            No hay módulos asignados a tu rol.
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </template>
+
+        <!-- VISTA CLÍNICA / ASISTENCIAL (Doctor, Enfermería, Asistencial) -->
+        <template v-else-if="dashboardMode === 'clinical'">
+            <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <div class="app-surface-card p-5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-medium text-muted-foreground">
+                            Pacientes registrados
+                        </span>
+                        <Users class="size-4 text-primary" />
+                    </div>
+                    <div class="mt-3 flex items-baseline gap-2">
+                        <span
+                            class="text-3xl font-semibold tracking-tight tabular-nums text-foreground"
+                        >
+                            {{ clinicalMetrics.totalPatients }}
+                        </span>
+                        <span
+                            class="text-xs text-muted-foreground tabular-nums"
+                        >
+                            {{ patientActiveRate }}% activos
+                        </span>
+                    </div>
+                </div>
+
+                <div class="app-surface-card p-5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-medium text-muted-foreground">
+                            Pacientes activos
+                        </span>
+                        <UserCheck class="size-4 text-primary" />
+                    </div>
+                    <div class="mt-3 flex items-baseline gap-2">
+                        <span
+                            class="text-3xl font-semibold tracking-tight tabular-nums text-foreground"
+                        >
+                            {{ clinicalMetrics.activePatients }}
+                        </span>
+                        <span class="text-xs text-muted-foreground">
+                            habilitados en plataforma
+                        </span>
+                    </div>
+                </div>
+
+                <div class="app-surface-card p-5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-medium text-muted-foreground">
+                            Fichas con geolocalización
+                        </span>
+                        <Map class="size-4 text-primary" />
+                    </div>
+                    <div class="mt-3 flex items-baseline gap-2">
+                        <span
+                            class="text-3xl font-semibold tracking-tight tabular-nums text-foreground"
+                        >
+                            {{ clinicalMetrics.profilesWithLocation }}
+                        </span>
+                        <span
+                            class="text-xs text-muted-foreground tabular-nums"
+                        >
+                            de {{ clinicalMetrics.totalProfiles }} perfiles
+                        </span>
+                    </div>
+                </div>
+
+                <div class="app-surface-card p-5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-medium text-muted-foreground">
+                            Cobertura activa
+                        </span>
+                        <Activity class="size-4 text-primary" />
+                    </div>
+                    <div class="mt-3 flex items-baseline gap-2">
+                        <span
+                            class="text-3xl font-semibold tracking-tight tabular-nums text-foreground"
+                        >
+                            {{ clinicalMetrics.activeStates }}
+                        </span>
+                        <span
+                            class="text-xs text-muted-foreground tabular-nums"
+                        >
+                            estados · {{ clinicalMetrics.activeMunicipalities }}
+                            municipios
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid gap-6 lg:grid-cols-12">
+                <section class="app-surface-card flex flex-col lg:col-span-8">
+                    <div
+                        class="flex items-center justify-between border-b border-border px-5 py-4"
+                    >
+                        <div>
+                            <h2
+                                class="text-base font-semibold tracking-tight text-foreground"
+                            >
+                                Pacientes recientes
+                            </h2>
+                            <p class="text-xs text-muted-foreground">
+                                Últimas fichas de pacientes incorporadas al
+                                directorio
+                            </p>
+                        </div>
+                        <Button
+                            v-if="canAccessUsers"
+                            variant="ghost"
+                            size="sm"
+                            as-child
+                        >
+                            <Link href="/users">
+                                Abrir directorio
+                                <ArrowUpRight class="size-3.5" />
+                            </Link>
+                        </Button>
+                    </div>
+
+                    <div class="divide-y divide-border">
+                        <div
+                            v-for="patient in recentPatients"
+                            :key="patient.id"
+                            class="flex items-center justify-between gap-4 px-5 py-3.5 transition-colors hover:bg-muted/40"
+                        >
+                            <div class="flex min-w-0 items-center gap-3">
+                                <Avatar class="size-9 shrink-0">
+                                    <AvatarFallback
+                                        class="bg-primary/10 text-xs font-semibold text-primary"
+                                    >
+                                        {{ getInitials(patient.name) }}
+                                    </AvatarFallback>
+                                </Avatar>
+                                <div class="min-w-0">
+                                    <p
+                                        class="truncate text-sm font-medium text-foreground"
+                                    >
+                                        {{ patient.name }}
+                                    </p>
+                                    <p
+                                        class="truncate text-xs text-muted-foreground"
+                                    >
+                                        {{
+                                            patient.location ?? patient.email
+                                        }}
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div class="flex shrink-0 items-center gap-3">
+                                <div
+                                    class="hidden items-center gap-2 sm:flex"
+                                    :title="`Perfil ${patient.profileCompletion}% completo`"
+                                >
+                                    <div
+                                        class="h-1.5 w-16 overflow-hidden rounded-full bg-muted"
+                                    >
+                                        <div
+                                            class="h-full rounded-full"
+                                            :class="
+                                                progressBarClass(
+                                                    patient.profileCompletion,
+                                                )
+                                            "
+                                            :style="{
+                                                width: `${patient.profileCompletion}%`,
+                                            }"
+                                        />
+                                    </div>
+                                    <span
+                                        class="w-8 text-right text-xs text-muted-foreground tabular-nums"
+                                    >
+                                        {{ patient.profileCompletion }}%
+                                    </span>
+                                </div>
+                                <span
+                                    v-if="patient.status"
+                                    class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium"
+                                    :class="
+                                        patient.statusColorClass ??
+                                        'bg-muted text-muted-foreground'
+                                    "
+                                >
+                                    {{ patient.statusLabel ?? patient.status }}
+                                </span>
                             </div>
                         </div>
 
-                        <div class="flex shrink-0 items-center gap-2">
-                            <span
-                                v-for="role in user.roles.slice(0, 2)"
-                                :key="role.slug"
-                                class="role-badge hidden font-medium sm:inline-flex"
-                                :class="resolveRoleBadgeClasses(role)"
-                            >
-                                {{ role.name }}
-                            </span>
-                            <span
-                                v-if="user.status"
-                                class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium"
-                                :class="
-                                    user.statusColorClass ??
-                                    'bg-muted text-muted-foreground'
-                                "
-                            >
-                                {{ user.statusLabel ?? user.status }}
-                            </span>
-                        </div>
-                    </div>
-
-                    <div
-                        v-if="recentUsers.length === 0"
-                        class="px-5 py-10 text-center text-sm text-muted-foreground"
-                    >
-                        Aún no hay usuarios registrados.
-                    </div>
-                </div>
-            </section>
-
-            <section class="app-surface-card flex flex-col lg:col-span-4">
-                <div class="border-b border-border px-5 py-4">
-                    <h2
-                        class="text-base font-semibold tracking-tight text-foreground"
-                    >
-                        Accesos rápidos
-                    </h2>
-                    <p class="text-xs text-muted-foreground">
-                        Módulos habilitados para tu rol actual
-                    </p>
-                </div>
-
-                <div class="divide-y divide-border">
-                    <Link
-                        v-for="mod in quickModules"
-                        :key="mod.name"
-                        :href="mod.href"
-                        class="group flex items-center gap-3 px-5 py-3.5 transition-colors hover:bg-muted/40"
-                    >
-                        <span
-                            class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground"
+                        <div
+                            v-if="recentPatients.length === 0"
+                            class="px-5 py-10 text-center text-sm text-muted-foreground"
                         >
-                            <component :is="mod.icon" class="size-4" />
-                        </span>
-                        <div class="min-w-0 flex-1">
-                            <p
-                                class="truncate text-sm font-medium text-foreground"
-                            >
-                                {{ mod.title }}
-                            </p>
-                            <p class="truncate text-xs text-muted-foreground">
-                                {{ mod.description }}
-                            </p>
+                            Aún no hay pacientes registrados en el sistema.
                         </div>
-                        <ArrowUpRight
-                            class="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground"
-                        />
-                    </Link>
+                    </div>
+                </section>
 
-                    <div
-                        v-if="quickModules.length === 0"
-                        class="px-5 py-10 text-center text-sm text-muted-foreground"
-                    >
-                        No hay módulos asignados a tu rol.
+                <section class="app-surface-card flex flex-col lg:col-span-4">
+                    <div class="border-b border-border px-5 py-4">
+                        <h2
+                            class="text-base font-semibold tracking-tight text-foreground"
+                        >
+                            Accesos rápidos
+                        </h2>
+                        <p class="text-xs text-muted-foreground">
+                            Módulos disponibles y configuración de tu cuenta
+                        </p>
+                    </div>
+
+                    <div class="divide-y divide-border">
+                        <Link
+                            v-for="mod in quickModules"
+                            :key="mod.name"
+                            :href="mod.href"
+                            class="group flex items-center gap-3 px-5 py-3.5 transition-colors hover:bg-muted/40"
+                        >
+                            <span
+                                class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground"
+                            >
+                                <component :is="mod.icon" class="size-4" />
+                            </span>
+                            <div class="min-w-0 flex-1">
+                                <p
+                                    class="truncate text-sm font-medium text-foreground"
+                                >
+                                    {{ mod.title }}
+                                </p>
+                                <p
+                                    class="truncate text-xs text-muted-foreground"
+                                >
+                                    {{ mod.description }}
+                                </p>
+                            </div>
+                            <ArrowUpRight
+                                class="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground"
+                            />
+                        </Link>
+
+                        <Link
+                            v-for="shortcut in accountShortcuts"
+                            :key="shortcut.name"
+                            :href="shortcut.href"
+                            class="group flex items-center gap-3 px-5 py-3.5 transition-colors hover:bg-muted/40"
+                        >
+                            <span
+                                class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground transition-colors group-hover:bg-primary/10 group-hover:text-primary"
+                            >
+                                <component
+                                    :is="shortcut.icon"
+                                    class="size-4"
+                                />
+                            </span>
+                            <div class="min-w-0 flex-1">
+                                <p
+                                    class="truncate text-sm font-medium text-foreground"
+                                >
+                                    {{ shortcut.title }}
+                                </p>
+                                <p
+                                    class="truncate text-xs text-muted-foreground"
+                                >
+                                    {{ shortcut.description }}
+                                </p>
+                            </div>
+                            <ArrowUpRight
+                                class="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground"
+                            />
+                        </Link>
+                    </div>
+                </section>
+            </div>
+        </template>
+
+        <!-- VISTA PERSONAL (Paciente) -->
+        <template v-else-if="patientSummary">
+            <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <div class="app-surface-card p-5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-medium text-muted-foreground">
+                            Estado de tu cuenta
+                        </span>
+                        <UserCheck class="size-4 text-primary" />
+                    </div>
+                    <div class="mt-3 flex items-center gap-2">
+                        <span
+                            class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold"
+                            :class="patientSummary.statusColorClass"
+                        >
+                            {{ patientSummary.statusLabel }}
+                        </span>
+                        <span
+                            v-if="patientSummary.memberSince"
+                            class="text-xs text-muted-foreground tabular-nums"
+                        >
+                            Desde {{ patientSummary.memberSince }}
+                        </span>
                     </div>
                 </div>
-            </section>
-        </div>
+
+                <div class="app-surface-card p-5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-medium text-muted-foreground">
+                            Completitud de tu ficha
+                        </span>
+                        <Activity class="size-4 text-primary" />
+                    </div>
+                    <div class="mt-3 flex items-baseline gap-2">
+                        <span
+                            class="text-3xl font-semibold tracking-tight tabular-nums text-foreground"
+                        >
+                            {{ patientSummary.profileCompletion }}%
+                        </span>
+                        <span class="text-xs text-muted-foreground">
+                            {{
+                                patientSummary.profileCompletion === 100
+                                    ? 'datos completos'
+                                    : `${patientSummary.missingFields.length} campos pendientes`
+                            }}
+                        </span>
+                    </div>
+                </div>
+
+                <div class="app-surface-card p-5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-medium text-muted-foreground">
+                            Seguridad de acceso
+                        </span>
+                        <ShieldCheck class="size-4 text-primary" />
+                    </div>
+                    <div class="mt-3 flex items-baseline gap-2">
+                        <span
+                            class="text-3xl font-semibold tracking-tight text-foreground"
+                        >
+                            {{ patientSummary.twoFactorEnabled ? '2FA' : 'Estándar' }}
+                        </span>
+                        <span
+                            class="text-xs text-muted-foreground tabular-nums"
+                        >
+                            {{ patientSummary.passkeysCount }} llaves de acceso
+                        </span>
+                    </div>
+                </div>
+
+                <div class="app-surface-card p-5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-medium text-muted-foreground">
+                            Ubicación registrada
+                        </span>
+                        <MapPin class="size-4 text-primary" />
+                    </div>
+                    <div class="mt-3">
+                        <p
+                            class="truncate text-base font-semibold text-foreground"
+                        >
+                            {{
+                                patientSummary.profile?.location ??
+                                'Sin registrar'
+                            }}
+                        </p>
+                        <p class="mt-0.5 text-xs text-muted-foreground">
+                            {{
+                                patientSummary.emailVerified
+                                    ? 'Correo verificado'
+                                    : 'Verificación de correo pendiente'
+                            }}
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid gap-6 lg:grid-cols-12">
+                <section class="app-surface-card flex flex-col lg:col-span-8">
+                    <div
+                        class="flex items-center justify-between border-b border-border px-5 py-4"
+                    >
+                        <div>
+                            <h2
+                                class="text-base font-semibold tracking-tight text-foreground"
+                            >
+                                Resumen de tu perfil personal
+                            </h2>
+                            <p class="text-xs text-muted-foreground">
+                                Información vinculada a tu cuenta en MedicalApp
+                            </p>
+                        </div>
+                        <Button variant="ghost" size="sm" as-child>
+                            <Link :href="editProfile()">
+                                Editar cuenta
+                                <ArrowUpRight class="size-3.5" />
+                            </Link>
+                        </Button>
+                    </div>
+
+                    <div class="space-y-6 p-5">
+                        <div class="space-y-2">
+                            <div
+                                class="flex items-center justify-between text-xs"
+                            >
+                                <span class="font-medium text-foreground">
+                                    Progreso de ficha personal
+                                </span>
+                                <span
+                                    class="font-semibold text-foreground tabular-nums"
+                                >
+                                    {{ patientSummary.profileCompletion }}%
+                                </span>
+                            </div>
+                            <div
+                                class="h-2 w-full overflow-hidden rounded-full bg-muted"
+                            >
+                                <div
+                                    class="h-full rounded-full transition-[width] duration-200"
+                                    :class="
+                                        progressBarClass(
+                                            patientSummary.profileCompletion,
+                                        )
+                                    "
+                                    :style="{
+                                        width: `${patientSummary.profileCompletion}%`,
+                                    }"
+                                />
+                            </div>
+                        </div>
+
+                        <dl
+                            class="grid gap-4 text-sm sm:grid-cols-2"
+                        >
+                            <div class="rounded-lg border border-border/70 p-3.5">
+                                <dt class="text-xs text-muted-foreground">
+                                    Nombre completo
+                                </dt>
+                                <dd class="mt-1 font-medium text-foreground">
+                                    {{
+                                        patientSummary.profile?.fullName ||
+                                        authUser?.name ||
+                                        '—'
+                                    }}
+                                </dd>
+                            </div>
+                            <div class="rounded-lg border border-border/70 p-3.5">
+                                <dt class="text-xs text-muted-foreground">
+                                    Correo electrónico
+                                </dt>
+                                <dd class="mt-1 truncate font-medium text-foreground">
+                                    {{ authUser?.email ?? '—' }}
+                                </dd>
+                            </div>
+                            <div class="rounded-lg border border-border/70 p-3.5">
+                                <dt class="text-xs text-muted-foreground">
+                                    Documento de identidad
+                                </dt>
+                                <dd
+                                    class="mt-1 font-medium text-foreground tabular-nums"
+                                >
+                                    {{
+                                        patientSummary.profile?.document ??
+                                        'Sin registrar'
+                                    }}
+                                </dd>
+                            </div>
+                            <div class="rounded-lg border border-border/70 p-3.5">
+                                <dt class="text-xs text-muted-foreground">
+                                    Teléfono móvil
+                                </dt>
+                                <dd
+                                    class="mt-1 font-medium text-foreground tabular-nums"
+                                >
+                                    {{
+                                        patientSummary.profile?.phoneMobile ??
+                                        'Sin registrar'
+                                    }}
+                                </dd>
+                            </div>
+                            <div class="rounded-lg border border-border/70 p-3.5">
+                                <dt class="text-xs text-muted-foreground">
+                                    Fecha de nacimiento
+                                </dt>
+                                <dd
+                                    class="mt-1 font-medium text-foreground tabular-nums"
+                                >
+                                    {{
+                                        patientSummary.profile?.birthDate ??
+                                        'Sin registrar'
+                                    }}
+                                </dd>
+                            </div>
+                            <div class="rounded-lg border border-border/70 p-3.5">
+                                <dt class="text-xs text-muted-foreground">
+                                    Dirección registrada
+                                </dt>
+                                <dd class="mt-1 font-medium text-foreground">
+                                    {{
+                                        patientSummary.profile?.address ??
+                                        patientSummary.profile?.location ??
+                                        'Sin registrar'
+                                    }}
+                                </dd>
+                            </div>
+                        </dl>
+                    </div>
+                </section>
+
+                <section class="app-surface-card flex flex-col lg:col-span-4">
+                    <div class="border-b border-border px-5 py-4">
+                        <h2
+                            class="text-base font-semibold tracking-tight text-foreground"
+                        >
+                            Tu cuenta y accesos
+                        </h2>
+                        <p class="text-xs text-muted-foreground">
+                            Opciones disponibles para tu perfil
+                        </p>
+                    </div>
+
+                    <div class="divide-y divide-border">
+                        <Link
+                            v-for="mod in quickModules"
+                            :key="mod.name"
+                            :href="mod.href"
+                            class="group flex items-center gap-3 px-5 py-3.5 transition-colors hover:bg-muted/40"
+                        >
+                            <span
+                                class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground"
+                            >
+                                <component :is="mod.icon" class="size-4" />
+                            </span>
+                            <div class="min-w-0 flex-1">
+                                <p
+                                    class="truncate text-sm font-medium text-foreground"
+                                >
+                                    {{ mod.title }}
+                                </p>
+                                <p
+                                    class="truncate text-xs text-muted-foreground"
+                                >
+                                    {{ mod.description }}
+                                </p>
+                            </div>
+                            <ArrowUpRight
+                                class="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground"
+                            />
+                        </Link>
+
+                        <Link
+                            v-for="shortcut in accountShortcuts"
+                            :key="shortcut.name"
+                            :href="shortcut.href"
+                            class="group flex items-center gap-3 px-5 py-3.5 transition-colors hover:bg-muted/40"
+                        >
+                            <span
+                                class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground transition-colors group-hover:bg-primary/10 group-hover:text-primary"
+                            >
+                                <component
+                                    :is="shortcut.icon"
+                                    class="size-4"
+                                />
+                            </span>
+                            <div class="min-w-0 flex-1">
+                                <p
+                                    class="truncate text-sm font-medium text-foreground"
+                                >
+                                    {{ shortcut.title }}
+                                </p>
+                                <p
+                                    class="truncate text-xs text-muted-foreground"
+                                >
+                                    {{ shortcut.description }}
+                                </p>
+                            </div>
+                            <ArrowUpRight
+                                class="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground"
+                            />
+                        </Link>
+                    </div>
+                </section>
+            </div>
+        </template>
     </div>
 </template>

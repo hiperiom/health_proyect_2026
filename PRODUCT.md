@@ -46,7 +46,7 @@ A diferencia de sistemas administrativos genéricos o portales aislados para pac
 
 ## Brand Commitments
 
-- **Nombre oficial del producto**: **MedicalApp** *(nota: actualmente `.env` tiene `APP_NAME=HealthAgent` y varias vistas muestran `HealthAgent`; futuras actualizaciones deben alinear el nombre oficial a `MedicalApp`)*.
+- **Nombre oficial del producto**: **MedicalApp** *(unificado en `.env`, vistas, traducciones y documentación)*.
 - **Idioma y tono**: Español claro, directo y profesional orientado a personal clínico, administrativo y pacientes.
 - **Compromiso de seguridad y veracidad**: Nunca mostrar datos clínicos ficticios ni métricas inventadas en interfaces productivas.
 

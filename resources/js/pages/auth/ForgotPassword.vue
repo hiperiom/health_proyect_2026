@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Form, Head } from '@inertiajs/vue3';
+import { Mail } from '@lucide/vue';
 import InputError from '@/components/InputError.vue';
 import TextLink from '@/components/TextLink.vue';
 import { Button } from '@/components/ui/button';
@@ -14,7 +15,8 @@ defineOptions({
         title: 'Recuperar contraseña',
         description: 'Ingresa tu correo para recibir un enlace de restablecimiento',
         brandingTitle: 'Bienvenido a tu centro de salud digital',
-        brandingSubtitle: 'Gestiona tus citas, historial médico y seguimiento de salud todo en un solo lugar.',
+        brandingSubtitle:
+            'Gestiona usuarios, roles clínicos y el seguimiento asistencial desde una plataforma unificada.',
     },
 });
 
@@ -24,34 +26,31 @@ defineProps<{
 </script>
 
 <template>
-    <Head title="Forgot password" />
-
-    <div
-        v-if="status"
-        class="mb-4 text-center text-sm font-medium text-green-600 dark:text-green-400"
-    >
-        {{ status }}
-    </div>
-
     <div class="space-y-6">
+        <Head title="Recuperar contraseña" />
+
+        <div
+            v-if="status"
+            class="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-center text-sm font-medium text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/50 dark:text-emerald-300"
+        >
+            {{ status }}
+        </div>
+
         <Form v-bind="email.form()" v-slot="{ errors, processing }">
             <div class="grid gap-2">
-                <Label for="email" class="dark:text-slate-200">Correo electrónico</Label>
+                <Label for="email">Correo electrónico</Label>
                 <div class="relative">
-                    <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
-                        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <rect width="20" height="16" x="2" y="4" rx="2" />
-                            <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
-                        </svg>
-                    </span>
+                    <Mail
+                        class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                    />
                     <Input
                         id="email"
                         type="email"
                         name="email"
-                        autocomplete="off"
+                        autocomplete="email"
                         autofocus
-                        placeholder="tu@email.com"
-                        class="bg-slate-100 pl-10 dark:bg-slate-700 dark:text-slate-100"
+                        placeholder="tu@correo.com"
+                        class="pl-10"
                     />
                 </div>
                 <InputError :message="errors.email" />
@@ -59,7 +58,7 @@ defineProps<{
 
             <div class="my-6 flex items-center justify-start">
                 <Button
-                    class="w-full bg-teal-600 hover:bg-teal-500 dark:bg-teal-500 dark:hover:bg-teal-400"
+                    class="w-full"
                     :disabled="processing"
                     data-test="email-password-reset-link-button"
                 >
@@ -69,9 +68,12 @@ defineProps<{
             </div>
         </Form>
 
-        <div class="text-center text-sm text-slate-600 dark:text-slate-300">
+        <div class="text-center text-sm text-muted-foreground">
             <span>¿Ya recordaste tu contraseña? </span>
-            <TextLink :href="login()" class="text-teal-600 hover:text-teal-500 dark:text-teal-400">
+            <TextLink
+                :href="login()"
+                class="font-medium text-primary hover:text-primary/80"
+            >
                 Inicia sesión
             </TextLink>
         </div>
