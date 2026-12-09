@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
 import Heading from '@/components/Heading.vue';
+import PageTransition from '@/components/PageTransition.vue';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { useCurrentUrl } from '@/composables/useCurrentUrl';
@@ -67,9 +68,11 @@ const { isCurrentOrParentUrl } = useCurrentUrl();
             <Separator class="my-6 lg:hidden" />
 
             <div class="flex-1 md:max-w-2xl">
-                <section class="max-w-xl space-y-10">
-                    <slot />
-                </section>
+                <PageTransition :fill="false">
+                    <section class="max-w-xl space-y-10">
+                        <slot />
+                    </section>
+                </PageTransition>
             </div>
         </div>
     </div>

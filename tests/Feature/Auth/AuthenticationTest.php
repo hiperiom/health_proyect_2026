@@ -246,3 +246,50 @@ test('users are rate limited', function () {
 
     $response->assertTooManyRequests();
 });
+
+test('superuser is redirected to role selection on login and can choose any system role', function () {
+    $superuser = User::factory()->superusuario()->create([
+        'email' => 'super.selector@test.com',
+        'password' => 'password',
+    ]);
+
+    $doctorRole = Role::query()->firstOrCreate(
+        ['slug' => 'doctor'],
+        ['name' => 'Doctor']
+    );
+    Role::query()->firstOrCreate(
+        ['slug' => 'paciente'],
+        ['name' => 'Paciente']
+    );
+
+    $response = $this->post(route('login.store'), [
+        'email' => $superuser->email,
+        'password' => 'password',
+    ]);
+
+    $this->assertAuthenticated();
+    $response->assertRedirect(route('role.selection'));
+
+    $this->get(route('role.selection'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('auth/RoleSelect')
+            ->has('roles')
+        );
+
+    $this->post(route('role.selection.store'), [
+        'role_id' => $doctorRole->id,
+    ])->assertRedirect(route('dashboard'));
+
+    $freshSuperuser = $superuser->fresh();
+    expect($freshSuperuser->active_role_id)->toBe($doctorRole->id)
+        ->and($freshSuperuser->activeRole?->slug)->toBe('doctor');
+
+    $superuserRole = Role::query()->where('slug', Role::SUPERUSER_SLUG)->firstOrFail();
+
+    $this->post(route('switch-role'), [
+        'role_id' => $superuserRole->id,
+    ])->assertRedirect(route('dashboard'));
+
+    expect($superuser->fresh()->activeRole?->slug)->toBe(Role::SUPERUSER_SLUG);
+});

@@ -13,7 +13,7 @@ class LoginResponse implements LoginResponseContract
         /** @var User|null $user */
         $user = $request->user();
 
-        if ($user && $user->roles()->count() > 1) {
+        if ($user && $user->requiresRoleSelection()) {
             return redirect()->route('role.selection');
         }
 

@@ -249,4 +249,26 @@
     .status-switch-thumb {
         @apply inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform;
     }
+
+    /* Smooth GPU-composited page entrance transition */
+    .page-enter {
+        animation: page-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    }
+}
+
+@keyframes page-enter {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .page-enter {
+        animation: none;
+    }
 }

@@ -1,0 +1,257 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-09T01:14:00-04:00",
+  "title": "Design System: MedicalApp",
+  "extensions": {
+    "colorMeta": {
+      "clinical-teal": {
+        "role": "primary",
+        "displayName": "Clinical Teal",
+        "canonical": "hsl(173 58% 39%)",
+        "tonalRamp": [
+          "hsl(173 62% 16%)",
+          "hsl(173 62% 24%)",
+          "hsl(173 60% 32%)",
+          "hsl(173 58% 39%)",
+          "hsl(173 60% 48%)",
+          "hsl(173 58% 62%)",
+          "hsl(170 62% 82%)",
+          "hsl(168 65% 94%)"
+        ]
+      },
+      "cool-canvas": {
+        "role": "neutral",
+        "displayName": "Cool Canvas",
+        "canonical": "hsl(210 33% 97%)",
+        "tonalRamp": [
+          "hsl(222 47% 11%)",
+          "hsl(217 33% 16%)",
+          "hsl(217 28% 24%)",
+          "hsl(215 16% 45%)",
+          "hsl(215 18% 68%)",
+          "hsl(214 26% 84%)",
+          "hsl(210 30% 94%)",
+          "hsl(210 33% 97%)"
+        ]
+      },
+      "deep-slate-ink": {
+        "role": "neutral",
+        "displayName": "Deep Slate Ink",
+        "canonical": "hsl(222 47% 11%)",
+        "tonalRamp": [
+          "hsl(222 50% 8%)",
+          "hsl(222 47% 11%)",
+          "hsl(218 38% 18%)",
+          "hsl(217 28% 28%)",
+          "hsl(215 16% 45%)",
+          "hsl(215 16% 65%)",
+          "hsl(214 28% 89%)",
+          "hsl(210 40% 98%)"
+        ]
+      },
+      "clinical-crimson": {
+        "role": "semantic",
+        "displayName": "Clinical Crimson",
+        "canonical": "hsl(0 78% 54%)",
+        "tonalRamp": [
+          "hsl(0 75% 20%)",
+          "hsl(0 75% 32%)",
+          "hsl(0 76% 44%)",
+          "hsl(0 78% 54%)",
+          "hsl(0 82% 64%)",
+          "hsl(0 85% 76%)",
+          "hsl(0 86% 88%)",
+          "hsl(0 86% 96%)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display KPI",
+        "purpose": "Cifras KPI principales en el Panel Principal con tabular-nums."
+      },
+      "headline": {
+        "displayName": "Page Headline",
+        "purpose": "Único h1 de cada módulo administrativo o clínico."
+      },
+      "title": {
+        "displayName": "Section Title",
+        "purpose": "Encabezados de tarjetas, paneles laterales y diálogos."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Texto principal, tablas, botones y controles de formulario."
+      },
+      "label": {
+        "displayName": "Label & Table Header",
+        "purpose": "Cabeceras de tabla en mayúsculas, badges de rol y metadatos."
+      }
+    },
+    "shadows": [
+      {
+        "name": "surface-2xs",
+        "value": "0 1px 2px rgba(15, 23, 42, 0.04)",
+        "purpose": "Elevación mínima en tarjetas KPI y contenedores de tablas CRUD."
+      },
+      {
+        "name": "control-xs",
+        "value": "0 1px 2px rgba(15, 23, 42, 0.05)",
+        "purpose": "Definición táctil en inputs, checkboxes y botones outline."
+      },
+      {
+        "name": "overlay-md",
+        "value": "0 10px 25px rgba(15, 23, 42, 0.08)",
+        "purpose": "Menus desplegables, tooltips con Portal y diálogos."
+      },
+      {
+        "name": "role-card-active",
+        "value": "0 12px 32px rgba(20, 184, 166, 0.12)",
+        "purpose": "Elevación con brillo teal suave en tarjeta seleccionada de /role-selection."
+      }
+    ],
+    "motion": [
+      {
+        "name": "page-enter",
+        "value": "220ms cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "Entrada suave de página (opacity 0 -> 1, translateY 8px -> none) al cambiar de vista."
+      },
+      {
+        "name": "control-fast",
+        "value": "150ms cubic-bezier(0, 0, 0.2, 1)",
+        "purpose": "Hover, foco y respuesta táctil active:scale(0.98) en botones y controles."
+      },
+      {
+        "name": "progress-width",
+        "value": "200ms cubic-bezier(0, 0, 0.2, 1)",
+        "purpose": "Actualización suave del ancho de barras de completitud de perfil."
+      }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1280px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Acción principal de módulo o formulario (Nuevo usuario, Guardar, Continuar).",
+      "html": "<button type=\"button\" class=\"ds-btn-primary\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 12h14\"/><path d=\"M12 5v14\"/></svg><span>Nuevo usuario</span></button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 8px 16px; border: none; border-radius: 6px; background: var(--primary, hsl(173 58% 39%)); color: var(--primary-foreground, #fff); font-family: 'Instrument Sans', system-ui, sans-serif; font-size: 14px; font-weight: 500; cursor: pointer; transition: background-color 150ms ease-out, transform 150ms ease-out, box-shadow 150ms ease-out; } .ds-btn-primary:hover { filter: brightness(0.94); } .ds-btn-primary:active { transform: scale(0.98); } .ds-btn-primary:focus-visible { outline: none; box-shadow: 0 0 0 3px hsla(173, 58%, 39%, 0.4); }"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Acción secundaria contenida (Cancelar, Anterior/Siguiente, Recargar).",
+      "html": "<button type=\"button\" class=\"ds-btn-outline\">Cancelar</button>",
+      "css": ".ds-btn-outline { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 8px 16px; border: 1px solid var(--border, hsl(214 28% 89%)); border-radius: 6px; background: var(--card, #fff); color: var(--foreground, hsl(222 47% 11%)); font-family: 'Instrument Sans', system-ui, sans-serif; font-size: 14px; font-weight: 500; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05); cursor: pointer; transition: background-color 150ms ease-out, border-color 150ms ease-out, transform 150ms ease-out; } .ds-btn-outline:hover { background: var(--accent, hsl(210 33% 94%)); } .ds-btn-outline:active { transform: scale(0.98); } .ds-btn-outline:focus-visible { outline: none; border-color: var(--ring, hsl(173 58% 39%)); box-shadow: 0 0 0 3px hsla(173, 58%, 39%, 0.35); }"
+    },
+    {
+      "name": "Destructive Button",
+      "kind": "button",
+      "refersTo": "button-destructive",
+      "description": "Confirmación de eliminación irreversible dentro de diálogos.",
+      "html": "<button type=\"button\" class=\"ds-btn-destructive\">Eliminar</button>",
+      "css": ".ds-btn-destructive { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 8px 16px; border: none; border-radius: 6px; background: var(--destructive, hsl(0 78% 54%)); color: #fff; font-family: 'Instrument Sans', system-ui, sans-serif; font-size: 14px; font-weight: 500; cursor: pointer; transition: background-color 150ms ease-out, transform 150ms ease-out; } .ds-btn-destructive:hover { filter: brightness(0.92); } .ds-btn-destructive:active { transform: scale(0.98); } .ds-btn-destructive:focus-visible { outline: none; box-shadow: 0 0 0 3px hsla(0, 78%, 54%, 0.3); }"
+    },
+    {
+      "name": "Search Input",
+      "kind": "input",
+      "refersTo": "input-default",
+      "description": "Campo de búsqueda estándar en la barra superior de módulos CRUD.",
+      "html": "<div class=\"ds-search-wrap\"><svg class=\"ds-search-icon\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg><input type=\"search\" class=\"ds-input-search\" placeholder=\"Buscar por nombre o correo...\" /></div>",
+      "css": ".ds-search-wrap { position: relative; width: 256px; } .ds-search-icon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted-foreground, hsl(215 16% 45%)); pointer-events: none; } .ds-input-search { width: 100%; height: 36px; padding: 4px 12px 4px 32px; border: 1px solid var(--input, hsl(214 26% 84%)); border-radius: 6px; background: var(--card, #fff); color: var(--foreground, hsl(222 47% 11%)); font-family: 'Instrument Sans', system-ui, sans-serif; font-size: 14px; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05); transition: border-color 150ms ease-out, box-shadow 150ms ease-out; } .ds-input-search::placeholder { color: var(--muted-foreground, hsl(215 16% 45%)); } .ds-input-search:focus-visible { outline: none; border-color: var(--ring, hsl(173 58% 39%)); box-shadow: 0 0 0 3px hsla(173, 58%, 39%, 0.35); }"
+    },
+    {
+      "name": "Role Badge",
+      "kind": "chip",
+      "refersTo": "chip-role",
+      "description": "Píldora semántica de rol con ícono SVG alineado y soporte de modo oscuro.",
+      "html": "<span class=\"ds-role-badge\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 2v20\"/><path d=\"M5 12h14\"/></svg><span>Doctor</span></span>",
+      "css": ".ds-role-badge { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 9999px; border: 1px solid rgba(6, 95, 70, 0.15); background: #ecfdf5; color: #065f46; font-family: 'Instrument Sans', system-ui, sans-serif; font-size: 12px; font-weight: 600; line-height: 1.4; }"
+    },
+    {
+      "name": "Status Switch",
+      "kind": "custom",
+      "refersTo": "button-primary",
+      "description": "Interruptor de activación/desactivación de catálogos alineado al acento clínico.",
+      "html": "<div class=\"ds-switch-row\"><button type=\"button\" role=\"switch\" aria-checked=\"true\" class=\"ds-switch\"><span class=\"ds-switch-thumb\"></span></button><span class=\"ds-switch-label\">Activo</span></div>",
+      "css": ".ds-switch-row { display: inline-flex; align-items: center; gap: 8px; } .ds-switch { position: relative; display: inline-flex; align-items: center; width: 36px; height: 20px; border: none; border-radius: 9999px; background: var(--primary, hsl(173 58% 39%)); cursor: pointer; transition: background-color 150ms ease-out; } .ds-switch-thumb { width: 16px; height: 16px; border-radius: 9999px; background: #fff; transform: translateX(18px); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.2); transition: transform 150ms ease-out; } .ds-switch:focus-visible { outline: none; box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--ring, hsl(173 58% 39%)); } .ds-switch-label { font-family: 'Instrument Sans', system-ui, sans-serif; font-size: 12px; font-weight: 500; color: var(--primary, hsl(173 58% 39%)); }"
+    },
+    {
+      "name": "KPI Metric Card",
+      "kind": "card",
+      "refersTo": "card-surface",
+      "description": "Tarjeta de métrica operativa en el Panel Principal con cifras tabulares.",
+      "html": "<div class=\"ds-kpi-card\"><div class=\"ds-kpi-head\"><span>Usuarios registrados</span><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\"/><circle cx=\"9\" cy=\"7\" r=\"4\"/><path d=\"M22 21v-2a4 4 0 0 0-3-3.87\"/><path d=\"M16 3.13a4 4 0 0 1 0 7.75\"/></svg></div><div class=\"ds-kpi-body\"><span class=\"ds-kpi-value\">36</span><span class=\"ds-kpi-meta\">100% activos</span></div></div>",
+      "css": ".ds-kpi-card { width: 240px; padding: 20px; border: 1px solid var(--border, hsl(214 28% 89%)); border-radius: 12px; background: var(--card, #fff); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); font-family: 'Instrument Sans', system-ui, sans-serif; } .ds-kpi-head { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 500; color: var(--muted-foreground, hsl(215 16% 45%)); } .ds-kpi-head svg { color: var(--primary, hsl(173 58% 39%)); } .ds-kpi-body { display: flex; align-items: baseline; gap: 8px; margin-top: 12px; } .ds-kpi-value { font-size: 30px; font-weight: 600; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; color: var(--foreground, hsl(222 47% 11%)); } .ds-kpi-meta { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted-foreground, hsl(215 16% 45%)); }"
+    },
+    {
+      "name": "Sidebar Active Nav Item",
+      "kind": "nav",
+      "refersTo": "nav-item-active",
+      "description": "Elemento activo de navegación lateral con baño menta sutil e ícono de módulo.",
+      "html": "<a href=\"#\" class=\"ds-nav-item\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\"/><circle cx=\"9\" cy=\"7\" r=\"4\"/></svg><span>Usuarios</span></a>",
+      "css": ".ds-nav-item { display: inline-flex; align-items: center; gap: 8px; width: 220px; padding: 8px 10px; border-radius: 6px; background: var(--sidebar-accent, hsl(168 65% 94%)); color: var(--sidebar-accent-foreground, hsl(173 62% 28%)); font-family: 'Instrument Sans', system-ui, sans-serif; font-size: 14px; font-weight: 500; text-decoration: none; transition: background-color 150ms ease-out; } .ds-nav-item:hover { filter: brightness(0.97); } .ds-nav-item:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--sidebar-ring, hsl(173 58% 39%)); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "La Estación Clínica",
+    "overview": "MedicalApp adopta la estética de una estación de trabajo asistencial moderna: precisión serena, legibilidad inmediata y orden operativo sin ruido decorativo. Cada pantalla prioriza el escaneo veloz de datos clínicos y administrativos —usuarios, perfiles, roles, permisos y catálogos— sobre superficies blancas contenidas que descansan en un lienzo pizarra frío con bordes finos.\n\nEl color cumple exclusivamente una función de señalización. Un único acento verde azulado médico dirige la vista hacia la acción primaria, la ruta activa y los controles con foco, mientras el resto de la interfaz retrocede a una gama neutra fría coherente tanto en modo claro como en modo oscuro. Se rechazan explícitamente los rellenos decorativos (manchas difuminadas de fondo, gradientes arcoíris en métricas, alertas o notificaciones simuladas y botones sin función).",
+    "keyCharacteristics": [
+      "Un solo acento verde azulado clínico disciplinado (~10% del área visible) sobre neutros pizarra fríos.",
+      "Capas tonales silenciosas y bordes finos en reposo; sombras mínimas reservadas a estados interactivos, menús y diálogos.",
+      "Controles precisos y contenidos con foco nítido, micro-respuesta sutil al pulsar y transiciones de página suaves de 220 ms.",
+      "Estructura CRUD centralizada en resources/css/app.css para que todos los módulos compartan ritmo, densidad y alineación."
+    ],
+    "rules": [
+      {
+        "name": "The One Voice Rule",
+        "body": "El verde azulado clínico ocupa como máximo el ~10% de cualquier pantalla. Nunca se introducen verdes neón ni acentos secundarios competidores (como interruptores verdes junto a botones teal).",
+        "section": "colors"
+      },
+      {
+        "name": "The Semantic Token Rule",
+        "body": "Ningún módulo de aplicación ni componente de shell puede escribir literales bg-white, bg-slate-*, bg-neutral-* o bg-teal-* fuera de excepciones documentadas (como el lienzo fijo de /role-selection); todo debe pasar por los tokens CSS de resources/css/app.css.",
+        "section": "colors"
+      },
+      {
+        "name": "The Dark-Mode Parity Rule",
+        "body": "Todo badge o píldora con color de fondo almacenado en base de datos (como los roles) debe resolverse mediante resolveRoleBadgeClasses() para garantizar fondo translúcido oscuro y texto claro en modo oscuro; nunca pastillas blancas brillantes sobre superficies oscuras.",
+        "section": "colors"
+      },
+      {
+        "name": "The Single H1 Rule",
+        "body": "El encabezado superior (Header.vue) nunca renderiza un título estático h1 que compita con el módulo; muestra SidebarTrigger y breadcrumbs reales, cediendo la jerarquía h1 exclusivamente al título de la página activa.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Figures Rule",
+        "body": "Todo número dinámico, contador de resultados, porcentaje de completitud de perfil o cifra KPI debe llevar tabular-nums para evitar saltos horizontales al actualizarse.",
+        "section": "typography"
+      },
+      {
+        "name": "The Quiet Canvas Rule",
+        "body": "Las superficies descansan planas por defecto mediante contraste tonal (cool-canvas -> crisp-surface) y bordes de 1px (hairline-slate). Las sombras nunca sustituyen a la jerarquía de espacio ni se acumulan entre tarjetas anidadas.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do reutilizar las clases centralizadas .crud-*, .app-surface-card, .app-header-bar, .role-badge y .status-switch de resources/css/app.css en todos los módulos actuales y en los generados por make:crud.",
+      "Do mantener un único h1 por pantalla usando Heading variant=\"page\" y delegar la ubicación en el shell a los breadcrumbs del Header.",
+      "Do aplicar tabular-nums en todas las cifras, porcentajes y contadores de paginación, y validar w-full en todos los SelectTrigger dentro de formularios.",
+      "Do incluir aria-label en español en todo botón de solo ícono y id/name en todos los campos de búsqueda y formulario.",
+      "Do usar primitivos accesibles con Portal (Tooltip, Dialog, Sheet, DropdownMenu) en lugar de capas posicionadas manualmente dentro de contenedores overflow-auto."
+    ],
+    "donts": [
+      "Don't usar transition-all en controles interactivos; animar únicamente propiedades específicas (color, background-color, border-color, box-shadow, transform, opacity) por debajo de 250ms con ease-out.",
+      "Don't introducir gradientes arcoíris en barras de progreso, blobs difuminados decorativos en pantallas operativas ni literales bg-white/bg-slate-*/bg-neutral-* que rompan la paridad de modo oscuro.",
+      "Don't usar márgenes negativos compensatorios (-mx-1, mx-2) para alinear tablas o paginación ni estilos inline como style=\"color:red\".",
+      "Don't mostrar notificaciones médicas ficticias, botones OAuth sin ruta funcional ni métricas inventadas en interfaces activas."
+    ]
+  }
+}

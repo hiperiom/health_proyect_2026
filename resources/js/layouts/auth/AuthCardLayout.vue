@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
 import AppLogoIcon from '@/components/AppLogoIcon.vue';
+import PageTransition from '@/components/PageTransition.vue';
 import {
     Card,
     CardContent,
@@ -20,7 +21,7 @@ defineProps<{
     <div
         class="flex min-h-svh flex-col items-center justify-center gap-6 bg-muted p-6 md:p-10 dark:bg-slate-900"
     >
-        <div class="flex w-full max-w-md flex-col gap-6">
+        <div class="page-enter flex w-full max-w-md flex-col gap-6">
             <Link
                 :href="home()"
                 class="flex items-center gap-2 self-center font-medium"
@@ -41,7 +42,9 @@ defineProps<{
                         </CardDescription>
                     </CardHeader>
                     <CardContent class="px-10 py-8">
-                        <slot />
+                        <PageTransition :fill="false">
+                            <slot />
+                        </PageTransition>
                     </CardContent>
                 </Card>
             </div>

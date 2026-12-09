@@ -129,7 +129,7 @@ function goBack(): void {
             <div class="absolute -bottom-20 left-10 h-72 w-72 rounded-full bg-teal-200/40 blur-3xl dark:bg-teal-900/20" />
         </div>
 
-        <div class="relative z-10 flex w-full max-w-md flex-col items-center gap-6">
+        <div class="page-enter relative z-10 flex w-full max-w-md flex-col items-center gap-6">
             <Link
                 :href="home().url"
                 class="mb-1 flex h-11 w-11 items-center justify-center rounded-xl font-medium"

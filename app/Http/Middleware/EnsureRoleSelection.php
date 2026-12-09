@@ -17,7 +17,7 @@ class EnsureRoleSelection
     {
         $user = $request->user();
 
-        if ($user && $user->roles()->count() > 1 && $user->active_role_id === null) {
+        if ($user && $user->requiresRoleSelection() && $user->active_role_id === null) {
             if ($request->routeIs('role.selection') || $request->routeIs('role.selection.store')) {
                 return $next($request);
             }

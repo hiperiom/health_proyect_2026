@@ -18,9 +18,9 @@ class SwitchRoleController extends Controller
 
         $user = $request->user();
 
-        $role = Role::query()->findOrFail($request->input('role_id'));
+        $role = Role::query()->findOrFail($request->integer('role_id'));
 
-        if (! $user->roles()->where('role_id', $role->id)->exists()) {
+        if (! $user->canActAsRole($role->id)) {
             Inertia::flash('toast', [
                 'type' => 'error',
                 'message' => __('No estás autorizado para usar este rol.'),

@@ -116,12 +116,73 @@ class User extends Authenticatable implements PasskeyUser
     }
 
     /**
+     * Determine whether this user holds the superusuario role.
+     */
+    public function hasSuperuserRole(): bool
+    {
+        if ($this->relationLoaded('roles')) {
+            return $this->roles->contains('slug', Role::SUPERUSER_SLUG);
+        }
+
+        return $this->roles()->where('slug', Role::SUPERUSER_SLUG)->exists();
+    }
+
+    /**
+     * Return all roles this user is allowed to enter or switch into.
+     *
+     * Superusers can choose any role registered in the system; regular
+     * users can only choose among their directly assigned roles.
+     *
+     * @return Collection<int, Role>
+     */
+    public function selectableRoles(): Collection
+    {
+        if ($this->hasSuperuserRole()) {
+            return Role::query()
+                ->orderBy('id')
+                ->get(['id', 'name', 'slug', 'color_class', 'text_class', 'icon_svg']);
+        }
+
+        return $this->roles()
+            ->orderBy('roles.id')
+            ->get(['roles.id', 'roles.name', 'roles.slug', 'roles.color_class', 'roles.text_class', 'roles.icon_svg']);
+    }
+
+    /**
+     * Determine whether this user is authorized to activate the given role.
+     */
+    public function canActAsRole(int $roleId): bool
+    {
+        if ($this->hasSuperuserRole()) {
+            return Role::query()->whereKey($roleId)->exists();
+        }
+
+        return $this->roles()->where('roles.id', $roleId)->exists();
+    }
+
+    /**
+     * Determine whether this user should be prompted to pick a role on login.
+     */
+    public function requiresRoleSelection(): bool
+    {
+        return $this->selectableRoles()->count() > 1;
+    }
+
+    /**
      * Get the user's active role.
      */
     public function getActiveRoleAttribute(): ?Role
     {
         if ($this->active_role_id !== null) {
-            return $this->roles->firstWhere('id', $this->active_role_id);
+            $assigned = $this->roles->firstWhere('id', $this->active_role_id);
+
+            if ($assigned !== null) {
+                return $assigned;
+            }
+
+            if ($this->hasSuperuserRole()) {
+                return Role::query()->find($this->active_role_id);
+            }
         }
 
         return $this->primaryRole();

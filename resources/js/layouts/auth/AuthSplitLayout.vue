@@ -2,6 +2,7 @@
 import { Link, usePage } from '@inertiajs/vue3';
 import { Calendar, HeartPulse, Users } from '@lucide/vue';
 import AppLogoIcon from '@/components/AppLogoIcon.vue';
+import PageTransition from '@/components/PageTransition.vue';
 import { home } from '@/routes';
 
 const page = usePage();
@@ -21,7 +22,7 @@ defineProps<{
             class="relative z-10 flex min-h-dvh items-center justify-center p-4 sm:p-6 lg:p-8"
         >
             <div
-                class="flex w-full max-w-4xl overflow-hidden rounded-2xl border border-border bg-card shadow-lg"
+                class="page-enter flex w-full max-w-4xl overflow-hidden rounded-2xl border border-border bg-card shadow-lg"
             >
                 <div
                     class="hidden w-5/12 flex-col justify-between bg-primary p-10 text-primary-foreground lg:flex"
@@ -75,36 +76,38 @@ defineProps<{
                 </div>
 
                 <div class="w-full bg-card p-8 sm:p-10 lg:w-7/12">
-                    <div
-                        class="mx-auto flex w-full max-w-sm flex-col justify-center"
-                    >
-                        <div class="mb-6 flex items-center gap-2.5 lg:hidden">
-                            <span
-                                class="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground"
-                            >
-                                <AppLogoIcon class="size-4" />
-                            </span>
-                            <span
-                                class="text-base font-semibold tracking-tight text-foreground"
-                            >
-                                {{ name }}
-                            </span>
+                    <PageTransition :fill="false">
+                        <div
+                            class="mx-auto flex w-full max-w-sm flex-col justify-center"
+                        >
+                            <div class="mb-6 flex items-center gap-2.5 lg:hidden">
+                                <span
+                                    class="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground"
+                                >
+                                    <AppLogoIcon class="size-4" />
+                                </span>
+                                <span
+                                    class="text-base font-semibold tracking-tight text-foreground"
+                                >
+                                    {{ name }}
+                                </span>
+                            </div>
+                            <div v-if="title" class="mb-6 space-y-1">
+                                <h1
+                                    class="text-2xl font-semibold tracking-tight text-foreground"
+                                >
+                                    {{ title }}
+                                </h1>
+                                <p
+                                    v-if="description"
+                                    class="text-sm text-muted-foreground"
+                                >
+                                    {{ description }}
+                                </p>
+                            </div>
+                            <slot />
                         </div>
-                        <div v-if="title" class="mb-6 space-y-1">
-                            <h1
-                                class="text-2xl font-semibold tracking-tight text-foreground"
-                            >
-                                {{ title }}
-                            </h1>
-                            <p
-                                v-if="description"
-                                class="text-sm text-muted-foreground"
-                            >
-                                {{ description }}
-                            </p>
-                        </div>
-                        <slot />
-                    </div>
+                    </PageTransition>
                 </div>
             </div>
         </div>

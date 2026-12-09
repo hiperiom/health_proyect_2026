@@ -10,6 +10,20 @@ use Inertia\Response;
 
 class RoleSelectionController extends Controller
 {
+    /**
+     * Canonical visual ordering for built-in clinical/admin roles.
+     *
+     * @var list<string>
+     */
+    private const ROLE_DISPLAY_ORDER = [
+        'paciente',
+        'doctor',
+        'enfermeria',
+        'asistencial',
+        'administrador',
+        'superusuario',
+    ];
+
     public function index(Request $request): Response|RedirectResponse
     {
         $user = $request->user();
@@ -18,7 +32,13 @@ class RoleSelectionController extends Controller
             return to_route('login');
         }
 
-        $roles = $user->roles()->get(['id', 'name', 'slug', 'color_class', 'text_class', 'icon_svg']);
+        $roles = $user->selectableRoles()
+            ->sortBy(function (Role $role): int {
+                $position = array_search($role->slug, self::ROLE_DISPLAY_ORDER, true);
+
+                return $position === false ? 999 + $role->id : $position;
+            })
+            ->values();
 
         if ($roles->count() <= 1) {
             if ($roles->count() === 1) {
@@ -29,7 +49,7 @@ class RoleSelectionController extends Controller
         }
 
         return Inertia::render('auth/RoleSelect', [
-            'roles' => $roles->map(fn ($role) => [
+            'roles' => $roles->map(fn (Role $role): array => [
                 'id' => $role->id,
                 'name' => $role->name,
                 'slug' => $role->slug,
@@ -53,9 +73,9 @@ class RoleSelectionController extends Controller
             return to_route('login');
         }
 
-        $role = Role::query()->findOrFail($request->input('role_id'));
+        $role = Role::query()->findOrFail($request->integer('role_id'));
 
-        if (! $user->roles()->where('role_id', $role->id)->exists()) {
+        if (! $user->canActAsRole($role->id)) {
             Inertia::flash('toast', [
                 'type' => 'error',
                 'message' => __('No estás autorizado para usar este rol.'),

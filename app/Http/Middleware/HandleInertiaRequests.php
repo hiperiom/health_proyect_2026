@@ -195,7 +195,7 @@ class HandleInertiaRequests extends Middleware
         /** @var User|null $user */
         $user = $request->user();
 
-        $roles = $user?->roles()->get(['id', 'name', 'slug', 'color_class', 'text_class', 'icon_svg'])->map(fn ($role) => [
+        $roles = $user?->selectableRoles()->map(fn (Role $role): array => [
             'id' => $role->id,
             'name' => $role->name,
             'slug' => $role->slug,
