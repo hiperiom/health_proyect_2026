@@ -208,6 +208,7 @@ const MODULE_ICONS: Record<string, Component> = {
     'audit-logs': ClipboardList,
     'medical-specialties': Stethoscope,
     doctors: UserCheck,
+    nurses: Activity,
 };
 
 const MODULE_DESCRIPTIONS: Record<string, string> = {
@@ -221,6 +222,7 @@ const MODULE_DESCRIPTIONS: Record<string, string> = {
     'audit-logs': 'Registro de actividad y trazabilidad del sistema',
     'medical-specialties': 'Catálogo jerárquico de especialidades clínicas',
     doctors: 'Directorio médico, especialidades, títulos y firma digital',
+    nurses: 'Personal de enfermería, colegiatura, área, turno y certificación BLS',
 };
 
 const quickModules = computed(() =>

@@ -1,0 +1,405 @@
+<?php
+
+namespace App\Services\Nurse;
+
+use App\Contracts\GeoCatalogCacheInterface;
+use App\Contracts\NurseServiceInterface;
+use App\Enums\NursingArea;
+use App\Enums\NursingLevel;
+use App\Enums\WorkShift;
+use App\Models\Nurse;
+use App\Models\Role;
+use App\Models\User;
+use App\Models\UsersProfile;
+use App\Notifications\UserCreatedTemporaryPassword;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+
+class NurseService implements NurseServiceInterface
+{
+    public function __construct(
+        protected GeoCatalogCacheInterface $geoCache,
+    ) {}
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return LengthAwarePaginator<int, Nurse>
+     */
+    public function getList(array $filters): LengthAwarePaginator
+    {
+        $query = Nurse::query()->with([
+            'user.usersProfile.state:id,name',
+            'user.usersProfile.municipality:id,name',
+            'user.usersProfile.parish:id,name',
+        ]);
+
+        if (! empty($filters['search'])) {
+            $search = trim((string) $filters['search']);
+            $like = "%{$search}%";
+
+            $query->where(function ($builder) use ($like): void {
+                $builder
+                    ->where('license_number', 'like', $like)
+                    ->orWhere('emergency_contact_name', 'like', $like)
+                    ->orWhereHas('user', function ($userQuery) use ($like): void {
+                        $userQuery
+                            ->where('name', 'like', $like)
+                            ->orWhere('email', 'like', $like)
+                            ->orWhereHas('usersProfile', function ($profileQuery) use ($like): void {
+                                $profileQuery
+                                    ->where('dni', 'like', $like)
+                                    ->orWhere('first_name', 'like', $like)
+                                    ->orWhere('last_name', 'like', $like);
+                            });
+                    });
+            });
+        }
+
+        if (! empty($filters['nursing_level']) && NursingLevel::tryFrom((string) $filters['nursing_level']) !== null) {
+            $query->where('nursing_level', (string) $filters['nursing_level']);
+        }
+
+        if (! empty($filters['service_area']) && NursingArea::tryFrom((string) $filters['service_area']) !== null) {
+            $query->where('service_area', (string) $filters['service_area']);
+        }
+
+        if (! empty($filters['shift']) && WorkShift::tryFrom((string) $filters['shift']) !== null) {
+            $query->where('shift', (string) $filters['shift']);
+        }
+
+        if (($filters['status'] ?? null) === 'active') {
+            $query->where('is_active', true);
+        } elseif (($filters['status'] ?? null) === 'inactive') {
+            $query->where('is_active', false);
+        }
+
+        $perPage = (int) ($filters['per_page'] ?? 10);
+        if (! in_array($perPage, [10, 25, 50, 100], true)) {
+            $perPage = 10;
+        }
+
+        return $query
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->paginate($perPage)
+            ->withQueryString();
+    }
+
+    /**
+     * @return array{
+     *     status: 'available'|'already_nurse'|'not_found',
+     *     user: array<string, mixed>|null,
+     * }
+     */
+    public function findLinkableUserByEmail(string $email): array
+    {
+        $normalized = strtolower(trim($email));
+
+        $user = User::query()
+            ->whereRaw('LOWER(email) = ?', [$normalized])
+            ->with(['usersProfile', 'nurse'])
+            ->first();
+
+        if ($user === null) {
+            return [
+                'status' => 'not_found',
+                'user' => null,
+            ];
+        }
+
+        if ($user->nurse !== null) {
+            return [
+                'status' => 'already_nurse',
+                'user' => [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'email' => $user->email,
+                ],
+            ];
+        }
+
+        $profile = $user->usersProfile->first();
+
+        return [
+            'status' => 'available',
+            'user' => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'status' => $user->status?->value ?? 'active',
+                'photoUrl' => $profile?->photo_url,
+                'firstName' => $profile?->first_name ?? '',
+                'lastName' => $profile?->last_name ?? '',
+                'nacionality' => $profile?->nacionality?->value ?? 'V',
+                'dni' => $profile?->dni ?? '',
+                'birthDate' => $profile?->birth_date?->toDateString() ?? '',
+                'gender' => $profile?->gender?->value ?? 'M',
+                'phoneMobile' => $profile?->phone_mobile ?? '',
+                'phoneLandline' => $profile?->phone_landline ?? '',
+                'stateId' => $profile?->state_id,
+                'municipalityId' => $profile?->municipality_id,
+                'parishId' => $profile?->parish_id,
+                'address' => $profile?->address ?? '',
+            ],
+        ];
+    }
+
+    /**
+     * @return list<array{id: int, name: string}>
+     */
+    public function getStateOptions(): array
+    {
+        return $this->geoCache->activeStates();
+    }
+
+    /**
+     * @return list<array{id: int, name: string, state_id: int|null}>
+     */
+    public function getMunicipalityOptions(): array
+    {
+        return $this->geoCache->activeMunicipalities();
+    }
+
+    /**
+     * @return list<array{id: int, name: string, municipality_id: int}>
+     */
+    public function getParishOptions(): array
+    {
+        return $this->geoCache->activeParishes();
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array{nurse: Nurse, temporaryPassword: string|null}
+     */
+    public function store(array $data, ?UploadedFile $photo = null): array
+    {
+        $data = $this->normalizeLocation($data);
+
+        return DB::transaction(function () use ($data, $photo): array {
+            $temporaryPassword = null;
+            $fullName = trim($data['first_name'].' '.$data['last_name']);
+            $nurseRole = Role::query()->firstOrCreate(
+                ['slug' => 'enfermeria'],
+                ['name' => 'Enfermería']
+            );
+
+            if (! empty($data['existing_user_id'])) {
+                /** @var User $user */
+                $user = User::query()->findOrFail((int) $data['existing_user_id']);
+                $user->update([
+                    'name' => $fullName,
+                    'email' => $data['email'],
+                    'status' => $data['status'],
+                ]);
+                $user->roles()->syncWithoutDetaching([$nurseRole->id]);
+            } else {
+                $temporaryPassword = Str::password(16);
+                $user = User::query()->create([
+                    'name' => $fullName,
+                    'email' => $data['email'],
+                    'status' => $data['status'],
+                    'password' => $temporaryPassword,
+                    'password_updated' => false,
+                ]);
+                $user->roles()->sync([$nurseRole->id]);
+            }
+
+            $profile = $this->upsertProfile($user, $data);
+
+            if ($photo !== null) {
+                $this->storeProfilePhoto($profile, $photo);
+            }
+
+            $nurseAttributes = [
+                'license_number' => $data['license_number'] ?? null,
+                'nursing_level' => $data['nursing_level'],
+                'service_area' => $data['service_area'] ?? null,
+                'shift' => $data['shift'] ?? null,
+                'hire_date' => $data['hire_date'] ?? null,
+                'has_bls_certification' => array_key_exists('has_bls_certification', $data)
+                    ? (bool) $data['has_bls_certification']
+                    : false,
+                'emergency_contact_name' => $data['emergency_contact_name'] ?? null,
+                'emergency_contact_phone' => $data['emergency_contact_phone'] ?? null,
+                'shift_notes' => $data['shift_notes'] ?? null,
+                'is_active' => array_key_exists('is_active', $data) ? (bool) $data['is_active'] : true,
+            ];
+
+            /** @var Nurse|null $trashed */
+            $trashed = Nurse::withTrashed()
+                ->where('user_id', $user->id)
+                ->first();
+
+            if ($trashed !== null && $trashed->trashed()) {
+                $trashed->restore();
+                $trashed->update(array_merge($nurseAttributes, [
+                    'created_by_user_id' => $trashed->created_by_user_id ?? auth()->id(),
+                ]));
+                $nurse = $trashed;
+            } else {
+                $nurse = Nurse::query()->create(array_merge($nurseAttributes, [
+                    'user_id' => $user->id,
+                    'created_by_user_id' => auth()->id(),
+                ]));
+            }
+
+            if ($temporaryPassword !== null) {
+                $user->notify(new UserCreatedTemporaryPassword($temporaryPassword));
+            }
+
+            return [
+                'nurse' => $nurse->refresh(),
+                'temporaryPassword' => $temporaryPassword,
+            ];
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function update(
+        Nurse $nurse,
+        array $data,
+        ?UploadedFile $photo = null,
+        bool $removePhoto = false,
+    ): Nurse {
+        $data = $this->normalizeLocation($data);
+
+        return DB::transaction(function () use ($nurse, $data, $photo, $removePhoto): Nurse {
+            $user = $nurse->user;
+            $fullName = trim($data['first_name'].' '.$data['last_name']);
+
+            $user->update([
+                'name' => $fullName,
+                'email' => $data['email'],
+                'status' => $data['status'],
+            ]);
+
+            $profile = $this->upsertProfile($user, $data);
+
+            if ($photo !== null) {
+                $this->storeProfilePhoto($profile, $photo);
+            } elseif ($removePhoto) {
+                $this->deleteProfilePhoto($profile);
+                $profile->update(['photo_path' => null]);
+            }
+
+            $payload = [
+                'license_number' => $data['license_number'] ?? null,
+                'nursing_level' => $data['nursing_level'],
+                'service_area' => $data['service_area'] ?? null,
+                'shift' => $data['shift'] ?? null,
+                'hire_date' => $data['hire_date'] ?? null,
+                'emergency_contact_name' => $data['emergency_contact_name'] ?? null,
+                'emergency_contact_phone' => $data['emergency_contact_phone'] ?? null,
+                'shift_notes' => $data['shift_notes'] ?? null,
+            ];
+
+            if (array_key_exists('has_bls_certification', $data)) {
+                $payload['has_bls_certification'] = (bool) $data['has_bls_certification'];
+            }
+
+            if (array_key_exists('is_active', $data)) {
+                $payload['is_active'] = (bool) $data['is_active'];
+            }
+
+            $nurse->update($payload);
+
+            return $nurse->refresh();
+        });
+    }
+
+    public function toggleActive(Nurse $nurse): Nurse
+    {
+        $nurse->update(['is_active' => ! $nurse->is_active]);
+
+        return $nurse->refresh();
+    }
+
+    public function destroy(Nurse $nurse): bool
+    {
+        return (bool) $nurse->delete();
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    protected function normalizeLocation(array $data): array
+    {
+        foreach (['state_id', 'municipality_id', 'parish_id'] as $field) {
+            if (array_key_exists($field, $data)) {
+                $data[$field] = ($data[$field] === '' || $data[$field] === null) ? null : (int) $data[$field];
+            }
+        }
+
+        if (($data['state_id'] ?? null) === null) {
+            $data['municipality_id'] = null;
+            $data['parish_id'] = null;
+        } elseif (($data['municipality_id'] ?? null) === null) {
+            $data['parish_id'] = null;
+        }
+
+        return $data;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    protected function upsertProfile(User $user, array $data): UsersProfile
+    {
+        $profileData = [
+            'first_name' => $data['first_name'],
+            'last_name' => $data['last_name'],
+            'nacionality' => $data['nacionality'],
+            'dni' => $data['dni'],
+            'birth_date' => $data['birth_date'],
+            'gender' => $data['gender'],
+            'phone_mobile' => $data['phone_mobile'],
+            'phone_landline' => $data['phone_landline'] ?? null,
+            'state_id' => $data['state_id'] ?? null,
+            'municipality_id' => $data['municipality_id'] ?? null,
+            'parish_id' => $data['parish_id'] ?? null,
+            'address' => $data['address'] ?? null,
+        ];
+
+        $profile = $user->usersProfile()->first();
+
+        if ($profile === null) {
+            return UsersProfile::query()->create(array_merge($profileData, [
+                'user_id' => $user->id,
+                'created_by_user_id' => auth()->id(),
+            ]));
+        }
+
+        $profile->update($profileData);
+
+        return $profile->refresh();
+    }
+
+    protected function storeProfilePhoto(UsersProfile $profile, UploadedFile $photo): void
+    {
+        $this->deleteProfilePhoto($profile);
+
+        $extension = strtolower($photo->getClientOriginalExtension() ?: 'jpg');
+        $filename = sprintf('%s-%s.%s', $profile->id, (string) Str::ulid(), $extension);
+        $path = $photo->storeAs(
+            "users-profiles/photos/{$profile->id}",
+            $filename,
+            'public',
+        );
+
+        $profile->update(['photo_path' => $path]);
+    }
+
+    protected function deleteProfilePhoto(UsersProfile $profile): void
+    {
+        if ($profile->photo_path && Storage::disk('public')->exists($profile->photo_path)) {
+            Storage::disk('public')->delete($profile->photo_path);
+        }
+    }
+}

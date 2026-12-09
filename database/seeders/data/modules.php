@@ -21,4 +21,5 @@ return [
     ['name' => 'medical-specialties', 'display_name' => 'Especialidades Médicas', 'description' => 'Gestión y administración de Especialidades Médicas.'],
     ['name' => 'parishes', 'display_name' => 'Parroquias', 'description' => 'Gestión y administración de Parroquias.'],
     ['name' => 'doctors', 'display_name' => 'Doctores', 'description' => 'Gestión integral de doctores, especialidades médicas, títulos profesionales y firma digital.'],
+    ['name' => 'nurses', 'display_name' => 'Enfermería', 'description' => 'Gestión del personal de enfermería, acreditación, áreas de servicio y turnos.'],
 ];

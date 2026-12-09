@@ -127,6 +127,16 @@ class User extends Authenticatable implements PasskeyUser
     }
 
     /**
+     * The nurse profile linked to this user account, if any.
+     *
+     * @return HasOne<Nurse, $this>
+     */
+    public function nurse(): HasOne
+    {
+        return $this->hasOne(Nurse::class);
+    }
+
+    /**
      * Determine whether this user holds the superusuario role.
      */
     public function hasSuperuserRole(): bool
@@ -271,7 +281,8 @@ class User extends Authenticatable implements PasskeyUser
         return match ($roleSlug) {
             'paciente' => $this->usersProfile()->exists(),
             'doctor' => $this->doctor()->exists() || $this->createdUsersProfiles()->exists(),
-            'enfermeria', 'asistencial' => $this->createdUsersProfiles()->exists(),
+            'enfermeria' => $this->nurse()->exists() || $this->createdUsersProfiles()->exists(),
+            'asistencial' => $this->createdUsersProfiles()->exists(),
             'superusuario', 'administrador' => true,
             default => false,
         };

@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Storage;
  * @property int $id
  * @property int $user_id
  * @property string|null $license_number
+ * @property Carbon|null $hire_date
  * @property string|null $bio
  * @property string|null $signature_path
  * @property string|null $stamp_path
@@ -37,6 +38,7 @@ use Illuminate\Support\Facades\Storage;
 #[Fillable([
     'user_id',
     'license_number',
+    'hire_date',
     'bio',
     'signature_path',
     'stamp_path',
@@ -55,6 +57,7 @@ class Doctor extends Model
     {
         return [
             'user_id' => 'integer',
+            'hire_date' => 'date',
             'is_active' => 'boolean',
             'created_by_user_id' => 'integer',
         ];

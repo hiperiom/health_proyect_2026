@@ -240,6 +240,7 @@ class DoctorService implements DoctorServiceInterface
                 $trashed->restore();
                 $trashed->update([
                     'license_number' => $data['license_number'] ?? null,
+                    'hire_date' => $data['hire_date'] ?? null,
                     'bio' => $data['bio'] ?? null,
                     'is_active' => array_key_exists('is_active', $data) ? (bool) $data['is_active'] : true,
                     'created_by_user_id' => $trashed->created_by_user_id ?? auth()->id(),
@@ -249,6 +250,7 @@ class DoctorService implements DoctorServiceInterface
                 $doctor = Doctor::query()->create([
                     'user_id' => $user->id,
                     'license_number' => $data['license_number'] ?? null,
+                    'hire_date' => $data['hire_date'] ?? null,
                     'bio' => $data['bio'] ?? null,
                     'is_active' => array_key_exists('is_active', $data) ? (bool) $data['is_active'] : true,
                     'created_by_user_id' => auth()->id(),
@@ -313,6 +315,7 @@ class DoctorService implements DoctorServiceInterface
 
             $doctorPayload = [
                 'license_number' => $data['license_number'] ?? null,
+                'hire_date' => $data['hire_date'] ?? null,
                 'bio' => $data['bio'] ?? null,
             ];
 

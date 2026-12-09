@@ -128,6 +128,7 @@ it('creates a new doctor account with photo, signature, location, specialties, a
             'parish_id' => $parish->id,
             'address' => 'Av. Francisco de Miranda, Torre Clínica',
             'license_number' => 'MPPS-901234',
+            'hire_date' => '2018-03-15',
             'bio' => 'Cardióloga clínica con 12 años de experiencia en cuidados coronarios.',
             'is_active' => true,
             'specialty_ids' => [$cardiology->id, $internal->id],
@@ -165,6 +166,7 @@ it('creates a new doctor account with photo, signature, location, specialties, a
         ->and($profile->parish_id)->toBe($parish->id)
         ->and($profile->photo_path)->not->toBeNull()
         ->and($doctor->signature_path)->not->toBeNull()
+        ->and($doctor->hire_date?->toDateString())->toBe('2018-03-15')
         ->and($doctor->specialties->pluck('id')->all())->toEqualCanonicalizing([$cardiology->id, $internal->id])
         ->and($doctor->titles)->toHaveCount(2)
         ->and($doctor->titles[0]->title)->toBe('Médico Cirujano')
@@ -226,6 +228,7 @@ it('links an existing user to a doctor profile, filters, edits, updates, toggles
             'gender' => 'M',
             'phone_mobile' => '04125556677',
             'license_number' => 'MPPS-777888',
+            'hire_date' => '2020-01-10',
             'bio' => 'Pediatra general.',
             'specialty_ids' => json_encode([$pediatrics->id]),
             'titles' => json_encode([
@@ -280,6 +283,7 @@ it('links an existing user to a doctor profile, filters, edits, updates, toggles
         ->assertInertia(fn (Assert $page) => $page
             ->component('doctors/Index')
             ->where('item.id', $doctor->id)
+            ->where('item.hireDate', '2020-01-10')
             ->has('availableSpecialties')
             ->has('availableStates')
             ->has('availableParishes')
@@ -298,6 +302,7 @@ it('links an existing user to a doctor profile, filters, edits, updates, toggles
             'gender' => 'M',
             'phone_mobile' => '04125556677',
             'license_number' => 'MPPS-777888',
+            'hire_date' => '2019-09-01',
             'bio' => 'Pediatra y neurólogo infantil.',
             'is_active' => true,
             'specialty_ids' => [$pediatrics->id, $neurology->id],
@@ -311,6 +316,7 @@ it('links an existing user to a doctor profile, filters, edits, updates, toggles
 
     $doctor->refresh()->load(['user', 'specialties', 'titles']);
     expect($doctor->user->name)->toBe('Carlos Alberto Méndez')
+        ->and($doctor->hire_date?->toDateString())->toBe('2019-09-01')
         ->and($doctor->specialties->pluck('id')->all())->toEqualCanonicalizing([$pediatrics->id, $neurology->id])
         ->and($doctor->titles)->toHaveCount(2)
         ->and($doctor->signature_path)->not->toBeNull();

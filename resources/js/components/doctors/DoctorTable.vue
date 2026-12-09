@@ -68,6 +68,19 @@ function initials(name: string): string {
         .slice(0, 2)
         .toUpperCase();
 }
+
+function formatDate(isoDate: string | null): string {
+    if (!isoDate) {
+        return '';
+    }
+
+    const parts = isoDate.split('-');
+    if (parts.length !== 3) {
+        return isoDate;
+    }
+
+    return `${parts[2]}/${parts[1]}/${parts[0]}`;
+}
 </script>
 
 <template>
@@ -139,6 +152,12 @@ function initials(name: string): string {
                                     {{ item.nacionality ?? 'V' }}-{{ item.dni }}
                                 </template>
                                 <template v-else>—</template>
+                            </p>
+                            <p
+                                v-if="item.hireDate"
+                                class="text-xs text-muted-foreground tabular-nums"
+                            >
+                                Ingreso: {{ formatDate(item.hireDate) }}
                             </p>
                         </td>
 

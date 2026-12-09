@@ -12,3 +12,4 @@ export * from './municipalities';
 export * from './medical_specialties';
 export * from './parishes';
 export * from './doctors';
+export * from './nurses';

@@ -111,6 +111,7 @@ const form = useForm<{
     parish_id: string;
     address: string;
     license_number: string;
+    hire_date: string;
     bio: string;
     is_active: boolean;
     specialty_ids: number[];
@@ -138,6 +139,7 @@ const form = useForm<{
     parish_id: '',
     address: '',
     license_number: '',
+    hire_date: '',
     bio: '',
     is_active: true,
     specialty_ids: [],
@@ -414,6 +416,7 @@ async function hydrateFromItem(item: DoctorModel | null): Promise<void> {
     form.parish_id = item?.parishId ? String(item.parishId) : '';
     form.address = item?.address ?? '';
     form.license_number = item?.licenseNumber ?? '';
+    form.hire_date = item?.hireDate ?? '';
     form.bio = item?.bio ?? '';
     form.is_active = item?.isActive ?? true;
     form.specialty_ids = item?.specialtyIds ? [...item.specialtyIds] : [];
@@ -742,6 +745,8 @@ onBeforeUnmount(() => resetAsyncChecks());
 const currentYear = new Date().getFullYear();
 const birthDateMin = '1900-01-01';
 const birthDateMax = `${currentYear}-12-31`;
+const hireDateMin = '1950-01-01';
+const todayIso = new Date().toISOString().slice(0, 10);
 </script>
 
 <template>
@@ -1003,41 +1008,56 @@ const birthDateMax = `${currentYear}-12-31`;
                             <InputError :message="form.errors.license_number" />
                         </div>
 
-                        <div
-                            class="flex items-center justify-between rounded-lg border border-border px-3 py-2"
+                        <div class="grid gap-2">
+                            <Label for="doctor-hire-date">
+                                Fecha de ingreso
+                            </Label>
+                            <Input
+                                id="doctor-hire-date"
+                                name="hire_date"
+                                type="date"
+                                v-model="form.hire_date"
+                                :min="hireDateMin"
+                                :max="todayIso"
+                            />
+                            <InputError :message="form.errors.hire_date" />
+                        </div>
+                    </div>
+
+                    <div
+                        class="flex items-center justify-between rounded-lg border border-border px-3 py-2"
+                    >
+                        <div class="space-y-0.5">
+                            <Label for="doctor-is-active">
+                                Doctor activo
+                            </Label>
+                            <p class="text-xs text-muted-foreground">
+                                Disponible en el directorio médico.
+                            </p>
+                        </div>
+                        <button
+                            id="doctor-is-active"
+                            type="button"
+                            role="switch"
+                            :aria-checked="form.is_active"
+                            aria-label="Alternar estado activo del doctor"
+                            class="status-switch"
+                            :class="
+                                form.is_active
+                                    ? 'bg-primary'
+                                    : 'bg-muted-foreground/30'
+                            "
+                            @click="form.is_active = !form.is_active"
                         >
-                            <div class="space-y-0.5">
-                                <Label for="doctor-is-active">
-                                    Doctor activo
-                                </Label>
-                                <p class="text-xs text-muted-foreground">
-                                    Disponible en el directorio médico.
-                                </p>
-                            </div>
-                            <button
-                                id="doctor-is-active"
-                                type="button"
-                                role="switch"
-                                :aria-checked="form.is_active"
-                                aria-label="Alternar estado activo del doctor"
-                                class="status-switch"
+                            <span
+                                class="status-switch-thumb"
                                 :class="
                                     form.is_active
-                                        ? 'bg-primary'
-                                        : 'bg-muted-foreground/30'
+                                        ? 'translate-x-4'
+                                        : 'translate-x-0.5'
                                 "
-                                @click="form.is_active = !form.is_active"
-                            >
-                                <span
-                                    class="status-switch-thumb"
-                                    :class="
-                                        form.is_active
-                                            ? 'translate-x-4'
-                                            : 'translate-x-0.5'
-                                    "
-                                />
-                            </button>
-                        </div>
+                            />
+                        </button>
                     </div>
                 </div>
 

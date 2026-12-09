@@ -22,6 +22,7 @@ export type DoctorModel = {
     statusLabel: string | null;
     statusColorClass: string | null;
     licenseNumber: string | null;
+    hireDate: string | null;
     bio: string | null;
     signatureUrl: string | null;
     stampUrl: string | null;

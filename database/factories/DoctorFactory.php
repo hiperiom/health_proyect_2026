@@ -21,6 +21,7 @@ class DoctorFactory extends Factory
         return [
             'user_id' => User::factory(),
             'license_number' => 'MPPS-'.$this->faker->unique()->numerify('######'),
+            'hire_date' => $this->faker->date('Y-m-d', 'now'),
             'bio' => $this->faker->paragraph(2),
             'signature_path' => null,
             'stamp_path' => null,

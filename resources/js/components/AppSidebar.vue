@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
 import {
+    Activity,
     Blocks,
     ClipboardList,
     FileText,
+    HeartPulse,
     KeyRound,
     LayoutGrid,
     Map,
@@ -120,6 +122,7 @@ const MODULE_ICON_MAP: Record<string, Component> = {
     'audit-logs': ClipboardList,
     'medical-specialties': Stethoscope,
     doctors: UserCheck,
+    nurses: Activity,
 };
 
 const moduleIcon = (moduleName: string): Component =>
@@ -137,13 +140,18 @@ const mainNavItems = computed<NavItem[]>(() => {
     const hasStatesModule = visibleModules.value.includes('states');
     const hasMunicipalitiesModule = visibleModules.value.includes('municipalities');
     const hasParishesModule = visibleModules.value.includes('parishes');
+    const hasDoctorsModule = visibleModules.value.includes('doctors');
+    const hasNursesModule = visibleModules.value.includes('nurses');
 
     for (const moduleName of visibleModules.value) {
         // "states", "municipalities" y "parishes" se agrupan bajo "Ubicación Geográfica".
+        // "doctors" y "nurses" se agrupan bajo "Equipo de salud".
         if (
             moduleName === 'states' ||
             moduleName === 'municipalities' ||
-            moduleName === 'parishes'
+            moduleName === 'parishes' ||
+            moduleName === 'doctors' ||
+            moduleName === 'nurses'
         ) {
             continue;
         }
@@ -152,6 +160,32 @@ const mainNavItems = computed<NavItem[]>(() => {
             title: moduleTitle(moduleName),
             href: `/${moduleName}`,
             icon: moduleIcon(moduleName),
+        });
+    }
+
+    if (hasDoctorsModule || hasNursesModule) {
+        const healthTeamItems: NavItem[] = [];
+
+        if (hasDoctorsModule) {
+            healthTeamItems.push({
+                title: moduleTitle('doctors'),
+                href: '/doctors',
+                icon: UserCheck,
+            });
+        }
+
+        if (hasNursesModule) {
+            healthTeamItems.push({
+                title: moduleTitle('nurses'),
+                href: '/nurses',
+                icon: Activity,
+            });
+        }
+
+        items.push({
+            title: 'Equipo de salud',
+            icon: HeartPulse,
+            items: healthTeamItems,
         });
     }
 

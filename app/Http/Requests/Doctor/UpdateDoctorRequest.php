@@ -23,7 +23,7 @@ class UpdateDoctorRequest extends FormRequest
     {
         $merge = [];
 
-        foreach (['state_id', 'municipality_id', 'parish_id', 'license_number', 'phone_landline', 'address', 'bio'] as $nullable) {
+        foreach (['state_id', 'municipality_id', 'parish_id', 'license_number', 'hire_date', 'phone_landline', 'address', 'bio'] as $nullable) {
             if ($this->has($nullable) && trim((string) $this->input($nullable)) === '') {
                 $merge[$nullable] = null;
             }
@@ -87,6 +87,7 @@ class UpdateDoctorRequest extends FormRequest
                     ->ignore($doctor->id)
                     ->whereNull('deleted_at'),
             ],
+            'hire_date' => ['nullable', 'date', 'before_or_equal:today', 'after_or_equal:1950-01-01'],
             'bio' => ['nullable', 'string', 'max:3000'],
             'is_active' => ['sometimes', 'boolean'],
             'specialty_ids' => ['required', 'array', 'min:1'],

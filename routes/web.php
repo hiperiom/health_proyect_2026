@@ -7,6 +7,7 @@ use App\Http\Controllers\LocaleController;
 use App\Http\Controllers\MedicalSpecialties\MedicalSpecialtiesController;
 use App\Http\Controllers\Modules\ModuleController;
 use App\Http\Controllers\Municipalities\MunicipalitiesController;
+use App\Http\Controllers\Nurses\NursesController;
 use App\Http\Controllers\Parishes\ParishesController;
 use App\Http\Controllers\Permissions\PermissionController;
 use App\Http\Controllers\Roles\RoleController;
@@ -117,6 +118,22 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleA
         Route::patch('/{doctor}', [DoctorsController::class, 'update'])->name('update');
         Route::patch('/{doctor}/toggle-active', [DoctorsController::class, 'toggleActive'])->name('toggleActive');
         Route::delete('/{doctor}', [DoctorsController::class, 'destroy'])->name('destroy');
+    });
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('nurses')
+    ->name('nurses.')
+    ->group(function () {
+        Route::get('/', [NursesController::class, 'index'])->name('index');
+        Route::post('/', [NursesController::class, 'store'])->name('store');
+        Route::get('/check-email', [NursesController::class, 'checkEmail'])->name('check-email');
+        Route::get('/check-dni', [NursesController::class, 'checkDni'])->name('check-dni');
+        Route::get('/check-license', [NursesController::class, 'checkLicense'])->name('check-license');
+        Route::get('/lookup-user', [NursesController::class, 'lookupUser'])->name('lookup-user');
+        Route::get('/{nurse}/edit', [NursesController::class, 'edit'])->name('edit');
+        Route::patch('/{nurse}', [NursesController::class, 'update'])->name('update');
+        Route::patch('/{nurse}/toggle-active', [NursesController::class, 'toggleActive'])->name('toggleActive');
+        Route::delete('/{nurse}', [NursesController::class, 'destroy'])->name('destroy');
     });
 
 Route::middleware(['auth', 'verified'])->group(function () {

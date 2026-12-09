@@ -66,4 +66,10 @@ return [
     ['name' => 'Create', 'slug' => 'doctors.create', 'module' => 'doctors', 'description' => 'Create new Doctores'],
     ['name' => 'Update', 'slug' => 'doctors.update', 'module' => 'doctors', 'description' => 'Edit existing Doctores'],
     ['name' => 'Delete', 'slug' => 'doctors.delete', 'module' => 'doctors', 'description' => 'Delete Doctores'],
+
+    // Enfermería
+    ['name' => 'View',   'slug' => 'nurses.read',   'module' => 'nurses', 'description' => 'View the Enfermería list and details'],
+    ['name' => 'Create', 'slug' => 'nurses.create', 'module' => 'nurses', 'description' => 'Create new Enfermería records'],
+    ['name' => 'Update', 'slug' => 'nurses.update', 'module' => 'nurses', 'description' => 'Edit existing Enfermería records'],
+    ['name' => 'Delete', 'slug' => 'nurses.delete', 'module' => 'nurses', 'description' => 'Delete Enfermería records'],
 ];
