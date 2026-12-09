@@ -938,17 +938,15 @@ class MakeCrudCommand extends Command
         <template>
             <Head title="{modelTitle}" />
 
-            <div class="flex h-full flex-col gap-6 px-4 pt-6 sm:px-6">
-                <div
-                    class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between"
-                >
+            <div class="crud-page">
+                <div class="crud-header">
                     <Heading
                         variant="page"
                         title="{modelTitle}"
                         description="Gestión y administración de {modelTitle}."
                     />
-                    <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-                        <div class="relative w-full sm:w-64" id="tour-search">
+                    <div class="crud-toolbar">
+                        <div class="crud-search-input" id="tour-search">
                             <Search
                                 class="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-muted-foreground"
                             />
@@ -1066,7 +1064,7 @@ class MakeCrudCommand extends Command
 
                             <SheetFooter
                                 id="tour-sheet-footer"
-                                class="sticky bottom-0 z-10 -mx-4 flex-row justify-end gap-2 border-t border-border bg-background/95 px-4 py-4 backdrop-blur-xs"
+                                class="crud-sheet-footer"
                             >
                                 <SheetClose as-child>
                                     <Button type="button" variant="outline"
@@ -1110,54 +1108,42 @@ class MakeCrudCommand extends Command
                 </Dialog>
 
                 <div
-                    class="min-h-0 flex-1 overflow-auto rounded-lg border border-border bg-card shadow-2xs transition-opacity duration-150"
+                    class="crud-table-card"
                     :class="{ 'opacity-60': isNavigating }"
                     id="tour-table"
                 >
-                    <table class="w-full text-left text-sm">
-                        <thead class="border-b border-border bg-muted/40">
+                    <table class="crud-table">
+                        <thead class="crud-table-head">
                             <tr>
+                                <th class="crud-table-th">Nombre</th>
+                                <th class="crud-table-th">Descripción</th>
+                                <th class="crud-table-th">Valor</th>
                                 <th
-                                    class="px-4 py-3 text-xs font-medium tracking-wide text-muted-foreground uppercase"
-                                >
-                                    Nombre
-                                </th>
-                                <th
-                                    class="px-4 py-3 text-xs font-medium tracking-wide text-muted-foreground uppercase"
-                                >
-                                    Descripción
-                                </th>
-                                <th
-                                    class="px-4 py-3 text-xs font-medium tracking-wide text-muted-foreground uppercase"
-                                >
-                                    Valor
-                                </th>
-                                <th
-                                    class="px-4 py-3 text-right text-xs font-medium tracking-wide text-muted-foreground uppercase"
+                                    class="crud-table-th text-right"
                                     id="tour-actions"
                                 >
                                     Acciones
                                 </th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-border">
+                        <tbody class="crud-table-body">
                             <tr
                                 v-for="item in items?.data ?? []"
                                 :key="item.id"
-                                class="transition-colors hover:bg-muted/40"
+                                class="crud-table-row"
                             >
                                 <td
-                                    class="px-4 py-3 font-medium text-foreground"
+                                    class="crud-table-cell font-medium text-foreground"
                                 >
                                     {{ item.name }}
                                 </td>
-                                <td class="px-4 py-3 text-muted-foreground">
+                                <td class="crud-table-cell text-muted-foreground">
                                     {{ item.description || '—' }}
                                 </td>
-                                <td class="px-4 py-3 text-muted-foreground">
+                                <td class="crud-table-cell text-muted-foreground">
                                     {{ item.value || '—' }}
                                 </td>
-                                <td class="px-4 py-3 text-right">
+                                <td class="crud-table-cell text-right">
                                     <div class="flex items-center justify-end">
                                         <DropdownMenu>
                                             <DropdownMenuTrigger as-child>
@@ -1195,10 +1181,7 @@ class MakeCrudCommand extends Command
                                 </td>
                             </tr>
                             <tr v-if="!(items?.data?.length)">
-                                <td
-                                    colspan="4"
-                                    class="px-4 py-10 text-center text-muted-foreground"
-                                >
+                                <td colspan="4" class="crud-table-empty">
                                     No se encontraron registros.
                                 </td>
                             </tr>
@@ -1206,10 +1189,7 @@ class MakeCrudCommand extends Command
                     </table>
                 </div>
 
-                <div
-                    class="sticky bottom-0 z-10 flex flex-col gap-3 border-t border-border bg-background/95 py-3 backdrop-blur-xs sm:flex-row sm:items-center sm:justify-between"
-                    id="tour-pagination"
-                >
+                <div class="crud-pagination" id="tour-pagination">
                     <div class="text-sm text-muted-foreground tabular-nums">
                         <template v-if="pagination.total > 0">
                             Mostrando {{ pagination.from }} a
@@ -1218,9 +1198,7 @@ class MakeCrudCommand extends Command
                         </template>
                         <template v-else> Mostrando 0 resultados. </template>
                     </div>
-                    <div
-                        class="flex flex-wrap items-center justify-between gap-3 sm:justify-end"
-                    >
+                    <div class="crud-pagination-controls">
                         <div class="flex items-center gap-2">
                             <span class="text-sm text-muted-foreground"
                                 >Por página</span

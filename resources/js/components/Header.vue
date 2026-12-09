@@ -71,9 +71,7 @@ function toggleAppearance(): void {
 </script>
 
 <template>
-    <header
-        class="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border/80 bg-background/85 px-4 backdrop-blur-md transition-[width,height] ease-linear sm:px-6"
-    >
+    <header class="app-header-bar">
         <div class="flex min-w-0 items-center gap-2">
             <SidebarTrigger
                 class="-ml-1"

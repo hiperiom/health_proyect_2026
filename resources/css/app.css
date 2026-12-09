@@ -157,3 +157,96 @@
         text-wrap: balance;
     }
 }
+
+@layer components {
+    /* Application shell */
+    .app-header-bar {
+        @apply sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border/80 bg-background/85 px-4 backdrop-blur-md transition-[width,height] ease-linear sm:px-6;
+    }
+
+    .app-surface-card {
+        @apply rounded-xl border border-border bg-card shadow-2xs;
+    }
+
+    /* Standardized CRUD module layout */
+    .crud-page {
+        @apply flex h-full flex-col gap-6 px-4 pt-6 sm:px-6;
+    }
+
+    .crud-header {
+        @apply flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between;
+    }
+
+    .crud-toolbar {
+        @apply flex flex-col gap-2 sm:flex-row sm:items-center;
+    }
+
+    .crud-search-input {
+        @apply relative w-full sm:w-64;
+    }
+
+    .crud-table-card {
+        @apply min-h-0 flex-1 overflow-auto rounded-lg border border-border bg-card shadow-2xs transition-opacity duration-150;
+    }
+
+    .crud-table {
+        @apply w-full text-left text-sm;
+    }
+
+    .crud-table-head {
+        @apply border-b border-border bg-muted/40;
+    }
+
+    .crud-table-th {
+        @apply px-4 py-3 text-xs font-medium tracking-wide text-muted-foreground uppercase;
+    }
+
+    .crud-table-body {
+        @apply divide-y divide-border;
+    }
+
+    .crud-table-row {
+        @apply transition-colors hover:bg-muted/40;
+    }
+
+    .crud-table-cell {
+        @apply px-4 py-3;
+    }
+
+    .crud-table-empty {
+        @apply px-4 py-10 text-center text-muted-foreground;
+    }
+
+    .crud-pagination {
+        @apply sticky bottom-0 z-10 flex flex-col gap-3 border-t border-border bg-background/95 py-3 backdrop-blur-xs sm:flex-row sm:items-center sm:justify-between;
+    }
+
+    .crud-pagination-controls {
+        @apply flex flex-wrap items-center justify-between gap-3 sm:justify-end;
+    }
+
+    .crud-sheet-footer {
+        @apply sticky bottom-0 z-10 -mx-4 flex-row justify-end gap-2 border-t border-border bg-background/95 px-4 py-4 backdrop-blur-xs;
+    }
+
+    .crud-textarea {
+        @apply flex min-h-[88px] w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50;
+    }
+
+    /* Shared semantic pills and controls */
+    .role-badge {
+        @apply inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold;
+    }
+
+    .role-badge-icon {
+        @apply inline-flex size-3.5 shrink-0 items-center justify-center [&_svg]:size-3.5;
+    }
+
+    .status-switch {
+        @apply relative inline-flex h-5 w-9 items-center rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50;
+    }
+
+    .status-switch-thumb {
+        @apply inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform;
+    }
+}

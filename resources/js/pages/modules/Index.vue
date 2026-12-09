@@ -127,30 +127,30 @@ return;
 </script>
 <template>
     <Head title="Módulos" />
-    <div class="flex h-full flex-col space-y-6">
-        <div
-            class="flex flex-col gap-4 px-3 sm:flex-row sm:items-center sm:justify-between"
-        >
+    <div class="crud-page">
+        <div class="crud-header">
             <Heading
-                variant="small"
+                variant="page"
                 title="Módulos"
                 description="Genera nuevos módulos CRUD"
             />
-            <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-                <div class="relative w-full sm:w-72">
+            <div class="crud-toolbar">
+                <div class="crud-search-input">
                     <Search
                         class="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-muted-foreground"
                     />
                     <Input
+                        id="modules-search"
+                        name="search"
                         v-model="search"
                         type="search"
-                        placeholder="Buscar por nombre, nombre visible o descripción..."
-                        class="pl-8"
+                        placeholder="Buscar por nombre o descripción..."
+                        class="bg-card pl-8"
                     />
                 </div>
                 <Sheet v-model:open="open">
                     <SheetTrigger as-child>
-                        <Button><Plus class="h-4 w-4" />Nuevo Módulo</Button>
+                        <Button class="shrink-0"><Plus class="h-4 w-4" />Nuevo módulo</Button>
                     </SheetTrigger>
                     <SheetContent>
                         <SheetHeader>
@@ -225,13 +225,13 @@ return;
                                         editingItem?.description ?? ''
                                     "
                                     placeholder="Para qué sirve este módulo"
-                                    class="flex min-h-[100px] w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none"
+                                    class="crud-textarea min-h-[100px]"
                                 />
                                 <InputError :message="errors.description" />
                             </div>
-                            <SheetFooter>
+                            <SheetFooter class="crud-sheet-footer">
                                 <SheetClose as-child
-                                    ><Button variant="secondary"
+                                    ><Button type="button" variant="outline"
                                         >Cancelar</Button
                                     ></SheetClose
                                 >
@@ -271,38 +271,37 @@ return;
                 </DialogFooter>
             </DialogContent>
         </Dialog>
-        <div class="min-h-0 flex-1 overflow-auto rounded-md border">
-            <table class="w-full text-left text-sm">
-                <thead class="bg-muted/50">
+        <div class="crud-table-card">
+            <table class="crud-table">
+                <thead class="crud-table-head">
                     <tr>
-                        <th class="px-4 py-3 font-medium">Nombre</th>
-                        <th class="px-4 py-3 font-medium">Nombre visible</th>
-                        <th class="px-4 py-3 font-medium">Descripción</th>
-                        <th class="px-4 py-3 text-right font-medium">
-                            Acciones
-                        </th>
+                        <th class="crud-table-th">Nombre</th>
+                        <th class="crud-table-th">Nombre visible</th>
+                        <th class="crud-table-th">Descripción</th>
+                        <th class="crud-table-th text-right">Acciones</th>
                     </tr>
                 </thead>
-                <tbody>
+                <tbody class="crud-table-body">
                     <tr
                         v-for="item in items.data"
                         :key="item.id"
-                        class="border-t"
+                        class="crud-table-row"
                     >
-                        <td class="px-4 py-3 font-medium">{{ item.name }}</td>
-                        <td class="px-4 py-3">
+                        <td class="crud-table-cell font-medium text-foreground">{{ item.name }}</td>
+                        <td class="crud-table-cell">
                             {{ item.display_name ?? '—' }}
                         </td>
-                        <td class="px-4 py-3 text-muted-foreground">
-                            {{ item.description }}
+                        <td class="crud-table-cell text-muted-foreground">
+                            {{ item.description || '—' }}
                         </td>
-                        <td class="px-4 py-3 text-right">
+                        <td class="crud-table-cell text-right">
                             <div class="flex items-center justify-end">
                                 <DropdownMenu>
                                     <DropdownMenuTrigger as-child>
                                         <Button
                                             variant="ghost"
-                                            size="sm"
+                                            size="icon"
+                                            class="size-9"
                                             aria-label="Acciones"
                                             ><MoreVertical class="h-4 w-4"
                                         /></Button>
@@ -324,30 +323,26 @@ return;
                         </td>
                     </tr>
                     <tr v-if="!items.data.length">
-                        <td
-                            colspan="4"
-                            class="px-4 py-8 text-center text-muted-foreground"
-                        >
+                        <td colspan="4" class="crud-table-empty">
                             No se encontraron módulos.
                         </td>
                     </tr>
                 </tbody>
             </table>
         </div>
-        <div
-            class="sticky bottom-0 z-10 -mx-1 flex flex-col gap-3 border-t bg-background px-3 py-3 sm:flex-row sm:items-center sm:justify-between"
-        >
-            <div class="text-sm text-muted-foreground">
-                Mostrando {{ items.from }} a {{ items.to }} de
-                {{ items.total }} resultados.
+        <div class="crud-pagination">
+            <div class="text-sm text-muted-foreground tabular-nums">
+                <template v-if="items.total > 0">
+                    Mostrando {{ items.from }} a {{ items.to }} de
+                    {{ items.total }} resultados.
+                </template>
+                <template v-else>Mostrando 0 resultados.</template>
             </div>
-            <div
-                class="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center"
-            >
+            <div class="crud-pagination-controls">
                 <div class="flex items-center gap-2">
                     <span class="text-sm text-muted-foreground">Por página</span>
                     <Select v-model="perPage">
-                        <SelectTrigger class="w-20"
+                        <SelectTrigger class="w-20 bg-card"
                             ><SelectValue
                         /></SelectTrigger>
                         <SelectContent>
@@ -361,11 +356,12 @@ return;
                     <Button
                         variant="outline"
                         size="sm"
-                        :disabled="items.current_page === 1"
+                        class="bg-card"
+                        :disabled="items.current_page <= 1"
                         @click="
                             router.get(
                                 index().url,
-                                { ...filters, page: items.current_page - 1 },
+                                { ...(props.filters ?? {}), page: items.current_page - 1 },
                                 { preserveState: true, preserveScroll: true },
                             )
                         "
@@ -374,11 +370,12 @@ return;
                     <Button
                         variant="outline"
                         size="sm"
-                        :disabled="items.current_page === items.last_page"
+                        class="bg-card"
+                        :disabled="items.current_page >= items.last_page"
                         @click="
                             router.get(
                                 index().url,
-                                { ...filters, page: items.current_page + 1 },
+                                { ...(props.filters ?? {}), page: items.current_page + 1 },
                                 { preserveState: true, preserveScroll: true },
                             )
                         "

@@ -338,11 +338,11 @@ function moduleBadgeClasses(m: {
 </script>
 <template>
     <Head title="Roles" />
-    <div class="flex h-full flex-col gap-6 px-4 pt-6 sm:px-6">
-        <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+    <div class="crud-page">
+        <div class="crud-header">
             <Heading variant="page" title="Roles" description="Administra roles, módulos y sus permisos" />
-            <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-                <div class="relative w-full sm:w-64">
+            <div class="crud-toolbar">
+                <div class="crud-search-input">
                     <Search class="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                     <Input id="roles-search" name="search" v-model="search" type="search" placeholder="Buscar por nombre o slug..." class="bg-card pl-8" />
                 </div>
@@ -360,8 +360,8 @@ function moduleBadgeClasses(m: {
                             <InputError :message="errors.color_class" />
                             <RoleColorPicker :model-value="editingItem?.text_class ?? null" label="Color de texto" name="text_class" variant="text" :required="false" />
                             <InputError :message="errors.text_class" />
-                            <div class="grid gap-2"><Label for="icon_svg">Icono (SVG en línea)</Label><textarea id="icon_svg" name="icon_svg" :default-value="editingItem?.icon_svg ?? ''" placeholder="<svg>...</svg>" class="flex min-h-[80px] w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none" /><InputError :message="errors.icon_svg" /></div>
-                            <SheetFooter class="flex-row justify-end gap-2"><SheetClose as-child><Button type="button" variant="outline">Cancelar</Button></SheetClose><Button type="submit" :disabled="processing">{{ editingItem ? 'Actualizar' : 'Crear' }}</Button></SheetFooter>
+                            <div class="grid gap-2"><Label for="icon_svg">Icono (SVG en línea)</Label><textarea id="icon_svg" name="icon_svg" :default-value="editingItem?.icon_svg ?? ''" placeholder="<svg>...</svg>" class="crud-textarea" /><InputError :message="errors.icon_svg" /></div>
+                            <SheetFooter class="crud-sheet-footer"><SheetClose as-child><Button type="button" variant="outline">Cancelar</Button></SheetClose><Button type="submit" :disabled="processing">{{ editingItem ? 'Actualizar' : 'Crear' }}</Button></SheetFooter>
                         </Form>
                     </SheetContent>
                 </Sheet>
@@ -419,32 +419,32 @@ function moduleBadgeClasses(m: {
                 <DialogFooter class="gap-2"><DialogClose as-child><Button variant="secondary">Cancelar</Button></DialogClose><Button @click="saveModulePermissions">Guardar permisos</Button></DialogFooter>
             </DialogContent>
         </Dialog>
-        <div class="min-h-0 flex-1 overflow-auto rounded-lg border border-border bg-card shadow-2xs">
-            <table class="w-full text-left text-sm">
-                <thead class="border-b border-border bg-muted/40">
+        <div class="crud-table-card">
+            <table class="crud-table">
+                <thead class="crud-table-head">
                     <tr>
-                        <th class="px-4 py-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">Nombre</th>
-                        <th class="px-4 py-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">Slug</th>
-                        <th class="px-4 py-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">Módulos</th>
-                        <th class="px-4 py-3 text-right text-xs font-medium tracking-wide text-muted-foreground uppercase">Acciones</th>
+                        <th class="crud-table-th">Nombre</th>
+                        <th class="crud-table-th">Slug</th>
+                        <th class="crud-table-th">Módulos</th>
+                        <th class="crud-table-th text-right">Acciones</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-border">
-                    <tr v-for="item in items.data" :key="item.id" class="transition-colors hover:bg-muted/40">
-                        <td class="px-4 py-3">
-                            <span class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold" :class="roleBadgeClasses(item)">
-                                <span v-if="item.icon_svg" class="inline-flex size-3.5 shrink-0 items-center justify-center [&_svg]:size-3.5" v-html="item.icon_svg" />
+                <tbody class="crud-table-body">
+                    <tr v-for="item in items.data" :key="item.id" class="crud-table-row">
+                        <td class="crud-table-cell">
+                            <span class="role-badge" :class="roleBadgeClasses(item)">
+                                <span v-if="item.icon_svg" class="role-badge-icon" v-html="item.icon_svg" />
                                 {{ item.name }}
                             </span>
                         </td>
-                        <td class="px-4 py-3 text-muted-foreground">{{ item.slug }}</td>
-                        <td class="px-4 py-3">
+                        <td class="crud-table-cell text-muted-foreground">{{ item.slug }}</td>
+                        <td class="crud-table-cell">
                             <div v-if="item.modules && item.modules.length > 0" class="flex flex-wrap gap-1">
                                 <span v-for="m in item.modules" :key="m.id" class="inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium" :class="moduleBadgeClasses(m)">{{ m.display_name ?? m.name }}</span>
                             </div>
                             <span v-else class="text-xs text-muted-foreground">Sin módulos</span>
                         </td>
-                        <td class="px-4 py-3 text-right">
+                        <td class="crud-table-cell text-right">
                             <div class="flex items-center justify-end">
                                 <DropdownMenu>
                                     <DropdownMenuTrigger as-child>
@@ -459,16 +459,16 @@ function moduleBadgeClasses(m: {
                             </div>
                         </td>
                     </tr>
-                    <tr v-if="!items.data.length"><td colspan="4" class="px-4 py-10 text-center text-muted-foreground">No se encontraron roles.</td></tr>
+                    <tr v-if="!items.data.length"><td colspan="4" class="crud-table-empty">No se encontraron roles.</td></tr>
                 </tbody>
             </table>
         </div>
-        <div class="sticky bottom-0 z-10 flex flex-col gap-3 border-t border-border bg-background/95 py-3 backdrop-blur-xs sm:flex-row sm:items-center sm:justify-between">
+        <div class="crud-pagination">
             <div class="text-sm text-muted-foreground tabular-nums">
                 <template v-if="items.total > 0">Mostrando {{ items.from }} a {{ items.to }} de {{ items.total }} resultados.</template>
                 <template v-else>Mostrando 0 resultados.</template>
             </div>
-            <div class="flex flex-wrap items-center justify-between gap-3 sm:justify-end">
+            <div class="crud-pagination-controls">
                 <div class="flex items-center gap-2"><span class="text-sm text-muted-foreground">Por página</span>
                     <Select v-model="perPage">
                         <SelectTrigger class="w-20 bg-card"><SelectValue placeholder="Por página" /></SelectTrigger>

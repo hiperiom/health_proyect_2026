@@ -427,17 +427,15 @@ const startTour = () => {
 <template>
     <Head title="Usuarios" />
 
-    <div class="flex h-full flex-col gap-6 px-4 pt-6 sm:px-6">
-        <div
-            class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between"
-        >
+    <div class="crud-page">
+        <div class="crud-header">
             <Heading
                 variant="page"
                 title="Usuarios"
                 description="Gestión de usuarios y sus perfiles del sistema"
             />
-            <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-                <div class="relative w-full sm:w-64" id="tour-search">
+            <div class="crud-toolbar">
+                <div class="crud-search-input" id="tour-search">
                     <Search
                         class="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-muted-foreground"
                     />

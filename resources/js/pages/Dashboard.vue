@@ -180,9 +180,7 @@ const canAccessUsers = computed(() =>
         </div>
 
         <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <div
-                class="rounded-xl border border-border bg-card p-5 shadow-2xs"
-            >
+            <div class="app-surface-card p-5">
                 <div class="flex items-center justify-between">
                     <span class="text-xs font-medium text-muted-foreground">
                         Usuarios registrados
@@ -201,9 +199,7 @@ const canAccessUsers = computed(() =>
                 </div>
             </div>
 
-            <div
-                class="rounded-xl border border-border bg-card p-5 shadow-2xs"
-            >
+            <div class="app-surface-card p-5">
                 <div class="flex items-center justify-between">
                     <span class="text-xs font-medium text-muted-foreground">
                         Cuentas activas
@@ -222,9 +218,7 @@ const canAccessUsers = computed(() =>
                 </div>
             </div>
 
-            <div
-                class="rounded-xl border border-border bg-card p-5 shadow-2xs"
-            >
+            <div class="app-surface-card p-5">
                 <div class="flex items-center justify-between">
                     <span class="text-xs font-medium text-muted-foreground">
                         Roles y módulos
@@ -243,9 +237,7 @@ const canAccessUsers = computed(() =>
                 </div>
             </div>
 
-            <div
-                class="rounded-xl border border-border bg-card p-5 shadow-2xs"
-            >
+            <div class="app-surface-card p-5">
                 <div class="flex items-center justify-between">
                     <span class="text-xs font-medium text-muted-foreground">
                         Cobertura geográfica
@@ -266,9 +258,7 @@ const canAccessUsers = computed(() =>
         </div>
 
         <div class="grid gap-6 lg:grid-cols-12">
-            <section
-                class="flex flex-col rounded-xl border border-border bg-card shadow-2xs lg:col-span-8"
-            >
+            <section class="app-surface-card flex flex-col lg:col-span-8">
                 <div
                     class="flex items-center justify-between border-b border-border px-5 py-4"
                 >
@@ -327,7 +317,7 @@ const canAccessUsers = computed(() =>
                             <span
                                 v-for="role in user.roles.slice(0, 2)"
                                 :key="role.slug"
-                                class="hidden items-center rounded-full border px-2.5 py-0.5 text-xs font-medium sm:inline-flex"
+                                class="role-badge hidden font-medium sm:inline-flex"
                                 :class="resolveRoleBadgeClasses(role)"
                             >
                                 {{ role.name }}
@@ -354,9 +344,7 @@ const canAccessUsers = computed(() =>
                 </div>
             </section>
 
-            <section
-                class="flex flex-col rounded-xl border border-border bg-card shadow-2xs lg:col-span-4"
-            >
+            <section class="app-surface-card flex flex-col lg:col-span-4">
                 <div class="border-b border-border px-5 py-4">
                     <h2
                         class="text-base font-semibold tracking-tight text-foreground"

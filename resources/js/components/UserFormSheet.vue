@@ -841,9 +841,7 @@ const birthDateMax = `${currentYear}-12-31`;
                     </CollapsibleContent>
                 </Collapsible>
 
-                <SheetFooter
-                    class="sticky bottom-0 z-10 -mx-4 flex-row justify-end gap-2 border-t border-border bg-background/95 px-4 py-4 backdrop-blur-xs"
-                >
+                <SheetFooter class="crud-sheet-footer">
                     <SheetClose as-child>
                         <Button type="button" variant="outline">Cancelar</Button>
                     </SheetClose>

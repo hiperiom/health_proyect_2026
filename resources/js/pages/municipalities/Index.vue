@@ -203,15 +203,15 @@
 </script>
 <template>
     <Head title="Municipios" />
-    <div class="flex h-full flex-col gap-6 px-4 pt-6 sm:px-6">
-        <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+    <div class="crud-page">
+        <div class="crud-header">
             <Heading
                 variant="page"
                 title="Municipios"
                 description="Gestión y administración de municipios."
             />
-            <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-                <div class="relative w-full sm:w-64" id="tour-search">
+            <div class="crud-toolbar">
+                <div class="crud-search-input" id="tour-search">
                     <Search class="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                     <Input id="municipalities-search" name="search" v-model="search" type="search" placeholder="Buscar por municipio..." class="bg-card pl-8" />
                 </div>
@@ -229,9 +229,9 @@
                             <SheetDescription>{{ editingItem ? 'Actualizar' : 'Crear una nueva' }} Municipio.</SheetDescription>
                         </SheetHeader>
                         <Form :key="editingItem?.id ?? 'create'" v-bind="editingItem ? update.form(editingItem.id) : store.form()" class="space-y-6 px-4 mt-4" v-slot="{ errors, processing }" @success="closeSheet">
-                            <div id="tour-form" >
+                            <div id="tour-form" class="space-y-4">
                                 <div class="grid gap-2">
-                                    <Label for="name">Nombre<span style="color:red">*</span></Label>
+                                    <Label for="name">Nombre <span class="text-destructive">*</span></Label>
                                     <Input id="name" name="name" :default-value="editingItem?.name" placeholder="Municipio" required />
                                     <InputError :message="errors.name" />
                                 </div>
@@ -247,7 +247,7 @@
                                 </div>
                             </div>
 
-                            <SheetFooter id="tour-sheet-footer" class="flex-row justify-end gap-2">
+                            <SheetFooter id="tour-sheet-footer" class="crud-sheet-footer">
                                 <SheetClose as-child><Button type="button" variant="outline">Cancelar</Button></SheetClose>
                                 <Button type="submit" :disabled="processing">{{ editingItem ? 'Actualizar' : 'Guardar' }}</Button>
                             </SheetFooter>
@@ -271,20 +271,20 @@
             </DialogContent>
         </Dialog>
 
-        <div class="min-h-0 flex-1 overflow-auto rounded-lg border border-border bg-card shadow-2xs" id="tour-table">
-            <table class="w-full text-left text-sm">
-                <thead class="border-b border-border bg-muted/40">
+        <div class="crud-table-card" id="tour-table">
+            <table class="crud-table">
+                <thead class="crud-table-head">
                     <tr>
-                        <th class="px-4 py-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">Nombre</th>
-                        <th class="px-4 py-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">Estado</th>
-                        <th class="px-4 py-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">Descripción</th>
-                        <th class="px-4 py-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">Valor</th>
-                        <th class="px-4 py-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">Estatus</th>
-                        <th class="px-4 py-3 text-right text-xs font-medium tracking-wide text-muted-foreground uppercase" id="tour-actions">Acciones</th>
+                        <th class="crud-table-th">Nombre</th>
+                        <th class="crud-table-th">Estado</th>
+                        <th class="crud-table-th">Descripción</th>
+                        <th class="crud-table-th">Valor</th>
+                        <th class="crud-table-th">Estatus</th>
+                        <th class="crud-table-th text-right" id="tour-actions">Acciones</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-border">
-                    <tr v-for="item in items.data" :key="item.id" class="transition-colors hover:bg-muted/40">
+                <tbody class="crud-table-body">
+                    <tr v-for="item in items.data" :key="item.id" class="crud-table-row">
                         <td class="px-4 py-3 font-medium">{{ item.name }}</td>
                         <td class="px-4 py-3">{{ item.stateName ?? '—' }}</td>
                         <td class="px-4 py-3">{{ item.description }}</td>
@@ -296,12 +296,12 @@
                                     role="switch"
                                     :aria-checked="item.isActive"
                                     :aria-label="`Cambiar estatus de ${item.name}`"
-                                    class="relative inline-flex h-5 w-9 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50"
+                                    class="status-switch"
                                     :class="item.isActive ? 'bg-primary' : 'bg-muted-foreground/30'"
                                     @click="toggleItemStatus(item)"
                                 >
                                     <span
-                                        class="inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform"
+                                        class="status-switch-thumb"
                                         :class="item.isActive ? 'translate-x-4' : 'translate-x-0.5'"
                                     />
                                 </button>
@@ -310,7 +310,7 @@
                                 </span>
                             </div>
                         </td>
-                        <td class="px-4 py-3 text-right">
+                        <td class="crud-table-cell text-right">
                             <div class="flex items-center justify-end">
                                 <DropdownMenu>
                                     <DropdownMenuTrigger as-child>
@@ -325,18 +325,18 @@
                         </td>
                     </tr>
                     <tr v-if="!items.data.length">
-                        <td colspan="6" class="px-4 py-10 text-center text-muted-foreground">No se encontraron municipios.</td>
+                        <td colspan="6" class="crud-table-empty">No se encontraron municipios.</td>
                     </tr>
                 </tbody>
             </table>
         </div>
 
-        <div class="sticky bottom-0 z-10 flex flex-col gap-3 border-t border-border bg-background/95 py-3 backdrop-blur-xs sm:flex-row sm:items-center sm:justify-between" id="tour-pagination">
+        <div class="crud-pagination" id="tour-pagination">
             <div class="text-sm text-muted-foreground tabular-nums">
                 <template v-if="pagination.total > 0">Mostrando {{ pagination.from }} a {{ pagination.to }} de {{ pagination.total }} resultados.</template>
                 <template v-else>Mostrando 0 resultados.</template>
             </div>
-            <div class="flex flex-wrap items-center justify-between gap-3 sm:justify-end">
+            <div class="crud-pagination-controls">
                 <div class="flex items-center gap-2">
                     <span class="text-sm text-muted-foreground">Por página</span>
                     <Select v-model="perPage">

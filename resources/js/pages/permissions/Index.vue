@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { Form, Head, router, usePage } from '@inertiajs/vue3';
 import { MoreVertical, Pencil, Plus, Search, Trash } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
@@ -150,49 +150,52 @@ function deleteItem() {
 <template>
     <Head title="Permisos" />
 
-    <div class="flex h-full flex-col space-y-6">
-        <div
-            class="flex flex-col gap-4 px-3 sm:flex-row sm:items-center sm:justify-between"
-        >
+    <div class="crud-page">
+        <div class="crud-header">
             <Heading
-                variant="small"
+                variant="page"
                 title="Permisos"
                 description="Gestiona los permisos del sistema"
             />
-            <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-                <div class="relative w-full sm:w-72">
+            <div class="crud-toolbar">
+                <div class="crud-search-input">
                     <Search
                         class="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-muted-foreground"
                     />
                     <Input
+                        id="permissions-search"
+                        name="search"
                         v-model="search"
                         type="search"
                         placeholder="Buscar por nombre o slug..."
-                        class="pl-8"
+                        class="bg-card pl-8"
                     />
                 </div>
-                <Select v-model="selectedModule">
-                    <SelectTrigger class="w-full sm:w-40">
-                        <SelectValue placeholder="Todos los módulos" />
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value="all">Todos los módulos</SelectItem>
-                        <SelectItem
-                            v-for="module in availableModules"
-                            :key="module"
-                            :value="module"
-                        >
-                            {{ module }}
-                        </SelectItem>
-                    </SelectContent>
-                </Select>
-                <Sheet v-model:open="open">
-                    <SheetTrigger as-child>
-                        <Button>
-                            <Plus class="h-4 w-4" />
-                            Nuevo Permiso
-                        </Button>
-                    </SheetTrigger>
+                <div class="flex items-center gap-2">
+                    <Select v-model="selectedModule">
+                        <SelectTrigger class="w-full bg-card sm:w-40">
+                            <SelectValue placeholder="Todos los módulos" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all"
+                                >Todos los módulos</SelectItem
+                            >
+                            <SelectItem
+                                v-for="module in availableModules"
+                                :key="module"
+                                :value="module"
+                            >
+                                {{ module }}
+                            </SelectItem>
+                        </SelectContent>
+                    </Select>
+                    <Sheet v-model:open="open">
+                        <SheetTrigger as-child>
+                            <Button class="shrink-0">
+                                <Plus class="h-4 w-4" />
+                                Nuevo permiso
+                            </Button>
+                        </SheetTrigger>
                     <SheetContent>
                         <SheetHeader>
                             <SheetTitle
@@ -265,13 +268,13 @@ function deleteItem() {
                                         editingItem?.description ?? ''
                                     "
                                     placeholder="Qué permite este permiso"
-                                    class="flex min-h-[80px] w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none"
+                                    class="crud-textarea"
                                 />
                                 <InputError :message="errors.description" />
                             </div>
-                            <SheetFooter>
+                            <SheetFooter class="crud-sheet-footer">
                                 <SheetClose as-child>
-                                    <Button variant="secondary">Cancelar</Button>
+                                    <Button type="button" variant="outline">Cancelar</Button>
                                 </SheetClose>
                                 <Button type="submit" :disabled="processing">
                                     {{ editingItem ? 'Actualizar' : 'Crear' }}
@@ -280,6 +283,7 @@ function deleteItem() {
                         </Form>
                     </SheetContent>
                 </Sheet>
+                </div>
             </div>
         </div>
 
@@ -308,42 +312,41 @@ function deleteItem() {
             </DialogContent>
         </Dialog>
 
-        <div class="min-h-0 mx-3 flex-1 overflow-auto rounded-md border">
-            <table class="w-full text-left text-sm">
-                <thead class="bg-muted/50">
+        <div class="crud-table-card">
+            <table class="crud-table">
+                <thead class="crud-table-head">
                     <tr>
-                        <th class="px-4 py-3 font-medium">Nombre</th>
-                        <th class="px-4 py-3 font-medium">Slug</th>
-                        <th class="px-4 py-3 font-medium">Módulo</th>
-                        <th class="px-4 py-3 font-medium">Descripción</th>
-                        <th class="px-4 py-3 text-right font-medium">
-                            Acciones
-                        </th>
+                        <th class="crud-table-th">Nombre</th>
+                        <th class="crud-table-th">Slug</th>
+                        <th class="crud-table-th">Módulo</th>
+                        <th class="crud-table-th">Descripción</th>
+                        <th class="crud-table-th text-right">Acciones</th>
                     </tr>
                 </thead>
-                <tbody>
-                    <tr v-for="item in items.data" :key="item.id" class="border-t">
-                        <td class="px-4 py-3 font-medium">{{ item.name }}</td>
-                        <td class="px-4 py-3 text-muted-foreground">
+                <tbody class="crud-table-body">
+                    <tr v-for="item in items.data" :key="item.id" class="crud-table-row">
+                        <td class="crud-table-cell font-medium text-foreground">{{ item.name }}</td>
+                        <td class="crud-table-cell text-muted-foreground">
                             {{ item.slug }}
                         </td>
-                        <td class="px-4 py-3">
+                        <td class="crud-table-cell">
                             <span
                                 class="inline-flex items-center rounded-full border border-transparent bg-secondary px-2.5 py-0.5 text-xs font-semibold text-secondary-foreground"
                             >
                                 {{ item.module }}
                             </span>
                         </td>
-                        <td class="px-4 py-3 text-muted-foreground">
-                            {{ item.description }}
+                        <td class="crud-table-cell text-muted-foreground">
+                            {{ item.description || '—' }}
                         </td>
-                        <td class="px-4 py-3 text-right">
+                        <td class="crud-table-cell text-right">
                             <div class="flex items-center justify-end">
                                 <DropdownMenu>
                                     <DropdownMenuTrigger as-child>
                                         <Button
                                             variant="ghost"
-                                            size="sm"
+                                            size="icon"
+                                            class="size-9"
                                             aria-label="Acciones"
                                         >
                                             <MoreVertical class="h-4 w-4" />
@@ -368,10 +371,7 @@ function deleteItem() {
                         </td>
                     </tr>
                     <tr v-if="!items.data.length">
-                        <td
-                            colspan="5"
-                            class="px-4 py-8 text-center text-muted-foreground"
-                        >
+                        <td colspan="5" class="crud-table-empty">
                             No se encontraron permisos.
                         </td>
                     </tr>
@@ -379,20 +379,19 @@ function deleteItem() {
             </table>
         </div>
 
-        <div
-            class="sticky bottom-0 z-10 -mx-1 flex flex-col gap-3 border-t bg-background px-3 py-3 sm:flex-row sm:items-center sm:justify-between"
-        >
-            <div class="text-sm text-muted-foreground">
-                Mostrando {{ items.from }} a {{ items.to }} de
-                {{ items.total }} resultados.
+        <div class="crud-pagination">
+            <div class="text-sm text-muted-foreground tabular-nums">
+                <template v-if="items.total > 0">
+                    Mostrando {{ items.from }} a {{ items.to }} de
+                    {{ items.total }} resultados.
+                </template>
+                <template v-else>Mostrando 0 resultados.</template>
             </div>
-            <div
-                class="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center"
-            >
+            <div class="crud-pagination-controls">
                 <div class="flex items-center gap-2">
                     <span class="text-sm text-muted-foreground">Por página</span>
                     <Select v-model="perPage">
-                        <SelectTrigger class="w-20">
+                        <SelectTrigger class="w-20 bg-card">
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -406,11 +405,12 @@ function deleteItem() {
                     <Button
                         variant="outline"
                         size="sm"
-                        :disabled="items.current_page === 1"
+                        class="bg-card"
+                        :disabled="items.current_page <= 1"
                         @click="
                             router.get(
                                 index().url,
-                                { ...filters.value, page: items.current_page - 1 },
+                                { ...filters, page: items.current_page - 1 },
                                 { preserveState: true, preserveScroll: true },
                             )
                         "
@@ -420,11 +420,12 @@ function deleteItem() {
                     <Button
                         variant="outline"
                         size="sm"
-                        :disabled="items.current_page === items.last_page"
+                        class="bg-card"
+                        :disabled="items.current_page >= items.last_page"
                         @click="
                             router.get(
                                 index().url,
-                                { ...filters.value, page: items.current_page + 1 },
+                                { ...filters, page: items.current_page + 1 },
                                 { preserveState: true, preserveScroll: true },
                             )
                         "

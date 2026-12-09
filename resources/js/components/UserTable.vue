@@ -76,58 +76,31 @@ function progressBarClass(percent: number): string {
 <template>
     <TooltipProvider :delay-duration="150">
         <div
-            class="min-h-0 flex-1 overflow-auto rounded-lg border border-border bg-card shadow-2xs transition-opacity duration-150"
+            class="crud-table-card"
             :class="{ 'opacity-60': loading }"
             id="tour-table"
         >
-            <table class="w-full text-left text-sm">
-                <thead class="border-b border-border bg-muted/40">
+            <table class="crud-table">
+                <thead class="crud-table-head">
                     <tr>
-                        <th
-                            class="px-4 py-3 text-xs font-medium tracking-wide text-muted-foreground uppercase"
-                        >
-                            Foto
-                        </th>
-                        <th
-                            class="px-4 py-3 text-xs font-medium tracking-wide text-muted-foreground uppercase"
-                        >
-                            Nombre
-                        </th>
-                        <th
-                            class="px-4 py-3 text-xs font-medium tracking-wide text-muted-foreground uppercase"
-                        >
-                            Correo electrónico
-                        </th>
-                        <th
-                            class="px-4 py-3 text-xs font-medium tracking-wide text-muted-foreground uppercase"
-                        >
-                            Estatus
-                        </th>
-                        <th
-                            class="px-4 py-3 text-xs font-medium tracking-wide text-muted-foreground uppercase"
-                        >
-                            Rol
-                        </th>
-                        <th
-                            class="px-4 py-3 text-xs font-medium tracking-wide text-muted-foreground uppercase"
-                        >
-                            Perfil
-                        </th>
-                        <th
-                            class="px-4 py-3 text-right text-xs font-medium tracking-wide text-muted-foreground uppercase"
-                            id="tour-actions"
-                        >
+                        <th class="crud-table-th">Foto</th>
+                        <th class="crud-table-th">Nombre</th>
+                        <th class="crud-table-th">Correo electrónico</th>
+                        <th class="crud-table-th">Estatus</th>
+                        <th class="crud-table-th">Rol</th>
+                        <th class="crud-table-th">Perfil</th>
+                        <th class="crud-table-th text-right" id="tour-actions">
                             Acciones
                         </th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-border">
+                <tbody class="crud-table-body">
                     <tr
                         v-for="item in items?.data ?? []"
                         :key="item.id"
-                        class="transition-colors hover:bg-muted/40"
+                        class="crud-table-row"
                     >
-                        <td class="px-4 py-3">
+                        <td class="crud-table-cell">
                             <Avatar class="h-9 w-9">
                                 <AvatarImage
                                     v-if="item.photoUrl"
@@ -146,13 +119,13 @@ function progressBarClass(percent: number): string {
                                 }}</AvatarFallback>
                             </Avatar>
                         </td>
-                        <td class="px-4 py-3 font-medium text-foreground">
+                        <td class="crud-table-cell font-medium text-foreground">
                             {{ item.name }}
                         </td>
-                        <td class="px-4 py-3 text-muted-foreground">
+                        <td class="crud-table-cell text-muted-foreground">
                             {{ item.email }}
                         </td>
-                        <td class="px-4 py-3">
+                        <td class="crud-table-cell">
                             <span
                                 v-if="item.status"
                                 class="inline-flex items-center rounded-full border border-transparent px-2.5 py-0.5 text-xs font-semibold"
@@ -170,7 +143,7 @@ function progressBarClass(percent: number): string {
                                 —
                             </span>
                         </td>
-                        <td class="px-4 py-3">
+                        <td class="crud-table-cell">
                             <div
                                 v-if="item.roles && item.roles.length > 0"
                                 class="flex flex-wrap items-center gap-1.5"
@@ -178,12 +151,12 @@ function progressBarClass(percent: number): string {
                                 <span
                                     v-for="role in item.roles"
                                     :key="role.slug"
-                                    class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold"
+                                    class="role-badge"
                                     :class="resolveRoleBadgeClasses(role)"
                                 >
                                     <span
                                         v-if="userRoleIcon(role)"
-                                        class="inline-flex size-3.5 shrink-0 items-center justify-center [&_svg]:size-3.5"
+                                        class="role-badge-icon"
                                         v-html="userRoleIcon(role)"
                                     ></span>
                                     {{ role.name }}
@@ -196,7 +169,7 @@ function progressBarClass(percent: number): string {
                                 Indefinido
                             </span>
                         </td>
-                        <td class="px-4 py-3">
+                        <td class="crud-table-cell">
                             <Tooltip>
                                 <TooltipTrigger as-child>
                                     <button
@@ -260,7 +233,7 @@ function progressBarClass(percent: number): string {
                                 </TooltipContent>
                             </Tooltip>
                         </td>
-                        <td class="px-4 py-3 text-right">
+                        <td class="crud-table-cell text-right">
                             <div class="flex items-center justify-end">
                                 <DropdownMenu>
                                     <DropdownMenuTrigger as-child>
@@ -304,10 +277,7 @@ function progressBarClass(percent: number): string {
                         </td>
                     </tr>
                     <tr v-if="!(items?.data?.length)">
-                        <td
-                            colspan="7"
-                            class="px-4 py-10 text-center text-muted-foreground"
-                        >
+                        <td colspan="7" class="crud-table-empty">
                             No se encontraron usuarios.
                         </td>
                     </tr>
@@ -315,10 +285,7 @@ function progressBarClass(percent: number): string {
             </table>
         </div>
 
-        <div
-            class="sticky bottom-0 z-10 flex flex-col gap-3 border-t border-border bg-background/95 py-3 backdrop-blur-xs sm:flex-row sm:items-center sm:justify-between"
-            id="tour-pagination"
-        >
+        <div class="crud-pagination" id="tour-pagination">
             <div class="text-sm text-muted-foreground tabular-nums">
                 <template v-if="items.total > 0">
                     Mostrando {{ items.from }} a {{ items.to }} de
@@ -326,9 +293,7 @@ function progressBarClass(percent: number): string {
                 </template>
                 <template v-else> Mostrando 0 resultados. </template>
             </div>
-            <div
-                class="flex flex-wrap items-center justify-between gap-3 sm:justify-end"
-            >
+            <div class="crud-pagination-controls">
                 <div class="flex items-center gap-2">
                     <span class="text-sm text-muted-foreground"
                         >Por página</span
