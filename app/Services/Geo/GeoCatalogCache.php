@@ -19,6 +19,10 @@ class GeoCatalogCache implements GeoCatalogCacheInterface
 
     public const KEY_MUNICIPALITIES_ACTIVE = 'geo:municipalities:active';
 
+    public const KEY_PARISHES_ALL = 'geo:parishes:all';
+
+    public const KEY_PARISHES_ACTIVE = 'geo:parishes:active';
+
     public const KEY_GEO_COUNTS = 'geo:counts';
 
     private const TTL_HOURS = 24;
@@ -173,6 +177,49 @@ class GeoCatalogCache implements GeoCatalogCacheInterface
     }
 
     /**
+     * @return list<array{id: int, name: string, municipality_id: int}>
+     */
+    public function allParishes(): array
+    {
+        return Cache::remember(
+            self::KEY_PARISHES_ALL,
+            now()->addHours(self::TTL_HOURS),
+            fn (): array => Parish::query()
+                ->orderBy('name')
+                ->get(['id', 'name', 'municipality_id'])
+                ->map(fn (Parish $parish): array => [
+                    'id' => $parish->id,
+                    'name' => $parish->name,
+                    'municipality_id' => $parish->municipality_id,
+                ])
+                ->values()
+                ->all(),
+        );
+    }
+
+    /**
+     * @return list<array{id: int, name: string, municipality_id: int}>
+     */
+    public function activeParishes(): array
+    {
+        return Cache::remember(
+            self::KEY_PARISHES_ACTIVE,
+            now()->addHours(self::TTL_HOURS),
+            fn (): array => Parish::query()
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get(['id', 'name', 'municipality_id'])
+                ->map(fn (Parish $parish): array => [
+                    'id' => $parish->id,
+                    'name' => $parish->name,
+                    'municipality_id' => $parish->municipality_id,
+                ])
+                ->values()
+                ->all(),
+        );
+    }
+
+    /**
      * @param  array<string, mixed>  $filters
      * @param  Closure(): array<string, mixed>  $resolver
      * @return array{
@@ -259,6 +306,8 @@ class GeoCatalogCache implements GeoCatalogCacheInterface
 
     public function forgetParishes(?int $municipalityId = null): void
     {
+        Cache::forget(self::KEY_PARISHES_ALL);
+        Cache::forget(self::KEY_PARISHES_ACTIVE);
         Cache::forget(self::KEY_GEO_COUNTS);
         $this->bumpListVersion('parishes');
 

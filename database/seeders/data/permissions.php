@@ -60,4 +60,10 @@ return [
     ['name' => 'Create', 'slug' => 'parishes.create', 'module' => 'parishes', 'description' => 'Create new Parroquias'],
     ['name' => 'Update', 'slug' => 'parishes.update', 'module' => 'parishes', 'description' => 'Edit existing Parroquias'],
     ['name' => 'Delete', 'slug' => 'parishes.delete', 'module' => 'parishes', 'description' => 'Delete Parroquias'],
+
+    // Doctores
+    ['name' => 'View',   'slug' => 'doctors.read',   'module' => 'doctors', 'description' => 'View the Doctores list and details'],
+    ['name' => 'Create', 'slug' => 'doctors.create', 'module' => 'doctors', 'description' => 'Create new Doctores'],
+    ['name' => 'Update', 'slug' => 'doctors.update', 'module' => 'doctors', 'description' => 'Edit existing Doctores'],
+    ['name' => 'Delete', 'slug' => 'doctors.delete', 'module' => 'doctors', 'description' => 'Delete Doctores'],
 ];

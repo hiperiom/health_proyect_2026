@@ -37,6 +37,16 @@ interface GeoCatalogCacheInterface
     public function parishesByMunicipality(int $municipalityId, bool $onlyActive = false): array;
 
     /**
+     * @return list<array{id: int, name: string, municipality_id: int}>
+     */
+    public function allParishes(): array;
+
+    /**
+     * @return list<array{id: int, name: string, municipality_id: int}>
+     */
+    public function activeParishes(): array;
+
+    /**
      * @param  array<string, mixed>  $filters
      * @param  Closure(): array<string, mixed>  $resolver
      * @return array{

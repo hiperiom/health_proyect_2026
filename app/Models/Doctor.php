@@ -1,0 +1,125 @@
+<?php
+
+namespace App\Models;
+
+use Database\Factories\DoctorFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
+
+/**
+ * @property int $id
+ * @property int $user_id
+ * @property string|null $license_number
+ * @property string|null $bio
+ * @property string|null $signature_path
+ * @property string|null $stamp_path
+ * @property bool $is_active
+ * @property int|null $created_by_user_id
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ * @property Carbon|null $deleted_at
+ * @property-read string|null $signature_url
+ * @property-read string|null $stamp_url
+ * @property-read User $user
+ * @property-read User|null $createdBy
+ * @property-read Collection<int, MedicalSpecialty> $specialties
+ * @property-read Collection<int, DoctorTitle> $titles
+ */
+#[Fillable([
+    'user_id',
+    'license_number',
+    'bio',
+    'signature_path',
+    'stamp_path',
+    'is_active',
+    'created_by_user_id',
+])]
+class Doctor extends Model
+{
+    /** @use HasFactory<DoctorFactory> */
+    use HasFactory, SoftDeletes;
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'user_id' => 'integer',
+            'is_active' => 'boolean',
+            'created_by_user_id' => 'integer',
+        ];
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function createdBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by_user_id');
+    }
+
+    /**
+     * @return BelongsToMany<MedicalSpecialty, $this>
+     */
+    public function specialties(): BelongsToMany
+    {
+        return $this->belongsToMany(MedicalSpecialty::class, 'doctor_medical_specialty')
+            ->withTimestamps();
+    }
+
+    /**
+     * @return HasMany<DoctorTitle, $this>
+     */
+    public function titles(): HasMany
+    {
+        return $this->hasMany(DoctorTitle::class)
+            ->orderBy('sort_order')
+            ->orderBy('id');
+    }
+
+    /**
+     * @return Attribute<string|null, never>
+     */
+    protected function signatureUrl(): Attribute
+    {
+        return Attribute::get(function (): ?string {
+            if (! $this->signature_path) {
+                return null;
+            }
+
+            return Storage::url($this->signature_path);
+        });
+    }
+
+    /**
+     * @return Attribute<string|null, never>
+     */
+    protected function stampUrl(): Attribute
+    {
+        return Attribute::get(function (): ?string {
+            if (! $this->stamp_path) {
+                return null;
+            }
+
+            return Storage::url($this->stamp_path);
+        });
+    }
+}

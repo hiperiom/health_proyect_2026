@@ -10,6 +10,7 @@ import {
     MapPin,
     Shield,
     Stethoscope,
+    UserCheck,
     Users,
 } from '@lucide/vue';
 import type { Component } from 'vue';
@@ -118,6 +119,7 @@ const MODULE_ICON_MAP: Record<string, Component> = {
     modules: Blocks,
     'audit-logs': ClipboardList,
     'medical-specialties': Stethoscope,
+    doctors: UserCheck,
 };
 
 const moduleIcon = (moduleName: string): Component =>

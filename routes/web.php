@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuditLogs\AuditLogController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\Doctors\DoctorsController;
 use App\Http\Controllers\LocaleController;
 use App\Http\Controllers\MedicalSpecialties\MedicalSpecialtiesController;
 use App\Http\Controllers\Modules\ModuleController;
@@ -100,6 +101,22 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleA
         Route::patch('/{item}', [ParishesController::class, 'update'])->name('update');
         Route::patch('/{item}/toggle-active', [ParishesController::class, 'toggleActive'])->name('toggleActive');
         Route::delete('/{item}', [ParishesController::class, 'destroy'])->name('destroy');
+    });
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('doctors')
+    ->name('doctors.')
+    ->group(function () {
+        Route::get('/', [DoctorsController::class, 'index'])->name('index');
+        Route::post('/', [DoctorsController::class, 'store'])->name('store');
+        Route::get('/check-email', [DoctorsController::class, 'checkEmail'])->name('check-email');
+        Route::get('/check-dni', [DoctorsController::class, 'checkDni'])->name('check-dni');
+        Route::get('/check-license', [DoctorsController::class, 'checkLicense'])->name('check-license');
+        Route::get('/lookup-user', [DoctorsController::class, 'lookupUser'])->name('lookup-user');
+        Route::get('/{doctor}/edit', [DoctorsController::class, 'edit'])->name('edit');
+        Route::patch('/{doctor}', [DoctorsController::class, 'update'])->name('update');
+        Route::patch('/{doctor}/toggle-active', [DoctorsController::class, 'toggleActive'])->name('toggleActive');
+        Route::delete('/{doctor}', [DoctorsController::class, 'destroy'])->name('destroy');
     });
 
 Route::middleware(['auth', 'verified'])->group(function () {

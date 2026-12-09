@@ -28,6 +28,7 @@ use Illuminate\Support\Facades\Storage;
     'phone_landline',
     'state_id',
     'municipality_id',
+    'parish_id',
     'address',
     'created_by_user_id',
     'user_id',
@@ -78,6 +79,12 @@ class UsersProfile extends Model
     public function municipality(): BelongsTo
     {
         return $this->belongsTo(Municipality::class);
+    }
+
+    /** @return BelongsTo<Parish, $this> */
+    public function parish(): BelongsTo
+    {
+        return $this->belongsTo(Parish::class);
     }
 
     /** @return Attribute<string|null, string|null> */

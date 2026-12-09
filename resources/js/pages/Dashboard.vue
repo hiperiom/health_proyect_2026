@@ -207,6 +207,7 @@ const MODULE_ICONS: Record<string, Component> = {
     parishes: MapPin,
     'audit-logs': ClipboardList,
     'medical-specialties': Stethoscope,
+    doctors: UserCheck,
 };
 
 const MODULE_DESCRIPTIONS: Record<string, string> = {
@@ -219,6 +220,7 @@ const MODULE_DESCRIPTIONS: Record<string, string> = {
     parishes: 'Catálogo parroquial vinculado a municipios',
     'audit-logs': 'Registro de actividad y trazabilidad del sistema',
     'medical-specialties': 'Catálogo jerárquico de especialidades clínicas',
+    doctors: 'Directorio médico, especialidades, títulos y firma digital',
 };
 
 const quickModules = computed(() =>

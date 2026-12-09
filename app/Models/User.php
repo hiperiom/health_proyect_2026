@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
@@ -113,6 +114,16 @@ class User extends Authenticatable implements PasskeyUser
     public function usersProfile(): HasMany
     {
         return $this->hasMany(UsersProfile::class, 'user_id');
+    }
+
+    /**
+     * The doctor profile linked to this user account, if any.
+     *
+     * @return HasOne<Doctor, $this>
+     */
+    public function doctor(): HasOne
+    {
+        return $this->hasOne(Doctor::class);
     }
 
     /**
@@ -259,7 +270,8 @@ class User extends Authenticatable implements PasskeyUser
     {
         return match ($roleSlug) {
             'paciente' => $this->usersProfile()->exists(),
-            'doctor', 'enfermeria', 'asistencial' => $this->createdUsersProfiles()->exists(),
+            'doctor' => $this->doctor()->exists() || $this->createdUsersProfiles()->exists(),
+            'enfermeria', 'asistencial' => $this->createdUsersProfiles()->exists(),
             'superusuario', 'administrador' => true,
             default => false,
         };

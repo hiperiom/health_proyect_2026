@@ -1,0 +1,480 @@
+<?php
+
+use App\Models\Doctor;
+use App\Models\MedicalSpecialty;
+use App\Models\Module;
+use App\Models\Municipality;
+use App\Models\Parish;
+use App\Models\Permission;
+use App\Models\Role;
+use App\Models\State;
+use App\Models\User;
+use App\Notifications\UserCreatedTemporaryPassword;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
+use Inertia\Testing\AssertableInertia as Assert;
+
+function createDoctorSuperuser(): User
+{
+    $superRole = Role::query()->firstOrCreate(
+        ['slug' => Role::SUPERUSER_SLUG],
+        ['name' => 'Superusuario']
+    );
+
+    $user = User::factory()->create(['active_role_id' => $superRole->id]);
+    $user->roles()->sync([$superRole->id]);
+
+    return $user;
+}
+
+it('redirects guests away from doctors', function (): void {
+    $this->get('/doctors')->assertRedirect('/login');
+});
+
+it('forbids users whose active role lacks doctors module access', function (): void {
+    Module::query()->firstOrCreate(
+        ['name' => 'doctors'],
+        ['display_name' => 'Doctores']
+    );
+
+    $patientRole = Role::query()->firstOrCreate(
+        ['slug' => 'paciente'],
+        ['name' => 'Paciente']
+    );
+
+    $user = User::factory()->create(['active_role_id' => $patientRole->id]);
+    $user->roles()->sync([$patientRole->id]);
+
+    $this->actingAs($user)
+        ->get('/doctors')
+        ->assertForbidden();
+});
+
+it('enforces granular policy permissions for read-only roles on doctors', function (): void {
+    $module = Module::query()->firstOrCreate(
+        ['name' => 'doctors'],
+        ['display_name' => 'Doctores']
+    );
+
+    $readPermission = Permission::query()->firstOrCreate(
+        ['slug' => 'doctors.read'],
+        ['name' => 'View', 'module' => 'doctors']
+    );
+
+    $role = Role::query()->firstOrCreate(
+        ['slug' => 'asistencial'],
+        ['name' => 'Personal Asistencial']
+    );
+
+    DB::table('roles_modules')->insertOrIgnore([
+        'role_id' => $role->id,
+        'module_id' => $module->id,
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    DB::table('roles_modules_permissions')->insertOrIgnore([
+        'role_id' => $role->id,
+        'module_id' => $module->id,
+        'permission_id' => $readPermission->id,
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    $user = User::factory()->create(['active_role_id' => $role->id]);
+    $user->roles()->sync([$role->id]);
+
+    $doctor = Doctor::factory()->create();
+
+    $this->actingAs($user)->get('/doctors')->assertOk();
+    $this->actingAs($user)->post('/doctors', [])->assertForbidden();
+    $this->actingAs($user)->patch("/doctors/{$doctor->id}", [])->assertForbidden();
+    $this->actingAs($user)->patch("/doctors/{$doctor->id}/toggle-active")->assertForbidden();
+    $this->actingAs($user)->delete("/doctors/{$doctor->id}")->assertForbidden();
+});
+
+it('creates a new doctor account with photo, signature, location, specialties, and structured titles', function (): void {
+    Storage::fake('public');
+    Notification::fake();
+
+    $admin = createDoctorSuperuser();
+
+    $state = State::factory()->create(['name' => 'Miranda', 'is_active' => true]);
+    $municipality = Municipality::factory()->create(['name' => 'Chacao', 'state_id' => $state->id, 'is_active' => true]);
+    $parish = Parish::factory()->forMunicipality($municipality)->create(['name' => 'Chacao Centro', 'is_active' => true]);
+
+    $cardiology = MedicalSpecialty::factory()->create(['name' => 'Cardiología']);
+    $internal = MedicalSpecialty::factory()->create(['name' => 'Medicina Interna']);
+
+    $photo = UploadedFile::fake()->image('doctor.jpg', 512, 512);
+    $signature = UploadedFile::fake()->image('signature.png', 600, 200);
+
+    $this->actingAs($admin)
+        ->post('/doctors', [
+            'email' => 'dra.maria@medicalapp.com',
+            'status' => 'active',
+            'first_name' => 'María Elena',
+            'last_name' => 'González',
+            'nacionality' => 'V',
+            'dni' => '18456789',
+            'birth_date' => '1986-04-12',
+            'gender' => 'F',
+            'phone_mobile' => '04141234567',
+            'phone_landline' => '02129876543',
+            'state_id' => $state->id,
+            'municipality_id' => $municipality->id,
+            'parish_id' => $parish->id,
+            'address' => 'Av. Francisco de Miranda, Torre Clínica',
+            'license_number' => 'MPPS-901234',
+            'bio' => 'Cardióloga clínica con 12 años de experiencia en cuidados coronarios.',
+            'is_active' => true,
+            'specialty_ids' => [$cardiology->id, $internal->id],
+            'titles' => [
+                [
+                    'title' => 'Médico Cirujano',
+                    'institution' => 'UCV',
+                    'year' => 2011,
+                    'is_verified' => true,
+                ],
+                [
+                    'title' => 'Especialista en Cardiología',
+                    'institution' => 'Hospital Universitario de Caracas',
+                    'year' => 2015,
+                    'is_verified' => false,
+                ],
+            ],
+            'photo' => $photo,
+            'signature' => $signature,
+        ])
+        ->assertRedirect('/doctors');
+
+    $doctor = Doctor::query()
+        ->with(['user.roles', 'user.usersProfile', 'specialties', 'titles'])
+        ->where('license_number', 'MPPS-901234')
+        ->firstOrFail();
+
+    $profile = $doctor->user->usersProfile->first();
+
+    expect($doctor->user->name)->toBe('María Elena González')
+        ->and($doctor->user->email)->toBe('dra.maria@medicalapp.com')
+        ->and($doctor->user->roles->pluck('slug')->all())->toContain('doctor')
+        ->and($doctor->user->hasDomainRecordForRole('doctor'))->toBeTrue()
+        ->and($profile)->not->toBeNull()
+        ->and($profile->parish_id)->toBe($parish->id)
+        ->and($profile->photo_path)->not->toBeNull()
+        ->and($doctor->signature_path)->not->toBeNull()
+        ->and($doctor->specialties->pluck('id')->all())->toEqualCanonicalizing([$cardiology->id, $internal->id])
+        ->and($doctor->titles)->toHaveCount(2)
+        ->and($doctor->titles[0]->title)->toBe('Médico Cirujano')
+        ->and($doctor->titles[0]->is_verified)->toBeTrue()
+        ->and($doctor->titles[1]->is_verified)->toBeFalse();
+
+    Storage::disk('public')->assertExists($profile->photo_path);
+    Storage::disk('public')->assertExists($doctor->signature_path);
+    Notification::assertSentTo($doctor->user, UserCreatedTemporaryPassword::class);
+
+    // Real-time check endpoints detect existing values and respect ignore IDs
+    $this->actingAs($admin)
+        ->getJson('/doctors/check-email?email=dra.maria@medicalapp.com')
+        ->assertOk()
+        ->assertJson(['exists' => true]);
+
+    $this->actingAs($admin)
+        ->getJson("/doctors/check-email?email=dra.maria@medicalapp.com&ignore_user_id={$doctor->user_id}")
+        ->assertOk()
+        ->assertJson(['exists' => false]);
+
+    $this->actingAs($admin)
+        ->getJson('/doctors/check-dni?dni=18456789')
+        ->assertOk()
+        ->assertJson(['exists' => true]);
+
+    $this->actingAs($admin)
+        ->getJson('/doctors/check-license?license_number=MPPS-901234')
+        ->assertOk()
+        ->assertJson(['exists' => true]);
+});
+
+it('links an existing user to a doctor profile, filters, edits, updates, toggles active, and soft-deletes', function (): void {
+    Storage::fake('public');
+    Notification::fake();
+
+    $admin = createDoctorSuperuser();
+
+    $patientRole = Role::query()->firstOrCreate(['slug' => 'paciente'], ['name' => 'Paciente']);
+    $existingUser = User::factory()->create([
+        'name' => 'Carlos Méndez',
+        'email' => 'carlos.mendez@medicalapp.com',
+    ]);
+    $existingUser->roles()->sync([$patientRole->id]);
+
+    $pediatrics = MedicalSpecialty::factory()->create(['name' => 'Pediatría']);
+    $neurology = MedicalSpecialty::factory()->create(['name' => 'Neurología']);
+
+    $this->actingAs($admin)
+        ->post('/doctors', [
+            'existing_user_id' => $existingUser->id,
+            'email' => 'carlos.mendez@medicalapp.com',
+            'status' => 'active',
+            'first_name' => 'Carlos',
+            'last_name' => 'Méndez',
+            'nacionality' => 'V',
+            'dni' => '15222333',
+            'birth_date' => '1982-08-20',
+            'gender' => 'M',
+            'phone_mobile' => '04125556677',
+            'license_number' => 'MPPS-777888',
+            'bio' => 'Pediatra general.',
+            'specialty_ids' => json_encode([$pediatrics->id]),
+            'titles' => json_encode([
+                ['title' => 'Médico Cirujano', 'institution' => 'ULA', 'year' => 2008, 'is_verified' => true],
+            ]),
+        ])
+        ->assertRedirect('/doctors');
+
+    // No temporary password email sent when linking an existing user
+    Notification::assertNotSentTo($existingUser, UserCreatedTemporaryPassword::class);
+
+    // Existing user keeps previous role and gains doctor role
+    expect($existingUser->fresh()->roles->pluck('slug')->all())
+        ->toContain('paciente')
+        ->toContain('doctor');
+
+    // Linking the same user a second time fails validation
+    $this->actingAs($admin)
+        ->post('/doctors', [
+            'existing_user_id' => $existingUser->id,
+            'email' => 'carlos.mendez@medicalapp.com',
+            'status' => 'active',
+            'first_name' => 'Carlos',
+            'last_name' => 'Méndez',
+            'nacionality' => 'V',
+            'dni' => '15222333',
+            'birth_date' => '1982-08-20',
+            'gender' => 'M',
+            'phone_mobile' => '04125556677',
+            'specialty_ids' => [$pediatrics->id],
+        ])
+        ->assertSessionHasErrors('existing_user_id');
+
+    $doctor = Doctor::query()->where('user_id', $existingUser->id)->firstOrFail();
+
+    // Filter by specialty and search
+    $this->actingAs($admin)
+        ->get("/doctors?specialty_id={$pediatrics->id}&search=MPPS-777888")
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('doctors/Index')
+            ->has('items.data', 1)
+            ->where('items.data.0.id', $doctor->id)
+            ->where('items.data.0.titlesCount', 1)
+            ->where('items.data.0.verifiedTitlesCount', 1)
+        );
+
+    // Edit route loads item + items
+    $this->actingAs($admin)
+        ->get("/doctors/{$doctor->id}/edit")
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('doctors/Index')
+            ->where('item.id', $doctor->id)
+            ->has('availableSpecialties')
+            ->has('availableStates')
+            ->has('availableParishes')
+        );
+
+    // Update doctor specialties, titles, and signature
+    $this->actingAs($admin)
+        ->patch("/doctors/{$doctor->id}", [
+            'email' => 'carlos.mendez@medicalapp.com',
+            'status' => 'active',
+            'first_name' => 'Carlos Alberto',
+            'last_name' => 'Méndez',
+            'nacionality' => 'V',
+            'dni' => '15222333',
+            'birth_date' => '1982-08-20',
+            'gender' => 'M',
+            'phone_mobile' => '04125556677',
+            'license_number' => 'MPPS-777888',
+            'bio' => 'Pediatra y neurólogo infantil.',
+            'is_active' => true,
+            'specialty_ids' => [$pediatrics->id, $neurology->id],
+            'titles' => [
+                ['title' => 'Médico Cirujano', 'institution' => 'ULA', 'year' => 2008, 'is_verified' => true],
+                ['title' => 'Neurología Pediátrica', 'institution' => 'UCV', 'year' => 2014, 'is_verified' => true],
+            ],
+            'signature' => UploadedFile::fake()->image('sig-new.png', 600, 200),
+        ])
+        ->assertRedirect('/doctors');
+
+    $doctor->refresh()->load(['user', 'specialties', 'titles']);
+    expect($doctor->user->name)->toBe('Carlos Alberto Méndez')
+        ->and($doctor->specialties->pluck('id')->all())->toEqualCanonicalizing([$pediatrics->id, $neurology->id])
+        ->and($doctor->titles)->toHaveCount(2)
+        ->and($doctor->signature_path)->not->toBeNull();
+
+    // Toggle active preserves filter query via back()
+    $this->actingAs($admin)
+        ->from('/doctors?status=all')
+        ->patch("/doctors/{$doctor->id}/toggle-active")
+        ->assertRedirect('/doctors?status=all');
+
+    expect($doctor->fresh()->is_active)->toBeFalse();
+
+    // Filter by inactive finds it
+    $this->actingAs($admin)
+        ->get('/doctors?status=inactive')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('doctors/Index')
+            ->has('items.data', 1)
+            ->where('items.data.0.id', $doctor->id)
+            ->where('items.data.0.isActive', false)
+        );
+
+    // Soft-delete preserves User account
+    $this->actingAs($admin)
+        ->delete("/doctors/{$doctor->id}")
+        ->assertRedirect('/doctors');
+
+    $this->assertSoftDeleted('doctors', ['id' => $doctor->id]);
+    $this->assertDatabaseHas('users', ['id' => $existingUser->id]);
+});
+
+it('looks up existing users by email for doctor linking with available, already_doctor, and not_found statuses', function (): void {
+    $admin = createDoctorSuperuser();
+
+    $availableUser = User::factory()->create([
+        'name' => 'Ana Pérez',
+        'email' => 'ana.perez@medicalapp.com',
+    ]);
+
+    $alreadyDoctorUser = User::factory()->create([
+        'name' => 'Dr. Luis Rojas',
+        'email' => 'luis.rojas@medicalapp.com',
+    ]);
+    Doctor::factory()->create(['user_id' => $alreadyDoctorUser->id]);
+
+    // Case-insensitive match for an available user
+    $this->actingAs($admin)
+        ->getJson('/doctors/lookup-user?email=ANA.PEREZ@medicalapp.com')
+        ->assertOk()
+        ->assertJson([
+            'status' => 'available',
+            'user' => [
+                'id' => $availableUser->id,
+                'name' => 'Ana Pérez',
+                'email' => 'ana.perez@medicalapp.com',
+            ],
+        ]);
+
+    // Already linked as a doctor
+    $this->actingAs($admin)
+        ->getJson('/doctors/lookup-user?email=luis.rojas@medicalapp.com')
+        ->assertOk()
+        ->assertJson([
+            'status' => 'already_doctor',
+            'user' => [
+                'id' => $alreadyDoctorUser->id,
+                'email' => 'luis.rojas@medicalapp.com',
+            ],
+        ]);
+
+    // Unknown email
+    $this->actingAs($admin)
+        ->getJson('/doctors/lookup-user?email=inexistente@medicalapp.com')
+        ->assertOk()
+        ->assertJson([
+            'status' => 'not_found',
+            'user' => null,
+        ]);
+});
+
+function makeTestPngUpload(string $filename, bool $transparent): UploadedFile
+{
+    $image = imagecreatetruecolor(120, 60);
+    imagealphablending($image, false);
+    imagesavealpha($image, true);
+
+    if ($transparent) {
+        $bg = imagecolorallocatealpha($image, 0, 0, 0, 127);
+        imagefilledrectangle($image, 0, 0, 119, 59, $bg);
+    } else {
+        $bg = imagecolorallocate($image, 255, 255, 255);
+        imagefilledrectangle($image, 0, 0, 119, 59, $bg);
+    }
+
+    $ink = imagecolorallocate($image, 15, 23, 42);
+    imagerectangle($image, 10, 10, 109, 49, $ink);
+
+    $tmpPath = tempnam(sys_get_temp_dir(), 'stamp_').'.png';
+    imagepng($image, $tmpPath);
+    imagedestroy($image);
+
+    return new UploadedFile($tmpPath, $filename, 'image/png', null, true);
+}
+
+it('requires doctor stamp to be a PNG with transparent background and supports storing and removing it', function (): void {
+    Storage::fake('public');
+    Notification::fake();
+
+    $admin = createDoctorSuperuser();
+    $specialty = MedicalSpecialty::factory()->create(['name' => 'Dermatología']);
+
+    $basePayload = [
+        'email' => 'dr.sello@medicalapp.com',
+        'status' => 'active',
+        'first_name' => 'Andrés',
+        'last_name' => 'Bello',
+        'nacionality' => 'V',
+        'dni' => '19111222',
+        'birth_date' => '1985-06-15',
+        'gender' => 'M',
+        'phone_mobile' => '04141112233',
+        'license_number' => 'MPPS-554433',
+        'specialty_ids' => [$specialty->id],
+    ];
+
+    // 1. Rejects non-PNG (JPG)
+    $this->actingAs($admin)
+        ->post('/doctors', [
+            ...$basePayload,
+            'stamp' => UploadedFile::fake()->image('stamp.jpg', 200, 100),
+        ])
+        ->assertSessionHasErrors('stamp');
+
+    // 2. Rejects opaque PNG (no transparent background)
+    $this->actingAs($admin)
+        ->post('/doctors', [
+            ...$basePayload,
+            'stamp' => makeTestPngUpload('opaque-stamp.png', false),
+        ])
+        ->assertSessionHasErrors('stamp');
+
+    // 3. Accepts PNG with transparent background
+    $this->actingAs($admin)
+        ->post('/doctors', [
+            ...$basePayload,
+            'stamp' => makeTestPngUpload('valid-stamp.png', true),
+        ])
+        ->assertRedirect('/doctors');
+
+    $doctor = Doctor::query()->where('license_number', 'MPPS-554433')->firstOrFail();
+    $stampPath = $doctor->stamp_path;
+
+    expect($stampPath)->not->toBeNull();
+    Storage::disk('public')->assertExists($stampPath);
+
+    // 4. Removing stamp on update deletes file and clears stamp_path
+    $this->actingAs($admin)
+        ->patch("/doctors/{$doctor->id}", [
+            ...$basePayload,
+            'remove_stamp' => true,
+        ])
+        ->assertRedirect('/doctors');
+
+    expect($doctor->fresh()->stamp_path)->toBeNull();
+    Storage::disk('public')->assertMissing($stampPath);
+});

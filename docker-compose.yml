@@ -15,6 +15,7 @@ services:
       - ./docker/php/php.ini:/usr/local/etc/php/conf.d/99-medicalapp.ini:ro
     environment:
       APP_ENV: ${DOCKER_APP_ENV:-local}
+      APP_URL: ${DOCKER_APP_URL:-http://localhost:8080}
       DB_CONNECTION: pgsql
       DB_HOST: postgres
       DB_PORT: 5432
@@ -51,6 +52,7 @@ services:
       - ./docker/php/php.ini:/usr/local/etc/php/conf.d/99-medicalapp.ini:ro
     environment:
       APP_ENV: ${DOCKER_APP_ENV:-local}
+      APP_URL: ${DOCKER_APP_URL:-http://localhost:8080}
       DB_CONNECTION: pgsql
       DB_HOST: postgres
       DB_PORT: 5432
