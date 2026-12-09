@@ -48,4 +48,16 @@ return [
 
     // Auditoría
     ['name' => 'View',   'slug' => 'audit-logs.read',       'module' => 'audit-logs',     'description' => 'View system audit logs'],
+
+    // Especialidades Médicas
+    ['name' => 'View',   'slug' => 'medical-specialties.read',   'module' => 'medical-specialties', 'description' => 'View the Especialidades Médicas list and details'],
+    ['name' => 'Create', 'slug' => 'medical-specialties.create', 'module' => 'medical-specialties', 'description' => 'Create new Especialidades Médicas'],
+    ['name' => 'Update', 'slug' => 'medical-specialties.update', 'module' => 'medical-specialties', 'description' => 'Edit existing Especialidades Médicas'],
+    ['name' => 'Delete', 'slug' => 'medical-specialties.delete', 'module' => 'medical-specialties', 'description' => 'Delete Especialidades Médicas'],
+
+    // Parroquias
+    ['name' => 'View',   'slug' => 'parishes.read',   'module' => 'parishes', 'description' => 'View the Parroquias list and details'],
+    ['name' => 'Create', 'slug' => 'parishes.create', 'module' => 'parishes', 'description' => 'Create new Parroquias'],
+    ['name' => 'Update', 'slug' => 'parishes.update', 'module' => 'parishes', 'description' => 'Edit existing Parroquias'],
+    ['name' => 'Delete', 'slug' => 'parishes.delete', 'module' => 'parishes', 'description' => 'Delete Parroquias'],
 ];

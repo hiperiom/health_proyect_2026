@@ -13,6 +13,7 @@ import {
     Palette,
     Shield,
     ShieldCheck,
+    Stethoscope,
     UserCheck,
     UserCog,
     Users,
@@ -203,7 +204,9 @@ const MODULE_ICONS: Record<string, Component> = {
     modules: Blocks,
     states: Map,
     municipalities: MapPin,
+    parishes: MapPin,
     'audit-logs': ClipboardList,
+    'medical-specialties': Stethoscope,
 };
 
 const MODULE_DESCRIPTIONS: Record<string, string> = {
@@ -213,7 +216,9 @@ const MODULE_DESCRIPTIONS: Record<string, string> = {
     modules: 'Catálogo de módulos habilitados',
     states: 'Entidades federales activas del sistema',
     municipalities: 'Catálogo municipal vinculado a estados',
+    parishes: 'Catálogo parroquial vinculado a municipios',
     'audit-logs': 'Registro de actividad y trazabilidad del sistema',
+    'medical-specialties': 'Catálogo jerárquico de especialidades clínicas',
 };
 
 const quickModules = computed(() =>

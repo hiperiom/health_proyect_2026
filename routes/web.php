@@ -3,8 +3,10 @@
 use App\Http\Controllers\AuditLogs\AuditLogController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\LocaleController;
+use App\Http\Controllers\MedicalSpecialties\MedicalSpecialtiesController;
 use App\Http\Controllers\Modules\ModuleController;
 use App\Http\Controllers\Municipalities\MunicipalitiesController;
+use App\Http\Controllers\Parishes\ParishesController;
 use App\Http\Controllers\Permissions\PermissionController;
 use App\Http\Controllers\Roles\RoleController;
 use App\Http\Controllers\RoleSelectionController;
@@ -76,6 +78,29 @@ Route::middleware(['auth', EnsureModuleAccess::class])->prefix('modules')->name(
 Route::middleware(['auth', EnsureRoleSelection::class, EnsureModuleAccess::class])->prefix('audit-logs')->name('audit-logs.')->group(function () {
     Route::get('/', [AuditLogController::class, 'index'])->name('index');
 });
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('medical-specialties')
+    ->name('medical-specialties.')
+    ->group(function () {
+        Route::get('/', [MedicalSpecialtiesController::class, 'index'])->name('index');
+        Route::post('/', [MedicalSpecialtiesController::class, 'store'])->name('store');
+        Route::get('/{item}/edit', [MedicalSpecialtiesController::class, 'edit'])->name('edit');
+        Route::patch('/{item}', [MedicalSpecialtiesController::class, 'update'])->name('update');
+        Route::delete('/{item}', [MedicalSpecialtiesController::class, 'destroy'])->name('destroy');
+    });
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('parishes')
+    ->name('parishes.')
+    ->group(function () {
+        Route::get('/', [ParishesController::class, 'index'])->name('index');
+        Route::post('/', [ParishesController::class, 'store'])->name('store');
+        Route::get('/{item}/edit', [ParishesController::class, 'edit'])->name('edit');
+        Route::patch('/{item}', [ParishesController::class, 'update'])->name('update');
+        Route::patch('/{item}/toggle-active', [ParishesController::class, 'toggleActive'])->name('toggleActive');
+        Route::delete('/{item}', [ParishesController::class, 'destroy'])->name('destroy');
+    });
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('states', [StatesController::class, 'index'])->name('states.index');

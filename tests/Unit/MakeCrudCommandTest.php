@@ -171,3 +171,155 @@ test('make:crud command does not force fresh migration or dev server uncondition
         ->not->toContain("\$this->option('rundev') || true")
         ->toContain("Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])");
 });
+
+test('make:crud supports custom --fields, --soft-deletes, --with-image, --with-active, and self-referencing parent_id', function (): void {
+    $command = new class extends MakeCrudCommand
+    {
+        public function buildEnrichedConfig(array $config): array
+        {
+            return $this->enrichConfig($config);
+        }
+
+        public function runAll(array $config): void
+        {
+            $this->createModel($config);
+            $this->createMigration($config);
+            $this->createModuleRegistrationMigration($config);
+            $this->createFactory($config);
+            $this->createPolicy($config);
+            $this->createRequests($config);
+            $this->createResource($config);
+            $this->createServiceContract($config);
+            $this->createService($config);
+            $this->createController($config);
+            $this->createTypeScriptTypes($config);
+            $this->createIndexPage($config);
+            $this->createFeatureTest($config);
+        }
+    };
+
+    $config = $command->buildEnrichedConfig([
+        'timestamp' => '2026_12_09_140000',
+        'modelTitle' => 'Áreas Clínicas QA',
+        'modelTitleSingular' => 'Área Clínica QA',
+        'modelNameSingular' => 'QaClinicalAreaTemp',
+        'modelNamePlural' => 'QaClinicalAreasTemp',
+        'modelNameKebabCase' => 'qa-clinical-areas-temp',
+        'modelNameRoutes' => 'qa-clinical-areas-temp',
+        'modelNameController' => 'QaClinicalAreasTempController',
+        'modelNameTable' => 'qa_clinical_areas_temp',
+        'fields' => 'name:string:required:unique,description:text:nullable,parent_id:foreignId:nullable',
+        'softDeletes' => true,
+        'withImage' => true,
+        'withActive' => true,
+        'icon' => 'Stethoscope',
+    ]);
+
+    $modelPath = app_path('Models/QaClinicalAreaTemp.php');
+    $migrationPath = database_path('migrations/2026_12_09_140000_create_qa_clinical_areas_temp_table.php');
+    $regMigrationPath = database_path('migrations/2026_12_09_140001_register_qa_clinical_areas_temp_module_and_permission.php');
+    $factoryPath = database_path('factories/QaClinicalAreaTempFactory.php');
+    $policyPath = app_path('Policies/QaClinicalAreaTempPolicy.php');
+    $requestsDir = app_path('Http/Requests/QaClinicalAreaTemp');
+    $resourceDir = app_path('Http/Resources/QaClinicalAreaTemp');
+    $contractPath = app_path('Contracts/QaClinicalAreaTempServiceInterface.php');
+    $serviceDir = app_path('Services/QaClinicalAreaTemp');
+    $controllerDir = app_path('Http/Controllers/QaClinicalAreasTemp');
+    $typePath = resource_path('js/types/qa_clinical_areas_temp.ts');
+    $pageDir = resource_path('js/pages/qa_clinical_areas_temp');
+    $testDir = base_path('tests/Feature/QaClinicalAreasTemp');
+
+    try {
+        $command->runAll($config);
+
+        $model = File::get($modelPath);
+        $migration = File::get($migrationPath);
+        $regMigration = File::get($regMigrationPath);
+        $factory = File::get($factoryPath);
+        $storeRequest = File::get("{$requestsDir}/StoreQaClinicalAreaTempRequest.php");
+        $updateRequest = File::get("{$requestsDir}/UpdateQaClinicalAreaTempRequest.php");
+        $resource = File::get("{$resourceDir}/QaClinicalAreaTempResource.php");
+        $contract = File::get($contractPath);
+        $service = File::get("{$serviceDir}/QaClinicalAreaTempService.php");
+        $controller = File::get("{$controllerDir}/QaClinicalAreasTempController.php");
+        $tsTypes = File::get($typePath);
+        $vue = File::get("{$pageDir}/Index.vue");
+        $featureTest = File::get("{$testDir}/QaClinicalAreaTempManagementTest.php");
+
+        expect($model)
+            ->toContain('use HasFactory, SoftDeletes;')
+            ->toContain('public function parent(): BelongsTo')
+            ->toContain('public function children(): HasMany')
+            ->toContain('protected function imageUrl(): Attribute')
+            ->toContain("'is_active' => 'boolean'");
+
+        expect($migration)
+            ->toContain("\$table->foreignId('parent_id')->nullable()->constrained('qa_clinical_areas_temp')->nullOnDelete();")
+            ->toContain("\$table->boolean('is_active')->default(true)->index();")
+            ->toContain('$table->softDeletes();');
+
+        expect($regMigration)
+            ->toContain("whereIn('slug', [Role::SUPERUSER_SLUG, 'administrador'])")
+            ->toContain("'qa-clinical-areas-temp.read'");
+
+        expect($factory)->toContain('public function withParent(QaClinicalAreaTemp $parent): static');
+
+        expect($storeRequest)
+            ->toContain("Rule::unique('qa_clinical_areas_temp', 'name')->whereNull('deleted_at')")
+            ->toContain("'mimes:jpg,jpeg,png,webp'");
+
+        expect($updateRequest)
+            ->toContain('$service->getDescendantIds($item->id)')
+            ->toContain('Rule::notIn($disallowedParentIds)')
+            ->toContain("'remove_image' => ['nullable', 'boolean']");
+
+        expect($resource)
+            ->toContain("'imageUrl' => \$this->image_url")
+            ->toContain("'childrenCount'");
+
+        expect($contract)
+            ->toContain('public function getDescendantIds(int $itemId): array;')
+            ->toContain('public function toggleActive(QaClinicalAreaTemp $item): QaClinicalAreaTemp;');
+
+        expect($service)
+            ->toContain("Storage::disk('public')->delete(\$previousImage)")
+            ->toContain("\$item->children()->update(['parent_id' => null])")
+            ->toContain('public function toggleActive(QaClinicalAreaTemp $item): QaClinicalAreaTemp');
+
+        expect($controller)
+            ->toContain("'availableParents' => fn () => \$this->service->getParentOptions()")
+            ->toContain('public function toggleActive(QaClinicalAreaTemp $item): RedirectResponse')
+            ->toContain("\$request->file('image')");
+
+        expect($tsTypes)
+            ->toContain('export type QaClinicalAreaTempParentOption')
+            ->toContain('imageUrl: string | null;')
+            ->toContain('is_active: boolean;');
+
+        expect($vue)
+            ->toContain('useForm')
+            ->toContain('forceFormData: true')
+            ->toContain('class="status-switch"')
+            ->toContain('selectableParents')
+            ->toContain('previewImageUrl')
+            ->toContain('breadcrumbs: [');
+
+        expect($featureTest)
+            ->toContain("assertSoftDeleted('qa_clinical_areas_temp'")
+            ->toContain('/toggle-active');
+    } finally {
+        File::delete($modelPath);
+        File::delete($migrationPath);
+        File::delete($regMigrationPath);
+        File::delete($factoryPath);
+        File::delete($policyPath);
+        File::delete($contractPath);
+        File::delete($typePath);
+        File::deleteDirectory($requestsDir);
+        File::deleteDirectory($resourceDir);
+        File::deleteDirectory($serviceDir);
+        File::deleteDirectory($controllerDir);
+        File::deleteDirectory($pageDir);
+        File::deleteDirectory($testDir);
+    }
+});

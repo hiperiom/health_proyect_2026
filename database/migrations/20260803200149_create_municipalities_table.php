@@ -10,6 +10,7 @@ return new class extends Migration
     {
         Schema::create('municipalities', function (Blueprint $table) {
             $table->id();
+            $table->foreignId('state_id')->nullable()->constrained('states')->nullOnDelete();
             $table->string('name');
             $table->text('description')->nullable();
             $table->string('value')->nullable();

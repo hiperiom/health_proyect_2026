@@ -9,3 +9,5 @@ export * from './modules';
 
 export * from './states';
 export * from './municipalities';
+export * from './medical_specialties';
+export * from './parishes';

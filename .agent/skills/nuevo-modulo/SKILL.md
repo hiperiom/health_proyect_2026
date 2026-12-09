@@ -62,14 +62,23 @@ Define y valida las 8 claves antes de crear cualquier archivo (ejemplo: *Especia
 
 ## 4. Cuándo usar `php artisan make:crud` como acelerador
 
-El comando `app/Console/Commands/MakeCrudCommand.php` ya genera la estructura SOLID completa (`Model #[Fillable]`, `Migration`, `Factory`, `Seeder`, `Policy` por permisos, `FormRequests` con `authorize()`, `Resource`, `ServiceInterface` + `Service` + binding en `AppServiceProvider`, `Controller` con `Gate::authorize()`, rutas con `EnsureRoleSelection` + `EnsureModuleAccess`, `Index.vue` con raíz única + breadcrumbs + `.crud-*`, ícono en `AppSidebar.vue` y registro en `modules.php`/`permissions.php`).
+El comando `app/Console/Commands/MakeCrudCommand.php` genera la arquitectura SOLID completa con soporte nativo para campos dinámicos (`--fields`), borrado lógico (`--soft-deletes`), imágenes (`--with-image`), toggle de estado (`--with-active`), jerarquía auto-referencial (`parent_id:foreignId:nullable`), ícono Lucide (`--icon`), migración idempotente de registro, `DatabaseSeeder`, `AppSidebar.vue`, `Dashboard.vue` y test Pest base:
 
-- **Para Arquetipos A, B o C:** Puedes arrancar con el generador en modo seguro (sin borrar BD ni levantar dev server):
+- **Para Arquetipos A, B o C:** Puedes arrancar directamente con el generador en modo seguro (sin borrar BD ni levantar dev server):
   ```bash
-  php artisan make:crud --modelNameSingular=MedicalSpecialty --modelTitle="Especialidades Médicas" --modelTitleSingular="Especialidad Médica" --skip-tests
+  php artisan make:crud \
+    --modelNameSingular=MedicalSpecialty \
+    --modelTitle="Especialidades Médicas" \
+    --modelTitleSingular="Especialidad Médica" \
+    --fields="name:string:required:unique,description:text:nullable,parent_id:foreignId:nullable" \
+    --soft-deletes \
+    --with-image \
+    --icon=Stethoscope \
+    --migrate \
+    --skip-tests
   ```
-  Y luego adaptar migración, modelo, factory, requests, resource, service e `Index.vue` a los campos reales del dominio.
-- **Para Arquetipos D o E (complejos o solo lectura):** Crear los archivos directamente siguiendo las referencias para no generar código innecesario (`store`/`update`/`destroy` vacíos).
+  Sintaxis de `--fields`: `columna:tipo[:modificador...]` (tipos: `string`, `text`, `integer`, `decimal`, `boolean`, `date`, `datetime`, `image`, `foreignId`; modificadores: `required`, `nullable`, `unique`, `index`, `fk=tabla`).
+- **Para Arquetipos D o E (módulos muy complejos con componentes divididos o solo lectura):** Crear los archivos directamente siguiendo las referencias para evitar generar métodos `store`/`update`/`destroy` innecesarios.
 
 ---
 

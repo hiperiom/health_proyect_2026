@@ -18,4 +18,6 @@ return [
     ['name' => 'states', 'display_name' => 'Estados', 'description' => 'Gestión y administración de Estados.'],
     ['name' => 'municipalities', 'display_name' => 'Municipios', 'description' => 'Gestión y administración de Municipios.'],
     ['name' => 'audit-logs', 'display_name' => 'Auditoría', 'description' => 'Registro de auditoría y trazabilidad de operaciones del sistema.'],
+    ['name' => 'medical-specialties', 'display_name' => 'Especialidades Médicas', 'description' => 'Gestión y administración de Especialidades Médicas.'],
+    ['name' => 'parishes', 'display_name' => 'Parroquias', 'description' => 'Gestión y administración de Parroquias.'],
 ];

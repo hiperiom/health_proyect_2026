@@ -3,6 +3,10 @@
 namespace App\Providers;
 
 use App\Console\Commands\MakeCrudCommand;
+use App\Contracts\MedicalSpecialtyServiceInterface;
+use App\Contracts\ParishServiceInterface;
+use App\Services\MedicalSpecialty\MedicalSpecialtyService;
+use App\Services\Parish\ParishService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +21,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(MedicalSpecialtyServiceInterface::class, MedicalSpecialtyService::class);
+        $this->app->bind(ParishServiceInterface::class, ParishService::class);
     }
 
     /**

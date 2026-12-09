@@ -9,6 +9,7 @@ import {
     Map,
     MapPin,
     Shield,
+    Stethoscope,
     Users,
 } from '@lucide/vue';
 import type { Component } from 'vue';
@@ -116,6 +117,7 @@ const MODULE_ICON_MAP: Record<string, Component> = {
     permissions: KeyRound,
     modules: Blocks,
     'audit-logs': ClipboardList,
+    'medical-specialties': Stethoscope,
 };
 
 const moduleIcon = (moduleName: string): Component =>
@@ -132,10 +134,15 @@ const mainNavItems = computed<NavItem[]>(() => {
 
     const hasStatesModule = visibleModules.value.includes('states');
     const hasMunicipalitiesModule = visibleModules.value.includes('municipalities');
+    const hasParishesModule = visibleModules.value.includes('parishes');
 
     for (const moduleName of visibleModules.value) {
-        // "states" y "municipalities" se agrupan bajo "Ubicación Geográfica".
-        if (moduleName === 'states' || moduleName === 'municipalities') {
+        // "states", "municipalities" y "parishes" se agrupan bajo "Ubicación Geográfica".
+        if (
+            moduleName === 'states' ||
+            moduleName === 'municipalities' ||
+            moduleName === 'parishes'
+        ) {
             continue;
         }
 
@@ -146,7 +153,7 @@ const mainNavItems = computed<NavItem[]>(() => {
         });
     }
 
-    if (hasStatesModule || hasMunicipalitiesModule) {
+    if (hasStatesModule || hasMunicipalitiesModule || hasParishesModule) {
         const geoItems: NavItem[] = [];
 
         if (hasStatesModule) {
@@ -161,6 +168,14 @@ const mainNavItems = computed<NavItem[]>(() => {
             geoItems.push({
                 title: moduleTitle('municipalities'),
                 href: '/municipalities',
+                icon: MapPin,
+            });
+        }
+
+        if (hasParishesModule) {
+            geoItems.push({
+                title: moduleTitle('parishes'),
+                href: '/parishes',
                 icon: MapPin,
             });
         }
