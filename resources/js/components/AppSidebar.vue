@@ -1,6 +1,16 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
-import { FileText, LayoutGrid, Map, MapPin } from '@lucide/vue';
+import {
+    Blocks,
+    FileText,
+    KeyRound,
+    LayoutGrid,
+    Map,
+    MapPin,
+    Shield,
+    Users,
+} from '@lucide/vue';
+import type { Component } from 'vue';
 import { computed } from 'vue';
 import AppLogo from '@/components/AppLogo.vue';
 import NavFooter from '@/components/NavFooter.vue';
@@ -99,6 +109,16 @@ const visibleModules = computed<string[]>(() => {
     return Array.from(seen);
 });
 
+const MODULE_ICON_MAP: Record<string, Component> = {
+    users: Users,
+    roles: Shield,
+    permissions: KeyRound,
+    modules: Blocks,
+};
+
+const moduleIcon = (moduleName: string): Component =>
+    MODULE_ICON_MAP[moduleName] ?? FileText;
+
 const mainNavItems = computed<NavItem[]>(() => {
     const items: NavItem[] = [
         {
@@ -120,7 +140,7 @@ const mainNavItems = computed<NavItem[]>(() => {
         items.push({
             title: moduleTitle(moduleName),
             href: `/${moduleName}`,
-            icon: FileText,
+            icon: moduleIcon(moduleName),
         });
     }
 
@@ -176,7 +196,7 @@ const footerNavItems: NavItem[] = [];
 
         <SidebarFooter>
             <RoleSwitcher />
-            <NavFooter :items="footerNavItems" />
+            <NavFooter v-if="footerNavItems.length > 0" :items="footerNavItems" />
             <NavUser />
         </SidebarFooter>
     </Sidebar>

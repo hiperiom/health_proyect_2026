@@ -22,6 +22,7 @@ use App\Notifications\UserCreatedTemporaryPassword;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -32,130 +33,8 @@ class UserController extends Controller
 {
     public function index(Request $request): Response
     {
-        $search = trim((string) $request->query('search', ''));
-        $role = trim((string) $request->query('role', ''));
-        $perPage = (int) $request->query('per_page', 10);
-
-        if (! in_array($perPage, [10, 50, 100], true)) {
-            $perPage = 10;
-        }
-
-        $users = User::query()
-            ->with(['roles:id,slug,name,color_class,text_class,icon_svg', 'permissions:id,name,slug,module,description', 'usersProfile'])
-            ->when($search !== '', function ($query) use ($search) {
-                $query->where(function ($q) use ($search) {
-                    $like = '%'.$search.'%';
-                    $q->where('name', 'like', $like)
-                        ->orWhere('email', 'like', $like);
-                });
-            })
-            ->when(in_array($role, UserRole::slugs(), true), function ($query) use ($role) {
-                $query->whereHas('roles', function ($q) use ($role) {
-                    $q->where('slug', $role);
-                });
-            })
-            ->orderByDesc('created_at')
-            ->orderByDesc('id')
-            ->paginate($perPage)
-            ->withQueryString()
-            ->through(function (User $user) {
-                $entitledRoles = $user->entitledRoles();
-                $primaryRole = $entitledRoles->first();
-                $allRoles = $user->roles;
-                $profile = $user->usersProfile->first();
-
-                $profileCompletionFields = [
-                    'name' => $user->name,
-                    'email' => $user->email,
-                    'photo_path' => $profile?->photo_path,
-                    'first_name' => $profile?->first_name,
-                    'last_name' => $profile?->last_name,
-                    'nacionality' => $profile?->nacionality,
-                    'dni' => $profile?->dni,
-                    'birth_date' => $profile?->birth_date,
-                    'gender' => $profile?->gender,
-                    'phone_mobile' => $profile?->phone_mobile,
-                    'state_id' => $profile?->state_id,
-                    'municipality_id' => $profile?->municipality_id,
-                    'address' => $profile?->address,
-                ];
-
-                $profileCompletionLabels = [
-                    'name' => 'Nombre',
-                    'email' => 'Correo electrónico',
-                    'photo_path' => 'Fotografía',
-                    'first_name' => 'Nombres',
-                    'last_name' => 'Apellidos',
-                    'nacionality' => 'Nacionalidad',
-                    'dni' => 'Número de documento',
-                    'birth_date' => 'Fecha de nacimiento',
-                    'gender' => 'Género',
-                    'phone_mobile' => 'Teléfono móvil',
-                    'state_id' => 'Estado',
-                    'municipality_id' => 'Municipio',
-                    'address' => 'Dirección',
-                ];
-
-                $missingFields = collect($profileCompletionFields)
-                    ->filter(fn ($value): bool => $value === null)
-                    ->map(fn ($value, $key): string => $profileCompletionLabels[$key])
-                    ->values()
-                    ->all();
-
-                $filledFields = count($profileCompletionFields) - count($missingFields);
-
-                $profileCompletion = (int) round(($filledFields / count($profileCompletionFields)) * 100);
-
-                return [
-                    'id' => $user->id,
-                    'name' => $user->name,
-                    'email' => $user->email,
-                    'profileCompletion' => $profileCompletion,
-                    'missingFields' => $missingFields,
-                    'status' => $user->status?->value,
-                    'statusLabel' => $user->status?->label(),
-                    'statusColorClass' => $user->status?->colorClass(),
-                    'role' => $primaryRole?->slug,
-                    'roleName' => $primaryRole?->name,
-                    'role_ids' => $allRoles
-                        ->pluck('id')
-                        ->values()
-                        ->all(),
-                    'passwordUpdated' => $user->password_updated,
-                    'roles' => $allRoles
-                        ->map(fn (Role $r): array => [
-                            'slug' => $r->slug,
-                            'name' => $r->name,
-                            'color_class' => $r->color_class,
-                            'text_class' => $r->text_class,
-                            'icon_svg' => $r->icon_svg,
-                        ])
-                        ->values()
-                        ->all(),
-                    'permission_ids' => $user->permissions
-                        ->pluck('id')
-                        ->values()
-                        ->all(),
-                    'usersProfileId' => $profile?->id,
-                    'photoUrl' => $profile?->photo_url,
-                    'firstName' => $profile?->first_name,
-                    'lastName' => $profile?->last_name,
-                    'nacionality' => $profile?->nacionality?->value,
-                    'dni' => $profile?->dni,
-                    'birthDate' => $profile?->birth_date?->toDateString(),
-                    'gender' => $profile?->gender?->value,
-                    'phoneMobile' => $profile?->phone_mobile,
-                    'phoneLandline' => $profile?->phone_landline,
-                    'stateId' => $profile?->state_id,
-                    'municipalityId' => $profile?->municipality_id,
-                    'address' => $profile?->address,
-                    'createdAt' => $user->created_at?->toISOString(),
-                    'updatedAt' => $user->updated_at?->toISOString(),
-                ];
-            });
-
         return Inertia::render('users/Index', [
-            'items' => $users,
+            ...$this->paginatedUsers($request),
             'availableRoles' => $this->availableRoles(),
             'allPermissions' => $this->allPermissions(),
             'availableStatuses' => $this->availableStatuses(),
@@ -163,11 +42,6 @@ class UserController extends Controller
             'availableGenders' => $this->availableGenders(),
             'availableStates' => $this->availableStates(),
             'availableMunicipalities' => $this->availableMunicipalities(),
-            'filters' => [
-                'search' => $search,
-                'role' => $role,
-                'per_page' => $perPage,
-            ],
         ]);
     }
 
@@ -181,6 +55,9 @@ class UserController extends Controller
             if (array_key_exists($field, $data)) {
                 $data[$field] = ($data[$field] === '' || $data[$field] === null) ? null : (int) $data[$field];
             }
+        }
+        if (array_key_exists('state_id', $data) && $data['state_id'] === null) {
+            $data['municipality_id'] = null;
         }
         if (array_key_exists('address', $data) && $data['address'] === '') {
             $data['address'] = null;
@@ -228,10 +105,11 @@ class UserController extends Controller
 
     public function edit(Request $request, User $user): Response
     {
-        $user->load(['roles:id,slug,name', 'usersProfile']);
+        $user->load(['roles:id,slug,name', 'permissions:id', 'usersProfile']);
         $profile = $user->usersProfile->first();
 
         return Inertia::render('users/Index', [
+            ...$this->paginatedUsers($request),
             'item' => [
                 'id' => $user->id,
                 'name' => $user->name,
@@ -292,6 +170,9 @@ class UserController extends Controller
                 $data[$field] = ($data[$field] === '' || $data[$field] === null) ? null : (int) $data[$field];
             }
         }
+        if (array_key_exists('state_id', $data) && $data['state_id'] === null) {
+            $data['municipality_id'] = null;
+        }
         if (array_key_exists('address', $data) && $data['address'] === '') {
             $data['address'] = null;
         }
@@ -331,7 +212,7 @@ class UserController extends Controller
                 'state_id',
                 'municipality_id',
                 'address',
-            ])->filter(fn ($value, $key) => $value !== null || in_array($key, ['phone_landline', 'state_id', 'address'], true))->all();
+            ])->filter(fn ($value, $key) => $value !== null || in_array($key, ['phone_landline', 'state_id', 'municipality_id', 'address'], true))->all();
 
             $profile = $user->usersProfile->first();
 
@@ -383,7 +264,6 @@ class UserController extends Controller
 
         return response()->json([
             'exists' => $profile !== null,
-            'mrn' => $profile?->mrn,
         ]);
     }
 
@@ -396,7 +276,7 @@ class UserController extends Controller
         $profile = $user->usersProfile->first();
 
         if ($profile === null) {
-            return back();
+            return $this->denyWithError(__('Primero debe completar y guardar los datos del perfil del usuario antes de subir una fotografía.'));
         }
 
         $this->deletePhotoFile($profile);
@@ -422,7 +302,7 @@ class UserController extends Controller
         $profile = $user->usersProfile->first();
 
         if ($profile === null) {
-            return back();
+            return $this->denyWithError(__('El usuario no tiene un perfil asociado.'));
         }
 
         $this->deletePhotoFile($profile);
@@ -635,6 +515,145 @@ class UserController extends Controller
         }
 
         return null;
+    }
+
+    /**
+     * Build the paginated users list and active filters shared by index and edit views.
+     *
+     * @return array{items: LengthAwarePaginator, filters: array{search: string, role: string, per_page: int}}
+     */
+    private function paginatedUsers(Request $request): array
+    {
+        $search = trim((string) $request->query('search', ''));
+        $role = trim((string) $request->query('role', ''));
+        $perPage = (int) $request->query('per_page', 10);
+
+        if (! in_array($perPage, [10, 50, 100], true)) {
+            $perPage = 10;
+        }
+
+        $users = User::query()
+            ->with(['roles:id,slug,name,color_class,text_class,icon_svg', 'permissions:id,name,slug,module,description', 'usersProfile'])
+            ->when($search !== '', function ($query) use ($search) {
+                $query->where(function ($q) use ($search) {
+                    $like = '%'.$search.'%';
+                    $q->where('name', 'like', $like)
+                        ->orWhere('email', 'like', $like);
+                });
+            })
+            ->when(in_array($role, UserRole::slugs(), true), function ($query) use ($role) {
+                $query->whereHas('roles', function ($q) use ($role) {
+                    $q->where('slug', $role);
+                });
+            })
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->paginate($perPage)
+            ->withQueryString()
+            ->through(function (User $user) {
+                $entitledRoles = $user->entitledRoles();
+                $primaryRole = $entitledRoles->first();
+                $allRoles = $user->roles;
+                $profile = $user->usersProfile->first();
+
+                $profileCompletionFields = [
+                    'name' => $user->name,
+                    'email' => $user->email,
+                    'photo_path' => $profile?->photo_path,
+                    'first_name' => $profile?->first_name,
+                    'last_name' => $profile?->last_name,
+                    'nacionality' => $profile?->nacionality,
+                    'dni' => $profile?->dni,
+                    'birth_date' => $profile?->birth_date,
+                    'gender' => $profile?->gender,
+                    'phone_mobile' => $profile?->phone_mobile,
+                    'state_id' => $profile?->state_id,
+                    'municipality_id' => $profile?->municipality_id,
+                    'address' => $profile?->address,
+                ];
+
+                $profileCompletionLabels = [
+                    'name' => 'Nombre',
+                    'email' => 'Correo electrónico',
+                    'photo_path' => 'Fotografía',
+                    'first_name' => 'Nombres',
+                    'last_name' => 'Apellidos',
+                    'nacionality' => 'Nacionalidad',
+                    'dni' => 'Número de documento',
+                    'birth_date' => 'Fecha de nacimiento',
+                    'gender' => 'Género',
+                    'phone_mobile' => 'Teléfono móvil',
+                    'state_id' => 'Estado',
+                    'municipality_id' => 'Municipio',
+                    'address' => 'Dirección',
+                ];
+
+                $missingFields = collect($profileCompletionFields)
+                    ->filter(fn ($value): bool => $value === null)
+                    ->map(fn ($value, $key): string => $profileCompletionLabels[$key])
+                    ->values()
+                    ->all();
+
+                $filledFields = count($profileCompletionFields) - count($missingFields);
+
+                $profileCompletion = (int) round(($filledFields / count($profileCompletionFields)) * 100);
+
+                return [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'email' => $user->email,
+                    'profileCompletion' => $profileCompletion,
+                    'missingFields' => $missingFields,
+                    'status' => $user->status?->value,
+                    'statusLabel' => $user->status?->label(),
+                    'statusColorClass' => $user->status?->colorClass(),
+                    'role' => $primaryRole?->slug,
+                    'roleName' => $primaryRole?->name,
+                    'role_ids' => $allRoles
+                        ->pluck('id')
+                        ->values()
+                        ->all(),
+                    'passwordUpdated' => $user->password_updated,
+                    'roles' => $allRoles
+                        ->map(fn (Role $r): array => [
+                            'slug' => $r->slug,
+                            'name' => $r->name,
+                            'color_class' => $r->color_class,
+                            'text_class' => $r->text_class,
+                            'icon_svg' => $r->icon_svg,
+                        ])
+                        ->values()
+                        ->all(),
+                    'permission_ids' => $user->permissions
+                        ->pluck('id')
+                        ->values()
+                        ->all(),
+                    'usersProfileId' => $profile?->id,
+                    'photoUrl' => $profile?->photo_url,
+                    'firstName' => $profile?->first_name,
+                    'lastName' => $profile?->last_name,
+                    'nacionality' => $profile?->nacionality?->value,
+                    'dni' => $profile?->dni,
+                    'birthDate' => $profile?->birth_date?->toDateString(),
+                    'gender' => $profile?->gender?->value,
+                    'phoneMobile' => $profile?->phone_mobile,
+                    'phoneLandline' => $profile?->phone_landline,
+                    'stateId' => $profile?->state_id,
+                    'municipalityId' => $profile?->municipality_id,
+                    'address' => $profile?->address,
+                    'createdAt' => $user->created_at?->toISOString(),
+                    'updatedAt' => $user->updated_at?->toISOString(),
+                ];
+            });
+
+        return [
+            'items' => $users,
+            'filters' => [
+                'search' => $search,
+                'role' => $role,
+                'per_page' => $perPage,
+            ],
+        ];
     }
 
     /**

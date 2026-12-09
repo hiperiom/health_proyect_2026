@@ -35,20 +35,6 @@ return [
     ['name' => 'Update', 'slug' => 'permissions.update', 'module' => 'permissions', 'description' => 'Edit existing permissions'],
     ['name' => 'Delete', 'slug' => 'permissions.delete', 'module' => 'permissions', 'description' => 'Delete permissions'],
 
-    ['name' => 'View', 'slug' => 'allergies.read', 'module' => 'allergies', 'description' => 'View the Allergies list and details'],
-    ['name' => 'Create', 'slug' => 'allergies.create', 'module' => 'allergies', 'description' => 'Create new Allergies'],
-    ['name' => 'Update', 'slug' => 'allergies.update', 'module' => 'allergies', 'description' => 'Edit existing Allergies'],
-    ['name' => 'Delete', 'slug' => 'allergies.delete', 'module' => 'allergies', 'description' => 'Delete Allergies'],
-    // Doctores
-    ['name' => 'View',   'slug' => 'doctors.read',   'module' => 'doctors', 'description' => 'View the Doctores list and details'],
-    ['name' => 'Create', 'slug' => 'doctors.create', 'module' => 'doctors', 'description' => 'Create new Doctores'],
-    ['name' => 'Update', 'slug' => 'doctors.update', 'module' => 'doctors', 'description' => 'Edit existing Doctores'],
-    ['name' => 'Delete', 'slug' => 'doctors.delete', 'module' => 'doctors', 'description' => 'Delete Doctores'],
-    // Especialidades Médicas
-    ['name' => 'View',   'slug' => 'medical-specialties.read',   'module' => 'medical-specialties', 'description' => 'View the Especialidades Médicas list and details'],
-    ['name' => 'Create', 'slug' => 'medical-specialties.create', 'module' => 'medical-specialties', 'description' => 'Create new Especialidades Médicas'],
-    ['name' => 'Update', 'slug' => 'medical-specialties.update', 'module' => 'medical-specialties', 'description' => 'Edit existing Especialidades Médicas'],
-    ['name' => 'Delete', 'slug' => 'medical-specialties.delete', 'module' => 'medical-specialties', 'description' => 'Delete Especialidades Médicas'],
     // Estados
     ['name' => 'View',   'slug' => 'states.read',   'module' => 'states', 'description' => 'View the Estados list and details'],
     ['name' => 'Create', 'slug' => 'states.create', 'module' => 'states', 'description' => 'Create new Estados'],
@@ -59,14 +45,4 @@ return [
     ['name' => 'Create', 'slug' => 'municipalities.create', 'module' => 'municipalities', 'description' => 'Create new Municipios'],
     ['name' => 'Update', 'slug' => 'municipalities.update', 'module' => 'municipalities', 'description' => 'Edit existing Municipios'],
     ['name' => 'Delete', 'slug' => 'municipalities.delete', 'module' => 'municipalities', 'description' => 'Delete Municipios'],
-    // Antecedentes de Salud
-    ['name' => 'View',   'slug' => 'health-backgrounds.read',   'module' => 'health-backgrounds', 'description' => 'View the Antecedentes de Salud list and details'],
-    ['name' => 'Create', 'slug' => 'health-backgrounds.create', 'module' => 'health-backgrounds', 'description' => 'Create new Antecedentes de Salud'],
-    ['name' => 'Update', 'slug' => 'health-backgrounds.update', 'module' => 'health-backgrounds', 'description' => 'Edit existing Antecedentes de Salud'],
-    ['name' => 'Delete', 'slug' => 'health-backgrounds.delete', 'module' => 'health-backgrounds', 'description' => 'Delete Antecedentes de Salud'],
-    // Historias Clínicas
-    ['name' => 'View',   'slug' => 'medical-histories.read',   'module' => 'medical-histories', 'description' => 'View the Historias Clínicas list and details'],
-    ['name' => 'Create', 'slug' => 'medical-histories.create', 'module' => 'medical-histories', 'description' => 'Create new Historias Clínicas'],
-    ['name' => 'Update', 'slug' => 'medical-histories.update', 'module' => 'medical-histories', 'description' => 'Edit existing Historias Clínicas'],
-    ['name' => 'Delete', 'slug' => 'medical-histories.delete', 'module' => 'medical-histories', 'description' => 'Delete Historias Clínicas'],
 ];

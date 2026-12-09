@@ -1,7 +1,7 @@
 <script setup lang="ts">
     import { driver } from 'driver.js';
     import 'driver.js/dist/driver.css';
-    import { ref, watch } from 'vue';
+    import { computed, ref, watch } from 'vue';
 
     import { 
         Form, 
@@ -38,20 +38,35 @@
 
     const page = usePage();
 
+    type PaginationMeta = {
+        current_page?: number;
+        last_page?: number;
+        per_page?: number;
+        total?: number;
+        from?: number | null;
+        to?: number | null;
+    };
+
     type Props = {
-        items: {
+        items: PaginationMeta & {
             data: Municipality[];
-            current_page: number;
-            last_page: number;
-            per_page: number;
-            total: number;
-            from: number;
-            to: number;
+            meta?: PaginationMeta;
         };
         filters?: { search?: string; per_page?: number; };
     };
 
     const props = withDefaults(defineProps<Props>(), {});
+    const pagination = computed(() => {
+        const source = props.items?.meta ?? props.items;
+
+        return {
+            current_page: Number(source?.current_page ?? 1),
+            last_page: Number(source?.last_page ?? 1),
+            total: Number(source?.total ?? props.items?.data?.length ?? 0),
+            from: source?.from ?? null,
+            to: source?.to ?? null,
+        };
+    });
     const open = ref(false);
     const editingItem = ref<Municipality | null>(null);
     const deleteDialogOpen = ref(false);
@@ -188,30 +203,26 @@
 </script>
 <template>
     <Head title="Municipios" />
-    <div class="flex h-full flex-col space-y-6">
-        <Alert v-if="page.props.flash?.toast?.type === 'success'" variant="default" class="mb-4 border-green-500 bg-green-50 dark:bg-green-950">
-            <CircleCheck class="h-4 w-4" />
-                    <AlertTitle>Éxito</AlertTitle>
-            <AlertDescription>{{ page.props.flash.toast.message }}</AlertDescription>
-        </Alert>
-        <div class="flex flex-col gap-4 px-3 sm:flex-row sm:items-center sm:justify-between">
-            <Heading 
-                variant="small" 
-                title="Municipios" 
-                description="Gestión y administración de Municipios." 
+    <div class="flex h-full flex-col gap-6 px-4 pt-6 sm:px-6">
+        <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <Heading
+                variant="page"
+                title="Municipios"
+                description="Gestión y administración de municipios."
             />
             <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-                <div class="relative w-full sm:w-72" id="tour-search">
-                    <Search class="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-muted-foreground"  />
-                    <Input v-model="search" type="search" placeholder="Buscar por Municipio..." class="pl-8" />
+                <div class="relative w-full sm:w-64" id="tour-search">
+                    <Search class="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input id="municipalities-search" name="search" v-model="search" type="search" placeholder="Buscar por municipio..." class="bg-card pl-8" />
                 </div>
-                <Button variant="outline" size="icon" @click="startTour" title="Ayuda para esta pantalla">
-                    <HelpCircle class="h-4 w-4" />
-                </Button>
-                <Sheet v-model:open="open">
-                    <SheetTrigger as-child id="tour-new-btn">
-                        <Button @click="editingItem = null"><Plus class="h-4 w-4 mr-2" /> Crear Municipio</Button>
-                    </SheetTrigger>
+                <div class="flex items-center gap-2">
+                    <Button variant="outline" size="icon" class="shrink-0 bg-card" @click="startTour" aria-label="Guía del módulo" title="Guía del módulo">
+                        <HelpCircle class="h-4 w-4" />
+                    </Button>
+                    <Sheet v-model:open="open">
+                        <SheetTrigger as-child id="tour-new-btn">
+                            <Button @click="editingItem = null"><Plus class="h-4 w-4" /> Nuevo municipio</Button>
+                        </SheetTrigger>
                     <SheetContent>
                         <SheetHeader>
                             <SheetTitle>{{ editingItem ? 'Editar' : 'Crear' }} Municipio</SheetTitle>
@@ -236,13 +247,14 @@
                                 </div>
                             </div>
 
-                            <SheetFooter id="tour-sheet-footer">
+                            <SheetFooter id="tour-sheet-footer" class="flex-row justify-end gap-2">
+                                <SheetClose as-child><Button type="button" variant="outline">Cancelar</Button></SheetClose>
                                 <Button type="submit" :disabled="processing">{{ editingItem ? 'Actualizar' : 'Guardar' }}</Button>
-                                <SheetClose as-child><Button variant="secondary">Cancelar</Button></SheetClose>
                             </SheetFooter>
                         </Form>
                     </SheetContent>
                 </Sheet>
+                </div>
             </div>
         </div>
         
@@ -259,20 +271,20 @@
             </DialogContent>
         </Dialog>
 
-        <div class="min-h-0 mx-2 flex-1 overflow-auto rounded-md border" id="tour-table">
+        <div class="min-h-0 flex-1 overflow-auto rounded-lg border border-border bg-card shadow-2xs" id="tour-table">
             <table class="w-full text-left text-sm">
-                <thead class="bg-muted/50">
+                <thead class="border-b border-border bg-muted/40">
                     <tr>
-                        <th class="px-4 py-3 font-medium">Nombre</th>
-                        <th class="px-4 py-3 font-medium">Estado</th>
-                        <th class="px-4 py-3 font-medium">Descripción</th>
-                        <th class="px-4 py-3 font-medium">Valor</th>
-                        <th class="px-4 py-3 font-medium">Estatus</th>
-                        <th class="px-4 py-3 text-right font-medium" id="tour-actions">Acciones</th>
+                        <th class="px-4 py-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">Nombre</th>
+                        <th class="px-4 py-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">Estado</th>
+                        <th class="px-4 py-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">Descripción</th>
+                        <th class="px-4 py-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">Valor</th>
+                        <th class="px-4 py-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">Estatus</th>
+                        <th class="px-4 py-3 text-right text-xs font-medium tracking-wide text-muted-foreground uppercase" id="tour-actions">Acciones</th>
                     </tr>
                 </thead>
-                <tbody>
-                    <tr v-for="item in items.data" :key="item.id" class="border-t">
+                <tbody class="divide-y divide-border">
+                    <tr v-for="item in items.data" :key="item.id" class="transition-colors hover:bg-muted/40">
                         <td class="px-4 py-3 font-medium">{{ item.name }}</td>
                         <td class="px-4 py-3">{{ item.stateName ?? '—' }}</td>
                         <td class="px-4 py-3">{{ item.description }}</td>
@@ -283,8 +295,9 @@
                                     type="button"
                                     role="switch"
                                     :aria-checked="item.isActive"
+                                    :aria-label="`Cambiar estatus de ${item.name}`"
                                     class="relative inline-flex h-5 w-9 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50"
-                                    :class="item.isActive ? 'bg-green-500' : 'bg-muted'"
+                                    :class="item.isActive ? 'bg-primary' : 'bg-muted-foreground/30'"
                                     @click="toggleItemStatus(item)"
                                 >
                                     <span
@@ -292,7 +305,7 @@
                                         :class="item.isActive ? 'translate-x-4' : 'translate-x-0.5'"
                                     />
                                 </button>
-                                <span class="text-xs" :class="item.isActive ? 'text-green-600 dark:text-green-400' : 'text-muted-foreground'">
+                                <span class="text-xs font-medium" :class="item.isActive ? 'text-primary' : 'text-muted-foreground'">
                                     {{ item.isActive ? 'Activo' : 'Inactivo' }}
                                 </span>
                             </div>
@@ -301,7 +314,7 @@
                             <div class="flex items-center justify-end">
                                 <DropdownMenu>
                                     <DropdownMenuTrigger as-child>
-                                        <Button variant="ghost" size="sm" aria-label="Actions"><MoreVertical class="h-4 w-4" /></Button>
+                                        <Button variant="ghost" size="icon" class="size-9" aria-label="Acciones"><MoreVertical class="h-4 w-4" /></Button>
                                     </DropdownMenuTrigger>
                                     <DropdownMenuContent align="end">
                                         <DropdownMenuItem @click="openEditSheet(item)"><Pencil class="mr-2 h-4 w-4" /> Editar</DropdownMenuItem>
@@ -312,19 +325,22 @@
                         </td>
                     </tr>
                     <tr v-if="!items.data.length">
-                        <td colspan="7" class="px-4 py-8 text-center text-muted-foreground">No se encontraron Municipios.</td>
+                        <td colspan="6" class="px-4 py-10 text-center text-muted-foreground">No se encontraron municipios.</td>
                     </tr>
                 </tbody>
             </table>
         </div>
 
-        <div class="sticky bottom-0 z-10 -mx-1 flex flex-col gap-3 border-t bg-background px-3 py-3 sm:flex-row sm:items-center sm:justify-between" id="tour-pagination">
-            <div class="text-sm text-muted-foreground">Mostrando del {{ items.from }} al {{ items.to }} de {{ items.total }} resultados.</div>
-            <div class="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center">
+        <div class="sticky bottom-0 z-10 flex flex-col gap-3 border-t border-border bg-background/95 py-3 backdrop-blur-xs sm:flex-row sm:items-center sm:justify-between" id="tour-pagination">
+            <div class="text-sm text-muted-foreground tabular-nums">
+                <template v-if="pagination.total > 0">Mostrando {{ pagination.from }} a {{ pagination.to }} de {{ pagination.total }} resultados.</template>
+                <template v-else>Mostrando 0 resultados.</template>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-3 sm:justify-end">
                 <div class="flex items-center gap-2">
                     <span class="text-sm text-muted-foreground">Por página</span>
                     <Select v-model="perPage">
-                        <SelectTrigger class="w-20"><SelectValue /></SelectTrigger>
+                        <SelectTrigger class="w-20 bg-card"><SelectValue /></SelectTrigger>
                         <SelectContent>
                             <SelectItem value="10">10</SelectItem><SelectItem value="25">25</SelectItem>
                             <SelectItem value="50">50</SelectItem><SelectItem value="100">100</SelectItem>
@@ -332,8 +348,8 @@
                     </Select>
                 </div>
                 <div class="flex items-center gap-2">
-                    <Button variant="outline" size="sm" :disabled="items.current_page === 1" @click="router.get(index().url, { ...filters, page: items.current_page - 1 }, { preserveState: true, preserveScroll: true })">Anterior</Button>
-                    <Button variant="outline" size="sm" :disabled="items.current_page === items.last_page" @click="router.get(index().url, { ...filters, page: items.current_page + 1 }, { preserveState: true, preserveScroll: true })">Siguiente</Button>
+                    <Button variant="outline" size="sm" class="bg-card" :disabled="pagination.current_page <= 1" @click="router.get(index().url, { ...filters, page: pagination.current_page - 1 }, { preserveState: true, preserveScroll: true })">Anterior</Button>
+                    <Button variant="outline" size="sm" class="bg-card" :disabled="pagination.current_page >= pagination.last_page" @click="router.get(index().url, { ...filters, page: pagination.current_page + 1 }, { preserveState: true, preserveScroll: true })">Siguiente</Button>
                 </div>
             </div>
         </div>

@@ -41,6 +41,7 @@ import {
     SheetTitle,
     SheetTrigger,
 } from '@/components/ui/sheet';
+import { resolveRoleBadgeClasses } from '@/lib/roleBadge';
 import {
     index,
     store,
@@ -319,13 +320,7 @@ function saveModulePermissions() {
 }
 
 function roleBadgeClasses(item: RoleModel): string {
-    if (item.color_class || item.text_class) {
-        return [item.color_class, item.text_class, 'border-transparent']
-            .filter(Boolean)
-            .join(' ');
-    }
-
-    return 'border-transparent bg-secondary text-secondary-foreground';
+    return resolveRoleBadgeClasses(item);
 }
 
 function moduleBadgeClasses(m: {
@@ -343,13 +338,13 @@ function moduleBadgeClasses(m: {
 </script>
 <template>
     <Head title="Roles" />
-    <div class="flex h-full flex-col space-y-6">
-        <div class="flex flex-col gap-4 px-3 sm:flex-row sm:items-center sm:justify-between">
-            <Heading variant="small" title="Roles" description="Administra roles, módulos y sus permisos" />
+    <div class="flex h-full flex-col gap-6 px-4 pt-6 sm:px-6">
+        <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <Heading variant="page" title="Roles" description="Administra roles, módulos y sus permisos" />
             <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-                <div class="relative w-full sm:w-72">
+                <div class="relative w-full sm:w-64">
                     <Search class="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input v-model="search" type="search" placeholder="Buscar por nombre o slug..." class="pl-8" />
+                    <Input id="roles-search" name="search" v-model="search" type="search" placeholder="Buscar por nombre o slug..." class="bg-card pl-8" />
                 </div>
                 <Sheet v-model:open="open" @update:open="(v) => { if (v && !editingItem) editingItem = null; open = v; }">
                     <SheetTrigger as-child><Button @click="openCreateSheet()"><Plus class="h-4 w-4" />Nuevo rol</Button></SheetTrigger>
@@ -366,7 +361,7 @@ function moduleBadgeClasses(m: {
                             <RoleColorPicker :model-value="editingItem?.text_class ?? null" label="Color de texto" name="text_class" variant="text" :required="false" />
                             <InputError :message="errors.text_class" />
                             <div class="grid gap-2"><Label for="icon_svg">Icono (SVG en línea)</Label><textarea id="icon_svg" name="icon_svg" :default-value="editingItem?.icon_svg ?? ''" placeholder="<svg>...</svg>" class="flex min-h-[80px] w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none" /><InputError :message="errors.icon_svg" /></div>
-                            <SheetFooter><SheetClose as-child><Button variant="secondary">Cancelar</Button></SheetClose><Button type="submit" :disabled="processing">{{ editingItem ? 'Actualizar' : 'Crear' }}</Button></SheetFooter>
+                            <SheetFooter class="flex-row justify-end gap-2"><SheetClose as-child><Button type="button" variant="outline">Cancelar</Button></SheetClose><Button type="submit" :disabled="processing">{{ editingItem ? 'Actualizar' : 'Crear' }}</Button></SheetFooter>
                         </Form>
                     </SheetContent>
                 </Sheet>
@@ -424,21 +419,21 @@ function moduleBadgeClasses(m: {
                 <DialogFooter class="gap-2"><DialogClose as-child><Button variant="secondary">Cancelar</Button></DialogClose><Button @click="saveModulePermissions">Guardar permisos</Button></DialogFooter>
             </DialogContent>
         </Dialog>
-        <div class="min-h-0 mx-3 flex-1 overflow-auto rounded-md border">
+        <div class="min-h-0 flex-1 overflow-auto rounded-lg border border-border bg-card shadow-2xs">
             <table class="w-full text-left text-sm">
-                <thead class="bg-muted/50">
+                <thead class="border-b border-border bg-muted/40">
                     <tr>
-                        <th class="px-4 py-3 font-medium">Nombre</th>
-                        <th class="px-4 py-3 font-medium">Slug</th>
-                        <th class="px-4 py-3 font-medium">Módulos</th>
-                        <th class="px-4 py-3 text-right font-medium">Acciones</th>
+                        <th class="px-4 py-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">Nombre</th>
+                        <th class="px-4 py-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">Slug</th>
+                        <th class="px-4 py-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">Módulos</th>
+                        <th class="px-4 py-3 text-right text-xs font-medium tracking-wide text-muted-foreground uppercase">Acciones</th>
                     </tr>
                 </thead>
-                <tbody>
-                    <tr v-for="item in items.data" :key="item.id" class="border-t">
+                <tbody class="divide-y divide-border">
+                    <tr v-for="item in items.data" :key="item.id" class="transition-colors hover:bg-muted/40">
                         <td class="px-4 py-3">
-                            <span class="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold" :class="roleBadgeClasses(item)">
-                                <span v-if="item.icon_svg" class="mr-2 h-4 w-4" v-html="item.icon_svg" />
+                            <span class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold" :class="roleBadgeClasses(item)">
+                                <span v-if="item.icon_svg" class="inline-flex size-3.5 shrink-0 items-center justify-center [&_svg]:size-3.5" v-html="item.icon_svg" />
                                 {{ item.name }}
                             </span>
                         </td>
@@ -453,7 +448,7 @@ function moduleBadgeClasses(m: {
                             <div class="flex items-center justify-end">
                                 <DropdownMenu>
                                     <DropdownMenuTrigger as-child>
-                                        <Button variant="ghost" size="sm" aria-label="Actions"><MoreVertical class="h-4 w-4" /></Button>
+                                        <Button variant="ghost" size="icon" class="size-9" aria-label="Acciones"><MoreVertical class="h-4 w-4" /></Button>
                                     </DropdownMenuTrigger>
                                     <DropdownMenuContent align="end">
                                         <DropdownMenuItem @click="openEditSheet(item)"><Pencil class="mr-2 h-4 w-4" />Editar</DropdownMenuItem>
@@ -464,16 +459,19 @@ function moduleBadgeClasses(m: {
                             </div>
                         </td>
                     </tr>
-                    <tr v-if="!items.data.length"><td colspan="4" class="px-4 py-8 text-center text-muted-foreground">No se encontraron roles.</td></tr>
+                    <tr v-if="!items.data.length"><td colspan="4" class="px-4 py-10 text-center text-muted-foreground">No se encontraron roles.</td></tr>
                 </tbody>
             </table>
         </div>
-        <div class="sticky bottom-0 z-10 -mx-1 flex flex-col gap-3 border-t bg-background px-3 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <div class="text-sm text-muted-foreground">Mostrando del {{ items.from }} al {{ items.to }} de {{ items.total }} resultados.</div>
-            <div class="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center">
+        <div class="sticky bottom-0 z-10 flex flex-col gap-3 border-t border-border bg-background/95 py-3 backdrop-blur-xs sm:flex-row sm:items-center sm:justify-between">
+            <div class="text-sm text-muted-foreground tabular-nums">
+                <template v-if="items.total > 0">Mostrando {{ items.from }} a {{ items.to }} de {{ items.total }} resultados.</template>
+                <template v-else>Mostrando 0 resultados.</template>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-3 sm:justify-end">
                 <div class="flex items-center gap-2"><span class="text-sm text-muted-foreground">Por página</span>
                     <Select v-model="perPage">
-                        <SelectTrigger class="w-20"><SelectValue placeholder="Por página" /></SelectTrigger>
+                        <SelectTrigger class="w-20 bg-card"><SelectValue placeholder="Por página" /></SelectTrigger>
                         <SelectContent>
                             <SelectItem value="10">10</SelectItem>
                             <SelectItem value="50">50</SelectItem>
@@ -482,8 +480,8 @@ function moduleBadgeClasses(m: {
                     </Select>
                 </div>
                 <div class="flex items-center gap-2">
-                    <Button variant="outline" size="sm" :disabled="items.current_page === 1" @click="router.get(index().url, { ...filters, page: items.current_page - 1 }, { preserveState: true, preserveScroll: true })">Anterior</Button>
-                    <Button variant="outline" size="sm" :disabled="items.current_page === items.last_page" @click="router.get(index().url, { ...filters, page: items.current_page + 1 }, { preserveState: true, preserveScroll: true })">Siguiente</Button>
+                    <Button variant="outline" size="sm" class="bg-card" :disabled="items.current_page <= 1" @click="router.get(index().url, { ...filters, page: items.current_page - 1 }, { preserveState: true, preserveScroll: true })">Anterior</Button>
+                    <Button variant="outline" size="sm" class="bg-card" :disabled="items.current_page >= items.last_page" @click="router.get(index().url, { ...filters, page: items.current_page + 1 }, { preserveState: true, preserveScroll: true })">Siguiente</Button>
                 </div>
             </div>
         </div>

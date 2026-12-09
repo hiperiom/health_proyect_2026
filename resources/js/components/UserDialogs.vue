@@ -17,8 +17,10 @@ import type { RoleOption, UserModel } from '@/types/users';
 const props = defineProps<{
     deleteOpen: boolean;
     itemToDelete: UserModel | null;
+    deleteError?: string | null;
     resetOpen: boolean;
     itemToReset: UserModel | null;
+    resetError?: string | null;
     assignOpen: boolean;
     roleItem: UserModel | null;
     availableRoles: RoleOption[];
@@ -59,6 +61,7 @@ function toggleRole(roleId: number, checked: boolean): void {
                     }}"? Esta acción no se puede deshacer.
                 </DialogDescription>
             </DialogHeader>
+            <InputError :message="deleteError ?? undefined" />
             <DialogFooter class="gap-2">
                 <DialogClose as-child>
                     <Button variant="secondary">Cancelar</Button>
@@ -85,6 +88,7 @@ function toggleRole(roleId: number, checked: boolean): void {
                     inicio de sesión.
                 </DialogDescription>
             </DialogHeader>
+            <InputError :message="resetError ?? undefined" />
             <DialogFooter class="gap-2">
                 <DialogClose as-child>
                     <Button variant="secondary">Cancelar</Button>
@@ -111,11 +115,16 @@ function toggleRole(roleId: number, checked: boolean): void {
                 <div class="flex items-center justify-between">
                     <Label>Roles</Label>
                     <span class="text-xs text-muted-foreground">
-                        {{ selectedRoleIds.length }} seleccionados
+                        {{ selectedRoleIds.length }}
+                        {{
+                            selectedRoleIds.length === 1
+                                ? 'seleccionado'
+                                : 'seleccionados'
+                        }}
                     </span>
                 </div>
                 <div
-                    class="max-h-50 space-y-1 overflow-y-auto rounded-md border p-2"
+                    class="max-h-64 space-y-1 overflow-y-auto rounded-md border p-2"
                 >
                     <label
                         v-for="role in availableRoles"

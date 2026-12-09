@@ -4,7 +4,9 @@ use App\Enums\Gender;
 use App\Enums\Nacionality;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
+use App\Models\Municipality;
 use App\Models\Role;
+use App\Models\State;
 use App\Models\User;
 use App\Models\UsersProfile;
 use App\Notifications\UserCreatedTemporaryPassword;
@@ -497,4 +499,102 @@ test('photo upload is rejected for unsupported formats', function () {
     $this->actingAs($admin)
         ->post(route('users.photo.store', $user), ['photo' => $file])
         ->assertSessionHasErrors('photo');
+});
+
+test('edit page includes paginated items and filters alongside the edited user', function () {
+    $admin = User::factory()->create();
+    $user = User::factory()->create();
+
+    $this->actingAs($admin)
+        ->get(route('users.edit', $user))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('users/Index')
+            ->where('item.id', $user->id)
+            ->has('items.data')
+            ->has('filters')
+        );
+});
+
+test('assign roles requires at least one role', function () {
+    $admin = User::factory()->create();
+    $user = User::factory()->create();
+    $paciente = Role::query()->where('slug', UserRole::Paciente->value)->firstOrFail();
+    $user->roles()->sync([$paciente->id]);
+
+    $this->actingAs($admin)
+        ->patch(route('users.assignRoles', $user), [
+            'role_ids' => [],
+        ])
+        ->assertSessionHasErrors('role_ids');
+
+    $this->assertTrue(
+        $user->refresh()->roles()->where('slug', UserRole::Paciente->value)->exists()
+    );
+});
+
+test('store and update reject non-numeric dni values', function () {
+    $admin = User::factory()->create();
+
+    $this->actingAs($admin)
+        ->post(route('users.store'), validUserPayload(['dni' => 'abc123']))
+        ->assertSessionHasErrors('dni');
+
+    $user = User::factory()->create();
+    UsersProfile::factory()->create([
+        'user_id' => $user->id,
+        'created_by_user_id' => $admin->id,
+    ]);
+
+    $this->actingAs($admin)
+        ->patch(route('users.update', $user), ['dni' => 'abc123'])
+        ->assertSessionHasErrors('dni');
+
+    $this->actingAs($admin)
+        ->get(route('users.check-dni', ['dni' => 'abc123']))
+        ->assertSessionHasErrors('dni');
+});
+
+test('update clears municipality_id when state_id or municipality_id is emptied', function () {
+    $admin = User::factory()->create();
+    $state = State::query()->create(['name' => 'Zulia', 'is_active' => true]);
+    $municipality = Municipality::query()->create([
+        'state_id' => $state->id,
+        'name' => 'Maracaibo',
+        'is_active' => true,
+    ]);
+
+    $user = User::factory()->create();
+    $profile = UsersProfile::factory()->create([
+        'user_id' => $user->id,
+        'created_by_user_id' => $admin->id,
+        'state_id' => $state->id,
+        'municipality_id' => $municipality->id,
+    ]);
+
+    $this->actingAs($admin)
+        ->patch(route('users.update', $user), [
+            'state_id' => '',
+            'municipality_id' => '',
+        ])
+        ->assertRedirect(route('users.index'));
+
+    $this->assertDatabaseHas('users_profiles', [
+        'id' => $profile->id,
+        'state_id' => null,
+        'municipality_id' => null,
+    ]);
+});
+
+test('photo upload returns an error toast when user has no profile yet', function () {
+    Storage::fake('public');
+
+    $admin = User::factory()->create();
+    $user = User::factory()->create();
+    $file = UploadedFile::fake()->image('foto.png', 512, 512);
+
+    $this->actingAs($admin)
+        ->post(route('users.photo.store', $user), ['photo' => $file])
+        ->assertRedirect()
+        ->assertSessionHas('inertia.flash_data.toast.type', 'error');
 });

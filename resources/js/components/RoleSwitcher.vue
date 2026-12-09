@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { router, usePage } from '@inertiajs/vue3';
-import { Check, ChevronsUpDown } from '@lucide/vue';
+import { Check, ChevronsUpDown, Shield } from '@lucide/vue';
 import { computed } from 'vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -80,7 +80,11 @@ function switchRole(roleId: number): void {
         </DropdownMenu>
     </div>
 
-    <div v-else-if="activeRole?.name" class="p-2 text-sm font-medium">
-        {{ activeRole.name }}
+    <div
+        v-else-if="activeRole?.name"
+        class="flex items-center gap-2 px-2 py-1 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden"
+    >
+        <Shield class="size-3.5 shrink-0 text-primary" />
+        <span class="truncate">Rol: {{ activeRole.name }}</span>
     </div>
 </template>

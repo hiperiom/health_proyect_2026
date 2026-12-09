@@ -67,7 +67,7 @@ watch(
 
 watch(
     () =>
-        (page.props as { flash?: { userProfilePhotoUrl?: string | null } }).flash
+        (page.flash as { userProfilePhotoUrl?: string | null } | undefined)
             ?.userProfilePhotoUrl,
     (value) => {
         if (value === undefined) {
@@ -224,15 +224,17 @@ async function applyCrop() {
             forceFormData: true,
             preserveScroll: true,
             onSuccess: (pageResponse) => {
-                const flashed = (
-                    pageResponse.props as {
-                        flash?: { userProfilePhotoUrl?: string | null };
-                    }
-                ).flash?.userProfilePhotoUrl ?? (
-                    page.props as {
-                        flash?: { userProfilePhotoUrl?: string | null };
-                    }
-                ).flash?.userProfilePhotoUrl;
+                const flashed =
+                    (
+                        pageResponse.flash as
+                            | { userProfilePhotoUrl?: string | null }
+                            | undefined
+                    )?.userProfilePhotoUrl ??
+                    (
+                        page.flash as
+                            | { userProfilePhotoUrl?: string | null }
+                            | undefined
+                    )?.userProfilePhotoUrl;
                 const newUrl = flashed ?? localPreview ?? null;
                 setPhotoUrl(newUrl);
                 emit('updated', newUrl);
@@ -260,10 +262,10 @@ function removePhoto() {
         preserveScroll: true,
         onSuccess: (pageResponse) => {
             const flashed = (
-                pageResponse.props as {
-                    flash?: { userProfilePhotoUrl?: string | null };
-                }
-            ).flash?.userProfilePhotoUrl;
+                pageResponse.flash as
+                    | { userProfilePhotoUrl?: string | null }
+                    | undefined
+            )?.userProfilePhotoUrl;
             setPhotoUrl(flashed ?? null);
         },
         onFinish: () => {

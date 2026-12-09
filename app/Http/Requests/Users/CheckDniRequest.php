@@ -14,7 +14,7 @@ class CheckDniRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'dni' => ['required', 'string', 'max:50'],
+            'dni' => ['required', 'string', 'max:50', 'regex:/^\d+$/'],
             'ignore_id' => ['nullable', 'integer', 'exists:users,id'],
         ];
     }

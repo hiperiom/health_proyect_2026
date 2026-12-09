@@ -14,8 +14,19 @@ class AssignRolesRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'role_ids' => ['present', 'array'],
+            'role_ids' => ['required', 'array', 'min:1'],
             'role_ids.*' => ['integer', 'exists:roles,id'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'role_ids.required' => 'Debe seleccionar al menos un rol.',
+            'role_ids.min' => 'Debe seleccionar al menos un rol.',
         ];
     }
 }

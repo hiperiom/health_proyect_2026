@@ -31,7 +31,7 @@ class MakeCrudCommand extends Command
     {
 
         $config = [];
-        $config['timestamp'] = $this->option('timestamp');
+        $config['timestamp'] = $this->option('timestamp') ?: now()->format('Y_m_d_His');
         $config['modelTitle'] = $this->option('modelTitle');
         $this->warn($config['modelTitle']);
         $config['modelTitleSingular'] = $this->option('modelTitleSingular');
@@ -433,11 +433,14 @@ class MakeCrudCommand extends Command
             class {$config['modelNameSingular']}Service {
                 public function getList(array \$filters): LengthAwarePaginator {
                     \$query = {$config['modelNameSingular']}::query();
-                    if (!empty(\$filters['search'])) {
+                    if (! empty(\$filters['search'])) {
                         \$query->where('name', 'like', '%' . \$filters['search'] . '%');
                     }
-                    \$perPage = \$filters['per_page'] ?? 10;
-                    return \$query->latest()->paginate(\$perPage);
+                    \$perPage = (int) (\$filters['per_page'] ?? 10);
+                    if (! in_array(\$perPage, [10, 25, 50, 100], true)) {
+                        \$perPage = 10;
+                    }
+                    return \$query->latest()->paginate(\$perPage)->withQueryString();
                 }
                 public function store(array \$data): {$config['modelNameSingular']} { return {$config['modelNameSingular']}::create(\$data); }
                 public function update({$config['modelNameSingular']} \$item, array \$data): {$config['modelNameSingular']} { \$item->update(\$data); return \$item; }
@@ -474,30 +477,37 @@ class MakeCrudCommand extends Command
                 public function __construct(protected {$config['modelNameSingular']}Service \$service) {}
 
                 public function index(Request \$request): Response {
-                    \$items = \$this->service->getList(\$request->query());
+                    \$items = \$this->service->getList(\$request->query())
+                        ->through(fn ({$config['modelNameSingular']} \$item): array => (new {$config['modelNameSingular']}Resource(\$item))->resolve());
+
                     return Inertia::render('{$config['modelNameTable']}/Index', [
-                        'items' => fn () => {$config['modelNameSingular']}Resource::collection(\$items),
+                        'items' => fn () => \$items,
                         'filters' => \$request->only(['search', 'per_page']),
                     ]);
                 }
                 public function store(Store{$config['modelNameSingular']}Request \$request): RedirectResponse {
                     \$this->service->store(\$request->validated());
-                    Inertia::flash('toast', ['type' => 'success', 'message' => __('{$config['modelTitle']} created.')]);
+                    Inertia::flash('toast', ['type' => 'success', 'message' => __('{$config['modelTitleSingular']} creado exitosamente.')]);
                     return to_route('{$config['modelNameKebabCase']}.index');
                 }
                 public function edit(Request \$request, {$config['modelNameSingular']} \$item): Response {
+                    \$items = \$this->service->getList(\$request->query())
+                        ->through(fn ({$config['modelNameSingular']} \$record): array => (new {$config['modelNameSingular']}Resource(\$record))->resolve());
+
                     return Inertia::render('{$config['modelNameTable']}/Index', [
-                        'item' => fn () => {$config['modelNameSingular']}Resource(\$item),
+                        'items' => fn () => \$items,
+                        'filters' => \$request->only(['search', 'per_page']),
+                        'item' => fn () => (new {$config['modelNameSingular']}Resource(\$item))->resolve(),
                     ]);
                 }
                 public function update(Update{$config['modelNameSingular']}Request \$request, {$config['modelNameSingular']} \$item): RedirectResponse {
                     \$this->service->update(\$item, \$request->validated());
-                    Inertia::flash('toast', ['type' => 'success', 'message' => __('{$config['modelTitle']} updated.')]);
+                    Inertia::flash('toast', ['type' => 'success', 'message' => __('{$config['modelTitleSingular']} actualizado exitosamente.')]);
                     return to_route('{$config['modelNameKebabCase']}.index');
                 }
                 public function destroy(Request \$request, {$config['modelNameSingular']} \$item): RedirectResponse {
                     \$this->service->destroy(\$item);
-                    Inertia::flash('toast', ['type' => 'success', 'message' => __('{$config['modelTitle']} deleted.')]);
+                    Inertia::flash('toast', ['type' => 'success', 'message' => __('{$config['modelTitleSingular']} eliminado exitosamente.')]);
                     return to_route('{$config['modelNameKebabCase']}.index');
                 }
             }
@@ -618,313 +628,641 @@ class MakeCrudCommand extends Command
 
         $content = <<<'VUE'
         <script setup lang="ts">
-            import { driver } from 'driver.js';
-            import 'driver.js/dist/driver.css';
-            import { ref, watch } from 'vue';
+        import { Form, Head, router } from '@inertiajs/vue3';
+        import {
+            HelpCircle,
+            MoreVertical,
+            Pencil,
+            Plus,
+            RefreshCw,
+            Search,
+            Trash,
+        } from '@lucide/vue';
+        import { driver } from 'driver.js';
+        import 'driver.js/dist/driver.css';
+        import { computed, ref, watch } from 'vue';
+        import Heading from '@/components/Heading.vue';
+        import InputError from '@/components/InputError.vue';
+        import { Button } from '@/components/ui/button';
+        import {
+            Dialog,
+            DialogClose,
+            DialogContent,
+            DialogDescription,
+            DialogFooter,
+            DialogHeader,
+            DialogTitle,
+        } from '@/components/ui/dialog';
+        import {
+            DropdownMenu,
+            DropdownMenuContent,
+            DropdownMenuItem,
+            DropdownMenuTrigger,
+        } from '@/components/ui/dropdown-menu';
+        import { Input } from '@/components/ui/input';
+        import { Label } from '@/components/ui/label';
+        import {
+            Select,
+            SelectContent,
+            SelectItem,
+            SelectTrigger,
+            SelectValue,
+        } from '@/components/ui/select';
+        import {
+            Sheet,
+            SheetClose,
+            SheetContent,
+            SheetDescription,
+            SheetFooter,
+            SheetHeader,
+            SheetTitle,
+        } from '@/components/ui/sheet';
+        import { destroy, index, store, update } from '@/routes/{modelNameKebabCase}';
+        import type { {modelNameSingular} } from '@/types/{modelNameTable}';
 
-            import { 
-                Form, 
-                Head, 
-                router, 
-                usePage 
-            } from '@inertiajs/vue3';
+        type PaginationMeta = {
+            current_page?: number;
+            last_page?: number;
+            per_page?: number;
+            total?: number;
+            from?: number | null;
+            to?: number | null;
+        };
 
-            import { 
-                CircleCheck, 
-                Key, 
-                MoreVertical, 
-                Pencil, 
-                Plus, 
-                Search, 
-                Shield, 
-                Trash, 
-                HelpCircle 
-            } from '@lucide/vue';
-
-            import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-            import { Button } from '@/components/ui/button';
-            import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-            import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-            import { Input } from '@/components/ui/input';
-            import { Label } from '@/components/ui/label';
-            import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-            import { Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
-
-            import Heading from '@/components/Heading.vue';
-            import InputError from '@/components/InputError.vue';
-            import type { {modelNameSingular} } from '@/types/{modelNameTable}';
-            import { index, store, update, destroy } from '@/routes/{modelNameKebabCase}';
-
-            const page = usePage();
-
-            type Props = {
-                items: {
-                    data: {modelNameSingular}[];
-                    current_page: number;
-                    last_page: number;
-                    per_page: number;
-                    total: number;
-                    from: number;
-                    to: number;
-                };
-                filters?: { search?: string; per_page?: number; };
+        type Props = {
+            items: PaginationMeta & {
+                data: {modelNameSingular}[];
+                meta?: PaginationMeta;
             };
+            item?: {modelNameSingular};
+            filters?: { search?: string; per_page?: number };
+        };
 
-            const props = withDefaults(defineProps<Props>(), {});
-            const open = ref(false);
-            const editingItem = ref<{modelNameSingular} | null>(null);
-            const deleteDialogOpen = ref(false);
-            const itemToDelete = ref<{modelNameSingular} | null>(null);
-            const search = ref<string>(props.filters?.search ?? '');
-            const perPage = ref<string>(props.filters?.per_page && [10, 25, 50, 100].includes(props.filters.per_page) ? String(props.filters.per_page) : '10');
+        const props = withDefaults(defineProps<Props>(), {});
 
-            let searchDebounce: ReturnType<typeof setTimeout> | null = null;
+        const pagination = computed(() => {
+            const source = props.items?.meta ?? props.items;
 
-            function applyFilters() {
-                const query: Record<string, string | number> = { page: 1 };
-                if (search.value.trim() !== '') query.search = search.value;
-                if (perPage.value !== '10') query.per_page = perPage.value;
-                router.get(index().url, query, { preserveState: true, replace: true, preserveScroll: true });
+            return {
+                current_page: Number(source?.current_page ?? 1),
+                last_page: Number(source?.last_page ?? 1),
+                total: Number(source?.total ?? props.items?.data?.length ?? 0),
+                from: source?.from ?? null,
+                to: source?.to ?? null,
+            };
+        });
+
+        const open = ref(Boolean(props.item));
+        const editingItem = ref<{modelNameSingular} | null>(props.item ?? null);
+        const deleteDialogOpen = ref(false);
+        const itemToDelete = ref<{modelNameSingular} | null>(null);
+        const isNavigating = ref(false);
+        const search = ref<string>(props.filters?.search ?? '');
+        const perPage = ref<string>(
+            props.filters?.per_page &&
+                [10, 25, 50, 100].includes(props.filters.per_page)
+                ? String(props.filters.per_page)
+                : '10',
+        );
+
+        let searchDebounce: ReturnType<typeof setTimeout> | null = null;
+
+        function applyFilters(): void {
+            const query: Record<string, string | number> = { page: 1 };
+
+            if (search.value.trim() !== '') {
+                query.search = search.value;
             }
 
-            watch(search, () => {
-                if (searchDebounce) clearTimeout(searchDebounce);
-                searchDebounce = setTimeout(() => applyFilters(), 300);
+            if (perPage.value !== '10') {
+                query.per_page = perPage.value;
+            }
+
+            router.get(index().url, query, {
+                preserveState: true,
+                replace: true,
+                preserveScroll: true,
+                onStart: () => {
+                    isNavigating.value = true;
+                },
+                onFinish: () => {
+                    isNavigating.value = false;
+                },
             });
-            watch(perPage, () => applyFilters());
+        }
 
-            function openEditSheet(item: {modelNameSingular}) { editingItem.value = item; open.value = true; }
-            function confirmDelete(item: {modelNameSingular}) { itemToDelete.value = item; deleteDialogOpen.value = true; }
-            function deleteItem() {
-                if (!itemToDelete.value) return;
-                router.delete(destroy(itemToDelete.value.id), {
+        function reloadList(): void {
+            router.get(index().url, {}, {
+                preserveState: false,
+                preserveScroll: true,
+                onStart: () => {
+                    isNavigating.value = true;
+                },
+                onFinish: () => {
+                    isNavigating.value = false;
+                },
+            });
+        }
+
+        function navigateToPage(pageNumber: number): void {
+            router.get(
+                index().url,
+                { ...props.filters, page: pageNumber },
+                {
+                    preserveState: true,
                     preserveScroll: true,
-                    onSuccess: () => { deleteDialogOpen.value = false; itemToDelete.value = null; },
-                });
-            }
-            function closeSheet() { open.value = false; editingItem.value = null; }
-            const startTour = () => {
-                const driverObj = driver({
-                    showProgress: true,
-                    animate: true,
-                    allowClose: true,
-                    overlayOpacity: 0.5,
-                    nextBtnText: 'Siguiente →',
-                    prevBtnText: '← Anterior',
-                    doneBtnText: 'Finalizar',
-                    steps: [
-                        {
-                            popover: {
-                                title: '¡Bienvenidos!',
-                                description: 'Bienvenidos al módulo {modelTitle}. Esta es una guia rápida sobre el uso de esta pantalla.',
-                            },
-                        },
-                        {
-                            element: '#tour-search',
-                            popover: {
-                                title: '🔍 Buscar {modelTitleSingular}',
-                                description: 'Escribe la {modelTitleSingular} para filtrar la lista en tiempo real.',
-                                side: 'left',
-                                align: 'start',
-                            },
-                        },
-                        {
-                            element: '#tour-new-btn',
-                            popover: {
-                                title: '➕ Crear {modelTitleSingular}',
-                                description: 'Al hacer clic aquí, se abrirá un panel lateral para registrar una nueva {modelTitleSingular}. ¡Vamos a abrirlo!',
-                                side: 'left',
-                                align: 'start',
-                                onNextClick: () => {
-                                    // Abrimos el Sheet en modo CREACIÓN
-                                    editingItem.value = null;
-                                    open.value = true;
-                                    // Esperamos un poco a que el DOM se actualice y avanzamos
-                                    setTimeout(() => driverObj.moveNext(), 300);
-                                },
-                            },
-                        },
-                        {
-                            element: '#tour-form',
-                            popover: {
-                                title: '📝 Completa los datos del formulario',
-                                description: 'Rellena toda la información requerida por el formulario. Los datos sin el asterisco pueden ser omitidos.',
-                                side: 'left',
-                                align: 'start',
-                            },
-                        },
-                        {
-                            element: '#tour-sheet-footer',
-                            popover: {
-                                title: '💾 Guardar o Cancelar',
-                                description: 'Usa "Guardar" para guardar la nueva {modelTitleSingular}, o "Cancelar" para descartar los cambios y cerrar el panel.',
-                                side: 'top',
-                                align: 'center',
-                                onNextClick: () => {
-                                    // Cerramos el Sheet antes de avanzar a la tabla
-                                    open.value = false;
-                                    setTimeout(() => driverObj.moveNext(), 300);
-                                },
-                            },
-                        },
-                        {
-                            element: '#tour-table',
-                            popover: {
-                                title: '📋 Tabla de Registros',
-                                description: 'Aquí se listan las {modelTitle}.',
-                                side: 'top',
-                                align: 'start',
-                            },
-                        },
-                        {
-                            element: '#tour-actions',
-                            popover: {
-                                title: '⚙️ Acciones por {modelTitleSingular}',
-                                description: 'Usa este menú (icono de 3 puntos) para Editar o Eliminar un {modelTitleSingular} en específico.',
-                                side: 'left',
-                                align: 'start',
-                            },
-                        },
-                        {
-                            element: '#tour-pagination',
-                            popover: {
-                                title: '📄 Paginación y Controles',
-                                description: 'Navega entre las páginas y ajusta la cantidad de registros que deseas ver por página (10, 50, 100).',
-                                side: 'top',
-                                align: 'end',
-                            },
-                        },
-                    ],
-                });
+                    onStart: () => {
+                        isNavigating.value = true;
+                    },
+                    onFinish: () => {
+                        isNavigating.value = false;
+                    },
+                },
+            );
+        }
 
-                driverObj.drive();
-            };  
+        watch(search, () => {
+            if (searchDebounce) {
+                clearTimeout(searchDebounce);
+            }
+
+            searchDebounce = setTimeout(() => applyFilters(), 300);
+        });
+
+        watch(perPage, () => applyFilters());
+
+        watch(open, (isOpen) => {
+            if (!isOpen) {
+                editingItem.value = null;
+            }
+        });
+
+        function openCreateSheet(): void {
+            editingItem.value = null;
+            open.value = true;
+        }
+
+        function openEditSheet(item: {modelNameSingular}): void {
+            editingItem.value = item;
+            open.value = true;
+        }
+
+        function confirmDelete(item: {modelNameSingular}): void {
+            itemToDelete.value = item;
+            deleteDialogOpen.value = true;
+        }
+
+        function deleteItem(): void {
+            if (!itemToDelete.value) {
+                return;
+            }
+
+            router.delete(destroy(itemToDelete.value.id), {
+                preserveScroll: true,
+                onSuccess: () => {
+                    deleteDialogOpen.value = false;
+                    itemToDelete.value = null;
+                },
+            });
+        }
+
+        function closeSheet(): void {
+            open.value = false;
+            editingItem.value = null;
+        }
+
+        const startTour = () => {
+            const driverObj = driver({
+                showProgress: true,
+                progressText: '{{current}} de {{total}}',
+                animate: true,
+                allowClose: true,
+                overlayOpacity: 0.5,
+                nextBtnText: 'Siguiente →',
+                prevBtnText: '← Anterior',
+                doneBtnText: 'Finalizar',
+                steps: [
+                    {
+                        popover: {
+                            title: '¡Bienvenido!',
+                            description:
+                                'Guía rápida para gestionar el módulo {modelTitle}.',
+                        },
+                    },
+                    {
+                        element: '#tour-search',
+                        popover: {
+                            title: 'Buscar registros',
+                            description:
+                                'Escribe para filtrar la lista de {modelTitle} en tiempo real.',
+                            side: 'left',
+                            align: 'start',
+                        },
+                    },
+                    {
+                        element: '#tour-new-btn',
+                        popover: {
+                            title: 'Crear registro',
+                            description:
+                                'Haz clic aquí para abrir el panel lateral y registrar un nuevo elemento.',
+                            side: 'left',
+                            align: 'start',
+                            onNextClick: () => {
+                                editingItem.value = null;
+                                open.value = true;
+                                setTimeout(() => driverObj.moveNext(), 300);
+                            },
+                        },
+                    },
+                    {
+                        element: '#tour-form',
+                        popover: {
+                            title: 'Completa el formulario',
+                            description:
+                                'Ingresa los datos requeridos. Los campos sin asterisco son opcionales.',
+                            side: 'left',
+                            align: 'start',
+                        },
+                    },
+                    {
+                        element: '#tour-sheet-footer',
+                        popover: {
+                            title: 'Guardar o cancelar',
+                            description:
+                                'Guarda los cambios o cierra el panel sin guardar.',
+                            side: 'top',
+                            align: 'center',
+                            onNextClick: () => {
+                                open.value = false;
+                                setTimeout(() => driverObj.moveNext(), 300);
+                            },
+                        },
+                    },
+                    {
+                        element: '#tour-table',
+                        popover: {
+                            title: 'Tabla de registros',
+                            description:
+                                'Aquí se listan los registros de {modelTitle}.',
+                            side: 'top',
+                            align: 'start',
+                        },
+                    },
+                    {
+                        element: '#tour-actions',
+                        popover: {
+                            title: 'Acciones por registro',
+                            description:
+                                'Usa este menú para editar o eliminar un registro específico.',
+                            side: 'left',
+                            align: 'start',
+                        },
+                    },
+                    {
+                        element: '#tour-pagination',
+                        popover: {
+                            title: 'Paginación y controles',
+                            description:
+                                'Navega entre páginas y ajusta la cantidad de registros visibles.',
+                            side: 'top',
+                            align: 'end',
+                        },
+                    },
+                ],
+            });
+
+            driverObj.drive();
+        };
         </script>
+
         <template>
             <Head title="{modelTitle}" />
-            <div class="flex h-full flex-col space-y-6">
-                <Alert v-if="page.props.flash?.toast?.type === 'success'" variant="default" class="mb-4 border-green-500 bg-green-50 dark:bg-green-950">
-                    <CircleCheck class="h-4 w-4" />
-                    <AlertTitle>Éxito</AlertTitle>
-                    <AlertDescription>{{ page.props.flash.toast.message }}</AlertDescription>
-                </Alert>
-                <div class="flex flex-col gap-4 px-3 sm:flex-row sm:items-center sm:justify-between">
-                    <Heading 
-                        variant="small" 
-                        title="{modelTitle}" 
-                        description="Gestión y administración de {modelTitle}." 
+
+            <div class="flex h-full flex-col gap-6 px-4 pt-6 sm:px-6">
+                <div
+                    class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between"
+                >
+                    <Heading
+                        variant="page"
+                        title="{modelTitle}"
+                        description="Gestión y administración de {modelTitle}."
                     />
                     <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-                        <div class="relative w-full sm:w-72" id="tour-search">
-                            <Search class="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-muted-foreground"  />
-                            <Input v-model="search" type="search" placeholder="Buscar por {modelTitleSingular}..." class="pl-8" />
+                        <div class="relative w-full sm:w-64" id="tour-search">
+                            <Search
+                                class="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                            />
+                            <Input
+                                id="{modelNameKebabCase}-search"
+                                name="search"
+                                v-model="search"
+                                type="search"
+                                placeholder="Buscar por nombre..."
+                                class="bg-card pl-8"
+                            />
                         </div>
-                        <Button variant="outline" size="icon" @click="startTour" title="Ayuda para esta pantalla">
-                            <HelpCircle class="h-4 w-4" />
-                        </Button>
-                        <Sheet v-model:open="open">
-                            <SheetTrigger as-child id="tour-new-btn">
-                                <Button @click="editingItem = null"><Plus class="h-4 w-4 mr-2" /> Crear {modelTitleSingular}</Button>
-                            </SheetTrigger>
-                            <SheetContent>
-                                <SheetHeader>
-                                    <SheetTitle>{{ editingItem ? 'Editar' : 'Crear' }} {modelTitleSingular}</SheetTitle>
-                                    <SheetDescription>{{ editingItem ? 'Actualizar' : 'Crear una nueva' }} {modelTitleSingular}.</SheetDescription>
-                                </SheetHeader>
-                                <Form :key="editingItem?.id ?? 'create'" v-bind="editingItem ? update.form(editingItem.id) : store.form()" class="space-y-6 px-4 mt-4" v-slot="{ errors, processing }" @success="closeSheet">
-                                    <div id="tour-form" >
-                                        <div class="grid gap-2">
-                                            <Label for="name">Nombre<span style="color:red">*</span></Label>
-                                            <Input id="name" name="name" :default-value="editingItem?.name" placeholder="{modelTitleSingular}" required />
-                                            <InputError :message="errors.name" />
-                                        </div>
-                                        <div class="grid gap-2">
-                                            <Label for="description">Descripción</Label>
-                                            <Input id="description" name="description" :default-value="editingItem?.description" placeholder="Descripción" />
-                                            <InputError :message="errors.description" />
-                                        </div>
-                                        <div class="grid gap-2">
-                                            <Label for="value">Valor</Label>
-                                            <Input id="value" name="value" :default-value="editingItem?.value" placeholder="Valor" />
-                                            <InputError :message="errors.value" />
-                                        </div>
-                                    </div>
-
-                                    <SheetFooter id="tour-sheet-footer">
-                                        <Button type="submit" :disabled="processing">{{ editingItem ? 'Actualizar' : 'Guardar' }}</Button>
-                                        <SheetClose as-child><Button variant="secondary">Cancelar</Button></SheetClose>
-                                    </SheetFooter>
-                                </Form>
-                            </SheetContent>
-                        </Sheet>
+                        <div class="flex items-center gap-2">
+                            <Button
+                                variant="outline"
+                                size="icon"
+                                class="shrink-0 bg-card"
+                                @click="reloadList"
+                                aria-label="Recargar listado"
+                                title="Recargar listado"
+                            >
+                                <RefreshCw class="h-4 w-4" />
+                            </Button>
+                            <Button
+                                variant="outline"
+                                size="icon"
+                                class="shrink-0 bg-card"
+                                @click="startTour"
+                                aria-label="Guía del módulo"
+                                title="Guía del módulo"
+                            >
+                                <HelpCircle class="h-4 w-4" />
+                            </Button>
+                            <Button
+                                id="tour-new-btn"
+                                class="shrink-0"
+                                @click="openCreateSheet"
+                            >
+                                <Plus class="h-4 w-4" />
+                                <span class="hidden sm:inline"
+                                    >Nuevo {modelTitleSingular}</span
+                                >
+                                <span class="sm:hidden">Nuevo</span>
+                            </Button>
+                        </div>
                     </div>
                 </div>
-                
-                <Dialog :open="deleteDialogOpen" @update:open="(v) => (deleteDialogOpen = v)">
+
+                <Sheet v-model:open="open">
+                    <SheetContent class="overflow-y-auto">
+                        <SheetHeader>
+                            <SheetTitle
+                                >{{ editingItem ? 'Editar' : 'Crear' }}
+                                {modelTitleSingular}</SheetTitle
+                            >
+                            <SheetDescription>
+                                {{
+                                    editingItem
+                                        ? 'Actualiza los datos del registro.'
+                                        : 'Registra un nuevo elemento en el sistema.'
+                                }}
+                            </SheetDescription>
+                        </SheetHeader>
+                        <Form
+                            :key="editingItem?.id ?? 'create'"
+                            v-bind="
+                                editingItem
+                                    ? update.form(editingItem.id)
+                                    : store.form()
+                            "
+                            class="space-y-6 px-4 pt-4"
+                            v-slot="{ errors, processing }"
+                            @success="closeSheet"
+                        >
+                            <div id="tour-form" class="space-y-4">
+                                <div class="grid gap-2">
+                                    <Label for="name"
+                                        >Nombre
+                                        <span class="text-destructive"
+                                            >*</span
+                                        ></Label
+                                    >
+                                    <Input
+                                        id="name"
+                                        name="name"
+                                        :default-value="editingItem?.name"
+                                        placeholder="{modelTitleSingular}"
+                                        required
+                                    />
+                                    <InputError :message="errors.name" />
+                                </div>
+                                <div class="grid gap-2">
+                                    <Label for="description">Descripción</Label>
+                                    <Input
+                                        id="description"
+                                        name="description"
+                                        :default-value="
+                                            editingItem?.description
+                                        "
+                                        placeholder="Descripción"
+                                    />
+                                    <InputError :message="errors.description" />
+                                </div>
+                                <div class="grid gap-2">
+                                    <Label for="value">Valor</Label>
+                                    <Input
+                                        id="value"
+                                        name="value"
+                                        :default-value="editingItem?.value"
+                                        placeholder="Valor"
+                                    />
+                                    <InputError :message="errors.value" />
+                                </div>
+                            </div>
+
+                            <SheetFooter
+                                id="tour-sheet-footer"
+                                class="sticky bottom-0 z-10 -mx-4 flex-row justify-end gap-2 border-t border-border bg-background/95 px-4 py-4 backdrop-blur-xs"
+                            >
+                                <SheetClose as-child>
+                                    <Button type="button" variant="outline"
+                                        >Cancelar</Button
+                                    >
+                                </SheetClose>
+                                <Button type="submit" :disabled="processing">
+                                    {{ editingItem ? 'Actualizar' : 'Guardar' }}
+                                </Button>
+                            </SheetFooter>
+                        </Form>
+                    </SheetContent>
+                </Sheet>
+
+                <Dialog
+                    :open="deleteDialogOpen"
+                    @update:open="(v) => (deleteDialogOpen = v)"
+                >
                     <DialogContent>
                         <DialogHeader>
-                            <DialogTitle>Eliminar {modelTitleSingular}</DialogTitle>
-                            <DialogDescription>¿Estás seguro que quieres eliminar "{{ itemToDelete?.name }}"? Esta acción no se puede revertir.</DialogDescription>
+                            <DialogTitle
+                                >Eliminar {modelTitleSingular}</DialogTitle
+                            >
+                            <DialogDescription>
+                                ¿Estás seguro de que quieres eliminar "{{
+                                    itemToDelete?.name
+                                }}"? Esta acción no se puede deshacer.
+                            </DialogDescription>
                         </DialogHeader>
                         <DialogFooter class="gap-2">
-                            <DialogClose as-child><Button variant="secondary">Cancelar</Button></DialogClose>
-                            <Button variant="destructive" @click="deleteItem">Eliminar</Button>
+                            <DialogClose as-child>
+                                <Button type="button" variant="outline"
+                                    >Cancelar</Button
+                                >
+                            </DialogClose>
+                            <Button variant="destructive" @click="deleteItem"
+                                >Eliminar</Button
+                            >
                         </DialogFooter>
                     </DialogContent>
                 </Dialog>
 
-                <div class="min-h-0 mx-2 flex-1 overflow-auto rounded-md border" id="tour-table">
+                <div
+                    class="min-h-0 flex-1 overflow-auto rounded-lg border border-border bg-card shadow-2xs transition-opacity duration-150"
+                    :class="{ 'opacity-60': isNavigating }"
+                    id="tour-table"
+                >
                     <table class="w-full text-left text-sm">
-                        <thead class="bg-muted/50">
+                        <thead class="border-b border-border bg-muted/40">
                             <tr>
-                                <th class="px-4 py-3 font-medium">Nombre</th>
-                                <th class="px-4 py-3 font-medium">Descripción</th>
-                                <th class="px-4 py-3 font-medium">Valor</th>
-                                <th class="px-4 py-3 text-right font-medium" id="tour-actions">Acciones</th>
+                                <th
+                                    class="px-4 py-3 text-xs font-medium tracking-wide text-muted-foreground uppercase"
+                                >
+                                    Nombre
+                                </th>
+                                <th
+                                    class="px-4 py-3 text-xs font-medium tracking-wide text-muted-foreground uppercase"
+                                >
+                                    Descripción
+                                </th>
+                                <th
+                                    class="px-4 py-3 text-xs font-medium tracking-wide text-muted-foreground uppercase"
+                                >
+                                    Valor
+                                </th>
+                                <th
+                                    class="px-4 py-3 text-right text-xs font-medium tracking-wide text-muted-foreground uppercase"
+                                    id="tour-actions"
+                                >
+                                    Acciones
+                                </th>
                             </tr>
                         </thead>
-                        <tbody>
-                            <tr v-for="item in items.data" :key="item.id" class="border-t">
-                                <td class="px-4 py-3 font-medium">{{ item.name }}</td>
-                                <td class="px-4 py-3">{{ item.description }}</td>
-                                <td class="px-4 py-3">{{ item.value }}</td>
+                        <tbody class="divide-y divide-border">
+                            <tr
+                                v-for="item in items?.data ?? []"
+                                :key="item.id"
+                                class="transition-colors hover:bg-muted/40"
+                            >
+                                <td
+                                    class="px-4 py-3 font-medium text-foreground"
+                                >
+                                    {{ item.name }}
+                                </td>
+                                <td class="px-4 py-3 text-muted-foreground">
+                                    {{ item.description || '—' }}
+                                </td>
+                                <td class="px-4 py-3 text-muted-foreground">
+                                    {{ item.value || '—' }}
+                                </td>
                                 <td class="px-4 py-3 text-right">
                                     <div class="flex items-center justify-end">
                                         <DropdownMenu>
                                             <DropdownMenuTrigger as-child>
-                                                <Button variant="ghost" size="sm" aria-label="Acciones"><MoreVertical class="h-4 w-4" /></Button>
+                                                <Button
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    class="size-9"
+                                                    aria-label="Acciones"
+                                                >
+                                                    <MoreVertical
+                                                        class="h-4 w-4"
+                                                    />
+                                                </Button>
                                             </DropdownMenuTrigger>
                                             <DropdownMenuContent align="end">
-                                                <DropdownMenuItem @click="openEditSheet(item)"><Pencil class="mr-2 h-4 w-4" /> Editar</DropdownMenuItem>
-                                                <DropdownMenuItem @click="confirmDelete(item)"><Trash class="mr-2 h-4 w-4" /> Eliminar</DropdownMenuItem>
+                                                <DropdownMenuItem
+                                                    @click="openEditSheet(item)"
+                                                >
+                                                    <Pencil
+                                                        class="mr-2 h-4 w-4"
+                                                    />
+                                                    Editar
+                                                </DropdownMenuItem>
+                                                <DropdownMenuItem
+                                                    @click="confirmDelete(item)"
+                                                >
+                                                    <Trash
+                                                        class="mr-2 h-4 w-4"
+                                                    />
+                                                    Eliminar
+                                                </DropdownMenuItem>
                                             </DropdownMenuContent>
                                         </DropdownMenu>
                                     </div>
                                 </td>
                             </tr>
-                            <tr v-if="!items.data.length">
-                                <td colspan="5" class="px-4 py-8 text-center text-muted-foreground">No se encontraron {modelTitle}.</td>
+                            <tr v-if="!(items?.data?.length)">
+                                <td
+                                    colspan="4"
+                                    class="px-4 py-10 text-center text-muted-foreground"
+                                >
+                                    No se encontraron registros.
+                                </td>
                             </tr>
                         </tbody>
                     </table>
                 </div>
 
-                <div class="sticky bottom-0 z-10 -mx-1 flex flex-col gap-3 border-t bg-background px-3 py-3 sm:flex-row sm:items-center sm:justify-between" id="tour-pagination">
-                    <div class="text-sm text-muted-foreground">Mostrando del {{ items.from }} al {{ items.to }} de {{ items.total }} resultados.</div>
-                    <div class="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center">
+                <div
+                    class="sticky bottom-0 z-10 flex flex-col gap-3 border-t border-border bg-background/95 py-3 backdrop-blur-xs sm:flex-row sm:items-center sm:justify-between"
+                    id="tour-pagination"
+                >
+                    <div class="text-sm text-muted-foreground tabular-nums">
+                        <template v-if="pagination.total > 0">
+                            Mostrando {{ pagination.from }} a
+                            {{ pagination.to }} de
+                            {{ pagination.total }} resultados.
+                        </template>
+                        <template v-else> Mostrando 0 resultados. </template>
+                    </div>
+                    <div
+                        class="flex flex-wrap items-center justify-between gap-3 sm:justify-end"
+                    >
                         <div class="flex items-center gap-2">
-                            <span class="text-sm text-muted-foreground">Por página</span>
+                            <span class="text-sm text-muted-foreground"
+                                >Por página</span
+                            >
                             <Select v-model="perPage">
-                                <SelectTrigger class="w-20"><SelectValue /></SelectTrigger>
+                                <SelectTrigger class="w-20 bg-card">
+                                    <SelectValue />
+                                </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="10">10</SelectItem><SelectItem value="25">25</SelectItem>
-                                    <SelectItem value="50">50</SelectItem><SelectItem value="100">100</SelectItem>
+                                    <SelectItem value="10">10</SelectItem>
+                                    <SelectItem value="25">25</SelectItem>
+                                    <SelectItem value="50">50</SelectItem>
+                                    <SelectItem value="100">100</SelectItem>
                                 </SelectContent>
                             </Select>
                         </div>
                         <div class="flex items-center gap-2">
-                            <Button variant="outline" size="sm" :disabled="items.current_page === 1" @click="router.get(index().url, { ...filters, page: items.current_page - 1 }, { preserveState: true, preserveScroll: true })">Anterior</Button>
-                            <Button variant="outline" size="sm" :disabled="items.current_page === items.last_page" @click="router.get(index().url, { ...filters, page: items.current_page + 1 }, { preserveState: true, preserveScroll: true })">Siguiente</Button>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                class="bg-card"
+                                :disabled="pagination.current_page <= 1"
+                                @click="
+                                    navigateToPage(pagination.current_page - 1)
+                                "
+                            >
+                                Anterior
+                            </Button>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                class="bg-card"
+                                :disabled="
+                                    pagination.current_page >=
+                                    pagination.last_page
+                                "
+                                @click="
+                                    navigateToPage(pagination.current_page + 1)
+                                "
+                            >
+                                Siguiente
+                            </Button>
                         </div>
                     </div>
                 </div>
@@ -964,7 +1302,8 @@ class MakeCrudCommand extends Command
             return;
         }
         $content = File::get($path);
-        $line = "import {$config['modelNameKebabCase']} from './{$config['modelNameKebabCase']}';";
+        $identifier = Str::camel($config['modelNameKebabCase']);
+        $line = "import {$identifier} from './{$config['modelNameKebabCase']}';";
         if (! Str::contains($content, $line)) {
             File::append($path, PHP_EOL.$line);
         }

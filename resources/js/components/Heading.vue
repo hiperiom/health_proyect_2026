@@ -2,7 +2,8 @@
 type Props = {
     title: string;
     description?: string;
-    variant?: 'default' | 'small';
+    variant?: 'default' | 'small' | 'page';
+    as?: 'h1' | 'h2' | 'h3';
 };
 
 withDefaults(defineProps<Props>(), {
@@ -11,16 +12,27 @@ withDefaults(defineProps<Props>(), {
 </script>
 
 <template>
-    <header :class="variant === 'small' ? '' : 'mb-8 space-y-0.5'">
-        <h2
+    <header
+        :class="
+            variant === 'small'
+                ? 'space-y-0.5'
+                : variant === 'page'
+                  ? 'space-y-1'
+                  : 'mb-8 space-y-1'
+        "
+    >
+        <component
+            :is="as ?? (variant === 'page' ? 'h1' : 'h2')"
             :class="
                 variant === 'small'
-                    ? 'mb-0.5 text-base font-medium'
-                    : 'text-xl font-semibold tracking-tight'
+                    ? 'text-base font-semibold tracking-tight text-foreground'
+                    : variant === 'page'
+                      ? 'text-2xl font-semibold tracking-tight text-foreground'
+                      : 'text-xl font-semibold tracking-tight text-foreground'
             "
         >
             {{ title }}
-        </h2>
+        </component>
         <p v-if="description" class="text-sm text-muted-foreground">
             {{ description }}
         </p>

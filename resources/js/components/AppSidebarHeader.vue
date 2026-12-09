@@ -1,6 +1,4 @@
 <script setup lang="ts">
-/* import Breadcrumbs from '@/components/Breadcrumbs.vue';
-import { SidebarTrigger } from '@/components/ui/sidebar'; */
 import type { BreadcrumbItem } from '@/types';
 import Header from './Header.vue';
 
@@ -15,5 +13,5 @@ withDefaults(
 </script>
 
 <template>
-    <Header />
+    <Header :breadcrumbs="breadcrumbs" />
 </template>

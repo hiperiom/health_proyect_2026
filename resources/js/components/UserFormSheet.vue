@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Form } from '@inertiajs/vue3';
 import { AlertCircle, CheckCircle2, ChevronDown } from '@lucide/vue';
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -87,9 +87,16 @@ const filteredMunicipalities = computed<MunicipalityOption[]>(() => {
     );
 });
 
-// Cuando cambia el estado, resetear el municipio seleccionado
+// Cuando cambia el estado, limpiar el municipio solo si no pertenece al nuevo estado.
 watch(selectedStateId, () => {
-    municipalityIdValue.value = '';
+    if (
+        municipalityIdValue.value !== '' &&
+        !filteredMunicipalities.value.some(
+            (m) => String(m.id) === municipalityIdValue.value,
+        )
+    ) {
+        municipalityIdValue.value = '';
+    }
 });
 
 // Validación de correo en tiempo real (disponibilidad).
@@ -99,15 +106,21 @@ const emailExists = ref(false);
 const emailMessage = ref<string | null>(null);
 
 let emailCheckAbort: AbortController | null = null;
+let emailCheckTimer: ReturnType<typeof setTimeout> | null = null;
 let emailCheckSeq = 0;
 
 const dniValue = ref<string>(props.editingItem?.dni ?? '');
 const dniChecking = ref(false);
 const dniExists = ref(false);
+const dniInvalid = ref(false);
 const dniMessage = ref<string | null>(null);
 
 let dniCheckAbort: AbortController | null = null;
+let dniCheckTimer: ReturnType<typeof setTimeout> | null = null;
 let dniCheckSeq = 0;
+
+const EMAIL_FORMAT_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const DNI_DIGITS_REGEX = /^\d+$/;
 
 // Valores de los Inputs para sincronizar con v-model.
 const firstNameValue = ref<string>(props.editingItem?.firstName ?? '');
@@ -146,6 +159,16 @@ watch(
         emailCheckSeq += 1;
         dniCheckSeq += 1;
 
+        if (emailCheckTimer) {
+            clearTimeout(emailCheckTimer);
+            emailCheckTimer = null;
+        }
+
+        if (dniCheckTimer) {
+            clearTimeout(dniCheckTimer);
+            dniCheckTimer = null;
+        }
+
         if (emailCheckAbort) {
             emailCheckAbort.abort();
         }
@@ -162,24 +185,87 @@ watch(
 );
 
 watch(emailValue, (value) => {
+    if (emailCheckTimer) {
+        clearTimeout(emailCheckTimer);
+        emailCheckTimer = null;
+    }
+
+    if (emailCheckAbort) {
+        emailCheckAbort.abort();
+        emailCheckAbort = null;
+    }
+
+    emailChecking.value = false;
+
     if (emailMessage.value !== null || emailExists.value) {
         emailMessage.value = null;
         emailExists.value = false;
     }
 
-    if (value.trim().length > 0) {
-        validateEmail();
+    const trimmed = value.trim();
+
+    if (trimmed.length === 0 || !EMAIL_FORMAT_REGEX.test(trimmed)) {
+        return;
     }
+
+    emailCheckTimer = setTimeout(() => {
+        validateEmail();
+    }, 350);
 });
 
 watch(dniValue, (value) => {
-    if (dniMessage.value !== null || dniExists.value) {
-        dniMessage.value = null;
-        dniExists.value = false;
+    if (dniCheckTimer) {
+        clearTimeout(dniCheckTimer);
+        dniCheckTimer = null;
     }
 
-    if (value.trim().length > 0) {
+    if (dniCheckAbort) {
+        dniCheckAbort.abort();
+        dniCheckAbort = null;
+    }
+
+    dniChecking.value = false;
+
+    if (dniMessage.value !== null || dniExists.value || dniInvalid.value) {
+        dniMessage.value = null;
+        dniExists.value = false;
+        dniInvalid.value = false;
+    }
+
+    const trimmed = value.trim();
+
+    if (trimmed.length === 0) {
+        return;
+    }
+
+    if (!DNI_DIGITS_REGEX.test(trimmed)) {
+        dniInvalid.value = true;
+        dniMessage.value =
+            'El número de documento debe contener solo dígitos.';
+
+        return;
+    }
+
+    dniCheckTimer = setTimeout(() => {
         validateDni();
+    }, 350);
+});
+
+onBeforeUnmount(() => {
+    if (emailCheckTimer) {
+        clearTimeout(emailCheckTimer);
+    }
+
+    if (dniCheckTimer) {
+        clearTimeout(dniCheckTimer);
+    }
+
+    if (emailCheckAbort) {
+        emailCheckAbort.abort();
+    }
+
+    if (dniCheckAbort) {
+        dniCheckAbort.abort();
     }
 });
 
@@ -194,7 +280,22 @@ function resetEmailState(): void {
 
 function resetDniState(): void {
     dniExists.value = false;
+    dniInvalid.value = false;
     dniMessage.value = null;
+}
+
+function handleFormSuccess(pageResponse: unknown): void {
+    const flashToast = (
+        pageResponse as
+            | { flash?: { toast?: { type?: string; message?: string } } }
+            | undefined
+    )?.flash?.toast;
+
+    if (flashToast?.type === 'error') {
+        return;
+    }
+
+    emit('success');
 }
 
 async function validateEmail(): Promise<void> {
@@ -249,7 +350,7 @@ async function validateEmail(): Promise<void> {
             emailMessage.value = 'Este correo electrónico ya está registrado.';
         } else if (props.editingItem && value === originalEmail) {
             emailExists.value = false;
-            emailMessage.value = '✅ Correo electrónico validado.';
+            emailMessage.value = 'Correo electrónico actual.';
         } else {
             resetEmailState();
             emailMessage.value = 'Correo disponible.';
@@ -367,7 +468,7 @@ const birthDateMax = `${currentYear}-12-31`;
                 "
                 class="space-y-6 px-4"
                 v-slot="{ errors, processing }"
-                @success="emit('success')"
+                @success="handleFormSuccess"
                 @error="(e) => { console.error('Form error:', e); }"
             >
                 <!-- Hidden inputs para sincronizar los Selects de shadcn/ui -->
@@ -417,6 +518,7 @@ const birthDateMax = `${currentYear}-12-31`;
                                 v-else-if="emailMessage && !emailExists"
                                 class="flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400"
                             >
+                                <CheckCircle2 class="h-3.5 w-3.5 shrink-0" />
                                 <span>{{ emailMessage }}</span>
                             </p>
                             <InputError :message="errors.email" />
@@ -471,9 +573,18 @@ const birthDateMax = `${currentYear}-12-31`;
                                 crear el usuario.
                             </p>
                         </div>
+                        <div v-else-if="!editingItem.usersProfileId">
+                            <Label>Fotografía</Label>
+                            <p
+                                class="rounded-md mt-2 border border-dashed border-border bg-muted/30 p-4 text-sm text-muted-foreground"
+                            >
+                                Guarde primero los datos del perfil para poder
+                                cargar una fotografía.
+                            </p>
+                        </div>
                         <div v-else>
                             <UsersProfilePhotoUploader
-                                :users-profile-id="editingItem.usersProfileId ?? 0"
+                                :users-profile-id="editingItem.usersProfileId"
                                 :initial-photo-url="
                                     editingItem.photoUrl ?? null
                                 "
@@ -525,7 +636,7 @@ const birthDateMax = `${currentYear}-12-31`;
                                     ></Label
                                 >
                                 <Select v-model="nacionalityValue">
-                                    <SelectTrigger>
+                                    <SelectTrigger class="w-full">
                                         <SelectValue placeholder="Seleccione" />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -550,6 +661,8 @@ const birthDateMax = `${currentYear}-12-31`;
                                 <Input
                                     id="dni"
                                     name="dni"
+                                    inputmode="numeric"
+                                    pattern="[0-9]+"
                                     v-model="dniValue"
                                     placeholder="12345678"
                                     required
@@ -562,7 +675,7 @@ const birthDateMax = `${currentYear}-12-31`;
                                     Verificando número de documento...
                                 </p>
                                 <p
-                                    v-else-if="dniExists && dniMessage"
+                                    v-else-if="(dniExists || dniInvalid) && dniMessage"
                                     class="flex items-start gap-1 text-xs text-destructive"
                                 >
                                     <AlertCircle
@@ -571,10 +684,10 @@ const birthDateMax = `${currentYear}-12-31`;
                                     <span>{{ dniMessage }}</span>
                                 </p>
                                 <p
-                                    v-else-if="dniMessage && !dniExists"
+                                    v-else-if="dniMessage && !dniExists && !dniInvalid"
                                     class="flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400"
                                 >
-                                    <CheckCircle2 class="h-3.5 w-3.5" />
+                                    <CheckCircle2 class="h-3.5 w-3.5 shrink-0" />
                                     <span>{{ dniMessage }}</span>
                                 </p>
                             </div>
@@ -606,7 +719,7 @@ const birthDateMax = `${currentYear}-12-31`;
                                     ></Label
                                 >
                                 <Select v-model="genderValue">
-                                    <SelectTrigger>
+                                    <SelectTrigger class="w-full">
                                         <SelectValue placeholder="Seleccione" />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -673,7 +786,7 @@ const birthDateMax = `${currentYear}-12-31`;
                             <div class="grid gap-2">
                                 <Label for="state_id">Estado</Label>
                                 <Select v-model="selectedStateId">
-                                    <SelectTrigger>
+                                    <SelectTrigger class="w-full">
                                         <SelectValue
                                             placeholder="Seleccione un estado"
                                         />
@@ -695,7 +808,7 @@ const birthDateMax = `${currentYear}-12-31`;
                                     >Municipio</Label
                                 >
                                 <Select v-model="municipalityIdValue">
-                                    <SelectTrigger>
+                                    <SelectTrigger class="w-full">
                                         <SelectValue
                                             placeholder="Seleccione un municipio"
                                         />
@@ -728,13 +841,15 @@ const birthDateMax = `${currentYear}-12-31`;
                     </CollapsibleContent>
                 </Collapsible>
 
-                <SheetFooter>
+                <SheetFooter
+                    class="sticky bottom-0 z-10 -mx-4 flex-row justify-end gap-2 border-t border-border bg-background/95 px-4 py-4 backdrop-blur-xs"
+                >
                     <SheetClose as-child>
-                        <Button variant="secondary">Cancelar</Button>
+                        <Button type="button" variant="outline">Cancelar</Button>
                     </SheetClose>
                     <Button
                         type="submit"
-                        :disabled="processing || emailExists || dniExists"
+                        :disabled="processing || emailExists || dniExists || dniInvalid"
                     >
                         {{ editingItem ? 'Actualizar' : 'Crear' }}
                     </Button>

@@ -1,12 +1,23 @@
 <script setup lang="ts">
+import { usePage } from '@inertiajs/vue3';
+import { computed } from 'vue';
 import AppLogoIcon from '@/components/AppLogoIcon.vue';
+
+const page = usePage();
+const appName = computed(() => (page.props.name as string) || 'HealthAgent');
 </script>
 
 <template>
-    <div class="flex items-center gap-2">
-        <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-600 text-white">
-            <AppLogoIcon class="h-5 w-5 fill-current" />
+    <div class="flex items-center gap-2.5">
+        <div
+            class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs"
+        >
+            <AppLogoIcon class="size-4.5" />
         </div>
-        <span class="text-lg font-bold text-slate-900 dark:text-slate-100">MedicalApp</span>
+        <span
+            class="truncate text-base font-semibold tracking-tight text-foreground"
+        >
+            {{ appName }}
+        </span>
     </div>
 </template>

@@ -1,9 +1,16 @@
 <script setup lang="ts">
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { CircleCheck, HelpCircle, Plus, RefreshCw, Search } from '@lucide/vue';
+import {
+    CircleCheck,
+    HelpCircle,
+    Plus,
+    RefreshCw,
+    Search,
+    X,
+} from '@lucide/vue';
 import { driver } from 'driver.js';
 import 'driver.js/dist/driver.css';
-import { computed, ref, watch } from 'vue';
+import { computed, onUnmounted, ref, watch } from 'vue';
 import Heading from '@/components/Heading.vue';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -35,16 +42,24 @@ import type {
 } from '@/types/users';
 
 const page = usePage();
-const temporaryPassword = ref<string | null>(null);
-
-watch(
-    () => page.props.flash,
-    (flash: any) => {
-        if (flash?.temporary_password) {
-            temporaryPassword.value = flash.temporary_password;
-        }
-    },
+const temporaryPassword = ref<string | null>(
+    (page.flash as { temporary_password?: string } | undefined)
+        ?.temporary_password ?? null,
 );
+
+const removeFlashListener = router.on('flash', (event) => {
+    const flash = (event as CustomEvent).detail?.flash as
+        | { temporary_password?: string }
+        | undefined;
+
+    if (flash?.temporary_password) {
+        temporaryPassword.value = flash.temporary_password;
+    }
+});
+
+onUnmounted(() => {
+    removeFlashListener();
+});
 
 type Props = {
     items: {
@@ -81,15 +96,17 @@ const props = withDefaults(defineProps<Props>(), {
 
 const availableRoles = computed<RoleOption[]>(() => props.availableRoles);
 
-const open = ref(false);
+const open = ref(Boolean(props.item));
 const editingItem = ref<UserModel | null>(props.item ?? null);
 const deleteDialogOpen = ref(false);
 const itemToDelete = ref<UserModel | null>(null);
+const deleteError = ref<string | null>(null);
 const resetDialogOpen = ref(false);
 const itemToReset = ref<UserModel | null>(null);
+const resetError = ref<string | null>(null);
 const assignRoleOpen = ref(false);
 const roleItem = ref<UserModel | null>(null);
-const selectedRoleIds = ref<number[]>([]);
+const selectedRoleIds = ref<number[]>(props.item?.role_ids ?? []);
 const roleError = ref<string | null>(null);
 const search = ref<string>(props.filters?.search ?? '');
 const roleFilter = ref<string>(
@@ -104,6 +121,8 @@ const perPage = ref<string>(
 );
 
 let searchDebounce: ReturnType<typeof setTimeout> | null = null;
+
+const isNavigating = ref(false);
 
 function applyFilters() {
     const query: Record<string, string | number> = { page: 1 };
@@ -124,6 +143,12 @@ function applyFilters() {
         preserveState: true,
         replace: true,
         preserveScroll: true,
+        onStart: () => {
+            isNavigating.value = true;
+        },
+        onFinish: () => {
+            isNavigating.value = false;
+        },
     });
 }
 
@@ -167,6 +192,12 @@ function navigateToPage(page: number) {
     router.get(index().url, { ...props.filters, page }, {
         preserveState: true,
         preserveScroll: true,
+        onStart: () => {
+            isNavigating.value = true;
+        },
+        onFinish: () => {
+            isNavigating.value = false;
+        },
     });
 }
 
@@ -195,16 +226,19 @@ function onPhotoUpdated(url: string | null) {
 
 function confirmDelete(item: UserModel) {
     itemToDelete.value = item;
+    deleteError.value = null;
     deleteDialogOpen.value = true;
 }
 
 function confirmResetPassword(item: UserModel) {
     itemToReset.value = item;
+    resetError.value = null;
     resetDialogOpen.value = true;
 }
 
 function openAssignRole(item: UserModel) {
     roleItem.value = item;
+    roleError.value = null;
     selectedRoleIds.value = item.role_ids ?? [];
     assignRoleOpen.value = true;
 }
@@ -214,9 +248,24 @@ function deleteItem() {
         return;
     }
 
+    deleteError.value = null;
+
     router.delete(destroy(itemToDelete.value.id), {
         preserveScroll: true,
-        onSuccess: () => {
+        onSuccess: (pageResponse) => {
+            const flashToast = (
+                pageResponse.flash as
+                    | { toast?: { type?: string; message?: string } }
+                    | undefined
+            )?.toast;
+
+            if (flashToast?.type === 'error') {
+                deleteError.value =
+                    flashToast.message ?? 'No se pudo eliminar el usuario.';
+
+                return;
+            }
+
             deleteDialogOpen.value = false;
             itemToDelete.value = null;
         },
@@ -228,12 +277,28 @@ function resetPassword() {
         return;
     }
 
+    resetError.value = null;
+
     router.patch(
         resetPasswordRoute(itemToReset.value.id),
         {},
         {
             preserveScroll: true,
-            onSuccess: () => {
+            onSuccess: (pageResponse) => {
+                const flashToast = (
+                    pageResponse.flash as
+                        | { toast?: { type?: string; message?: string } }
+                        | undefined
+                )?.toast;
+
+                if (flashToast?.type === 'error') {
+                    resetError.value =
+                        flashToast.message ??
+                        'No se pudo restablecer la contraseña.';
+
+                    return;
+                }
+
                 resetDialogOpen.value = false;
                 itemToReset.value = null;
             },
@@ -253,7 +318,21 @@ function assignRole() {
         { role_ids: selectedRoleIds.value },
         {
             preserveScroll: true,
-            onSuccess: () => {
+            onSuccess: (pageResponse) => {
+                const flashToast = (
+                    pageResponse.flash as
+                        | { toast?: { type?: string; message?: string } }
+                        | undefined
+                )?.toast;
+
+                if (flashToast?.type === 'error') {
+                    roleError.value =
+                        flashToast.message ??
+                        'No se pudieron guardar los roles.';
+
+                    return;
+                }
+
                 assignRoleOpen.value = false;
                 roleItem.value = null;
             },
@@ -270,6 +349,7 @@ function assignRole() {
 const startTour = () => {
     const driverObj = driver({
         showProgress: true,
+        progressText: '{{current}} de {{total}}',
         animate: true,
         allowClose: true,
         overlayOpacity: 0.5,
@@ -347,64 +427,79 @@ const startTour = () => {
 <template>
     <Head title="Usuarios" />
 
-    <div class="flex h-full flex-col space-y-6">
+    <div class="flex h-full flex-col gap-6 px-4 pt-6 sm:px-6">
         <div
-            class="flex flex-col gap-4 px-3 sm:flex-row sm:items-center sm:justify-between"
+            class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between"
         >
             <Heading
-                variant="small"
+                variant="page"
                 title="Usuarios"
                 description="Gestión de usuarios y sus perfiles del sistema"
             />
             <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-                <div class="relative w-full sm:w-72" id="tour-search">
+                <div class="relative w-full sm:w-64" id="tour-search">
                     <Search
                         class="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-muted-foreground"
                     />
                     <Input
+                        id="users-search"
+                        name="search"
                         v-model="search"
                         type="search"
                         placeholder="Buscar por nombre o correo..."
-                        class="pl-8"
+                        class="bg-card pl-8"
                     />
                 </div>
-                <div id="tour-filter">
-                    <Select v-model="roleFilter">
-                        <SelectTrigger class="w-full sm:w-40">
-                            <SelectValue placeholder="Todos los roles" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="all">Todos los roles</SelectItem>
-                            <SelectItem
-                                v-for="role in availableRoles"
-                                :key="role.value"
-                                :value="role.value"
-                            >
-                                {{ role.label }}
-                            </SelectItem>
-                        </SelectContent>
-                    </Select>
+                <div class="flex items-center gap-2">
+                    <div id="tour-filter" class="flex-1 sm:flex-none">
+                        <Select v-model="roleFilter">
+                            <SelectTrigger class="w-full bg-card sm:w-40">
+                                <SelectValue placeholder="Todos los roles" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all"
+                                    >Todos los roles</SelectItem
+                                >
+                                <SelectItem
+                                    v-for="role in availableRoles"
+                                    :key="role.value"
+                                    :value="role.value"
+                                >
+                                    {{ role.label }}
+                                </SelectItem>
+                            </SelectContent>
+                        </Select>
+                    </div>
+                    <Button
+                        variant="outline"
+                        size="icon"
+                        class="shrink-0 bg-card"
+                        @click="reloadList"
+                        aria-label="Recargar listado"
+                        title="Recargar listado"
+                    >
+                        <RefreshCw class="h-4 w-4" />
+                    </Button>
+                    <Button
+                        variant="outline"
+                        size="icon"
+                        class="shrink-0 bg-card"
+                        @click="startTour"
+                        aria-label="Guía del módulo"
+                        title="Guía del módulo"
+                    >
+                        <HelpCircle class="h-4 w-4" />
+                    </Button>
+                    <Button
+                        id="tour-new-btn"
+                        class="shrink-0"
+                        @click="openCreateSheet"
+                    >
+                        <Plus class="h-4 w-4" />
+                        <span class="hidden sm:inline">Nuevo usuario</span>
+                        <span class="sm:hidden">Nuevo</span>
+                    </Button>
                 </div>
-                <Button
-                    variant="outline"
-                    size="icon"
-                    @click="reloadList"
-                    title="Recargar listado"
-                >
-                    <RefreshCw class="h-4 w-4" />
-                </Button>
-                <Button
-                    variant="outline"
-                    size="icon"
-                    @click="startTour"
-                    title="Guía del módulo"
-                >
-                    <HelpCircle class="h-4 w-4" />
-                </Button>
-                <Button id="tour-new-btn" @click="openCreateSheet">
-                    <Plus class="h-4 w-4" />
-                    Nuevo Usuario
-                </Button>
             </div>
         </div>
 
@@ -423,8 +518,10 @@ const startTour = () => {
         <UserDialogs
             v-model:delete-open="deleteDialogOpen"
             :item-to-delete="itemToDelete"
+            :delete-error="deleteError"
             v-model:reset-open="resetDialogOpen"
             :item-to-reset="itemToReset"
+            :reset-error="resetError"
             v-model:assign-open="assignRoleOpen"
             :role-item="roleItem"
             :available-roles="availableRoles"
@@ -438,9 +535,19 @@ const startTour = () => {
         <Alert
             v-if="temporaryPassword"
             variant="default"
-            class="mb-4 border-green-500 bg-green-50 dark:bg-green-950"
+            class="relative border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/60"
         >
             <CircleCheck class="h-4 w-4" />
+            <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                class="absolute top-2 right-2 h-7 w-7"
+                aria-label="Cerrar alerta"
+                @click="temporaryPassword = null"
+            >
+                <X class="h-4 w-4" />
+            </Button>
             <AlertTitle>Usuario creado exitosamente</AlertTitle>
             <AlertDescription>
                 La contraseña temporal para este usuario es:
@@ -456,6 +563,7 @@ const startTour = () => {
 
         <UserTable
             :items="items"
+            :loading="isNavigating"
             v-model:per-page="perPage"
             @navigate="navigateToPage"
             @edit="openEditSheet"

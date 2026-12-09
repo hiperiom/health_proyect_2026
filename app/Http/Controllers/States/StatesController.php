@@ -19,10 +19,11 @@ class StatesController extends Controller
 
     public function index(Request $request): Response
     {
-        $items = $this->service->getList($request->query());
+        $items = $this->service->getList($request->query())
+            ->through(fn (State $state): array => (new StateResource($state))->resolve());
 
         return Inertia::render('states/Index', [
-            'items' => fn () => StateResource::collection($items),
+            'items' => fn () => $items,
             'filters' => $request->only(['search', 'per_page']),
         ]);
     }
@@ -37,8 +38,13 @@ class StatesController extends Controller
 
     public function edit(Request $request, State $item): Response
     {
+        $items = $this->service->getList($request->query())
+            ->through(fn (State $state): array => (new StateResource($state))->resolve());
+
         return Inertia::render('states/Index', [
-            'item' => fn () => StateResource($item),
+            'items' => fn () => $items,
+            'filters' => $request->only(['search', 'per_page']),
+            'item' => fn () => (new StateResource($item))->resolve(),
         ]);
     }
 

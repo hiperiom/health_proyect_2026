@@ -40,14 +40,30 @@ class StoreUserRequest extends FormRequest
             'first_name' => ['required', 'string', 'max:100'],
             'last_name' => ['required', 'string', 'max:100'],
             'nacionality' => ['required', 'string', Rule::in(Nacionality::values())],
-            'dni' => ['required', 'string', 'max:50', 'unique:users_profiles,dni'],
+            'dni' => ['required', 'string', 'max:50', 'regex:/^\d+$/', 'unique:users_profiles,dni'],
             'birth_date' => ['required', 'date', 'after_or_equal:1900-01-01', 'before_or_equal:'.$currentYear.'-12-31'],
             'gender' => ['required', 'string', Rule::in(Gender::values())],
             'phone_mobile' => ['required', 'string', 'max:30'],
             'phone_landline' => ['nullable', 'string', 'max:30'],
             'state_id' => ['nullable', 'integer', 'exists:states,id'],
-            'municipality_id' => ['nullable', 'integer', 'exists:municipalities,id'],
+            'municipality_id' => [
+                'nullable',
+                'integer',
+                $this->filled('state_id')
+                    ? Rule::exists('municipalities', 'id')->where('state_id', $this->input('state_id'))
+                    : 'exists:municipalities,id',
+            ],
             'address' => ['nullable', 'string', 'max:255'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'dni.regex' => 'El número de documento debe contener solo dígitos.',
         ];
     }
 }

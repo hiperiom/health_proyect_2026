@@ -19,10 +19,11 @@ class MunicipalitiesController extends Controller
 
     public function index(Request $request): Response
     {
-        $items = $this->service->getList($request->query());
+        $items = $this->service->getList($request->query())
+            ->through(fn (Municipality $municipality): array => (new MunicipalityResource($municipality))->resolve());
 
         return Inertia::render('municipalities/Index', [
-            'items' => fn () => MunicipalityResource::collection($items),
+            'items' => fn () => $items,
             'filters' => $request->only(['search', 'per_page']),
         ]);
     }
@@ -37,8 +38,13 @@ class MunicipalitiesController extends Controller
 
     public function edit(Request $request, Municipality $item): Response
     {
+        $items = $this->service->getList($request->query())
+            ->through(fn (Municipality $municipality): array => (new MunicipalityResource($municipality))->resolve());
+
         return Inertia::render('municipalities/Index', [
-            'item' => fn () => MunicipalityResource($item),
+            'items' => fn () => $items,
+            'filters' => $request->only(['search', 'per_page']),
+            'item' => fn () => (new MunicipalityResource($item))->resolve(),
         ]);
     }
 
