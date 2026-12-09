@@ -2,11 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Contracts\GeoCatalogCacheInterface;
 use App\Enums\UserStatus;
 use App\Models\Module;
-use App\Models\Municipality;
 use App\Models\Role;
-use App\Models\State;
 use App\Models\User;
 use App\Models\UsersProfile;
 use Illuminate\Http\Request;
@@ -18,6 +17,10 @@ use Inertia\Response;
 
 class DashboardController extends Controller
 {
+    public function __construct(
+        protected GeoCatalogCacheInterface $geoCache,
+    ) {}
+
     private const ADMIN_ROLE_SLUGS = [
         Role::SUPERUSER_SLUG,
         'administrador',
@@ -71,8 +74,9 @@ class DashboardController extends Controller
         $activeUsers = User::query()->where('status', UserStatus::Active)->count();
         $totalRoles = Role::query()->count();
         $totalModules = Module::query()->count();
-        $totalStates = State::query()->count();
-        $totalMunicipalities = Municipality::query()->count();
+        $geoCounts = $this->geoCache->geoCounts();
+        $totalStates = $geoCounts['totalStates'];
+        $totalMunicipalities = $geoCounts['totalMunicipalities'];
 
         $totalAuditLogs = 0;
         $todayAuditLogs = 0;
@@ -168,8 +172,9 @@ class DashboardController extends Controller
         $profilesWithLocation = UsersProfile::query()
             ->whereNotNull('state_id')
             ->count();
-        $activeStates = State::query()->where('is_active', true)->count();
-        $activeMunicipalities = Municipality::query()->where('is_active', true)->count();
+        $geoCounts = $this->geoCache->geoCounts();
+        $activeStates = $geoCounts['activeStates'];
+        $activeMunicipalities = $geoCounts['activeMunicipalities'];
 
         $ownProfile = $user->usersProfile()->with(['state:id,name', 'municipality:id,name'])->first();
         [$ownProfileCompletion] = $this->calculateProfileCompletion($ownProfile);

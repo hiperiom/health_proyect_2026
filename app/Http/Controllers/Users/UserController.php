@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Users;
 
+use App\Contracts\GeoCatalogCacheInterface;
 use App\Enums\Gender;
 use App\Enums\Nacionality;
 use App\Enums\UserRole;
@@ -12,10 +13,8 @@ use App\Http\Requests\Users\CheckDniRequest;
 use App\Http\Requests\Users\CheckEmailRequest;
 use App\Http\Requests\Users\StoreUserRequest;
 use App\Http\Requests\Users\UpdateUserRequest;
-use App\Models\Municipality;
 use App\Models\Permission;
 use App\Models\Role;
-use App\Models\State;
 use App\Models\User;
 use App\Models\UsersProfile;
 use App\Notifications\UserCreatedTemporaryPassword;
@@ -31,6 +30,10 @@ use Inertia\Response;
 
 class UserController extends Controller
 {
+    public function __construct(
+        protected GeoCatalogCacheInterface $geoCache,
+    ) {}
+
     public function index(Request $request): Response
     {
         return Inertia::render('users/Index', [
@@ -739,27 +742,12 @@ class UserController extends Controller
     /** @return array<int, array{id: int, name: string}> */
     private function availableStates(): array
     {
-        return State::query()
-            ->orderBy('name')
-            ->get(['id', 'name'])
-            ->map(fn (State $state): array => [
-                'id' => $state->id,
-                'name' => $state->name,
-            ])
-            ->all();
+        return $this->geoCache->allStates();
     }
 
-    /** @return array<int, array{id: int, name: string, state_id: int}> */
+    /** @return array<int, array{id: int, name: string, state_id: int|null}> */
     private function availableMunicipalities(): array
     {
-        return Municipality::query()
-            ->orderBy('name')
-            ->get(['id', 'name', 'state_id'])
-            ->map(fn (Municipality $municipality): array => [
-                'id' => $municipality->id,
-                'name' => $municipality->name,
-                'state_id' => $municipality->state_id,
-            ])
-            ->all();
+        return $this->geoCache->allMunicipalities();
     }
 }

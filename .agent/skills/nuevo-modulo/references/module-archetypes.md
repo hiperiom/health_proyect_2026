@@ -214,3 +214,31 @@ return new class extends Migration
     }
 };
 ```
+
+---
+
+## 6. Caché de Catálogos con Redis e Invalidación por Observer (estilo `GeoCatalogCache`)
+
+Cuando un módulo sea un catálogo de alta lectura y baja escritura (ej. estados, municipios, parroquias, especialidades) usado en selectores o KPIs:
+
+### Reglas
+1. **Qué sí cachear:** listas de selectores (`all*`, `active*`, `byParent*`) y conteos agregados (`counts`).
+2. **Qué NO cachear:** listados paginados con búsqueda libre (`?search=...&page=...`).
+3. **Consumo de geografía:** si el módulo necesita Estados, Municipios o Parroquias, inyectar `App\Contracts\GeoCatalogCacheInterface` en el Service/Controller (nunca hacer `State::query()` / `Municipality::query()` repetidos).
+4. **Invalidación automática (SOLID):** registrar un Observer en el modelo con `#[ObservedBy(...)]` (Laravel 13) que limpie las claves en `saved`, `deleted` y `restored` — incluyendo la clave del padre anterior (`$model->getOriginal('parent_id')`) cuando cambie una llave foránea.
+
+### Ejemplo de prueba Pest para verificar caché e invalidación
+```php
+DB::flushQueryLog();
+DB::enableQueryLog();
+$cache->allStates(); // 1 query (miss)
+$firstQueries = count(DB::getQueryLog());
+
+DB::flushQueryLog();
+$cache->allStates(); // 0 queries (hit)
+expect(count(DB::getQueryLog()))->toBe(0);
+
+State::factory()->create(['name' => 'Nuevo Estado']); // Observer invalida
+expect($cache->allStates())->toHaveCount($firstCount + 1);
+```
+

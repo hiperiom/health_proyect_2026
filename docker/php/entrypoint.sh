@@ -1,0 +1,17 @@
+#!/usr/bin/env sh
+set -e
+
+mkdir -p /var/www/html/storage/framework/cache \
+    /var/www/html/storage/framework/sessions \
+    /var/www/html/storage/framework/views \
+    /var/www/html/storage/logs \
+    /var/www/html/bootstrap/cache
+
+chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache 2>/dev/null || true
+chmod -R 775 /var/www/html/storage /var/www/html/bootstrap/cache 2>/dev/null || true
+
+if [ ! -L /var/www/html/public/storage ] && [ -f /var/www/html/artisan ]; then
+    php /var/www/html/artisan storage:link --no-interaction 2>/dev/null || true
+fi
+
+exec "$@"

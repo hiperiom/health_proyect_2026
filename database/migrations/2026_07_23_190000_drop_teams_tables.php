@@ -8,6 +8,13 @@ return new class extends Migration
 {
     public function up(): void
     {
+        if (Schema::hasColumn('users', 'current_team_id')) {
+            Schema::table('users', function (Blueprint $table) {
+                $table->dropForeign(['current_team_id']);
+                $table->dropColumn('current_team_id');
+            });
+        }
+
         if (Schema::hasTable('team_invitations')) {
             Schema::dropIfExists('team_invitations');
         }
@@ -18,13 +25,6 @@ return new class extends Migration
 
         if (Schema::hasTable('teams')) {
             Schema::dropIfExists('teams');
-        }
-
-        if (Schema::hasColumn('users', 'current_team_id')) {
-            Schema::table('users', function (Blueprint $table) {
-                $table->dropForeign(['current_team_id']);
-                $table->dropColumn('current_team_id');
-            });
         }
     }
 

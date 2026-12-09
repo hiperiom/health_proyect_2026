@@ -2,15 +2,18 @@
 
 namespace App\Services\Parish;
 
+use App\Contracts\GeoCatalogCacheInterface;
 use App\Contracts\ParishServiceInterface;
-use App\Models\Municipality;
 use App\Models\Parish;
-use App\Models\State;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 
 class ParishService implements ParishServiceInterface
 {
+    public function __construct(
+        protected GeoCatalogCacheInterface $geoCache,
+    ) {}
+
     /**
      * @param  array<string, mixed>  $filters
      * @return LengthAwarePaginator<int, Parish>
@@ -62,15 +65,7 @@ class ParishService implements ParishServiceInterface
      */
     public function getStateOptions(): array
     {
-        return State::query()
-            ->orderBy('name')
-            ->get(['id', 'name'])
-            ->map(fn (State $state): array => [
-                'id' => $state->id,
-                'name' => $state->name,
-            ])
-            ->values()
-            ->all();
+        return $this->geoCache->allStates();
     }
 
     /**
@@ -78,16 +73,7 @@ class ParishService implements ParishServiceInterface
      */
     public function getMunicipalityOptions(): array
     {
-        return Municipality::query()
-            ->orderBy('name')
-            ->get(['id', 'name', 'state_id'])
-            ->map(fn (Municipality $municipality): array => [
-                'id' => $municipality->id,
-                'name' => $municipality->name,
-                'state_id' => $municipality->state_id,
-            ])
-            ->values()
-            ->all();
+        return $this->geoCache->allMunicipalities();
     }
 
     /**

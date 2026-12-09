@@ -98,15 +98,19 @@ Todo módulo nuevo debe integrarse limpiamente en los siguientes 6 puntos del si
 4. **Sidebar y Dashboard:**
    - `AppSidebar.vue`: registrar un ícono semántico de `@lucide/vue` en `MODULE_ICON_MAP` (no editar `resources/js/config/modules.ts`, que está obsoleto).
    - `Dashboard.vue`: agregar el ícono en `MODULE_ICONS` y descripción en `MODULE_DESCRIPTIONS`. Si el módulo aporta métricas reales al Dashboard, respetar la segmentación por `dashboardMode` (`admin` / `clinical` / `patient`) y **nunca exponer datos de terceros al rol `paciente`**.
-5. **Cumplimiento Estricto de `DESIGN.md` y `AGENTS.md`:**
+5. **Caché con Redis (`CACHE_STORE=redis`):**
+   - Si el nuevo módulo consume catálogos geográficos (`states`, `municipalities`, `parishes`), **inyectar siempre `App\Contracts\GeoCatalogCacheInterface`** en lugar de consultar `State::query()` / `Municipality::query()` / `Parish::query()` directamente.
+   - Si el nuevo módulo es un **catálogo de alta lectura y baja escritura** que se reutiliza en selectores de otros módulos (Arquetipos A, B o C), encapsular la lectura cacheada con `Cache::remember(...)` en el Service o en un contrato `*CatalogCacheInterface` e invalidar automáticamente mediante un **Observer** registrado con `#[ObservedBy(...)]` en `saved`, `deleted` y `restored` (ver [module-archetypes.md](./references/module-archetypes.md#6-caché-de-catálogos-con-redis-e-invalidación-por-observer)).
+   - **Nunca** cachear tablas paginadas con búsqueda libre (`?search=...&page=...`); cachear únicamente opciones de selectores, árboles/jerarquías y conteos agregados.
+6. **Cumplimiento Estricto de `DESIGN.md` y `AGENTS.md`:**
    - Un único elemento raíz en cada `.vue` (`<Head>` dentro de `<div class="crud-page">`).
    - `defineOptions({ layout: () => ({ breadcrumbs: [...] }) })` obligatorio para el `Header.vue`.
    - Un solo `<h1>` vía `<Heading variant="page">`.
    - Clases centralizadas `.crud-*`, `.status-switch`, `.role-badge` de `resources/css/app.css`.
    - Cero literales `bg-white`, `bg-slate-*`, `bg-neutral-*`, `bg-teal-*`, cero `transition-all`, cero estilos inline; usar `tabular-nums` en todas las cifras/contadores, `w-full` en `SelectTrigger` de formularios y `aria-label` en español en botones de ícono.
    - En Inertia v3 usar `Inertia::flash('toast', ...)` en backend y `page.flash` (nunca `page.props.flash`) si se consumen flashes en cliente.
-6. **Testing y Calidad:**
-   - Suite Pest v4 en `tests/Feature/{Plural}/{Singular}ManagementTest.php` cubriendo: redirección a `/login` para invitados, `403` para rol sin módulo/permiso, listado/búsqueda/paginación, creación + validación, edición (`/edit` devolviendo `items` + `item`), actualización y eliminación (y `toggleActive` si aplica).
+7. **Testing y Calidad:**
+   - Suite Pest v4 en `tests/Feature/{Plural}/{Singular}ManagementTest.php` cubriendo: redirección a `/login` para invitados, `403` para rol sin módulo/permiso, listado/búsqueda/paginación, creación + validación, edición (`/edit` devolviendo `items` + `item`), actualización y eliminación (y `toggleActive` / invalidación de caché si aplica).
    - Opcionalmente validar con `php artisan test:modules --module={kebab}`.
 
 ---

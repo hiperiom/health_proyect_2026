@@ -3,8 +3,10 @@
 namespace App\Providers;
 
 use App\Console\Commands\MakeCrudCommand;
+use App\Contracts\GeoCatalogCacheInterface;
 use App\Contracts\MedicalSpecialtyServiceInterface;
 use App\Contracts\ParishServiceInterface;
+use App\Services\Geo\GeoCatalogCache;
 use App\Services\MedicalSpecialty\MedicalSpecialtyService;
 use App\Services\Parish\ParishService;
 use Carbon\CarbonImmutable;
@@ -21,6 +23,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->singleton(GeoCatalogCacheInterface::class, GeoCatalogCache::class);
         $this->app->bind(MedicalSpecialtyServiceInterface::class, MedicalSpecialtyService::class);
         $this->app->bind(ParishServiceInterface::class, ParishService::class);
     }
