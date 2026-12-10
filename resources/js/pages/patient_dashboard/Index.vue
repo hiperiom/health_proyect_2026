@@ -1,0 +1,1013 @@
+<script setup lang="ts">
+import { Head, usePage } from '@inertiajs/vue3';
+import {
+    Bell,
+    Calendar,
+    CalendarPlus,
+    Check,
+    ChevronRight,
+    Clock,
+    FileText,
+    Heart,
+    LayoutGrid,
+    Lock,
+    Mail,
+    MessageSquare,
+    Pill,
+    Settings,
+    Shield,
+    TrendingDown,
+    TrendingUp,
+    User,
+} from '@lucide/vue';
+import type { Component } from 'vue';
+import { computed, onBeforeUnmount, reactive, ref } from 'vue';
+import Heading from '@/components/Heading.vue';
+import PatientCalendarCard from '@/components/patient_dashboard/PatientCalendarCard.vue';
+import {
+    PATIENT_CALENDAR_EVENT_DAYS,
+    PATIENT_DASHBOARD_STATS,
+    PATIENT_DASHBOARD_SUMMARY,
+    PATIENT_FEATURES,
+    PATIENT_QUICK_ACTIONS,
+    PATIENT_UPCOMING_APPOINTMENTS,
+} from '@/data/patientDashboardMock';
+import { dashboard } from '@/routes';
+import { index as patientDashboardIndexRoute } from '@/routes/patient-dashboard';
+import type {
+    PatientAppointmentItem,
+    PatientDashboardTab,
+    PatientFeatureItem,
+    PatientQuickActionIconKey,
+    PatientStatIconKey,
+    PatientStatTone,
+} from '@/types/patient_dashboard';
+
+defineOptions({
+    layout: () => ({
+        breadcrumbs: [
+            { title: 'Panel Principal', href: dashboard().url },
+            {
+                title: 'Dashboard Pacientes',
+                href: patientDashboardIndexRoute().url,
+            },
+        ],
+    }),
+});
+
+type AuthPageProps = {
+    auth?: {
+        user?: {
+            id?: number;
+            name?: string;
+            email?: string;
+        } | null;
+        activeRole?: {
+            name?: string | null;
+        } | null;
+    };
+};
+
+const page = usePage<AuthPageProps>();
+
+const userName = computed(() => page.props.auth?.user?.name || 'Beas Wills');
+const userFirstName = computed(() => userName.value.split(' ')[0] || 'Paciente');
+const userEmail = computed(
+    () => page.props.auth?.user?.email || 'beas.wills@email.com',
+);
+const userInitials = computed(() => {
+    const parts = userName.value.trim().split(/\s+/).filter(Boolean);
+    return parts
+        .map((part) => part[0])
+        .join('')
+        .slice(0, 2)
+        .toUpperCase();
+});
+const userCode = computed(() => {
+    const id = page.props.auth?.user?.id ?? 1;
+    return `#MED-${new Date().getFullYear()}-${String(id).padStart(3, '0')}`;
+});
+
+const activeTab = ref<PatientDashboardTab>('dashboard');
+const selectedDay = ref<number | null>(new Date().getDate());
+const activeAppointmentId = ref<string | null>(null);
+
+const preferences = reactive({
+    pushNotifications: true,
+    emailNotifications: true,
+    weeklySummary: false,
+    compactLayout: false,
+    twoFactor: true,
+});
+
+const toastText = ref('');
+const toastVisible = ref(false);
+let toastTimer: ReturnType<typeof setTimeout> | null = null;
+
+onBeforeUnmount(() => {
+    if (toastTimer) {
+        clearTimeout(toastTimer);
+    }
+});
+
+function showToast(message: string): void {
+    toastText.value = message;
+    toastVisible.value = true;
+    if (toastTimer) {
+        clearTimeout(toastTimer);
+    }
+    toastTimer = setTimeout(() => {
+        toastVisible.value = false;
+    }, 2600);
+}
+
+const greeting = computed(() => {
+    const hour = new Date().getHours();
+    if (hour >= 12 && hour < 18) {
+        return 'Buenas tardes';
+    }
+    if (hour >= 18) {
+        return 'Buenas noches';
+    }
+    return 'Buen día';
+});
+
+const formattedToday = computed(() => {
+    const raw = new Date().toLocaleDateString('es-ES', {
+        weekday: 'long',
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+    });
+    return raw.charAt(0).toUpperCase() + raw.slice(1);
+});
+
+const STAT_ICONS: Record<PatientStatIconKey, Component> = {
+    calendar: Calendar,
+    'file-text': FileText,
+    heart: Heart,
+    clock: Clock,
+};
+
+const QUICK_ACTION_ICONS: Record<PatientQuickActionIconKey, Component> = {
+    'calendar-plus': CalendarPlus,
+    'file-text': FileText,
+    message: MessageSquare,
+    pill: Pill,
+};
+
+const FEATURE_ICONS: Record<PatientFeatureItem['icon'], Component> = {
+    calendar: Calendar,
+    'file-text': FileText,
+    pill: Pill,
+    bell: Bell,
+};
+
+function iconToneClass(tone: PatientStatTone): string {
+    switch (tone) {
+        case 'teal':
+            return 'bg-primary/12 text-primary';
+        case 'blue':
+            return 'bg-sky-500/12 text-sky-600 dark:text-sky-400';
+        case 'pink':
+            return 'bg-rose-500/12 text-rose-600 dark:text-rose-400';
+        case 'orange':
+            return 'bg-amber-500/15 text-amber-600 dark:text-amber-400';
+    }
+}
+
+function dividerToneClass(tone: PatientStatTone): string {
+    switch (tone) {
+        case 'teal':
+            return 'bg-primary';
+        case 'blue':
+            return 'bg-sky-500';
+        case 'pink':
+            return 'bg-rose-500';
+        case 'orange':
+            return 'bg-amber-500';
+    }
+}
+
+function appointmentStatusClass(
+    status: PatientAppointmentItem['status'],
+): string {
+    switch (status) {
+        case 'confirmed':
+            return 'bg-primary/12 text-primary';
+        case 'pending':
+            return 'bg-amber-500/15 text-amber-700 dark:text-amber-300';
+        case 'completed':
+            return 'bg-muted text-muted-foreground';
+    }
+}
+
+function handleAppointmentClick(appt: PatientAppointmentItem): void {
+    activeAppointmentId.value = appt.id;
+    selectedDay.value = appt.dayOfMonth;
+    showToast(`${appt.title} · ${appt.subtitle} (${appt.time} ${appt.period})`);
+}
+
+function handleCalendarDaySelect(day: number): void {
+    selectedDay.value = day;
+    const match = PATIENT_UPCOMING_APPOINTMENTS.find(
+        (appt) => appt.dayOfMonth === day,
+    );
+    if (match) {
+        activeAppointmentId.value = match.id;
+        showToast(`Día ${day}: ${match.title} con ${match.subtitle}`);
+    } else if (PATIENT_CALENDAR_EVENT_DAYS.includes(day)) {
+        activeAppointmentId.value = null;
+        showToast(`Día ${day}: Recordatorio médico programado`);
+    } else {
+        activeAppointmentId.value = null;
+    }
+}
+
+function togglePreference(
+    key: keyof typeof preferences,
+    label: string,
+): void {
+    preferences[key] = !preferences[key];
+    showToast(`${label}: ${preferences[key] ? 'Activado' : 'Desactivado'}`);
+}
+</script>
+
+<template>
+    <div class="crud-page" :class="preferences.compactLayout ? 'space-y-4' : ''">
+        <Head title="Dashboard Pacientes" />
+
+        <!-- Cabecera + Pestañas de vista -->
+        <div
+            class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
+        >
+            <Heading
+                variant="page"
+                title="Dashboard Pacientes"
+                description="Resumen integral de citas médicas, exámenes realizados, adherencia al tratamiento y calendario personal."
+            />
+
+            <div
+                role="tablist"
+                aria-label="Secciones del panel de pacientes"
+                class="inline-flex items-center rounded-xl border border-border bg-muted/60 p-1"
+            >
+                <button
+                    type="button"
+                    role="tab"
+                    :aria-selected="activeTab === 'dashboard'"
+                    class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors"
+                    :class="
+                        activeTab === 'dashboard'
+                            ? 'bg-primary text-primary-foreground shadow-xs'
+                            : 'text-muted-foreground hover:text-foreground'
+                    "
+                    @click="activeTab = 'dashboard'"
+                >
+                    <LayoutGrid class="h-3.5 w-3.5" />
+                    Resumen
+                </button>
+                <button
+                    type="button"
+                    role="tab"
+                    :aria-selected="activeTab === 'perfil'"
+                    class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors"
+                    :class="
+                        activeTab === 'perfil'
+                            ? 'bg-primary text-primary-foreground shadow-xs'
+                            : 'text-muted-foreground hover:text-foreground'
+                    "
+                    @click="activeTab = 'perfil'"
+                >
+                    <User class="h-3.5 w-3.5" />
+                    Mi Perfil
+                </button>
+                <button
+                    type="button"
+                    role="tab"
+                    :aria-selected="activeTab === 'preferencias'"
+                    class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors"
+                    :class="
+                        activeTab === 'preferencias'
+                            ? 'bg-primary text-primary-foreground shadow-xs'
+                            : 'text-muted-foreground hover:text-foreground'
+                    "
+                    @click="activeTab = 'preferencias'"
+                >
+                    <Settings class="h-3.5 w-3.5" />
+                    Preferencias
+                </button>
+            </div>
+        </div>
+
+        <!-- SECCIÓN 1: RESUMEN DEL DASHBOARD -->
+        <div
+            v-if="activeTab === 'dashboard'"
+            class="space-y-6"
+        >
+            <!-- Banner de Bienvenida -->
+            <section
+                class="welcome-banner relative overflow-hidden rounded-2xl px-6 py-7 text-white shadow-sm sm:px-8"
+            >
+                <div class="relative z-10 max-w-2xl">
+                    <h2 class="text-xl font-extrabold tracking-tight sm:text-2xl">
+                        ¡{{ greeting }}, {{ userFirstName }}!
+                    </h2>
+                    <p class="mt-1.5 text-sm leading-relaxed text-white/90">
+                        {{ PATIENT_DASHBOARD_SUMMARY }}
+                    </p>
+                    <div
+                        class="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-white/80"
+                    >
+                        <Calendar class="h-3.5 w-3.5" />
+                        <span>{{ formattedToday }}</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Acciones Rápidas -->
+            <section
+                aria-label="Acciones rápidas"
+                class="grid grid-cols-2 gap-4 lg:grid-cols-4"
+            >
+                <button
+                    v-for="action in PATIENT_QUICK_ACTIONS"
+                    :key="action.id"
+                    type="button"
+                    class="group flex flex-col items-center gap-2.5 rounded-2xl border border-border bg-card px-4 py-5 text-center shadow-xs transition-colors hover:border-primary hover:bg-primary/5"
+                    @click="showToast(`${action.label} — ${action.description}`)"
+                >
+                    <div
+                        class="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/12 text-primary transition-transform group-hover:scale-105"
+                    >
+                        <component
+                            :is="QUICK_ACTION_ICONS[action.icon]"
+                            class="h-5 w-5"
+                        />
+                    </div>
+                    <span class="text-xs font-semibold text-foreground">
+                        {{ action.label }}
+                    </span>
+                </button>
+            </section>
+
+            <!-- Tarjetas KPI -->
+            <section
+                aria-label="Indicadores del paciente"
+                class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
+            >
+                <article
+                    v-for="stat in PATIENT_DASHBOARD_STATS"
+                    :key="stat.id"
+                    class="rounded-2xl border border-border bg-card p-5 shadow-xs transition-shadow hover:shadow-md"
+                >
+                    <div class="mb-3.5 flex items-center justify-between">
+                        <div
+                            class="flex h-11 w-11 items-center justify-center rounded-xl"
+                            :class="iconToneClass(stat.tone)"
+                        >
+                            <component
+                                :is="STAT_ICONS[stat.icon]"
+                                class="h-5 w-5"
+                            />
+                        </div>
+
+                        <span
+                            class="inline-flex items-center gap-1 text-xs font-semibold"
+                            :class="
+                                stat.trend === 'up'
+                                    ? 'text-emerald-600 dark:text-emerald-400'
+                                    : 'text-rose-600 dark:text-rose-400'
+                            "
+                        >
+                            <TrendingUp
+                                v-if="stat.trend === 'up'"
+                                class="h-3.5 w-3.5"
+                            />
+                            <TrendingDown v-else class="h-3.5 w-3.5" />
+                            {{ stat.trendText }}
+                        </span>
+                    </div>
+
+                    <div
+                        class="text-3xl font-extrabold leading-none tracking-tight text-foreground tabular-nums"
+                    >
+                        {{ stat.value }}
+                    </div>
+                    <div class="mt-1.5 text-xs font-medium text-muted-foreground">
+                        {{ stat.label }}
+                    </div>
+                </article>
+            </section>
+
+            <!-- Próximas Citas + Calendario -->
+            <div class="grid grid-cols-1 gap-5 lg:grid-cols-12">
+                <!-- Próximas Citas -->
+                <section
+                    class="overflow-hidden rounded-2xl border border-border bg-card shadow-xs lg:col-span-7"
+                >
+                    <div
+                        class="flex items-center justify-between border-b border-border px-5 py-4"
+                    >
+                        <h2 class="text-sm font-bold text-foreground">
+                            Próximas Citas
+                        </h2>
+                        <button
+                            type="button"
+                            class="text-xs font-semibold text-primary hover:underline"
+                            @click="
+                                showToast(
+                                    'Mostrando tus 3 próximas citas programadas',
+                                )
+                            "
+                        >
+                            Ver todas
+                        </button>
+                    </div>
+
+                    <div class="divide-y divide-border/60 py-1">
+                        <button
+                            v-for="appt in PATIENT_UPCOMING_APPOINTMENTS"
+                            :key="appt.id"
+                            type="button"
+                            class="flex w-full items-center gap-4 px-5 py-4 text-left transition-colors hover:bg-primary/5"
+                            :class="
+                                activeAppointmentId === appt.id
+                                    ? 'bg-primary/8'
+                                    : ''
+                            "
+                            @click="handleAppointmentClick(appt)"
+                        >
+                            <div
+                                class="flex min-w-[54px] flex-col items-center tabular-nums"
+                            >
+                                <span class="text-sm font-bold text-foreground">
+                                    {{ appt.time }}
+                                </span>
+                                <span
+                                    class="text-[11px] font-medium text-muted-foreground"
+                                >
+                                    {{ appt.period }}
+                                </span>
+                            </div>
+
+                            <span
+                                class="h-10 w-1 shrink-0 rounded-full"
+                                :class="dividerToneClass(appt.tone)"
+                            />
+
+                            <div class="min-w-0 flex-1">
+                                <div
+                                    class="truncate text-sm font-semibold text-foreground"
+                                >
+                                    {{ appt.title }}
+                                </div>
+                                <div
+                                    class="mt-0.5 truncate text-xs text-muted-foreground"
+                                >
+                                    {{ appt.subtitle }} · Día {{ appt.dayOfMonth }}
+                                </div>
+                            </div>
+
+                            <span
+                                class="shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold"
+                                :class="appointmentStatusClass(appt.status)"
+                            >
+                                {{ appt.statusText }}
+                            </span>
+                        </button>
+                    </div>
+                </section>
+
+                <!-- Calendario interactivo -->
+                <div class="lg:col-span-5">
+                    <PatientCalendarCard
+                        :event-days="PATIENT_CALENDAR_EVENT_DAYS"
+                        :selected-day="selectedDay"
+                        @select-day="handleCalendarDaySelect"
+                    />
+                </div>
+            </div>
+
+            <!-- Funciones de Paciente -->
+            <section
+                class="rounded-2xl border border-border bg-card p-6 shadow-xs"
+            >
+                <h2 class="text-base font-bold text-foreground">
+                    Funciones de Paciente
+                </h2>
+                <p class="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+                    {{ PATIENT_DASHBOARD_SUMMARY }}
+                </p>
+
+                <div
+                    class="mt-5 grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4"
+                >
+                    <button
+                        v-for="feature in PATIENT_FEATURES"
+                        :key="feature.id"
+                        type="button"
+                        class="flex items-center gap-3 rounded-xl border border-border/60 bg-muted/40 px-4 py-3.5 text-left transition-colors hover:border-primary/40 hover:bg-primary/8"
+                        @click="
+                            showToast(
+                                `${feature.label}: ${feature.description}`,
+                            )
+                        "
+                    >
+                        <div
+                            class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
+                            :class="iconToneClass(feature.tone)"
+                        >
+                            <component
+                                :is="FEATURE_ICONS[feature.icon]"
+                                class="h-4 w-4"
+                            />
+                        </div>
+                        <div class="min-w-0">
+                            <div
+                                class="truncate text-xs font-semibold text-foreground"
+                            >
+                                {{ feature.label }}
+                            </div>
+                            <div
+                                class="truncate text-[11px] text-muted-foreground"
+                            >
+                                {{ feature.description }}
+                            </div>
+                        </div>
+                    </button>
+                </div>
+            </section>
+        </div>
+
+        <!-- SECCIÓN 2: MI PERFIL -->
+        <div
+            v-else-if="activeTab === 'perfil'"
+            class="max-w-3xl"
+        >
+            <section
+                class="overflow-hidden rounded-2xl border border-border bg-card shadow-xs"
+            >
+                <div class="welcome-banner h-28" />
+
+                <div
+                    class="relative z-10 -mt-10 flex flex-col items-center gap-4 px-6 sm:flex-row sm:items-end"
+                >
+                    <div
+                        class="flex h-20 w-20 items-center justify-center rounded-2xl border-4 border-card bg-card text-2xl font-extrabold text-primary shadow-md"
+                    >
+                        {{ userInitials }}
+                    </div>
+                    <div class="pb-1 text-center sm:text-left">
+                        <h2 class="text-xl font-extrabold text-foreground">
+                            {{ userName }}
+                        </h2>
+                        <p class="text-xs font-medium text-muted-foreground">
+                            Paciente · Portal de Salud MedicalApp
+                        </p>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 gap-5 p-6 sm:grid-cols-2">
+                    <div class="space-y-1.5">
+                        <span
+                            class="text-[11px] font-bold tracking-wider text-muted-foreground uppercase"
+                        >
+                            Nombre completo
+                        </span>
+                        <div
+                            class="rounded-lg border border-border/60 bg-muted/40 px-3.5 py-2.5 text-sm font-medium text-foreground"
+                        >
+                            {{ userName }}
+                        </div>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <span
+                            class="text-[11px] font-bold tracking-wider text-muted-foreground uppercase"
+                        >
+                            Correo electrónico
+                        </span>
+                        <div
+                            class="rounded-lg border border-border/60 bg-muted/40 px-3.5 py-2.5 text-sm font-medium text-foreground"
+                        >
+                            {{ userEmail }}
+                        </div>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <span
+                            class="text-[11px] font-bold tracking-wider text-muted-foreground uppercase"
+                        >
+                            Teléfono
+                        </span>
+                        <div
+                            class="rounded-lg border border-border/60 bg-muted/40 px-3.5 py-2.5 text-sm font-medium text-foreground"
+                        >
+                            +58 412 123 4567
+                        </div>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <span
+                            class="text-[11px] font-bold tracking-wider text-muted-foreground uppercase"
+                        >
+                            Rol actual
+                        </span>
+                        <div
+                            class="rounded-lg border border-border/60 bg-muted/40 px-3.5 py-2.5 text-sm font-medium text-foreground"
+                        >
+                            Paciente
+                        </div>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <span
+                            class="text-[11px] font-bold tracking-wider text-muted-foreground uppercase"
+                        >
+                            Último acceso
+                        </span>
+                        <div
+                            class="rounded-lg border border-border/60 bg-muted/40 px-3.5 py-2.5 text-sm font-medium text-foreground"
+                        >
+                            Hoy, 09:30 AM
+                        </div>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <span
+                            class="text-[11px] font-bold tracking-wider text-muted-foreground uppercase"
+                        >
+                            ID de paciente
+                        </span>
+                        <div
+                            class="rounded-lg border border-border/60 bg-muted/40 px-3.5 py-2.5 text-sm font-medium text-foreground tabular-nums"
+                        >
+                            {{ userCode }}
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <!-- SECCIÓN 3: PREFERENCIAS -->
+        <div
+            v-else
+            class="max-w-2xl space-y-5"
+        >
+            <!-- Notificaciones -->
+            <section
+                class="overflow-hidden rounded-2xl border border-border bg-card shadow-xs"
+            >
+                <div class="border-b border-border px-5 py-4">
+                    <h2 class="text-sm font-bold text-foreground">
+                        Notificaciones
+                    </h2>
+                    <p class="mt-0.5 text-xs text-muted-foreground">
+                        Configura cómo recibes las alertas médicas
+                    </p>
+                </div>
+
+                <div class="divide-y divide-border/60">
+                    <div
+                        class="flex items-center justify-between gap-4 px-5 py-4"
+                    >
+                        <div class="flex items-center gap-3.5">
+                            <div
+                                class="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/12 text-primary"
+                            >
+                                <Bell class="h-4 w-4" />
+                            </div>
+                            <div>
+                                <div class="text-sm font-semibold text-foreground">
+                                    Notificaciones push
+                                </div>
+                                <div class="text-xs text-muted-foreground">
+                                    Recibe alertas de citas en tiempo real
+                                </div>
+                            </div>
+                        </div>
+
+                        <button
+                            type="button"
+                            role="switch"
+                            :aria-checked="preferences.pushNotifications"
+                            class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors"
+                            :class="
+                                preferences.pushNotifications
+                                    ? 'bg-primary'
+                                    : 'bg-muted-foreground/30'
+                            "
+                            @click="
+                                togglePreference(
+                                    'pushNotifications',
+                                    'Notificaciones push',
+                                )
+                            "
+                        >
+                            <span
+                                class="inline-block h-4 w-4 rounded-full bg-white shadow-xs transition-transform"
+                                :class="
+                                    preferences.pushNotifications
+                                        ? 'translate-x-6'
+                                        : 'translate-x-1'
+                                "
+                            />
+                        </button>
+                    </div>
+
+                    <div
+                        class="flex items-center justify-between gap-4 px-5 py-4"
+                    >
+                        <div class="flex items-center gap-3.5">
+                            <div
+                                class="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-500/12 text-sky-600 dark:text-sky-400"
+                            >
+                                <Mail class="h-4 w-4" />
+                            </div>
+                            <div>
+                                <div class="text-sm font-semibold text-foreground">
+                                    Notificaciones por email
+                                </div>
+                                <div class="text-xs text-muted-foreground">
+                                    Confirmaciones y recordatorios por correo
+                                </div>
+                            </div>
+                        </div>
+
+                        <button
+                            type="button"
+                            role="switch"
+                            :aria-checked="preferences.emailNotifications"
+                            class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors"
+                            :class="
+                                preferences.emailNotifications
+                                    ? 'bg-primary'
+                                    : 'bg-muted-foreground/30'
+                            "
+                            @click="
+                                togglePreference(
+                                    'emailNotifications',
+                                    'Notificaciones por email',
+                                )
+                            "
+                        >
+                            <span
+                                class="inline-block h-4 w-4 rounded-full bg-white shadow-xs transition-transform"
+                                :class="
+                                    preferences.emailNotifications
+                                        ? 'translate-x-6'
+                                        : 'translate-x-1'
+                                "
+                            />
+                        </button>
+                    </div>
+
+                    <div
+                        class="flex items-center justify-between gap-4 px-5 py-4"
+                    >
+                        <div class="flex items-center gap-3.5">
+                            <div
+                                class="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                            >
+                                <FileText class="h-4 w-4" />
+                            </div>
+                            <div>
+                                <div class="text-sm font-semibold text-foreground">
+                                    Resumen semanal
+                                </div>
+                                <div class="text-xs text-muted-foreground">
+                                    Informe cada lunes con tu agenda de salud
+                                </div>
+                            </div>
+                        </div>
+
+                        <button
+                            type="button"
+                            role="switch"
+                            :aria-checked="preferences.weeklySummary"
+                            class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors"
+                            :class="
+                                preferences.weeklySummary
+                                    ? 'bg-primary'
+                                    : 'bg-muted-foreground/30'
+                            "
+                            @click="
+                                togglePreference(
+                                    'weeklySummary',
+                                    'Resumen semanal',
+                                )
+                            "
+                        >
+                            <span
+                                class="inline-block h-4 w-4 rounded-full bg-white shadow-xs transition-transform"
+                                :class="
+                                    preferences.weeklySummary
+                                        ? 'translate-x-6'
+                                        : 'translate-x-1'
+                                "
+                            />
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Seguridad y Densidad -->
+            <section
+                class="overflow-hidden rounded-2xl border border-border bg-card shadow-xs"
+            >
+                <div class="border-b border-border px-5 py-4">
+                    <h2 class="text-sm font-bold text-foreground">
+                        Seguridad y Visualización
+                    </h2>
+                    <p class="mt-0.5 text-xs text-muted-foreground">
+                        Protege tu cuenta y ajusta la densidad del tablero
+                    </p>
+                </div>
+
+                <div class="divide-y divide-border/60">
+                    <div
+                        class="flex items-center justify-between gap-4 px-5 py-4"
+                    >
+                        <div class="flex items-center gap-3.5">
+                            <div
+                                class="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/12 text-primary"
+                            >
+                                <LayoutGrid class="h-4 w-4" />
+                            </div>
+                            <div>
+                                <div class="text-sm font-semibold text-foreground">
+                                    Diseño compacto
+                                </div>
+                                <div class="text-xs text-muted-foreground">
+                                    Reduce el espaciado entre tarjetas
+                                </div>
+                            </div>
+                        </div>
+
+                        <button
+                            type="button"
+                            role="switch"
+                            :aria-checked="preferences.compactLayout"
+                            class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors"
+                            :class="
+                                preferences.compactLayout
+                                    ? 'bg-primary'
+                                    : 'bg-muted-foreground/30'
+                            "
+                            @click="
+                                togglePreference(
+                                    'compactLayout',
+                                    'Diseño compacto',
+                                )
+                            "
+                        >
+                            <span
+                                class="inline-block h-4 w-4 rounded-full bg-white shadow-xs transition-transform"
+                                :class="
+                                    preferences.compactLayout
+                                        ? 'translate-x-6'
+                                        : 'translate-x-1'
+                                "
+                            />
+                        </button>
+                    </div>
+
+                    <div
+                        class="flex items-center justify-between gap-4 px-5 py-4"
+                    >
+                        <div class="flex items-center gap-3.5">
+                            <div
+                                class="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-500/12 text-rose-600 dark:text-rose-400"
+                            >
+                                <Lock class="h-4 w-4" />
+                            </div>
+                            <div>
+                                <div class="text-sm font-semibold text-foreground">
+                                    Autenticación de dos pasos
+                                </div>
+                                <div class="text-xs text-muted-foreground">
+                                    Añade una capa extra de protección a tu historial
+                                </div>
+                            </div>
+                        </div>
+
+                        <button
+                            type="button"
+                            role="switch"
+                            :aria-checked="preferences.twoFactor"
+                            class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors"
+                            :class="
+                                preferences.twoFactor
+                                    ? 'bg-primary'
+                                    : 'bg-muted-foreground/30'
+                            "
+                            @click="
+                                togglePreference(
+                                    'twoFactor',
+                                    'Autenticación de dos pasos',
+                                )
+                            "
+                        >
+                            <span
+                                class="inline-block h-4 w-4 rounded-full bg-white shadow-xs transition-transform"
+                                :class="
+                                    preferences.twoFactor
+                                        ? 'translate-x-6'
+                                        : 'translate-x-1'
+                                "
+                            />
+                        </button>
+                    </div>
+
+                    <button
+                        type="button"
+                        class="flex w-full items-center justify-between gap-4 px-5 py-4 text-left transition-colors hover:bg-primary/5"
+                        @click="
+                            showToast(
+                                'Puedes actualizar tu contraseña desde Configuración > Seguridad',
+                            )
+                        "
+                    >
+                        <div class="flex items-center gap-3.5">
+                            <div
+                                class="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                            >
+                                <Shield class="h-4 w-4" />
+                            </div>
+                            <div>
+                                <div class="text-sm font-semibold text-foreground">
+                                    Cambiar contraseña
+                                </div>
+                                <div class="text-xs text-muted-foreground">
+                                    Actualiza tu contraseña regularmente
+                                </div>
+                            </div>
+                        </div>
+                        <ChevronRight class="h-4 w-4 text-muted-foreground" />
+                    </button>
+                </div>
+            </section>
+        </div>
+
+        <!-- Toast flotante -->
+        <Transition name="toast-pop">
+            <div
+                v-if="toastVisible"
+                role="status"
+                aria-live="polite"
+                class="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-xl bg-foreground px-4 py-2.5 text-xs font-semibold text-background shadow-lg"
+            >
+                <Check class="h-4 w-4 text-primary" />
+                <span>{{ toastText }}</span>
+            </div>
+        </Transition>
+    </div>
+</template>
+
+<style scoped>
+.welcome-banner {
+    background: linear-gradient(
+        135deg,
+        var(--primary) 0%,
+        color-mix(in oklab, var(--primary) 76%, #0f172a) 100%
+    );
+}
+
+.welcome-banner::before {
+    content: '';
+    position: absolute;
+    top: -50%;
+    right: -8%;
+    width: 280px;
+    height: 280px;
+    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.08);
+    pointer-events: none;
+}
+
+.welcome-banner::after {
+    content: '';
+    position: absolute;
+    bottom: -45%;
+    right: 12%;
+    width: 190px;
+    height: 190px;
+    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.05);
+    pointer-events: none;
+}
+
+.toast-pop-enter-active,
+.toast-pop-leave-active {
+    transition:
+        opacity 200ms ease,
+        transform 200ms ease;
+}
+
+.toast-pop-enter-from,
+.toast-pop-leave-to {
+    opacity: 0;
+    transform: translate(-50%, 16px);
+}
+</style>

@@ -61,6 +61,7 @@ class DatabaseSeeder extends Seeder
         $this->call(ParishSeeder::class);
         $this->call(MedicalSpecialtySeeder::class);
         $this->call(ConsultingRoomSeeder::class);
+        $this->call(HospitalRoomSeeder::class);
     }
 
     /**

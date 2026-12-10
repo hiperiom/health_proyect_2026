@@ -7,18 +7,27 @@ use App\Http\Controllers\ConsultingRooms\ConsultingRoomsController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DoctorDirectory\DoctorDirectoryController;
 use App\Http\Controllers\Doctors\DoctorsController;
+use App\Http\Controllers\GeneralSearch\GeneralSearchController;
+use App\Http\Controllers\HospitalRooms\HospitalRoomsController;
+use App\Http\Controllers\InteractiveAnatomy\InteractiveAnatomyController;
 use App\Http\Controllers\LocaleController;
+use App\Http\Controllers\MedicalConsultation\MedicalConsultationController;
 use App\Http\Controllers\MedicalSpecialties\MedicalSpecialtiesController;
 use App\Http\Controllers\Modules\ModuleController;
 use App\Http\Controllers\Municipalities\MunicipalitiesController;
 use App\Http\Controllers\Nurses\NursesController;
 use App\Http\Controllers\Parishes\ParishesController;
+use App\Http\Controllers\PatientDashboard\PatientDashboardController;
+use App\Http\Controllers\PatientEvolution\PatientEvolutionController;
+use App\Http\Controllers\PatientTracking\PatientTrackingController;
 use App\Http\Controllers\Permissions\PermissionController;
+use App\Http\Controllers\PreconsultationTriage\PreconsultationTriageController;
 use App\Http\Controllers\Roles\RoleController;
 use App\Http\Controllers\RoleSelectionController;
 use App\Http\Controllers\States\StatesController;
 use App\Http\Controllers\SwitchRoleController;
 use App\Http\Controllers\Users\UserController;
+use App\Http\Controllers\WaitingRoom\WaitingRoomController;
 use App\Http\Middleware\EnsureModuleAccess;
 use App\Http\Middleware\EnsureRoleSelection;
 use Illuminate\Support\Facades\Route;
@@ -164,6 +173,62 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleA
     });
 
 Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('patient-tracking')
+    ->name('patient-tracking.')
+    ->group(function () {
+        Route::get('/', [PatientTrackingController::class, 'index'])->name('index');
+    });
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('preconsultation-triage')
+    ->name('preconsultation-triage.')
+    ->group(function () {
+        Route::get('/', [PreconsultationTriageController::class, 'index'])->name('index');
+    });
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('patient-evolution')
+    ->name('patient-evolution.')
+    ->group(function () {
+        Route::get('/', [PatientEvolutionController::class, 'index'])->name('index');
+    });
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('interactive-anatomy')
+    ->name('interactive-anatomy.')
+    ->group(function () {
+        Route::get('/', [InteractiveAnatomyController::class, 'index'])->name('index');
+    });
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('waiting-room')
+    ->name('waiting-room.')
+    ->group(function () {
+        Route::get('/', [WaitingRoomController::class, 'index'])->name('index');
+    });
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('patient-dashboard')
+    ->name('patient-dashboard.')
+    ->group(function () {
+        Route::get('/', [PatientDashboardController::class, 'index'])->name('index');
+    });
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('medical-consultation')
+    ->name('medical-consultation.')
+    ->group(function () {
+        Route::get('/', [MedicalConsultationController::class, 'index'])->name('index');
+    });
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('general-search')
+    ->name('general-search.')
+    ->group(function () {
+        Route::get('/', [GeneralSearchController::class, 'index'])->name('index');
+    });
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
     ->prefix('appointment-organizer')
     ->name('appointment-organizer.')
     ->group(function () {
@@ -188,6 +253,19 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleA
         Route::patch('/{item}', [ConsultingRoomsController::class, 'update'])->name('update');
         Route::patch('/{item}/toggle-active', [ConsultingRoomsController::class, 'toggleActive'])->name('toggleActive');
         Route::delete('/{item}', [ConsultingRoomsController::class, 'destroy'])->name('destroy');
+    });
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('hospital-rooms')
+    ->name('hospital-rooms.')
+    ->group(function () {
+        Route::get('/', [HospitalRoomsController::class, 'index'])->name('index');
+        Route::post('/', [HospitalRoomsController::class, 'store'])->name('store');
+        Route::get('/{item}/edit', [HospitalRoomsController::class, 'edit'])->name('edit');
+        Route::patch('/{item}', [HospitalRoomsController::class, 'update'])->name('update');
+        Route::patch('/{item}/toggle-active', [HospitalRoomsController::class, 'toggleActive'])->name('toggleActive');
+        Route::patch('/{item}/occupancy', [HospitalRoomsController::class, 'updateOccupancy'])->name('updateOccupancy');
+        Route::delete('/{item}', [HospitalRoomsController::class, 'destroy'])->name('destroy');
     });
 
 Route::middleware(['auth', 'verified'])->group(function () {

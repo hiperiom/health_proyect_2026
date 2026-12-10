@@ -93,4 +93,34 @@ return [
     ['name' => 'Create', 'slug' => 'consulting-rooms.create', 'module' => 'consulting-rooms', 'description' => 'Create new Consultorios'],
     ['name' => 'Update', 'slug' => 'consulting-rooms.update', 'module' => 'consulting-rooms', 'description' => 'Edit existing Consultorios'],
     ['name' => 'Delete', 'slug' => 'consulting-rooms.delete', 'module' => 'consulting-rooms', 'description' => 'Delete Consultorios'],
+
+    // Seguimiento de Pacientes
+    ['name' => 'View',   'slug' => 'patient-tracking.read',   'module' => 'patient-tracking', 'description' => 'View the Seguimiento de Pacientes monitoring board'],
+
+    // Triaje Preconsulta
+    ['name' => 'View',   'slug' => 'preconsultation-triage.read', 'module' => 'preconsultation-triage', 'description' => 'View and use the Triaje Preconsulta form'],
+
+    // Evolución del Paciente
+    ['name' => 'View',   'slug' => 'patient-evolution.read', 'module' => 'patient-evolution', 'description' => 'View the Evolución del Paciente clinical timeline'],
+
+    // Habitaciones
+    ['name' => 'View',   'slug' => 'hospital-rooms.read',   'module' => 'hospital-rooms', 'description' => 'View hospital rooms by floor and details'],
+    ['name' => 'Create', 'slug' => 'hospital-rooms.create', 'module' => 'hospital-rooms', 'description' => 'Register new hospital rooms'],
+    ['name' => 'Update', 'slug' => 'hospital-rooms.update', 'module' => 'hospital-rooms', 'description' => 'Edit hospital rooms and occupancy status'],
+    ['name' => 'Delete', 'slug' => 'hospital-rooms.delete', 'module' => 'hospital-rooms', 'description' => 'Soft-delete hospital rooms'],
+
+    // Anatomía Interactiva
+    ['name' => 'View',   'slug' => 'interactive-anatomy.read', 'module' => 'interactive-anatomy', 'description' => 'View and use the Anatomía Interactiva clinical atlas'],
+
+    // Sala de Espera
+    ['name' => 'View',   'slug' => 'waiting-room.read', 'module' => 'waiting-room', 'description' => 'View and display the Sala de Espera real-time board'],
+
+    // Dashboard Pacientes
+    ['name' => 'View',   'slug' => 'patient-dashboard.read', 'module' => 'patient-dashboard', 'description' => 'View the Dashboard Pacientes overview, appointments, and calendar'],
+
+    // Consulta Médica
+    ['name' => 'View',   'slug' => 'medical-consultation.read', 'module' => 'medical-consultation', 'description' => 'View and record medical consultations with split-screen clinical history comparison'],
+
+    // Buscador General
+    ['name' => 'View',   'slug' => 'general-search.read', 'module' => 'general-search', 'description' => 'Access the Buscador General simple and advanced search interface'],
 ];

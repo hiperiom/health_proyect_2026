@@ -26,4 +26,13 @@ return [
     ['name' => 'doctor-directory', 'display_name' => 'Directorio Médico', 'type' => 'directorio', 'description' => 'Directorio consultable de especialistas médicos, disponibilidad y perfiles profesionales.'],
     ['name' => 'appointment-organizer', 'display_name' => 'Organizador de Citas', 'type' => 'crud', 'description' => 'Planificación dinámica de agendas médicas, bloques de horario, descansos, cupos públicos/privados y días no laborables.'],
     ['name' => 'consulting-rooms', 'display_name' => 'Consultorios', 'type' => 'crud', 'description' => 'Catálogo y administración de consultorios físicos y su disponibilidad para agendas médicas.'],
+    ['name' => 'patient-tracking', 'display_name' => 'Seguimiento de Pacientes', 'type' => 'consulta', 'description' => 'Monitoreo y seguimiento clínico de pacientes en tiempo real por ubicación, riesgo y episodio.'],
+    ['name' => 'preconsultation-triage', 'display_name' => 'Triaje Preconsulta', 'type' => 'registro', 'description' => 'Registro de ficha clínica inicial, antecedentes, alergias, medicación diaria y signos vitales previos a consulta.'],
+    ['name' => 'patient-evolution', 'display_name' => 'Evolución del Paciente', 'type' => 'consulta', 'description' => 'Historia clínica cronológica por episodios, días, notas de evolución, estudios y récipes.'],
+    ['name' => 'hospital-rooms', 'display_name' => 'Habitaciones', 'type' => 'crud', 'description' => 'Gestión hospitalaria de habitaciones por pisos, camas, bioseguridad, equipamiento y disponibilidad.'],
+    ['name' => 'interactive-anatomy', 'display_name' => 'Anatomía Interactiva', 'type' => 'consulta', 'description' => 'Atlas anatómico interactivo masculino y femenino con inspección por regiones y registro de observaciones clínicas.'],
+    ['name' => 'waiting-room', 'display_name' => 'Sala de Espera', 'type' => 'consulta', 'description' => 'Panel en tiempo real de sala de espera con estado de proveedores, flujo de pacientes y modo pantalla completa.'],
+    ['name' => 'patient-dashboard', 'display_name' => 'Dashboard Pacientes', 'type' => 'consulta', 'description' => 'Panel principal para pacientes con resumen de citas, resultados, adherencia, calendario interactivo y perfil.'],
+    ['name' => 'medical-consultation', 'display_name' => 'Consulta Médica', 'type' => 'registro', 'description' => 'Registro de consulta médica actual con signos vitales, diagnósticos CIE-11, plan terapéutico y comparación en pantalla dividida con el historial clínico.'],
+    ['name' => 'general-search', 'display_name' => 'Buscador General', 'type' => 'busqueda', 'description' => 'Buscador global con modo simple y avanzado para pacientes, doctores, exámenes, citas y áreas clínicas.'],
 ];

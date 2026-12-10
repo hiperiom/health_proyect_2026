@@ -9,6 +9,7 @@ use App\Contracts\ConsultingRoomServiceInterface;
 use App\Contracts\DoctorDirectoryServiceInterface;
 use App\Contracts\DoctorServiceInterface;
 use App\Contracts\GeoCatalogCacheInterface;
+use App\Contracts\HospitalRoomServiceInterface;
 use App\Contracts\MedicalSpecialtyServiceInterface;
 use App\Contracts\NurseServiceInterface;
 use App\Contracts\ParishServiceInterface;
@@ -19,6 +20,7 @@ use App\Services\ConsultingRoom\ConsultingRoomService;
 use App\Services\Doctor\DoctorService;
 use App\Services\DoctorDirectory\DoctorDirectoryService;
 use App\Services\Geo\GeoCatalogCache;
+use App\Services\HospitalRoom\HospitalRoomService;
 use App\Services\MedicalSpecialty\MedicalSpecialtyService;
 use App\Services\Nurse\NurseService;
 use App\Services\Parish\ParishService;
@@ -43,6 +45,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(ConsultingRoomServiceInterface::class, ConsultingRoomService::class);
         $this->app->bind(DoctorDirectoryServiceInterface::class, DoctorDirectoryService::class);
         $this->app->bind(DoctorServiceInterface::class, DoctorService::class);
+        $this->app->bind(HospitalRoomServiceInterface::class, HospitalRoomService::class);
         $this->app->bind(MedicalSpecialtyServiceInterface::class, MedicalSpecialtyService::class);
         $this->app->bind(NurseServiceInterface::class, NurseService::class);
         $this->app->bind(ParishServiceInterface::class, ParishService::class);
@@ -58,6 +61,14 @@ class AppServiceProvider extends ServiceProvider
         $this->configureDefaults();
 
         Gate::define('viewDoctorDirectory', fn (User $user): bool => in_array('doctor-directory.read', $user->permissionSlugs(), true));
+        Gate::define('viewPatientTracking', fn (User $user): bool => in_array('patient-tracking.read', $user->permissionSlugs(), true));
+        Gate::define('viewPreconsultationTriage', fn (User $user): bool => in_array('preconsultation-triage.read', $user->permissionSlugs(), true));
+        Gate::define('viewPatientEvolution', fn (User $user): bool => in_array('patient-evolution.read', $user->permissionSlugs(), true));
+        Gate::define('viewInteractiveAnatomy', fn (User $user): bool => in_array('interactive-anatomy.read', $user->permissionSlugs(), true));
+        Gate::define('viewWaitingRoom', fn (User $user): bool => in_array('waiting-room.read', $user->permissionSlugs(), true));
+        Gate::define('viewPatientDashboard', fn (User $user): bool => in_array('patient-dashboard.read', $user->permissionSlugs(), true));
+        Gate::define('viewMedicalConsultation', fn (User $user): bool => in_array('medical-consultation.read', $user->permissionSlugs(), true));
+        Gate::define('viewGeneralSearch', fn (User $user): bool => in_array('general-search.read', $user->permissionSlugs(), true));
 
         $this->commands([
             MakeCrudCommand::class,

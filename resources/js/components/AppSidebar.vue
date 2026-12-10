@@ -2,10 +2,13 @@
 import { Link, usePage } from '@inertiajs/vue3';
 import {
     Activity,
+    BedDouble,
     Blocks,
     Building2,
     CalendarDays,
+    ClipboardCheck,
     ClipboardList,
+    ClipboardPlus,
     Eye,
     FileText,
     HeartPulse,
@@ -13,6 +16,9 @@ import {
     LayoutGrid,
     Map,
     MapPin,
+    Monitor,
+    Scan,
+    Search,
     Shield,
     Stethoscope,
     UserCheck,
@@ -128,8 +134,17 @@ const MODULE_ICON_MAP: Record<string, Component> = {
     nurses: Activity,
     'assistance-staff': ClipboardList,
     'doctor-directory': Stethoscope,
+    'patient-tracking': Activity,
+    'preconsultation-triage': ClipboardPlus,
+    'patient-evolution': FileText,
+    'interactive-anatomy': Scan,
+    'waiting-room': Monitor,
+    'patient-dashboard': LayoutGrid,
+    'medical-consultation': ClipboardCheck,
+    'general-search': Search,
     'appointment-organizer': CalendarDays,
     'consulting-rooms': Building2,
+    'hospital-rooms': BedDouble,
 };
 
 const moduleIcon = (moduleName: string): Component =>
@@ -153,11 +168,28 @@ const mainNavItems = computed<NavItem[]>(() => {
         visibleModules.value.includes('assistance-staff');
     const hasDoctorDirectoryModule =
         visibleModules.value.includes('doctor-directory');
+    const hasPatientTrackingModule =
+        visibleModules.value.includes('patient-tracking');
+    const hasPreconsultationTriageModule =
+        visibleModules.value.includes('preconsultation-triage');
+    const hasPatientEvolutionModule =
+        visibleModules.value.includes('patient-evolution');
+    const hasInteractiveAnatomyModule =
+        visibleModules.value.includes('interactive-anatomy');
+    const hasWaitingRoomModule =
+        visibleModules.value.includes('waiting-room');
+    const hasPatientDashboardModule =
+        visibleModules.value.includes('patient-dashboard');
+    const hasMedicalConsultationModule = visibleModules.value.includes(
+        'medical-consultation',
+    );
+    const hasGeneralSearchModule =
+        visibleModules.value.includes('general-search');
 
     for (const moduleName of visibleModules.value) {
         // "states", "municipalities" y "parishes" se agrupan bajo "Ubicación Geográfica".
         // "doctors", "nurses" y "assistance-staff" se agrupan bajo "Equipo de salud".
-        // "doctor-directory" se agrupa bajo "Vistas de Usuario".
+        // "doctor-directory", "patient-tracking", "preconsultation-triage", "patient-evolution", "interactive-anatomy", "waiting-room", "patient-dashboard", "medical-consultation" y "general-search" se agrupan bajo "Vistas de Usuario".
         if (
             moduleName === 'states' ||
             moduleName === 'municipalities' ||
@@ -165,7 +197,15 @@ const mainNavItems = computed<NavItem[]>(() => {
             moduleName === 'doctors' ||
             moduleName === 'nurses' ||
             moduleName === 'assistance-staff' ||
-            moduleName === 'doctor-directory'
+            moduleName === 'doctor-directory' ||
+            moduleName === 'patient-tracking' ||
+            moduleName === 'preconsultation-triage' ||
+            moduleName === 'patient-evolution' ||
+            moduleName === 'interactive-anatomy' ||
+            moduleName === 'waiting-room' ||
+            moduleName === 'patient-dashboard' ||
+            moduleName === 'medical-consultation' ||
+            moduleName === 'general-search'
         ) {
             continue;
         }
@@ -177,7 +217,17 @@ const mainNavItems = computed<NavItem[]>(() => {
         });
     }
 
-    if (hasDoctorDirectoryModule) {
+    if (
+        hasDoctorDirectoryModule ||
+        hasPatientTrackingModule ||
+        hasPreconsultationTriageModule ||
+        hasPatientEvolutionModule ||
+        hasInteractiveAnatomyModule ||
+        hasWaitingRoomModule ||
+        hasPatientDashboardModule ||
+        hasMedicalConsultationModule ||
+        hasGeneralSearchModule
+    ) {
         const userViewItems: NavItem[] = [];
 
         if (hasDoctorDirectoryModule) {
@@ -185,6 +235,70 @@ const mainNavItems = computed<NavItem[]>(() => {
                 title: moduleTitle('doctor-directory'),
                 href: '/doctor-directory',
                 icon: Stethoscope,
+            });
+        }
+
+        if (hasPatientTrackingModule) {
+            userViewItems.push({
+                title: moduleTitle('patient-tracking'),
+                href: '/patient-tracking',
+                icon: Activity,
+            });
+        }
+
+        if (hasPreconsultationTriageModule) {
+            userViewItems.push({
+                title: moduleTitle('preconsultation-triage'),
+                href: '/preconsultation-triage',
+                icon: ClipboardPlus,
+            });
+        }
+
+        if (hasPatientEvolutionModule) {
+            userViewItems.push({
+                title: moduleTitle('patient-evolution'),
+                href: '/patient-evolution',
+                icon: FileText,
+            });
+        }
+
+        if (hasInteractiveAnatomyModule) {
+            userViewItems.push({
+                title: moduleTitle('interactive-anatomy'),
+                href: '/interactive-anatomy',
+                icon: Scan,
+            });
+        }
+
+        if (hasWaitingRoomModule) {
+            userViewItems.push({
+                title: moduleTitle('waiting-room'),
+                href: '/waiting-room',
+                icon: Monitor,
+            });
+        }
+
+        if (hasPatientDashboardModule) {
+            userViewItems.push({
+                title: moduleTitle('patient-dashboard'),
+                href: '/patient-dashboard',
+                icon: LayoutGrid,
+            });
+        }
+
+        if (hasMedicalConsultationModule) {
+            userViewItems.push({
+                title: moduleTitle('medical-consultation'),
+                href: '/medical-consultation',
+                icon: ClipboardCheck,
+            });
+        }
+
+        if (hasGeneralSearchModule) {
+            userViewItems.push({
+                title: moduleTitle('general-search'),
+                href: '/general-search',
+                icon: Search,
             });
         }
 
