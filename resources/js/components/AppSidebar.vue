@@ -3,7 +3,9 @@ import { Link, usePage } from '@inertiajs/vue3';
 import {
     Activity,
     Blocks,
+    CalendarDays,
     ClipboardList,
+    Eye,
     FileText,
     HeartPulse,
     KeyRound,
@@ -123,6 +125,9 @@ const MODULE_ICON_MAP: Record<string, Component> = {
     'medical-specialties': Stethoscope,
     doctors: UserCheck,
     nurses: Activity,
+    'assistance-staff': ClipboardList,
+    'doctor-directory': Stethoscope,
+    'appointment-organizer': CalendarDays,
 };
 
 const moduleIcon = (moduleName: string): Component =>
@@ -142,16 +147,23 @@ const mainNavItems = computed<NavItem[]>(() => {
     const hasParishesModule = visibleModules.value.includes('parishes');
     const hasDoctorsModule = visibleModules.value.includes('doctors');
     const hasNursesModule = visibleModules.value.includes('nurses');
+    const hasAssistanceStaffModule =
+        visibleModules.value.includes('assistance-staff');
+    const hasDoctorDirectoryModule =
+        visibleModules.value.includes('doctor-directory');
 
     for (const moduleName of visibleModules.value) {
         // "states", "municipalities" y "parishes" se agrupan bajo "Ubicación Geográfica".
-        // "doctors" y "nurses" se agrupan bajo "Equipo de salud".
+        // "doctors", "nurses" y "assistance-staff" se agrupan bajo "Equipo de salud".
+        // "doctor-directory" se agrupa bajo "Vistas de Usuario".
         if (
             moduleName === 'states' ||
             moduleName === 'municipalities' ||
             moduleName === 'parishes' ||
             moduleName === 'doctors' ||
-            moduleName === 'nurses'
+            moduleName === 'nurses' ||
+            moduleName === 'assistance-staff' ||
+            moduleName === 'doctor-directory'
         ) {
             continue;
         }
@@ -163,7 +175,25 @@ const mainNavItems = computed<NavItem[]>(() => {
         });
     }
 
-    if (hasDoctorsModule || hasNursesModule) {
+    if (hasDoctorDirectoryModule) {
+        const userViewItems: NavItem[] = [];
+
+        if (hasDoctorDirectoryModule) {
+            userViewItems.push({
+                title: moduleTitle('doctor-directory'),
+                href: '/doctor-directory',
+                icon: Stethoscope,
+            });
+        }
+
+        items.push({
+            title: 'Vistas de Usuario',
+            icon: Eye,
+            items: userViewItems,
+        });
+    }
+
+    if (hasDoctorsModule || hasNursesModule || hasAssistanceStaffModule) {
         const healthTeamItems: NavItem[] = [];
 
         if (hasDoctorsModule) {
@@ -179,6 +209,14 @@ const mainNavItems = computed<NavItem[]>(() => {
                 title: moduleTitle('nurses'),
                 href: '/nurses',
                 icon: Activity,
+            });
+        }
+
+        if (hasAssistanceStaffModule) {
+            healthTeamItems.push({
+                title: moduleTitle('assistance-staff'),
+                href: '/assistance-staff',
+                icon: ClipboardList,
             });
         }
 

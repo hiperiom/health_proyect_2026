@@ -1,0 +1,131 @@
+<?php
+
+namespace App\Http\Requests\AssistanceStaff;
+
+use App\Enums\AssistanceArea;
+use App\Enums\AssistancePosition;
+use App\Enums\EmploymentType;
+use App\Enums\Gender;
+use App\Enums\Nacionality;
+use App\Enums\UserStatus;
+use App\Enums\WorkShift;
+use App\Models\AssistanceStaff;
+use App\Support\AvatarCatalog;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+class UpdateAssistanceStaffRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        $staff = $this->route('assistanceStaff');
+
+        return $staff instanceof AssistanceStaff && ($this->user()?->can('update', $staff) ?? false);
+    }
+
+    protected function prepareForValidation(): void
+    {
+        $merge = [];
+
+        foreach ([
+            'state_id',
+            'municipality_id',
+            'parish_id',
+            'employee_code',
+            'service_area',
+            'shift',
+            'employment_type',
+            'hire_date',
+            'workstation',
+            'internal_extension',
+            'supervisor_name',
+            'emergency_contact_name',
+            'emergency_contact_phone',
+            'operational_notes',
+            'phone_landline',
+            'address',
+            'avatar_preset',
+        ] as $nullable) {
+            if ($this->has($nullable) && trim((string) $this->input($nullable)) === '') {
+                $merge[$nullable] = null;
+            }
+        }
+
+        foreach (['is_active', 'has_biosecurity_training', 'remove_photo'] as $boolField) {
+            if ($this->has($boolField) && is_string($this->input($boolField))) {
+                $parsed = filter_var($this->input($boolField), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+                if ($parsed !== null) {
+                    $merge[$boolField] = $parsed;
+                }
+            }
+        }
+
+        if ($merge !== []) {
+            $this->merge($merge);
+        }
+    }
+
+    /**
+     * @return array<string, array<int, mixed>>
+     */
+    public function rules(): array
+    {
+        /** @var AssistanceStaff $staff */
+        $staff = $this->route('assistanceStaff');
+        $userId = $staff->user_id;
+
+        return [
+            'email' => ['required', 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($userId)],
+            'status' => ['required', 'string', Rule::in(array_map(fn (UserStatus $s): string => $s->value, UserStatus::cases()))],
+            'first_name' => ['required', 'string', 'max:255'],
+            'last_name' => ['required', 'string', 'max:255'],
+            'nacionality' => ['required', 'string', Rule::in(array_map(fn (Nacionality $n): string => $n->value, Nacionality::cases()))],
+            'dni' => ['required', 'string', 'regex:/^\d+$/', 'max:30', Rule::unique('users_profiles', 'dni')->ignore($userId, 'user_id')],
+            'birth_date' => ['required', 'date', 'before_or_equal:today', 'after_or_equal:1900-01-01'],
+            'gender' => ['required', 'string', Rule::in(array_map(fn (Gender $g): string => $g->value, Gender::cases()))],
+            'phone_mobile' => ['required', 'string', 'max:30'],
+            'phone_landline' => ['nullable', 'string', 'max:30'],
+            'state_id' => ['nullable', 'integer', Rule::exists('states', 'id')],
+            'municipality_id' => ['nullable', 'integer', Rule::exists('municipalities', 'id')],
+            'parish_id' => ['nullable', 'integer', Rule::exists('parishes', 'id')->whereNull('deleted_at')],
+            'address' => ['nullable', 'string', 'max:500'],
+
+            'employee_code' => [
+                'nullable',
+                'string',
+                'max:60',
+                Rule::unique('assistance_staff', 'employee_code')
+                    ->ignore($staff->id)
+                    ->whereNull('deleted_at'),
+            ],
+            'position' => ['required', 'string', Rule::in(array_map(fn (AssistancePosition $p): string => $p->value, AssistancePosition::cases()))],
+            'service_area' => ['nullable', 'string', Rule::in(array_map(fn (AssistanceArea $a): string => $a->value, AssistanceArea::cases()))],
+            'shift' => ['nullable', 'string', Rule::in(array_map(fn (WorkShift $w): string => $w->value, WorkShift::cases()))],
+            'employment_type' => ['nullable', 'string', Rule::in(array_map(fn (EmploymentType $e): string => $e->value, EmploymentType::cases()))],
+            'hire_date' => ['nullable', 'date', 'before_or_equal:today', 'after_or_equal:1950-01-01'],
+            'workstation' => ['nullable', 'string', 'max:120'],
+            'internal_extension' => ['nullable', 'string', 'max:30'],
+            'supervisor_name' => ['nullable', 'string', 'max:120'],
+            'has_biosecurity_training' => ['sometimes', 'boolean'],
+            'emergency_contact_name' => ['nullable', 'string', 'max:120'],
+            'emergency_contact_phone' => ['nullable', 'string', 'max:30'],
+            'operational_notes' => ['nullable', 'string', 'max:500'],
+            'is_active' => ['sometimes', 'boolean'],
+            'photo' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'avatar_preset' => ['nullable', 'string', Rule::in(AvatarCatalog::pathsFor('assistance-staff'))],
+            'remove_photo' => ['nullable', 'boolean'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'dni.regex' => 'El número de documento debe contener solo dígitos.',
+            'employee_code.unique' => 'Este código de empleado / carnet ya está registrado.',
+            'position.required' => 'Debes seleccionar el cargo o función asistencial.',
+        ];
+    }
+}

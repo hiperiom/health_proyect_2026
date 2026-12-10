@@ -9,6 +9,7 @@ use App\Enums\NursingLevel;
 use App\Enums\UserStatus;
 use App\Enums\WorkShift;
 use App\Models\Nurse;
+use App\Support\AvatarCatalog;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -37,6 +38,7 @@ class StoreNurseRequest extends FormRequest
             'shift_notes',
             'phone_landline',
             'address',
+            'avatar_preset',
         ] as $nullable) {
             if ($this->has($nullable) && trim((string) $this->input($nullable)) === '') {
                 $merge[$nullable] = null;
@@ -110,6 +112,7 @@ class StoreNurseRequest extends FormRequest
             'shift_notes' => ['nullable', 'string', 'max:500'],
             'is_active' => ['sometimes', 'boolean'],
             'photo' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'avatar_preset' => ['nullable', 'string', Rule::in(AvatarCatalog::pathsFor('nurse'))],
         ];
     }
 

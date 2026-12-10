@@ -72,4 +72,19 @@ return [
     ['name' => 'Create', 'slug' => 'nurses.create', 'module' => 'nurses', 'description' => 'Create new Enfermería records'],
     ['name' => 'Update', 'slug' => 'nurses.update', 'module' => 'nurses', 'description' => 'Edit existing Enfermería records'],
     ['name' => 'Delete', 'slug' => 'nurses.delete', 'module' => 'nurses', 'description' => 'Delete Enfermería records'],
+
+    // Directorio Médico
+    ['name' => 'View',   'slug' => 'doctor-directory.read', 'module' => 'doctor-directory', 'description' => 'View the Directorio Médico directory and profiles'],
+
+    // Personal Asistencial
+    ['name' => 'View',   'slug' => 'assistance-staff.read',   'module' => 'assistance-staff', 'description' => 'View the Personal Asistencial list and details'],
+    ['name' => 'Create', 'slug' => 'assistance-staff.create', 'module' => 'assistance-staff', 'description' => 'Create new Personal Asistencial records'],
+    ['name' => 'Update', 'slug' => 'assistance-staff.update', 'module' => 'assistance-staff', 'description' => 'Edit existing Personal Asistencial records'],
+    ['name' => 'Delete', 'slug' => 'assistance-staff.delete', 'module' => 'assistance-staff', 'description' => 'Delete Personal Asistencial records'],
+
+    // Organizador de Citas
+    ['name' => 'View',   'slug' => 'appointment-organizer.read',   'module' => 'appointment-organizer', 'description' => 'View schedules, slots, and non-working days'],
+    ['name' => 'Create', 'slug' => 'appointment-organizer.create', 'module' => 'appointment-organizer', 'description' => 'Create schedules, slots, and non-working days'],
+    ['name' => 'Update', 'slug' => 'appointment-organizer.update', 'module' => 'appointment-organizer', 'description' => 'Move, resize, and update schedules and slots'],
+    ['name' => 'Delete', 'slug' => 'appointment-organizer.delete', 'module' => 'appointment-organizer', 'description' => 'Delete schedules, slots, and non-working days'],
 ];

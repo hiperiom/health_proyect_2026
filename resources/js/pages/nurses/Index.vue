@@ -12,6 +12,7 @@ import { driver } from 'driver.js';
 import 'driver.js/dist/driver.css';
 import { onUnmounted, ref, watch } from 'vue';
 import Heading from '@/components/Heading.vue';
+import NurseDetailSheet from '@/components/nurses/NurseDetailSheet.vue';
 import NurseFormSheet from '@/components/nurses/NurseFormSheet.vue';
 import NurseTable from '@/components/nurses/NurseTable.vue';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -39,6 +40,7 @@ import {
     index,
     toggleActive as toggleActiveRoute,
 } from '@/routes/nurses';
+import type { AvatarPresetOption } from '@/types/doctors';
 import type {
     NurseModel,
     NurseOption,
@@ -101,6 +103,7 @@ type Props = {
     availableStates?: StateOption[];
     availableMunicipalities?: MunicipalityOption[];
     availableParishes?: NurseParishOption[];
+    availableAvatars?: AvatarPresetOption[];
     filters?: {
         search?: string;
         nursing_level?: string;
@@ -121,10 +124,13 @@ const props = withDefaults(defineProps<Props>(), {
     availableStates: () => [],
     availableMunicipalities: () => [],
     availableParishes: () => [],
+    availableAvatars: () => [],
 });
 
 const open = ref(Boolean(props.item));
 const editingItem = ref<NurseModel | null>(props.item ?? null);
+const detailOpen = ref(false);
+const viewingItem = ref<NurseModel | null>(null);
 const deleteDialogOpen = ref(false);
 const itemToDelete = ref<NurseModel | null>(null);
 const isNavigating = ref(false);
@@ -254,12 +260,24 @@ watch(open, (isOpen) => {
     }
 });
 
+watch(detailOpen, (isOpen) => {
+    if (!isOpen) {
+        viewingItem.value = null;
+    }
+});
+
 function openCreateSheet(): void {
     editingItem.value = null;
     open.value = true;
 }
 
+function openDetailSheet(item: NurseModel): void {
+    viewingItem.value = item;
+    detailOpen.value = true;
+}
+
 function openEditSheet(item: NurseModel): void {
+    detailOpen.value = false;
     editingItem.value = item;
     open.value = true;
 }
@@ -548,7 +566,16 @@ const startTour = (): void => {
             :available-states="availableStates"
             :available-municipalities="availableMunicipalities"
             :available-parishes="availableParishes"
+            :available-avatars="availableAvatars"
             @success="onFormSuccess"
+        />
+
+        <NurseDetailSheet
+            v-model:open="detailOpen"
+            :item="viewingItem"
+            :available-nacionalities="availableNacionalities"
+            :available-genders="availableGenders"
+            @edit="openEditSheet"
         />
 
         <Dialog
@@ -587,6 +614,7 @@ const startTour = (): void => {
             :loading="isNavigating"
             v-model:per-page="perPage"
             @navigate="navigateToPage"
+            @view="openDetailSheet"
             @edit="openEditSheet"
             @toggle-active="toggleNurseStatus"
             @delete="confirmDelete"

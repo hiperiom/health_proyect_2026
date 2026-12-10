@@ -1,7 +1,10 @@
 <?php
 
+use App\Http\Controllers\AppointmentOrganizer\AppointmentOrganizerController;
+use App\Http\Controllers\AssistanceStaff\AssistanceStaffController;
 use App\Http\Controllers\AuditLogs\AuditLogController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DoctorDirectory\DoctorDirectoryController;
 use App\Http\Controllers\Doctors\DoctorsController;
 use App\Http\Controllers\LocaleController;
 use App\Http\Controllers\MedicalSpecialties\MedicalSpecialtiesController;
@@ -134,6 +137,43 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleA
         Route::patch('/{nurse}', [NursesController::class, 'update'])->name('update');
         Route::patch('/{nurse}/toggle-active', [NursesController::class, 'toggleActive'])->name('toggleActive');
         Route::delete('/{nurse}', [NursesController::class, 'destroy'])->name('destroy');
+    });
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('assistance-staff')
+    ->name('assistance-staff.')
+    ->group(function () {
+        Route::get('/', [AssistanceStaffController::class, 'index'])->name('index');
+        Route::post('/', [AssistanceStaffController::class, 'store'])->name('store');
+        Route::get('/check-email', [AssistanceStaffController::class, 'checkEmail'])->name('check-email');
+        Route::get('/check-dni', [AssistanceStaffController::class, 'checkDni'])->name('check-dni');
+        Route::get('/check-code', [AssistanceStaffController::class, 'checkCode'])->name('check-code');
+        Route::get('/lookup-user', [AssistanceStaffController::class, 'lookupUser'])->name('lookup-user');
+        Route::get('/{assistanceStaff}/edit', [AssistanceStaffController::class, 'edit'])->name('edit');
+        Route::patch('/{assistanceStaff}', [AssistanceStaffController::class, 'update'])->name('update');
+        Route::patch('/{assistanceStaff}/toggle-active', [AssistanceStaffController::class, 'toggleActive'])->name('toggleActive');
+        Route::delete('/{assistanceStaff}', [AssistanceStaffController::class, 'destroy'])->name('destroy');
+    });
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('doctor-directory')
+    ->name('doctor-directory.')
+    ->group(function () {
+        Route::get('/', [DoctorDirectoryController::class, 'index'])->name('index');
+    });
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('appointment-organizer')
+    ->name('appointment-organizer.')
+    ->group(function () {
+        Route::get('/', [AppointmentOrganizerController::class, 'index'])->name('index');
+        Route::post('/schedules', [AppointmentOrganizerController::class, 'storeSchedule'])->name('schedules.store');
+        Route::delete('/schedules/{schedule}', [AppointmentOrganizerController::class, 'destroySchedule'])->name('schedules.destroy');
+        Route::post('/slots', [AppointmentOrganizerController::class, 'storeSlot'])->name('slots.store');
+        Route::patch('/slots/{slot}', [AppointmentOrganizerController::class, 'updateSlot'])->name('slots.update');
+        Route::delete('/slots/{slot}', [AppointmentOrganizerController::class, 'destroySlot'])->name('slots.destroy');
+        Route::post('/non-working-days', [AppointmentOrganizerController::class, 'storeNonWorkingDay'])->name('non-working-days.store');
+        Route::delete('/non-working-days/{nonWorkingDay}', [AppointmentOrganizerController::class, 'destroyNonWorkingDay'])->name('non-working-days.destroy');
     });
 
 Route::middleware(['auth', 'verified'])->group(function () {

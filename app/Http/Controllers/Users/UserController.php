@@ -18,6 +18,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Models\UsersProfile;
 use App\Notifications\UserCreatedTemporaryPassword;
+use App\Support\AvatarCatalog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -399,7 +400,11 @@ class UserController extends Controller
 
     protected function deletePhotoFile(UsersProfile $profile): void
     {
-        if ($profile->photo_path && Storage::disk('public')->exists($profile->photo_path)) {
+        if (
+            $profile->photo_path &&
+            ! AvatarCatalog::isPresetPath($profile->photo_path) &&
+            Storage::disk('public')->exists($profile->photo_path)
+        ) {
             Storage::disk('public')->delete($profile->photo_path);
         }
     }

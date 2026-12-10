@@ -2,6 +2,7 @@
 import {
     CalendarDays,
     Clock,
+    Eye,
     MoreVertical,
     Pencil,
     ShieldCheck,
@@ -45,6 +46,7 @@ defineProps<{
 const emit = defineEmits<{
     'update:perPage': [value: string];
     navigate: [page: number];
+    view: [item: NurseModel];
     edit: [item: NurseModel];
     toggleActive: [item: NurseModel];
     delete: [item: NurseModel];
@@ -248,6 +250,12 @@ function formatDate(isoDate: string | null): string {
                                         </Button>
                                     </DropdownMenuTrigger>
                                     <DropdownMenuContent align="end">
+                                        <DropdownMenuItem
+                                            @click="emit('view', item)"
+                                        >
+                                            <Eye class="mr-2 size-4" />
+                                            Ver detalles
+                                        </DropdownMenuItem>
                                         <DropdownMenuItem
                                             @click="emit('edit', item)"
                                         >

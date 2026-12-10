@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\Gender;
 use App\Enums\Nacionality;
 use App\Exceptions\InvalidUserProfileUserException;
+use App\Support\AvatarCatalog;
 use Database\Factories\UsersProfileFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -93,6 +94,10 @@ class UsersProfile extends Model
         return Attribute::get(function (): ?string {
             if (! $this->photo_path) {
                 return null;
+            }
+
+            if (AvatarCatalog::isPresetPath($this->photo_path)) {
+                return '/'.ltrim($this->photo_path, '/');
             }
 
             return Storage::url($this->photo_path);

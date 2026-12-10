@@ -8,18 +8,21 @@
  * scaffolding, it appends the new module here so that
  * `migrate:fresh --seed` keeps the system registry up to date.
  *
- * @var list<array{name: string, display_name: string, description: string}>
+ * @var list<array{name: string, display_name: string, type: string, description: string}>
  */
 return [
-    ['name' => 'users',        'display_name' => 'Usuarios',        'description' => 'Gestión y administración de Usuarios.'],
-    ['name' => 'roles',        'display_name' => 'Roles',           'description' => 'Gestión y administración de Roles.'],
-    ['name' => 'permissions',  'display_name' => 'Permisos',        'description' => 'Gestión y administración de Permisos.'],
-    ['name' => 'modules',      'display_name' => 'Módulos',         'description' => 'Gestión y administración de Módulos.'],
-    ['name' => 'states', 'display_name' => 'Estados', 'description' => 'Gestión y administración de Estados.'],
-    ['name' => 'municipalities', 'display_name' => 'Municipios', 'description' => 'Gestión y administración de Municipios.'],
-    ['name' => 'audit-logs', 'display_name' => 'Auditoría', 'description' => 'Registro de auditoría y trazabilidad de operaciones del sistema.'],
-    ['name' => 'medical-specialties', 'display_name' => 'Especialidades Médicas', 'description' => 'Gestión y administración de Especialidades Médicas.'],
-    ['name' => 'parishes', 'display_name' => 'Parroquias', 'description' => 'Gestión y administración de Parroquias.'],
-    ['name' => 'doctors', 'display_name' => 'Doctores', 'description' => 'Gestión integral de doctores, especialidades médicas, títulos profesionales y firma digital.'],
-    ['name' => 'nurses', 'display_name' => 'Enfermería', 'description' => 'Gestión del personal de enfermería, acreditación, áreas de servicio y turnos.'],
+    ['name' => 'users', 'display_name' => 'Usuarios', 'type' => 'crud', 'description' => 'Gestión y administración de Usuarios.'],
+    ['name' => 'roles', 'display_name' => 'Roles', 'type' => 'crud', 'description' => 'Gestión y administración de Roles.'],
+    ['name' => 'permissions', 'display_name' => 'Permisos', 'type' => 'crud', 'description' => 'Gestión y administración de Permisos.'],
+    ['name' => 'modules', 'display_name' => 'Módulos', 'type' => 'crud', 'description' => 'Gestión y administración de Módulos.'],
+    ['name' => 'states', 'display_name' => 'Estados', 'type' => 'crud', 'description' => 'Gestión y administración de Estados.'],
+    ['name' => 'municipalities', 'display_name' => 'Municipios', 'type' => 'crud', 'description' => 'Gestión y administración de Municipios.'],
+    ['name' => 'audit-logs', 'display_name' => 'Auditoría', 'type' => 'crud', 'description' => 'Registro de auditoría y trazabilidad de operaciones del sistema.'],
+    ['name' => 'medical-specialties', 'display_name' => 'Especialidades Médicas', 'type' => 'crud', 'description' => 'Gestión y administración de Especialidades Médicas.'],
+    ['name' => 'parishes', 'display_name' => 'Parroquias', 'type' => 'crud', 'description' => 'Gestión y administración de Parroquias.'],
+    ['name' => 'doctors', 'display_name' => 'Doctores', 'type' => 'crud', 'description' => 'Gestión integral de doctores, especialidades médicas, títulos profesionales y firma digital.'],
+    ['name' => 'nurses', 'display_name' => 'Enfermería', 'type' => 'crud', 'description' => 'Gestión del personal de enfermería, acreditación, áreas de servicio y turnos.'],
+    ['name' => 'assistance-staff', 'display_name' => 'Personal Asistencial', 'type' => 'crud', 'description' => 'Gestión del personal asistencial, admisiones, logística hospitalaria, áreas y turnos.'],
+    ['name' => 'doctor-directory', 'display_name' => 'Directorio Médico', 'type' => 'directorio', 'description' => 'Directorio consultable de especialistas médicos, disponibilidad y perfiles profesionales.'],
+    ['name' => 'appointment-organizer', 'display_name' => 'Organizador de Citas', 'type' => 'crud', 'description' => 'Planificación dinámica de agendas médicas, bloques de horario, descansos, cupos públicos/privados y días no laborables.'],
 ];

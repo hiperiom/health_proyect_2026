@@ -2,17 +2,20 @@
 
 namespace App\Models;
 
+use App\Enums\ModuleType;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['name', 'display_name', 'description'])]
+#[Fillable(['name', 'display_name', 'type', 'description'])]
 class Module extends Model
 {
     protected function casts(): array
     {
-        return [];
+        return [
+            'type' => ModuleType::class,
+        ];
     }
 
     /**

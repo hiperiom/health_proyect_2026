@@ -1,0 +1,60 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\SlotStatus;
+use App\Enums\SlotType;
+use App\Enums\SlotVisibility;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+#[Fillable([
+    'appointment_schedule_id',
+    'medical_specialty_id',
+    'doctor_id',
+    'consulting_room',
+    'slot_date',
+    'start_time',
+    'end_time',
+    'slot_type',
+    'visibility',
+    'capacity',
+    'status',
+    'patient_name',
+    'notes',
+])]
+class AppointmentSlot extends Model
+{
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'slot_date' => 'date',
+            'slot_type' => SlotType::class,
+            'visibility' => SlotVisibility::class,
+            'status' => SlotStatus::class,
+            'capacity' => 'integer',
+        ];
+    }
+
+    /** @return BelongsTo<AppointmentSchedule, $this> */
+    public function schedule(): BelongsTo
+    {
+        return $this->belongsTo(AppointmentSchedule::class, 'appointment_schedule_id');
+    }
+
+    /** @return BelongsTo<MedicalSpecialty, $this> */
+    public function medicalSpecialty(): BelongsTo
+    {
+        return $this->belongsTo(MedicalSpecialty::class);
+    }
+
+    /** @return BelongsTo<Doctor, $this> */
+    public function doctor(): BelongsTo
+    {
+        return $this->belongsTo(Doctor::class);
+    }
+}

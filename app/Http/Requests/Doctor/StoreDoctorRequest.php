@@ -7,6 +7,7 @@ use App\Enums\Nacionality;
 use App\Enums\UserStatus;
 use App\Models\Doctor;
 use App\Rules\TransparentPng;
+use App\Support\AvatarCatalog;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -21,7 +22,7 @@ class StoreDoctorRequest extends FormRequest
     {
         $merge = [];
 
-        foreach (['existing_user_id', 'state_id', 'municipality_id', 'parish_id', 'license_number', 'hire_date', 'phone_landline', 'address', 'bio'] as $nullable) {
+        foreach (['existing_user_id', 'state_id', 'municipality_id', 'parish_id', 'license_number', 'hire_date', 'phone_landline', 'address', 'bio', 'avatar_preset'] as $nullable) {
             if ($this->has($nullable) && trim((string) $this->input($nullable)) === '') {
                 $merge[$nullable] = null;
             }
@@ -104,6 +105,7 @@ class StoreDoctorRequest extends FormRequest
             'titles.*.year' => ['nullable', 'integer', 'min:1950', "max:{$maxYear}"],
             'titles.*.is_verified' => ['sometimes', 'boolean'],
             'photo' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'avatar_preset' => ['nullable', 'string', Rule::in(AvatarCatalog::pathsFor('doctor'))],
             'signature' => ['nullable', 'file', 'image', 'mimes:png,jpg,jpeg,webp', 'max:5120'],
             'stamp' => ['nullable', 'file', 'image', 'mimes:png', 'max:5120', new TransparentPng],
         ];

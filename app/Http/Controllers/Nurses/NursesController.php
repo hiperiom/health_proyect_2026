@@ -16,6 +16,7 @@ use App\Http\Resources\Nurse\NurseResource;
 use App\Models\Nurse;
 use App\Models\User;
 use App\Models\UsersProfile;
+use App\Support\AvatarCatalog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -228,6 +229,7 @@ class NursesController extends Controller
             'availableStates' => fn (): array => $this->service->getStateOptions(),
             'availableMunicipalities' => fn (): array => $this->service->getMunicipalityOptions(),
             'availableParishes' => fn (): array => $this->service->getParishOptions(),
+            'availableAvatars' => fn (): array => AvatarCatalog::optionsFor('nurse'),
         ];
     }
 }

@@ -10,6 +10,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Models\UsersProfile;
 use App\Notifications\UserCreatedTemporaryPassword;
+use App\Support\AvatarCatalog;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -229,6 +230,8 @@ class DoctorService implements DoctorServiceInterface
 
             if ($photo !== null) {
                 $this->storeProfilePhoto($profile, $photo);
+            } elseif (! empty($data['avatar_preset'])) {
+                $this->applyAvatarPreset($profile, (string) $data['avatar_preset']);
             }
 
             /** @var Doctor|null $trashed */
@@ -308,6 +311,8 @@ class DoctorService implements DoctorServiceInterface
 
             if ($photo !== null) {
                 $this->storeProfilePhoto($profile, $photo);
+            } elseif (! empty($data['avatar_preset'])) {
+                $this->applyAvatarPreset($profile, (string) $data['avatar_preset']);
             } elseif ($removePhoto) {
                 $this->deleteProfilePhoto($profile);
                 $profile->update(['photo_path' => null]);
@@ -429,9 +434,19 @@ class DoctorService implements DoctorServiceInterface
         $profile->update(['photo_path' => $path]);
     }
 
+    protected function applyAvatarPreset(UsersProfile $profile, string $avatarPreset): void
+    {
+        $this->deleteProfilePhoto($profile);
+        $profile->update(['photo_path' => $avatarPreset]);
+    }
+
     protected function deleteProfilePhoto(UsersProfile $profile): void
     {
-        if ($profile->photo_path && Storage::disk('public')->exists($profile->photo_path)) {
+        if (
+            $profile->photo_path &&
+            ! AvatarCatalog::isPresetPath($profile->photo_path) &&
+            Storage::disk('public')->exists($profile->photo_path)
+        ) {
             Storage::disk('public')->delete($profile->photo_path);
         }
     }

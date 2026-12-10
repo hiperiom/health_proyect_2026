@@ -137,6 +137,16 @@ class User extends Authenticatable implements PasskeyUser
     }
 
     /**
+     * The assistance staff profile linked to this user account, if any.
+     *
+     * @return HasOne<AssistanceStaff, $this>
+     */
+    public function assistanceStaff(): HasOne
+    {
+        return $this->hasOne(AssistanceStaff::class);
+    }
+
+    /**
      * Determine whether this user holds the superusuario role.
      */
     public function hasSuperuserRole(): bool
@@ -282,7 +292,7 @@ class User extends Authenticatable implements PasskeyUser
             'paciente' => $this->usersProfile()->exists(),
             'doctor' => $this->doctor()->exists() || $this->createdUsersProfiles()->exists(),
             'enfermeria' => $this->nurse()->exists() || $this->createdUsersProfiles()->exists(),
-            'asistencial' => $this->createdUsersProfiles()->exists(),
+            'asistencial' => $this->assistanceStaff()->exists() || $this->createdUsersProfiles()->exists(),
             'superusuario', 'administrador' => true,
             default => false,
         };

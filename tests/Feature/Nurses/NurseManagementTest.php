@@ -12,6 +12,7 @@ use App\Models\Role;
 use App\Models\State;
 use App\Models\User;
 use App\Notifications\UserCreatedTemporaryPassword;
+use App\Support\AvatarCatalog;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -394,4 +395,81 @@ it('looks up existing users by email for nurse linking with available, already_n
             'status' => 'not_found',
             'user' => null,
         ]);
+});
+
+it('supports selecting one of the 10 nurse SVG avatar presets instead of uploading a photo', function (): void {
+    Notification::fake();
+
+    $admin = createNurseSuperuser();
+
+    $this->actingAs($admin)
+        ->get('/nurses')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('nurses/Index')
+            ->has('availableAvatars', 10)
+        );
+
+    foreach (AvatarCatalog::optionsFor('nurse') as $preset) {
+        expect(file_exists(public_path($preset['path'])))->toBeTrue();
+    }
+
+    $basePayload = [
+        'email' => 'enf.avatar@medicalapp.com',
+        'status' => 'active',
+        'first_name' => 'Lucía',
+        'last_name' => 'Herrera',
+        'nacionality' => 'V',
+        'dni' => '23666777',
+        'birth_date' => '1993-05-22',
+        'gender' => 'F',
+        'phone_mobile' => '04124445566',
+        'license_number' => 'CE-991122',
+        'nursing_level' => NursingLevel::Bachelor->value,
+    ];
+
+    // Rejects doctor preset on nurse endpoint
+    $this->actingAs($admin)
+        ->post('/nurses', [
+            ...$basePayload,
+            'avatar_preset' => 'avatars/doctors/doctor-01.svg',
+        ])
+        ->assertSessionHasErrors('avatar_preset');
+
+    // Accepts valid nurse preset
+    $this->actingAs($admin)
+        ->post('/nurses', [
+            ...$basePayload,
+            'avatar_preset' => 'avatars/nurses/nurse-03.svg',
+        ])
+        ->assertRedirect('/nurses');
+
+    $nurse = Nurse::query()->with('user.usersProfile')->where('license_number', 'CE-991122')->firstOrFail();
+    $profile = $nurse->user->usersProfile->first();
+
+    expect($profile->photo_path)->toBe('avatars/nurses/nurse-03.svg')
+        ->and($profile->photo_url)->toBe('/avatars/nurses/nurse-03.svg');
+
+    // Switch to another preset on update
+    $this->actingAs($admin)
+        ->patch("/nurses/{$nurse->id}", [
+            ...$basePayload,
+            'avatar_preset' => 'avatars/nurses/nurse-07.svg',
+        ])
+        ->assertRedirect('/nurses');
+
+    $profile->refresh();
+    expect($profile->photo_path)->toBe('avatars/nurses/nurse-07.svg')
+        ->and($profile->photo_url)->toBe('/avatars/nurses/nurse-07.svg');
+
+    // Remove preset on update without touching public SVG files
+    $this->actingAs($admin)
+        ->patch("/nurses/{$nurse->id}", [
+            ...$basePayload,
+            'remove_photo' => true,
+        ])
+        ->assertRedirect('/nurses');
+
+    expect($profile->fresh()->photo_path)->toBeNull()
+        ->and(file_exists(public_path('avatars/nurses/nurse-07.svg')))->toBeTrue();
 });

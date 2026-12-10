@@ -10,6 +10,7 @@ use App\Models\Role;
 use App\Models\State;
 use App\Models\User;
 use App\Notifications\UserCreatedTemporaryPassword;
+use App\Support\AvatarCatalog;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -483,4 +484,82 @@ it('requires doctor stamp to be a PNG with transparent background and supports s
 
     expect($doctor->fresh()->stamp_path)->toBeNull();
     Storage::disk('public')->assertMissing($stampPath);
+});
+
+it('supports selecting one of the 10 doctor SVG avatar presets instead of uploading a photo', function (): void {
+    Notification::fake();
+
+    $admin = createDoctorSuperuser();
+    $specialty = MedicalSpecialty::factory()->create(['name' => 'Cardiología']);
+
+    $this->actingAs($admin)
+        ->get('/doctors')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('doctors/Index')
+            ->has('availableAvatars', 10)
+        );
+
+    foreach (AvatarCatalog::optionsFor('doctor') as $preset) {
+        expect(file_exists(public_path($preset['path'])))->toBeTrue();
+    }
+
+    $basePayload = [
+        'email' => 'dr.avatar@medicalapp.com',
+        'status' => 'active',
+        'first_name' => 'Mateo',
+        'last_name' => 'Salazar',
+        'nacionality' => 'V',
+        'dni' => '21555666',
+        'birth_date' => '1988-03-10',
+        'gender' => 'M',
+        'phone_mobile' => '04143334455',
+        'license_number' => 'MPPS-882211',
+        'specialty_ids' => [$specialty->id],
+    ];
+
+    // Rejects nurse preset on doctor endpoint
+    $this->actingAs($admin)
+        ->post('/doctors', [
+            ...$basePayload,
+            'avatar_preset' => 'avatars/nurses/nurse-01.svg',
+        ])
+        ->assertSessionHasErrors('avatar_preset');
+
+    // Accepts valid doctor preset
+    $this->actingAs($admin)
+        ->post('/doctors', [
+            ...$basePayload,
+            'avatar_preset' => 'avatars/doctors/doctor-04.svg',
+        ])
+        ->assertRedirect('/doctors');
+
+    $doctor = Doctor::query()->with('user.usersProfile')->where('license_number', 'MPPS-882211')->firstOrFail();
+    $profile = $doctor->user->usersProfile->first();
+
+    expect($profile->photo_path)->toBe('avatars/doctors/doctor-04.svg')
+        ->and($profile->photo_url)->toBe('/avatars/doctors/doctor-04.svg');
+
+    // Switch to another preset on update
+    $this->actingAs($admin)
+        ->patch("/doctors/{$doctor->id}", [
+            ...$basePayload,
+            'avatar_preset' => 'avatars/doctors/doctor-09.svg',
+        ])
+        ->assertRedirect('/doctors');
+
+    $profile->refresh();
+    expect($profile->photo_path)->toBe('avatars/doctors/doctor-09.svg')
+        ->and($profile->photo_url)->toBe('/avatars/doctors/doctor-09.svg');
+
+    // Remove preset on update without touching public SVG files
+    $this->actingAs($admin)
+        ->patch("/doctors/{$doctor->id}", [
+            ...$basePayload,
+            'remove_photo' => true,
+        ])
+        ->assertRedirect('/doctors');
+
+    expect($profile->fresh()->photo_path)->toBeNull()
+        ->and(file_exists(public_path('avatars/doctors/doctor-09.svg')))->toBeTrue();
 });

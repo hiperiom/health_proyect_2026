@@ -13,3 +13,5 @@ export * from './medical_specialties';
 export * from './parishes';
 export * from './doctors';
 export * from './nurses';
+export * from './assistance_staff';
+export * from './appointment_organizer';

@@ -3,12 +3,19 @@
 namespace App\Providers;
 
 use App\Console\Commands\MakeCrudCommand;
+use App\Contracts\AppointmentOrganizerServiceInterface;
+use App\Contracts\AssistanceStaffServiceInterface;
+use App\Contracts\DoctorDirectoryServiceInterface;
 use App\Contracts\DoctorServiceInterface;
 use App\Contracts\GeoCatalogCacheInterface;
 use App\Contracts\MedicalSpecialtyServiceInterface;
 use App\Contracts\NurseServiceInterface;
 use App\Contracts\ParishServiceInterface;
+use App\Models\User;
+use App\Services\AppointmentOrganizer\AppointmentOrganizerService;
+use App\Services\AssistanceStaff\AssistanceStaffService;
 use App\Services\Doctor\DoctorService;
+use App\Services\DoctorDirectory\DoctorDirectoryService;
 use App\Services\Geo\GeoCatalogCache;
 use App\Services\MedicalSpecialty\MedicalSpecialtyService;
 use App\Services\Nurse\NurseService;
@@ -16,6 +23,7 @@ use App\Services\Parish\ParishService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
@@ -28,6 +36,9 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(GeoCatalogCacheInterface::class, GeoCatalogCache::class);
+        $this->app->bind(AppointmentOrganizerServiceInterface::class, AppointmentOrganizerService::class);
+        $this->app->bind(AssistanceStaffServiceInterface::class, AssistanceStaffService::class);
+        $this->app->bind(DoctorDirectoryServiceInterface::class, DoctorDirectoryService::class);
         $this->app->bind(DoctorServiceInterface::class, DoctorService::class);
         $this->app->bind(MedicalSpecialtyServiceInterface::class, MedicalSpecialtyService::class);
         $this->app->bind(NurseServiceInterface::class, NurseService::class);
@@ -42,6 +53,8 @@ class AppServiceProvider extends ServiceProvider
         Schema::defaultStringLength(191);
 
         $this->configureDefaults();
+
+        Gate::define('viewDoctorDirectory', fn (User $user): bool => in_array('doctor-directory.read', $user->permissionSlugs(), true));
 
         $this->commands([
             MakeCrudCommand::class,

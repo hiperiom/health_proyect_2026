@@ -1,3 +1,9 @@
+export type AvatarPresetOption = {
+    path: string;
+    url: string;
+    label: string;
+};
+
 export type DoctorSpecialtyItem = {
     id: number;
     name: string;

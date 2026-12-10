@@ -42,8 +42,8 @@ import {
     SheetTrigger,
 } from '@/components/ui/sheet';
 import { dashboard } from '@/routes';
-import { index, store, update, destroy } from '@/routes/modules';
-import type { ModuleModel } from '@/types/modules';
+import { destroy, index, store, update } from '@/routes/modules';
+import type { ModuleModel, ModuleTypeOption } from '@/types/modules';
 
 defineOptions({
     layout: () => ({
@@ -63,23 +63,33 @@ type Props = {
         last_page: number;
         per_page: number;
         total: number;
-        from: number;
-        to: number;
+        from: number | null;
+        to: number | null;
     };
     item?: ModuleModel;
+    availableTypes?: ModuleTypeOption[];
     filters?: {
         search?: string;
+        type?: string;
         per_page?: number;
     };
 };
 
-const props = defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), {
+    availableTypes: () => [],
+});
 
 const open = ref(false);
 const editingItem = ref<ModuleModel | null>(props.item ?? null);
+const selectedType = ref<string>(props.item?.type ?? 'crud');
 const deleteDialogOpen = ref(false);
 const itemToDelete = ref<ModuleModel | null>(null);
 const search = ref<string>(props.filters?.search ?? '');
+const typeFilter = ref<string>(
+    props.filters?.type && props.filters.type !== ''
+        ? props.filters.type
+        : 'all',
+);
 const perPage = ref<string>(
     props.filters?.per_page && [10, 50, 100].includes(props.filters.per_page)
         ? String(props.filters.per_page)
@@ -90,24 +100,33 @@ const isLoading = ref(false);
 const skeletonColumns: TableSkeletonColumn[] = [
     { variant: 'text', widthClass: 'w-32' },
     { variant: 'text', widthClass: 'w-36' },
+    { variant: 'badge' },
     { variant: 'text' },
     { variant: 'actions', align: 'right' },
 ];
 
 let searchDebounce: ReturnType<typeof setTimeout> | null = null;
 
-function applyFilters() {
-    const query: Record<string, string | number> = { page: 1 };
+function buildQuery(pageNumber: number): Record<string, string | number> {
+    const query: Record<string, string | number> = { page: pageNumber };
 
     if (search.value.trim() !== '') {
         query.search = search.value;
+    }
+
+    if (typeFilter.value !== 'all') {
+        query.type = typeFilter.value;
     }
 
     if (perPage.value !== '10') {
         query.per_page = perPage.value;
     }
 
-    router.get(index().url, query, {
+    return query;
+}
+
+function applyFilters() {
+    router.get(index().url, buildQuery(1), {
         preserveState: true,
         replace: true,
         preserveScroll: true,
@@ -121,43 +140,48 @@ function applyFilters() {
 }
 
 function navigateToPage(pageNumber: number) {
-    router.get(
-        index().url,
-        { ...(props.filters ?? {}), page: pageNumber },
-        {
-            preserveState: true,
-            preserveScroll: true,
-            onStart: () => {
-                isLoading.value = true;
-            },
-            onFinish: () => {
-                isLoading.value = false;
-            },
+    router.get(index().url, buildQuery(pageNumber), {
+        preserveState: true,
+        preserveScroll: true,
+        onStart: () => {
+            isLoading.value = true;
         },
-    );
+        onFinish: () => {
+            isLoading.value = false;
+        },
+    });
 }
 
 watch(search, () => {
     if (searchDebounce) {
-clearTimeout(searchDebounce);
-}
+        clearTimeout(searchDebounce);
+    }
 
     searchDebounce = setTimeout(() => applyFilters(), 300);
 });
+watch(typeFilter, () => applyFilters());
 watch(perPage, () => applyFilters());
+
+function openCreateSheet() {
+    editingItem.value = null;
+    selectedType.value = 'crud';
+}
 
 function openEditSheet(item: ModuleModel) {
     editingItem.value = item;
+    selectedType.value = item.type || 'crud';
     open.value = true;
 }
+
 function confirmDelete(item: ModuleModel) {
     itemToDelete.value = item;
     deleteDialogOpen.value = true;
 }
+
 function deleteItem() {
     if (!itemToDelete.value) {
-return;
-}
+        return;
+    }
 
     router.delete(destroy(itemToDelete.value.id), {
         preserveScroll: true,
@@ -168,14 +192,16 @@ return;
     });
 }
 </script>
+
 <template>
-    <Head title="Módulos" />
     <div class="crud-page">
+        <Head title="Módulos" />
+
         <div class="crud-header">
             <Heading
                 variant="page"
                 title="Módulos"
-                description="Genera nuevos módulos CRUD"
+                description="Administra los módulos del sistema y clasifica su tipo funcional."
             />
             <div class="crud-toolbar">
                 <div class="crud-search-input">
@@ -191,25 +217,43 @@ return;
                         class="bg-card pl-8"
                     />
                 </div>
+
+                <Select v-model="typeFilter">
+                    <SelectTrigger
+                        class="w-40 bg-card"
+                        aria-label="Filtrar por tipo de módulo"
+                    >
+                        <SelectValue placeholder="Todos los tipos" />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="all">Todos los tipos</SelectItem>
+                        <SelectItem
+                            v-for="opt in availableTypes"
+                            :key="opt.value"
+                            :value="opt.value"
+                        >
+                            {{ opt.label }}
+                        </SelectItem>
+                    </SelectContent>
+                </Select>
+
                 <Sheet v-model:open="open">
                     <SheetTrigger as-child>
-                        <Button class="shrink-0" @click="editingItem = null"
-                            ><Plus class="h-4 w-4" />Nuevo módulo</Button
-                        >
+                        <Button class="shrink-0" @click="openCreateSheet">
+                            <Plus class="h-4 w-4" />
+                            Nuevo módulo
+                        </Button>
                     </SheetTrigger>
-                    <SheetContent>
+                    <SheetContent class="overflow-y-auto">
                         <SheetHeader>
-                            <SheetTitle
-                                >{{
-                                    editingItem ? 'Editar' : 'Crear'
-                                }}
-                                Módulo</SheetTitle
-                            >
+                            <SheetTitle>
+                                {{ editingItem ? 'Editar' : 'Crear' }} Módulo
+                            </SheetTitle>
                             <SheetDescription>
                                 {{
                                     editingItem
-                                        ? 'Actualiza la descripción y el nombre visible del módulo.'
-                                        : 'Crea un nuevo módulo. El CRUD se generará automáticamente al guardar.'
+                                        ? 'Actualiza el tipo, nombre visible y descripción del módulo.'
+                                        : 'Crea un nuevo módulo indicando su tipo funcional.'
                                 }}
                             </SheetDescription>
                         </SheetHeader>
@@ -220,11 +264,12 @@ return;
                                     ? update.form(editingItem.id)
                                     : store.form()
                             "
-                            class="space-y-6 px-4"
+                            class="space-y-5 px-4 pt-4"
                             v-slot="{ errors, processing }"
                             @success="
                                 open = false;
                                 editingItem = null;
+                                selectedType = 'crud';
                             "
                         >
                             <div class="grid gap-2">
@@ -238,14 +283,15 @@ return;
                                 />
                                 <InputError :message="errors.name" />
                                 <p class="text-xs text-muted-foreground">
-                                    Debe comenzar con una letra mayúscula (ej.
-                                    "UsersProfile", "OrderItem").
+                                    Debe comenzar con una letra mayúscula al
+                                    crear (ej. "UsersProfile", "OrderItem").
                                 </p>
                             </div>
+
                             <div class="grid gap-2">
-                                <Label for="display_name"
-                                    >Nombre visible (barra lateral)</Label
-                                >
+                                <Label for="display_name">
+                                    Nombre visible (barra lateral)
+                                </Label>
                                 <Input
                                     id="display_name"
                                     name="display_name"
@@ -261,6 +307,38 @@ return;
                                     en formato título.
                                 </p>
                             </div>
+
+                            <div class="grid gap-2">
+                                <Label for="module-type">
+                                    Tipo <span class="text-destructive">*</span>
+                                </Label>
+                                <input
+                                    type="hidden"
+                                    name="type"
+                                    :value="selectedType"
+                                />
+                                <Select v-model="selectedType">
+                                    <SelectTrigger
+                                        id="module-type"
+                                        class="w-full"
+                                    >
+                                        <SelectValue
+                                            placeholder="Seleccione un tipo"
+                                        />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem
+                                            v-for="opt in availableTypes"
+                                            :key="opt.value"
+                                            :value="opt.value"
+                                        >
+                                            {{ opt.label }}
+                                        </SelectItem>
+                                    </SelectContent>
+                                </Select>
+                                <InputError :message="errors.type" />
+                            </div>
+
                             <div class="grid gap-2">
                                 <Label for="description">Descripción</Label>
                                 <textarea
@@ -274,21 +352,27 @@ return;
                                 />
                                 <InputError :message="errors.description" />
                             </div>
+
                             <SheetFooter class="crud-sheet-footer">
-                                <SheetClose as-child
-                                    ><Button type="button" variant="outline"
-                                        >Cancelar</Button
-                                    ></SheetClose
-                                >
-                                <Button type="submit" :disabled="processing">{{
-                                    editingItem ? 'Actualizar' : 'Generar CRUD'
-                                }}</Button>
+                                <SheetClose as-child>
+                                    <Button type="button" variant="outline">
+                                        Cancelar
+                                    </Button>
+                                </SheetClose>
+                                <Button type="submit" :disabled="processing">
+                                    {{
+                                        editingItem
+                                            ? 'Actualizar'
+                                            : 'Generar módulo'
+                                    }}
+                                </Button>
                             </SheetFooter>
                         </Form>
                     </SheetContent>
                 </Sheet>
             </div>
         </div>
+
         <Dialog
             :open="deleteDialogOpen"
             @update:open="(v) => (deleteDialogOpen = v)"
@@ -296,32 +380,32 @@ return;
             <DialogContent>
                 <DialogHeader>
                     <DialogTitle>Eliminar Módulo</DialogTitle>
-                    <DialogDescription
-                        >¿Estás seguro de que quieres eliminar "{{
+                    <DialogDescription>
+                        ¿Estás seguro de que quieres eliminar "{{
                             itemToDelete?.name
                         }}"? Los archivos CRUD generados permanecerán en el
                         disco; solo se eliminará el registro de la tabla de
-                        módulos.</DialogDescription
-                    >
+                        módulos.
+                    </DialogDescription>
                 </DialogHeader>
                 <DialogFooter class="gap-2">
-                    <DialogClose as-child
-                        ><Button variant="outline"
-                            >Cancelar</Button
-                        ></DialogClose
-                    >
-                    <Button variant="destructive" @click="deleteItem"
-                        >Eliminar</Button
-                    >
+                    <DialogClose as-child>
+                        <Button variant="outline">Cancelar</Button>
+                    </DialogClose>
+                    <Button variant="destructive" @click="deleteItem">
+                        Eliminar
+                    </Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
+
         <div class="crud-table-card" :aria-busy="isLoading">
             <table class="crud-table">
                 <thead class="crud-table-head">
                     <tr>
                         <th class="crud-table-th">Nombre</th>
                         <th class="crud-table-th">Nombre visible</th>
+                        <th class="crud-table-th">Tipo</th>
                         <th class="crud-table-th">Descripción</th>
                         <th class="crud-table-th text-right">Acciones</th>
                     </tr>
@@ -338,9 +422,22 @@ return;
                         :key="item.id"
                         class="crud-table-row"
                     >
-                        <td class="crud-table-cell font-medium text-foreground">{{ item.name }}</td>
+                        <td class="crud-table-cell font-medium text-foreground">
+                            {{ item.name }}
+                        </td>
                         <td class="crud-table-cell">
                             {{ item.display_name ?? '—' }}
+                        </td>
+                        <td class="crud-table-cell whitespace-nowrap">
+                            <span
+                                class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium"
+                                :class="
+                                    item.typeBadgeClass ||
+                                    'bg-primary/10 text-primary'
+                                "
+                            >
+                                {{ item.typeLabel || 'CRUD' }}
+                            </span>
                         </td>
                         <td class="crud-table-cell text-muted-foreground">
                             {{ item.description || '—' }}
@@ -354,20 +451,23 @@ return;
                                             size="icon"
                                             class="size-9"
                                             aria-label="Acciones"
-                                            ><MoreVertical class="h-4 w-4"
-                                        /></Button>
+                                        >
+                                            <MoreVertical class="h-4 w-4" />
+                                        </Button>
                                     </DropdownMenuTrigger>
                                     <DropdownMenuContent align="end">
                                         <DropdownMenuItem
                                             @click="openEditSheet(item)"
                                         >
-                                            <Pencil class="mr-2 h-4 w-4" />Editar
+                                            <Pencil class="mr-2 h-4 w-4" />
+                                            Editar
                                         </DropdownMenuItem>
                                         <DropdownMenuItem
                                             class="text-destructive focus:text-destructive"
                                             @click="confirmDelete(item)"
                                         >
-                                            <Trash class="mr-2 h-4 w-4" />Eliminar
+                                            <Trash class="mr-2 h-4 w-4" />
+                                            Eliminar
                                         </DropdownMenuItem>
                                     </DropdownMenuContent>
                                 </DropdownMenu>
@@ -375,13 +475,14 @@ return;
                         </td>
                     </tr>
                     <tr v-if="!items.data.length">
-                        <td colspan="4" class="crud-table-empty">
+                        <td colspan="5" class="crud-table-empty">
                             No se encontraron módulos.
                         </td>
                     </tr>
                 </tbody>
             </table>
         </div>
+
         <div class="crud-pagination">
             <div class="text-sm text-muted-foreground tabular-nums">
                 <template v-if="items.total > 0">
@@ -392,11 +493,13 @@ return;
             </div>
             <div class="crud-pagination-controls">
                 <div class="flex items-center gap-2">
-                    <span class="text-sm text-muted-foreground">Por página</span>
+                    <span class="text-sm text-muted-foreground">
+                        Por página
+                    </span>
                     <Select v-model="perPage">
-                        <SelectTrigger class="w-20 bg-card"
-                            ><SelectValue
-                        /></SelectTrigger>
+                        <SelectTrigger class="w-20 bg-card">
+                            <SelectValue />
+                        </SelectTrigger>
                         <SelectContent>
                             <SelectItem value="10">10</SelectItem>
                             <SelectItem value="50">50</SelectItem>
@@ -411,16 +514,20 @@ return;
                         class="bg-card"
                         :disabled="isLoading || items.current_page <= 1"
                         @click="navigateToPage(items.current_page - 1)"
-                        >Anterior</Button
                     >
+                        Anterior
+                    </Button>
                     <Button
                         variant="outline"
                         size="sm"
                         class="bg-card"
-                        :disabled="isLoading || items.current_page >= items.last_page"
+                        :disabled="
+                            isLoading || items.current_page >= items.last_page
+                        "
                         @click="navigateToPage(items.current_page + 1)"
-                        >Siguiente</Button
                     >
+                        Siguiente
+                    </Button>
                 </div>
             </div>
         </div>

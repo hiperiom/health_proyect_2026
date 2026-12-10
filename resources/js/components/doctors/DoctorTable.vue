@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
     Award,
+    Eye,
     MoreVertical,
     Pencil,
     PenTool,
@@ -45,6 +46,7 @@ defineProps<{
 const emit = defineEmits<{
     'update:perPage': [value: string];
     navigate: [page: number];
+    view: [item: DoctorModel];
     edit: [item: DoctorModel];
     toggleActive: [item: DoctorModel];
     delete: [item: DoctorModel];
@@ -291,6 +293,12 @@ function formatDate(isoDate: string | null): string {
                                         </Button>
                                     </DropdownMenuTrigger>
                                     <DropdownMenuContent align="end">
+                                        <DropdownMenuItem
+                                            @click="emit('view', item)"
+                                        >
+                                            <Eye class="mr-2 size-4" />
+                                            Ver detalles
+                                        </DropdownMenuItem>
                                         <DropdownMenuItem
                                             @click="emit('edit', item)"
                                         >

@@ -1,0 +1,116 @@
+<?php
+
+namespace App\Http\Requests\AppointmentOrganizer;
+
+use App\Enums\SchedulePeriod;
+use App\Enums\ScheduleShiftPreset;
+use App\Enums\SlotVisibility;
+use App\Models\AppointmentSchedule;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
+
+class StoreScheduleRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return $this->user()?->can('create', AppointmentSchedule::class) ?? false;
+    }
+
+    protected function prepareForValidation(): void
+    {
+        $merge = [];
+
+        foreach (['doctor_id', 'consulting_room', 'break_start_time', 'break_end_time', 'notes'] as $nullable) {
+            if ($this->has($nullable) && trim((string) $this->input($nullable)) === '') {
+                $merge[$nullable] = null;
+            }
+        }
+
+        if ($this->has('work_days') && is_array($this->input('work_days'))) {
+            $merge['work_days'] = array_values(array_unique(array_map('intval', $this->input('work_days'))));
+        }
+
+        if ($merge !== []) {
+            $this->merge($merge);
+        }
+    }
+
+    /**
+     * @return array<string, array<int, mixed>>
+     */
+    public function rules(): array
+    {
+        return [
+            'name' => ['required', 'string', 'max:150'],
+            'medical_specialty_id' => ['required', 'integer', Rule::exists('medical_specialties', 'id')->whereNull('deleted_at')],
+            'doctor_id' => ['nullable', 'integer', Rule::exists('doctors', 'id')->whereNull('deleted_at')],
+            'consulting_room' => ['nullable', 'string', 'max:100'],
+            'period_type' => ['required', 'string', Rule::in(array_map(fn (SchedulePeriod $p): string => $p->value, SchedulePeriod::cases()))],
+            'start_date' => ['required', 'date'],
+            'shift_preset' => ['required', 'string', Rule::in(array_map(fn (ScheduleShiftPreset $s): string => $s->value, ScheduleShiftPreset::cases()))],
+            'start_time' => ['required', 'regex:/^([01]\d|2[0-3]):(00|30)$/'],
+            'end_time' => ['required', 'regex:/^([01]\d|2[0-3]):(00|30)$/'],
+            'break_start_time' => ['nullable', 'regex:/^([01]\d|2[0-3]):(00|30)$/', 'required_with:break_end_time'],
+            'break_end_time' => ['nullable', 'regex:/^([01]\d|2[0-3]):(00|30)$/', 'required_with:break_start_time'],
+            'patients_per_hour' => ['required', 'integer', Rule::in([1, 2])],
+            'visibility' => ['required', 'string', Rule::in(array_map(fn (SlotVisibility $v): string => $v->value, SlotVisibility::cases()))],
+            'work_days' => ['required', 'array', 'min:1'],
+            'work_days.*' => ['integer', 'between:1,7'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ];
+    }
+
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $validator): void {
+            $start = $this->toMinutes($this->input('start_time'));
+            $end = $this->toMinutes($this->input('end_time'));
+
+            if ($start !== null && $end !== null) {
+                if ($end <= $start) {
+                    $validator->errors()->add('end_time', 'La hora de fin debe ser posterior a la hora de inicio.');
+                }
+
+                $minSlot = ((int) $this->input('patients_per_hour', 2)) === 2 ? 30 : 60;
+                if (($end - $start) < $minSlot) {
+                    $validator->errors()->add('end_time', "El rango horario debe permitir al menos un cupo de {$minSlot} minutos.");
+                }
+            }
+
+            $breakStart = $this->toMinutes($this->input('break_start_time'));
+            $breakEnd = $this->toMinutes($this->input('break_end_time'));
+
+            if ($breakStart !== null && $breakEnd !== null) {
+                if ($breakEnd <= $breakStart) {
+                    $validator->errors()->add('break_end_time', 'La hora de fin del descanso debe ser posterior al inicio del descanso.');
+                } elseif ($start !== null && $end !== null && ($breakStart < $start || $breakEnd > $end)) {
+                    $validator->errors()->add('break_start_time', 'El bloque de descanso debe ubicarse dentro del horario de atención.');
+                }
+            }
+        });
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'medical_specialty_id.required' => 'La agenda debe estar vinculada obligatoriamente a una Especialidad Médica.',
+            'patients_per_hour.in' => 'El máximo permitido es de 2 pacientes por hora (1 cada 60 min o 2 cada 30 min).',
+            'start_time.regex' => 'Las horas deben configurarse en bloques exactos de 30 minutos (ej. 08:00 o 08:30).',
+            'end_time.regex' => 'Las horas deben configurarse en bloques exactos de 30 minutos (ej. 16:00 o 16:30).',
+            'work_days.required' => 'Selecciona al menos un día laboral.',
+        ];
+    }
+
+    private function toMinutes(mixed $time): ?int
+    {
+        if (! is_string($time) || ! preg_match('/^(\d{2}):(\d{2})$/', $time, $matches)) {
+            return null;
+        }
+
+        return ((int) $matches[1]) * 60 + (int) $matches[2];
+    }
+}

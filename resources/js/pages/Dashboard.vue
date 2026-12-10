@@ -4,6 +4,7 @@ import {
     Activity,
     ArrowUpRight,
     Blocks,
+    CalendarDays,
     ClipboardList,
     FileText,
     KeyRound,
@@ -209,6 +210,9 @@ const MODULE_ICONS: Record<string, Component> = {
     'medical-specialties': Stethoscope,
     doctors: UserCheck,
     nurses: Activity,
+    'assistance-staff': ClipboardList,
+    'doctor-directory': Stethoscope,
+    'appointment-organizer': CalendarDays,
 };
 
 const MODULE_DESCRIPTIONS: Record<string, string> = {
@@ -223,6 +227,9 @@ const MODULE_DESCRIPTIONS: Record<string, string> = {
     'medical-specialties': 'Catálogo jerárquico de especialidades clínicas',
     doctors: 'Directorio médico, especialidades, títulos y firma digital',
     nurses: 'Personal de enfermería, colegiatura, área, turno y certificación BLS',
+    'assistance-staff': 'Personal asistencial, admisiones, logística, puesto y turnos',
+    'doctor-directory': 'Directorio consultable de especialistas médicos y perfiles',
+    'appointment-organizer': 'Planificación dinámica de agendas médicas, descansos y cupos',
 };
 
 const quickModules = computed(() =>

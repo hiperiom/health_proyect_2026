@@ -56,6 +56,7 @@ export * from './{table}';
    - Todo `<Input>` y `<textarea>` tiene `id` y `name`; todo `<SelectTrigger>` dentro de formularios usa `w-full`.
    - Todas las cifras y contadores de paginación llevan `tabular-nums`.
    - **Estado de carga (Skeleton en tablas):** Toda tabla debe importar `@/components/TableSkeletonRows.vue`, activar `isNavigating`/`isLoading` en `onStart`/`onFinish` de búsquedas, filtros, cambios de `perPage`, recargas y paginación, marcar `:aria-busy="isNavigating"` en `.crud-table-card`, y renderizar `<TableSkeletonRows v-if="isNavigating" :columns="skeletonColumns" :rows="items?.data?.length || 6" />` reemplazando el `<tbody>` de datos durante el fetch (deshabilitando también botones de paginación/recarga mientras carga).
+   - **Vista de detalles de solo lectura:** En módulos `consulta`, `busqueda`, `directorio` y en módulos `crud` con ficha rica (como `doctors` y `nurses`), agregar la acción **Ver detalles** (`Eye`) como primera opción del `DropdownMenu` abriendo un `{Singular}DetailSheet.vue` con insignia `Solo lectura`, secciones organizadas y pie fijo (`Cerrar` + botón `Editar` solo si el `ModuleType` admite edición).
    - La acción `Eliminar` en `DropdownMenuItem` lleva `class="text-destructive focus:text-destructive"` y el `Dialog` usa `Button variant="outline"` para Cancelar y `variant="destructive"` para Eliminar.
    - El estado de edición se limpia al cerrar el `Sheet` (`watch(open, (isOpen) => { if (!isOpen) editingItem.value = null; })`) y al pulsar `Nuevo`.
    - Incluir tour guiado opcional con `driver.js` (pasos: búsqueda, botón nuevo, formulario, footer del sheet, tabla, acciones, paginación).
@@ -91,7 +92,7 @@ function createAuthorized{Singular}User(): User
 {
     $module = Module::query()->firstOrCreate(
         ['name' => '{kebab}'],
-        ['display_name' => '{modelTitle}', 'description' => 'Gestión de {modelTitle}.']
+        ['display_name' => '{modelTitle}', 'type' => '{moduleType}', 'description' => 'Gestión de {modelTitle}.']
     );
 
     $superRole = Role::query()->firstOrCreate(

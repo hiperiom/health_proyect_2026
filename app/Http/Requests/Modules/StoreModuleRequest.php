@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Modules;
 
+use App\Enums\ModuleType;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -24,6 +25,7 @@ class StoreModuleRequest extends FormRequest
                 Rule::unique('modules', 'name'),
             ],
             'display_name' => ['nullable', 'string', 'max:100'],
+            'type' => ['sometimes', 'required', 'string', Rule::in(array_map(fn (ModuleType $t): string => $t->value, ModuleType::cases()))],
             'description' => ['nullable', 'string', 'max:1000'],
         ];
     }

@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Dr. Cardiología">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e0e7ff"/>
+      <stop offset="100%" stop-color="#c7d2fe"/>
+    </linearGradient>
+    <clipPath id="circleClip">
+      <circle cx="64" cy="64" r="64"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#circleClip)">
+    <rect width="128" height="128" fill="url(#bg)"/>
+    <circle cx="104" cy="24" r="26" fill="#ffffff" opacity="0.22"/>
+    <circle cx="20" cy="108" r="22" fill="#ffffff" opacity="0.18"/>
+
+    
+
+    <!-- Neck -->
+    <rect x="54" y="75" width="20" height="18" rx="8" fill="#734128"/>
+
+    <!-- Inner Shirt & Collar -->
+    <path d="M22 128 C23 102 39 90 64 90 C89 90 105 102 106 128 Z" fill="#0284c7"/>
+    <path d="M64 93 L68 103 L64 126 L60 103 Z" fill="#0f172a"/>
+
+    <!-- White Lab Coat -->
+    <path d="M20 128 C22 101 37 89 54 88 L64 116 L74 88 C91 89 106 101 108 128 Z" fill="#f8fafc"/>
+    <path d="M54 88 L46 103 L56 107 L64 116 Z" fill="#e2e8f0"/>
+    <path d="M74 88 L82 103 L72 107 L64 116 Z" fill="#e2e8f0"/>
+
+    <!-- Pocket & Clinical Badge -->
+    <rect x="78" y="108" width="15" height="12" rx="2" fill="#e2e8f0"/>
+    <rect x="81" y="104" width="3" height="6" rx="1" fill="#0284c7"/>
+    <rect x="35" y="107" width="13" height="9" rx="2" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+    <rect x="37" y="109.5" width="4" height="4" rx="1" fill="#0284c7"/>
+    <path d="M43 110.5 H46 M43 113 H45.5" stroke="#94a3b8" stroke-width="1.1" stroke-linecap="round"/>
+
+    <!-- Stethoscope -->
+    <path d="M47 89 C45 104 49 113 55 113 C60 113 61 107 61 102" fill="none" stroke="#334155" stroke-width="2.8" stroke-linecap="round"/>
+    <path d="M81 89 C83 102 82 110 85 115" fill="none" stroke="#334155" stroke-width="2.8" stroke-linecap="round"/>
+    <circle cx="86" cy="116" r="4.6" fill="#cbd5e1" stroke="#334155" stroke-width="1.8"/>
+    <circle cx="86" cy="116" r="1.8" fill="#0284c7"/>
+    <circle cx="47" cy="89" r="1.8" fill="#334155"/>
+    <circle cx="81" cy="89" r="1.8" fill="#334155"/>
+
+    <!-- Ears -->
+    <circle cx="40" cy="58" r="5.5" fill="#734128"/><circle cx="88" cy="58" r="5.5" fill="#734128"/>
+
+    <!-- Face -->
+    <rect x="41" y="33" width="46" height="51" rx="22" fill="#8d5538"/>
+
+    <!-- Cheek blush -->
+    <ellipse cx="49" cy="63" rx="4.2" ry="2.2" fill="#f43f5e" opacity="0.16"/>
+    <ellipse cx="79" cy="63" rx="4.2" ry="2.2" fill="#f43f5e" opacity="0.16"/>
+
+    <!-- Eyes & Brows -->
+    <path d="M48 50 Q53.5 47.5 58 49.5" fill="none" stroke="#111827" stroke-width="2" stroke-linecap="round"/>
+    <path d="M70 49.5 Q74.5 47.5 80 50" fill="none" stroke="#111827" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="53.5" cy="56.5" r="2.7" fill="#0f172a"/>
+    <circle cx="74.5" cy="56.5" r="2.7" fill="#0f172a"/>
+    <circle cx="54.4" cy="55.6" r="0.9" fill="#ffffff"/>
+    <circle cx="75.4" cy="55.6" r="0.9" fill="#ffffff"/>
+
+    <!-- Nose & Smile -->
+    <path d="M64 56 L62.5 62.5 Q64 63.5 65.5 62.5" fill="none" stroke="#734128" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M42 63 C42 79 51 87 64 87 C77 87 86 79 86 63 C82 70 76 74 64 74 C52 74 46 70 42 63 Z" fill="#111827" opacity="0.9"/>
+    <path d="M57 69 Q64 74.5 71 69" fill="none" stroke="#9f1239" stroke-width="2.1" stroke-linecap="round" opacity="0.8"/>
+
+    <path d="M42 46 C42 32 51 25 64 25 C77 25 86 32 86 46 C82 39 74 36 64 36 C54 36 46 39 42 46 Z" fill="#111827"/>
+    
+  </g>
+</svg>

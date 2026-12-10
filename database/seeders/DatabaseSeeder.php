@@ -110,6 +110,7 @@ class DatabaseSeeder extends Seeder
             DB::table('modules')->insert([
                 'name' => $row['name'],
                 'display_name' => $row['display_name'] ?? null,
+                'type' => $row['type'] ?? 'crud',
                 'description' => $row['description'] ?? null,
                 'created_at' => $now,
                 'updated_at' => $now,

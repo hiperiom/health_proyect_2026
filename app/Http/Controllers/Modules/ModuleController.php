@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Modules;
 
+use App\Enums\ModuleType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Modules\StoreModuleRequest;
 use App\Http\Requests\Modules\UpdateModuleRequest;
@@ -21,11 +22,14 @@ class ModuleController extends Controller
     public function index(Request $request): Response
     {
         $search = trim((string) $request->query('search', ''));
+        $type = trim((string) $request->query('type', ''));
         $perPage = (int) $request->query('per_page', 10);
 
         if (! in_array($perPage, [10, 50, 100], true)) {
             $perPage = 10;
         }
+
+        $validType = ModuleType::tryFrom($type);
 
         $modules = Module::query()
             ->when($search !== '', function ($query) use ($search) {
@@ -36,23 +40,19 @@ class ModuleController extends Controller
                         ->orWhere('description', 'like', $like);
                 });
             })
+            ->when($validType !== null, fn ($query) => $query->where('type', $validType->value))
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->paginate($perPage)
             ->withQueryString()
-            ->through(fn (Module $item) => [
-                'id' => $item->id,
-                'name' => $item->name,
-                'display_name' => $item->display_name,
-                'description' => $item->description,
-                'createdAt' => $item->created_at?->toISOString(),
-                'updatedAt' => $item->updated_at?->toISOString(),
-            ]);
+            ->through(fn (Module $item): array => $this->serializeModule($item));
 
         return Inertia::render('modules/Index', [
             'items' => $modules,
+            'availableTypes' => ModuleType::options(),
             'filters' => [
                 'search' => $search,
+                'type' => $validType?->value ?? '',
                 'per_page' => $perPage,
             ],
         ]);
@@ -61,6 +61,7 @@ class ModuleController extends Controller
     public function store(StoreModuleRequest $request): RedirectResponse
     {
         $data = $request->validated();
+        $data['type'] ??= ModuleType::Crud->value;
         $moduleName = $data['name'];
         $tableName = Str::of($moduleName)->plural()->lower()->toString();
 
@@ -105,13 +106,39 @@ class ModuleController extends Controller
     public function edit(Request $request, Module $item): Response
     {
         return Inertia::render('modules/Index', [
-            'item' => [
-                'id' => $item->id,
-                'name' => $item->name,
-                'display_name' => $item->display_name,
-                'description' => $item->description,
-            ],
+            'item' => $this->serializeModule($item),
+            'availableTypes' => ModuleType::options(),
         ]);
+    }
+
+    /**
+     * @return array{
+     *     id: int,
+     *     name: string,
+     *     display_name: string|null,
+     *     type: string,
+     *     typeLabel: string,
+     *     typeBadgeClass: string,
+     *     description: string|null,
+     *     createdAt: string|null,
+     *     updatedAt: string|null,
+     * }
+     */
+    private function serializeModule(Module $item): array
+    {
+        $type = $item->type ?? ModuleType::Crud;
+
+        return [
+            'id' => $item->id,
+            'name' => $item->name,
+            'display_name' => $item->display_name,
+            'type' => $type->value,
+            'typeLabel' => $type->label(),
+            'typeBadgeClass' => $type->badgeClass(),
+            'description' => $item->description,
+            'createdAt' => $item->created_at?->toISOString(),
+            'updatedAt' => $item->updated_at?->toISOString(),
+        ];
     }
 
     public function update(UpdateModuleRequest $request, Module $item): RedirectResponse

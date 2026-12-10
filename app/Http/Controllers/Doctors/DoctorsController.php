@@ -13,6 +13,7 @@ use App\Http\Resources\Doctor\DoctorResource;
 use App\Models\Doctor;
 use App\Models\User;
 use App\Models\UsersProfile;
+use App\Support\AvatarCatalog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -231,6 +232,7 @@ class DoctorsController extends Controller
             'availableStates' => fn (): array => $this->service->getStateOptions(),
             'availableMunicipalities' => fn (): array => $this->service->getMunicipalityOptions(),
             'availableParishes' => fn (): array => $this->service->getParishOptions(),
+            'availableAvatars' => fn (): array => AvatarCatalog::optionsFor('doctor'),
         ];
     }
 }

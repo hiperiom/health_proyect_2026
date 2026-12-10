@@ -11,6 +11,7 @@ import {
 import { driver } from 'driver.js';
 import 'driver.js/dist/driver.css';
 import { onUnmounted, ref, watch } from 'vue';
+import DoctorDetailSheet from '@/components/doctors/DoctorDetailSheet.vue';
 import DoctorFormSheet from '@/components/doctors/DoctorFormSheet.vue';
 import DoctorTable from '@/components/doctors/DoctorTable.vue';
 import Heading from '@/components/Heading.vue';
@@ -40,6 +41,7 @@ import {
     toggleActive as toggleActiveRoute,
 } from '@/routes/doctors';
 import type {
+    AvatarPresetOption,
     DoctorModel,
     DoctorParishOption,
     DoctorSpecialtyItem,
@@ -99,6 +101,7 @@ type Props = {
     availableStates?: StateOption[];
     availableMunicipalities?: MunicipalityOption[];
     availableParishes?: DoctorParishOption[];
+    availableAvatars?: AvatarPresetOption[];
     filters?: {
         search?: string;
         specialty_id?: string;
@@ -115,10 +118,13 @@ const props = withDefaults(defineProps<Props>(), {
     availableStates: () => [],
     availableMunicipalities: () => [],
     availableParishes: () => [],
+    availableAvatars: () => [],
 });
 
 const open = ref(Boolean(props.item));
 const editingItem = ref<DoctorModel | null>(props.item ?? null);
+const detailOpen = ref(false);
+const viewingItem = ref<DoctorModel | null>(null);
 const deleteDialogOpen = ref(false);
 const itemToDelete = ref<DoctorModel | null>(null);
 const isNavigating = ref(false);
@@ -228,12 +234,24 @@ watch(open, (isOpen) => {
     }
 });
 
+watch(detailOpen, (isOpen) => {
+    if (!isOpen) {
+        viewingItem.value = null;
+    }
+});
+
 function openCreateSheet(): void {
     editingItem.value = null;
     open.value = true;
 }
 
+function openDetailSheet(item: DoctorModel): void {
+    viewingItem.value = item;
+    detailOpen.value = true;
+}
+
 function openEditSheet(item: DoctorModel): void {
+    detailOpen.value = false;
     editingItem.value = item;
     open.value = true;
 }
@@ -480,7 +498,16 @@ const startTour = (): void => {
             :available-states="availableStates"
             :available-municipalities="availableMunicipalities"
             :available-parishes="availableParishes"
+            :available-avatars="availableAvatars"
             @success="onFormSuccess"
+        />
+
+        <DoctorDetailSheet
+            v-model:open="detailOpen"
+            :item="viewingItem"
+            :available-nacionalities="availableNacionalities"
+            :available-genders="availableGenders"
+            @edit="openEditSheet"
         />
 
         <Dialog
@@ -519,6 +546,7 @@ const startTour = (): void => {
             :loading="isNavigating"
             v-model:per-page="perPage"
             @navigate="navigateToPage"
+            @view="openDetailSheet"
             @edit="openEditSheet"
             @toggle-active="toggleDoctorStatus"
             @delete="confirmDelete"

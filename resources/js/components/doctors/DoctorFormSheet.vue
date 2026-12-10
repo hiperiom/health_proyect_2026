@@ -42,6 +42,7 @@ import {
 } from '@/components/ui/sheet';
 import { store, update } from '@/routes/doctors';
 import type {
+    AvatarPresetOption,
     DoctorModel,
     DoctorParishOption,
     DoctorSpecialtyItem,
@@ -66,6 +67,7 @@ const props = defineProps<{
     availableStates: StateOption[];
     availableMunicipalities: MunicipalityOption[];
     availableParishes: DoctorParishOption[];
+    availableAvatars: AvatarPresetOption[];
 }>();
 
 const emit = defineEmits<{
@@ -117,6 +119,7 @@ const form = useForm<{
     specialty_ids: number[];
     titles: DoctorTitleItem[];
     photo: File | null;
+    avatar_preset: string;
     remove_photo: boolean;
     signature: File | null;
     remove_signature: boolean;
@@ -145,6 +148,7 @@ const form = useForm<{
     specialty_ids: [],
     titles: [],
     photo: null,
+    avatar_preset: '',
     remove_photo: false,
     signature: null,
     remove_signature: false,
@@ -304,6 +308,7 @@ async function applyLinkedUser(user: LinkableDoctorUser): Promise<void> {
     form.parish_id = user.parishId ? String(user.parishId) : '';
     form.address = user.address;
     form.photo = null;
+    form.avatar_preset = '';
     form.remove_photo = false;
     geoOpen.value = Boolean(user.stateId || user.address);
     photoCropperKey.value += 1;
@@ -424,6 +429,7 @@ async function hydrateFromItem(item: DoctorModel | null): Promise<void> {
         ? item.titles.map((t) => ({ ...t }))
         : [];
     form.photo = null;
+    form.avatar_preset = '';
     form.remove_photo = false;
     form.signature = null;
     form.remove_signature = false;
@@ -1079,14 +1085,19 @@ const todayIso = new Date().toISOString().slice(0, 10);
                         class="space-y-4 border-t border-border px-4 py-4"
                     >
                         <div class="grid gap-2">
-                            <Label>Fotografía (512×512 px)</Label>
+                            <Label>Fotografía o avatar (512×512 px)</Label>
                             <DoctorPhotoCropper
                                 :key="photoCropperKey"
                                 :initial-photo-url="initialPhotoUrl"
+                                :avatar-presets="availableAvatars"
                                 :error="form.errors.photo"
+                                :avatar-error="form.errors.avatar_preset"
                                 :output-width="512"
                                 :output-height="512"
                                 @update:file="(file) => (form.photo = file)"
+                                @update:avatar-preset="
+                                    (path) => (form.avatar_preset = path ?? '')
+                                "
                                 @update:removed="
                                     (val) => (form.remove_photo = val)
                                 "
