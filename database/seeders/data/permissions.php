@@ -123,4 +123,7 @@ return [
 
     // Buscador General
     ['name' => 'View',   'slug' => 'general-search.read', 'module' => 'general-search', 'description' => 'Access the Buscador General simple and advanced search interface'],
+
+    // Turnero Digital
+    ['name' => 'View',   'slug' => 'digital-queue.read', 'module' => 'digital-queue', 'description' => 'View and operate the Turnero Digital queue and calling board'],
 ];

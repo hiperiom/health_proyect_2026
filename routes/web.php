@@ -5,6 +5,7 @@ use App\Http\Controllers\AssistanceStaff\AssistanceStaffController;
 use App\Http\Controllers\AuditLogs\AuditLogController;
 use App\Http\Controllers\ConsultingRooms\ConsultingRoomsController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DigitalQueue\DigitalQueueController;
 use App\Http\Controllers\DoctorDirectory\DoctorDirectoryController;
 use App\Http\Controllers\Doctors\DoctorsController;
 use App\Http\Controllers\GeneralSearch\GeneralSearchController;
@@ -226,6 +227,13 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleA
     ->name('general-search.')
     ->group(function () {
         Route::get('/', [GeneralSearchController::class, 'index'])->name('index');
+    });
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('digital-queue')
+    ->name('digital-queue.')
+    ->group(function () {
+        Route::get('/', [DigitalQueueController::class, 'index'])->name('index');
     });
 
 Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])

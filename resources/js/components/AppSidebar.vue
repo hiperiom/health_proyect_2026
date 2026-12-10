@@ -21,6 +21,7 @@ import {
     Search,
     Shield,
     Stethoscope,
+    Ticket,
     UserCheck,
     Users,
 } from '@lucide/vue';
@@ -142,6 +143,7 @@ const MODULE_ICON_MAP: Record<string, Component> = {
     'patient-dashboard': LayoutGrid,
     'medical-consultation': ClipboardCheck,
     'general-search': Search,
+    'digital-queue': Ticket,
     'appointment-organizer': CalendarDays,
     'consulting-rooms': Building2,
     'hospital-rooms': BedDouble,
@@ -185,11 +187,13 @@ const mainNavItems = computed<NavItem[]>(() => {
     );
     const hasGeneralSearchModule =
         visibleModules.value.includes('general-search');
+    const hasDigitalQueueModule =
+        visibleModules.value.includes('digital-queue');
 
     for (const moduleName of visibleModules.value) {
         // "states", "municipalities" y "parishes" se agrupan bajo "Ubicación Geográfica".
         // "doctors", "nurses" y "assistance-staff" se agrupan bajo "Equipo de salud".
-        // "doctor-directory", "patient-tracking", "preconsultation-triage", "patient-evolution", "interactive-anatomy", "waiting-room", "patient-dashboard", "medical-consultation" y "general-search" se agrupan bajo "Vistas de Usuario".
+        // "doctor-directory", "patient-tracking", "preconsultation-triage", "patient-evolution", "interactive-anatomy", "waiting-room", "patient-dashboard", "medical-consultation", "general-search" y "digital-queue" se agrupan bajo "Vistas de Usuario".
         if (
             moduleName === 'states' ||
             moduleName === 'municipalities' ||
@@ -205,7 +209,8 @@ const mainNavItems = computed<NavItem[]>(() => {
             moduleName === 'waiting-room' ||
             moduleName === 'patient-dashboard' ||
             moduleName === 'medical-consultation' ||
-            moduleName === 'general-search'
+            moduleName === 'general-search' ||
+            moduleName === 'digital-queue'
         ) {
             continue;
         }
@@ -226,7 +231,8 @@ const mainNavItems = computed<NavItem[]>(() => {
         hasWaitingRoomModule ||
         hasPatientDashboardModule ||
         hasMedicalConsultationModule ||
-        hasGeneralSearchModule
+        hasGeneralSearchModule ||
+        hasDigitalQueueModule
     ) {
         const userViewItems: NavItem[] = [];
 
@@ -299,6 +305,14 @@ const mainNavItems = computed<NavItem[]>(() => {
                 title: moduleTitle('general-search'),
                 href: '/general-search',
                 icon: Search,
+            });
+        }
+
+        if (hasDigitalQueueModule) {
+            userViewItems.push({
+                title: moduleTitle('digital-queue'),
+                href: '/digital-queue',
+                icon: Ticket,
             });
         }
 

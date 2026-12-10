@@ -69,6 +69,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('viewPatientDashboard', fn (User $user): bool => in_array('patient-dashboard.read', $user->permissionSlugs(), true));
         Gate::define('viewMedicalConsultation', fn (User $user): bool => in_array('medical-consultation.read', $user->permissionSlugs(), true));
         Gate::define('viewGeneralSearch', fn (User $user): bool => in_array('general-search.read', $user->permissionSlugs(), true));
+        Gate::define('viewDigitalQueue', fn (User $user): bool => in_array('digital-queue.read', $user->permissionSlugs(), true));
 
         $this->commands([
             MakeCrudCommand::class,

@@ -24,3 +24,4 @@ export * from './waiting_room';
 export * from './patient_dashboard';
 export * from './medical_consultation';
 export * from './general_search';
+export * from './digital_queue';

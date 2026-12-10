@@ -35,4 +35,5 @@ return [
     ['name' => 'patient-dashboard', 'display_name' => 'Dashboard Pacientes', 'type' => 'consulta', 'description' => 'Panel principal para pacientes con resumen de citas, resultados, adherencia, calendario interactivo y perfil.'],
     ['name' => 'medical-consultation', 'display_name' => 'Consulta Médica', 'type' => 'registro', 'description' => 'Registro de consulta médica actual con signos vitales, diagnósticos CIE-11, plan terapéutico y comparación en pantalla dividida con el historial clínico.'],
     ['name' => 'general-search', 'display_name' => 'Buscador General', 'type' => 'busqueda', 'description' => 'Buscador global con modo simple y avanzado para pacientes, doctores, exámenes, citas y áreas clínicas.'],
+    ['name' => 'digital-queue', 'display_name' => 'Turnero Digital', 'type' => 'consulta', 'description' => 'Turnero digital clínico para llamado de pacientes por servicio, gestión de cola en tiempo real y pantalla de sala en modo pantalla completa.'],
 ];
