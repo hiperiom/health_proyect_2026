@@ -27,6 +27,9 @@ services:
       REDIS_CLIENT: phpredis
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      ICD11_DRIVER: ${ICD11_DRIVER:-auto}
+      ICD11_DOCKER_URL: ${ICD11_DOCKER_URL:-http://icd11-api}
+      ICD11_RELEASE: ${ICD11_RELEASE:-2025-01}
     depends_on:
       postgres:
         condition: service_healthy
@@ -64,6 +67,9 @@ services:
       REDIS_CLIENT: phpredis
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      ICD11_DRIVER: ${ICD11_DRIVER:-auto}
+      ICD11_DOCKER_URL: ${ICD11_DOCKER_URL:-http://icd11-api}
+      ICD11_RELEASE: ${ICD11_RELEASE:-2025-01}
     depends_on:
       postgres:
         condition: service_healthy
@@ -140,6 +146,21 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+    networks:
+      - medicalapp_net
+
+  icd11-api:
+    image: whoicd/icd-api:latest
+    container_name: medicalapp_icd11
+    profiles:
+      - icd11
+    restart: unless-stopped
+    ports:
+      - "${ICD11_PORT:-8090}:80"
+    environment:
+      include: ${ICD11_INCLUDE:-2025-01_es}
+      acceptLicense: "true"
+      saveAnalytics: "false"
     networks:
       - medicalapp_net
 

@@ -1,0 +1,133 @@
+<?php
+
+namespace App\Services\Ambulatory;
+
+use App\Contracts\AmbulatoryServiceInterface;
+use App\Models\Ambulatory;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+
+class AmbulatoryService implements AmbulatoryServiceInterface
+{
+    private const IMAGE_DIRECTORY = 'ambulatories';
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return LengthAwarePaginator<int, Ambulatory>
+     */
+    public function getList(array $filters): LengthAwarePaginator
+    {
+        $query = Ambulatory::query()->with('healthCenter:id,name');
+
+        if (! empty($filters['search'])) {
+            $search = trim((string) $filters['search']);
+            $query->where(function ($builder) use ($search): void {
+                $builder
+                    ->where('name', 'like', "%{$search}%")
+                    ->orWhere('description', 'like', "%{$search}%")
+                    ->orWhere('google_maps_url', 'like', "%{$search}%")
+                    ->orWhereHas('healthCenter', fn ($q) => $q->where('name', 'like', "%{$search}%"));
+            });
+        }
+
+        $status = (string) ($filters['status'] ?? 'all');
+        if ($status === 'active') {
+            $query->where('is_active', true);
+        } elseif ($status === 'inactive') {
+            $query->where('is_active', false);
+        }
+
+        $healthCenterFilter = (string) ($filters['health_center_id'] ?? 'all');
+        if ($healthCenterFilter === 'none') {
+            $query->whereNull('health_center_id');
+        } elseif ($healthCenterFilter !== '' && $healthCenterFilter !== 'all' && is_numeric($healthCenterFilter)) {
+            $query->where('health_center_id', (int) $healthCenterFilter);
+        }
+
+        $perPage = (int) ($filters['per_page'] ?? 10);
+        if (! in_array($perPage, [10, 25, 50, 100], true)) {
+            $perPage = 10;
+        }
+
+        return $query
+            ->orderByDesc('is_active')
+            ->orderBy('name')
+            ->paginate($perPage)
+            ->withQueryString();
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function store(array $data, ?UploadedFile $image = null): Ambulatory
+    {
+        return DB::transaction(function () use ($data, $image): Ambulatory {
+            return Ambulatory::query()->create([
+                'health_center_id' => $data['health_center_id'] ?? null,
+                'name' => $data['name'],
+                'description' => $data['description'] ?? null,
+                'google_maps_url' => $data['google_maps_url'] ?? null,
+                'is_active' => (bool) ($data['is_active'] ?? true),
+                'image' => $image !== null
+                    ? $image->store(self::IMAGE_DIRECTORY, 'public')
+                    : null,
+            ]);
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function update(
+        Ambulatory $item,
+        array $data,
+        ?UploadedFile $image = null,
+        bool $removeImage = false,
+    ): Ambulatory {
+        return DB::transaction(function () use ($item, $data, $image, $removeImage): Ambulatory {
+            $previousImage = $item->image;
+            $nextImage = $previousImage;
+
+            if ($image !== null) {
+                $nextImage = $image->store(self::IMAGE_DIRECTORY, 'public');
+            } elseif ($removeImage) {
+                $nextImage = null;
+            }
+
+            $item->update([
+                'health_center_id' => array_key_exists('health_center_id', $data)
+                    ? $data['health_center_id']
+                    : $item->health_center_id,
+                'name' => $data['name'],
+                'description' => $data['description'] ?? null,
+                'google_maps_url' => $data['google_maps_url'] ?? null,
+                'is_active' => (bool) ($data['is_active'] ?? $item->is_active),
+                'image' => $nextImage,
+            ]);
+
+            if ($previousImage !== null && $previousImage !== $nextImage && ! str_starts_with($previousImage, 'http')) {
+                Storage::disk('public')->delete($previousImage);
+            }
+
+            return $item->refresh();
+        });
+    }
+
+    public function toggleActive(Ambulatory $item): Ambulatory
+    {
+        return DB::transaction(function () use ($item): Ambulatory {
+            $item->update([
+                'is_active' => ! $item->is_active,
+            ]);
+
+            return $item->refresh();
+        });
+    }
+
+    public function destroy(Ambulatory $item): bool
+    {
+        return DB::transaction(fn (): bool => (bool) $item->delete());
+    }
+}

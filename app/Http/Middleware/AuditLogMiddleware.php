@@ -24,7 +24,7 @@ class AuditLogMiddleware
                 'path' => $request->path(),
                 'query' => $request->query(),
                 'body' => $this->sanitizeRequestData(
-                    $request->except(['password', 'password_confirmation'])
+                    $request->except(['password', 'password_confirmation', 'token', 'openvidu_token'])
                 ),
             ],
             'ip_address' => $request->ip(),

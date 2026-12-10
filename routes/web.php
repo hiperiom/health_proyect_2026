@@ -1,33 +1,50 @@
 <?php
 
+use App\Http\Controllers\AdminDashboard\AdminDashboardController;
+use App\Http\Controllers\Ambulatories\AmbulatoriesController;
 use App\Http\Controllers\AppointmentOrganizer\AppointmentOrganizerController;
+use App\Http\Controllers\AssistanceDashboard\AssistanceDashboardController;
 use App\Http\Controllers\AssistanceStaff\AssistanceStaffController;
 use App\Http\Controllers\AuditLogs\AuditLogController;
+use App\Http\Controllers\ClinicalTimeline\ClinicalTimelineController;
 use App\Http\Controllers\ConsultingRooms\ConsultingRoomsController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DentalDashboard\DentalDashboardController;
 use App\Http\Controllers\DigitalQueue\DigitalQueueController;
+use App\Http\Controllers\DoctorDashboard\DoctorDashboardController;
 use App\Http\Controllers\DoctorDirectory\DoctorDirectoryController;
 use App\Http\Controllers\Doctors\DoctorsController;
 use App\Http\Controllers\GeneralSearch\GeneralSearchController;
+use App\Http\Controllers\HealthCenters\HealthCentersController;
+use App\Http\Controllers\HomeCare\HomeCareController;
 use App\Http\Controllers\HospitalRooms\HospitalRoomsController;
+use App\Http\Controllers\Icd11\Icd11Controller;
 use App\Http\Controllers\InteractiveAnatomy\InteractiveAnatomyController;
 use App\Http\Controllers\LocaleController;
 use App\Http\Controllers\MedicalConsultation\MedicalConsultationController;
+use App\Http\Controllers\MedicalRecords\MedicalRecordsController;
 use App\Http\Controllers\MedicalSpecialties\MedicalSpecialtiesController;
 use App\Http\Controllers\Modules\ModuleController;
 use App\Http\Controllers\Municipalities\MunicipalitiesController;
+use App\Http\Controllers\NewAppointment\NewAppointmentController;
+use App\Http\Controllers\NurseDashboard\NurseDashboardController;
 use App\Http\Controllers\Nurses\NursesController;
+use App\Http\Controllers\NursingCare\NursingCareController;
 use App\Http\Controllers\Parishes\ParishesController;
 use App\Http\Controllers\PatientDashboard\PatientDashboardController;
 use App\Http\Controllers\PatientEvolution\PatientEvolutionController;
 use App\Http\Controllers\PatientTracking\PatientTrackingController;
 use App\Http\Controllers\Permissions\PermissionController;
+use App\Http\Controllers\PlaceholderModuleController;
 use App\Http\Controllers\PreconsultationTriage\PreconsultationTriageController;
 use App\Http\Controllers\Roles\RoleController;
 use App\Http\Controllers\RoleSelectionController;
+use App\Http\Controllers\StaffShifts\StaffShiftController;
 use App\Http\Controllers\States\StatesController;
 use App\Http\Controllers\SwitchRoleController;
+use App\Http\Controllers\Telemedicine\TelemedicineController;
 use App\Http\Controllers\Users\UserController;
+use App\Http\Controllers\VeterinaryDashboard\VeterinaryDashboardController;
 use App\Http\Controllers\WaitingRoom\WaitingRoomController;
 use App\Http\Middleware\EnsureModuleAccess;
 use App\Http\Middleware\EnsureRoleSelection;
@@ -39,6 +56,17 @@ Route::redirect('/', '/login')->name('home');
 // outside the `auth` group so the user can change the language on
 // the login screen (before being authenticated).
 Route::patch('/locale', [LocaleController::class, 'update'])->name('locale.update');
+
+// Public guest / patient invitation room for Telemedicine video consultations.
+// Secured by a 48-char random cryptographic invite_token so patients or invited
+// guests can join in a separate browser tab without colliding with the doctor's session.
+Route::middleware(['throttle:60,1'])
+    ->prefix('telemedicine/join')
+    ->name('telemedicine.guest.')
+    ->group(function () {
+        Route::get('/{inviteToken}', [TelemedicineController::class, 'showGuestRoom'])->name('join');
+        Route::post('/{inviteToken}/token', [TelemedicineController::class, 'generateGuestToken'])->name('token');
+    });
 
 Route::middleware(['auth', 'verified', EnsureRoleSelection::class])->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');
@@ -216,6 +244,48 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleA
     });
 
 Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('doctor-dashboard')
+    ->name('doctor-dashboard.')
+    ->group(function () {
+        Route::get('/', [DoctorDashboardController::class, 'index'])->name('index');
+    });
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('nurse-dashboard')
+    ->name('nurse-dashboard.')
+    ->group(function () {
+        Route::get('/', [NurseDashboardController::class, 'index'])->name('index');
+    });
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('admin-dashboard')
+    ->name('admin-dashboard.')
+    ->group(function () {
+        Route::get('/', [AdminDashboardController::class, 'index'])->name('index');
+    });
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('assistance-dashboard')
+    ->name('assistance-dashboard.')
+    ->group(function () {
+        Route::get('/', [AssistanceDashboardController::class, 'index'])->name('index');
+    });
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('veterinary-dashboard')
+    ->name('veterinary-dashboard.')
+    ->group(function () {
+        Route::get('/', [VeterinaryDashboardController::class, 'index'])->name('index');
+    });
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('dental-dashboard')
+    ->name('dental-dashboard.')
+    ->group(function () {
+        Route::get('/', [DentalDashboardController::class, 'index'])->name('index');
+    });
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
     ->prefix('medical-consultation')
     ->name('medical-consultation.')
     ->group(function () {
@@ -234,6 +304,73 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleA
     ->name('digital-queue.')
     ->group(function () {
         Route::get('/', [DigitalQueueController::class, 'index'])->name('index');
+    });
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('home-care')
+    ->name('home-care.')
+    ->group(function () {
+        Route::get('/', [HomeCareController::class, 'index'])->name('index');
+    });
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('telemedicine')
+    ->name('telemedicine.')
+    ->group(function () {
+        Route::get('/', [TelemedicineController::class, 'index'])->name('index');
+        Route::post('/{telemedicineSession}/token', [TelemedicineController::class, 'generateToken'])->name('token');
+        Route::patch('/{telemedicineSession}/notes', [TelemedicineController::class, 'saveClinicalNotes'])->name('notes.update');
+        Route::post('/{telemedicineSession}/prescriptions', [TelemedicineController::class, 'storePrescription'])->name('prescriptions.store');
+        Route::delete('/{telemedicineSession}/prescriptions/{prescriptionId}', [TelemedicineController::class, 'destroyPrescription'])->name('prescriptions.destroy');
+        Route::post('/{telemedicineSession}/lab-orders', [TelemedicineController::class, 'storeLabOrder'])->name('lab-orders.store');
+        Route::delete('/{telemedicineSession}/lab-orders/{orderId}', [TelemedicineController::class, 'destroyLabOrder'])->name('lab-orders.destroy');
+        Route::post('/{telemedicineSession}/certificates', [TelemedicineController::class, 'storeCertificate'])->name('certificates.store');
+        Route::delete('/{telemedicineSession}/certificates/{certificateId}', [TelemedicineController::class, 'destroyCertificate'])->name('certificates.destroy');
+        Route::post('/{telemedicineSession}/end', [TelemedicineController::class, 'endConsultation'])->name('end');
+        Route::post('/{telemedicineSession}/reopen', [TelemedicineController::class, 'reopenConsultation'])->name('reopen');
+    });
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('new-appointment')
+    ->name('new-appointment.')
+    ->group(function () {
+        Route::get('/', [NewAppointmentController::class, 'index'])->name('index');
+        Route::post('/', [NewAppointmentController::class, 'store'])->name('store');
+    });
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('staff-shifts')
+    ->name('staff-shifts.')
+    ->group(function () {
+        Route::get('/', [StaffShiftController::class, 'index'])->name('index');
+        Route::post('/', [StaffShiftController::class, 'store'])->name('store');
+        Route::patch('/{staffShift}', [StaffShiftController::class, 'update'])->name('update');
+        Route::patch('/{staffShift}/status', [StaffShiftController::class, 'updateStatus'])->name('status');
+        Route::post('/{staffShift}/handover', [StaffShiftController::class, 'handover'])->name('handover');
+        Route::delete('/{staffShift}', [StaffShiftController::class, 'destroy'])->name('destroy');
+    });
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('nursing-care')
+    ->name('nursing-care.')
+    ->group(function () {
+        Route::get('/', [NursingCareController::class, 'index'])->name('index');
+        Route::post('/', [NursingCareController::class, 'store'])->name('store');
+        Route::patch('/{nursingCareRecord}/toggle-task', [NursingCareController::class, 'toggleTask'])->name('toggle-task');
+        Route::patch('/{nursingCareRecord}/vitals', [NursingCareController::class, 'updateVitals'])->name('vitals');
+        Route::post('/{nursingCareRecord}/medications', [NursingCareController::class, 'administerMedication'])->name('medications');
+        Route::post('/{nursingCareRecord}/evolution', [NursingCareController::class, 'storeEvolution'])->name('evolution');
+        Route::patch('/alerts/{nursingAlert}/resolve', [NursingCareController::class, 'resolveAlert'])->name('alerts.resolve');
+        Route::post('/inventory/restock', [NursingCareController::class, 'requestInventoryRestock'])->name('inventory.restock');
+        Route::delete('/{nursingCareRecord}', [NursingCareController::class, 'destroy'])->name('destroy');
+    });
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('new-appointment')
+    ->name('new-appointment.')
+    ->group(function () {
+        Route::get('/', [NewAppointmentController::class, 'index'])->name('index');
+        Route::post('/', [NewAppointmentController::class, 'store'])->name('store');
     });
 
 Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
@@ -261,6 +398,68 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleA
         Route::patch('/{item}', [ConsultingRoomsController::class, 'update'])->name('update');
         Route::patch('/{item}/toggle-active', [ConsultingRoomsController::class, 'toggleActive'])->name('toggleActive');
         Route::delete('/{item}', [ConsultingRoomsController::class, 'destroy'])->name('destroy');
+    });
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('health-centers')
+    ->name('health-centers.')
+    ->group(function () {
+        Route::get('/', [HealthCentersController::class, 'index'])->name('index');
+        Route::post('/', [HealthCentersController::class, 'store'])->name('store');
+        Route::get('/{item}/edit', [HealthCentersController::class, 'edit'])->name('edit');
+        Route::patch('/{item}', [HealthCentersController::class, 'update'])->name('update');
+        Route::patch('/{item}/toggle-active', [HealthCentersController::class, 'toggleActive'])->name('toggleActive');
+        Route::delete('/{item}', [HealthCentersController::class, 'destroy'])->name('destroy');
+    });
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('ambulatories')
+    ->name('ambulatories.')
+    ->group(function () {
+        Route::get('/', [AmbulatoriesController::class, 'index'])->name('index');
+        Route::post('/', [AmbulatoriesController::class, 'store'])->name('store');
+        Route::get('/{item}/edit', [AmbulatoriesController::class, 'edit'])->name('edit');
+        Route::patch('/{item}', [AmbulatoriesController::class, 'update'])->name('update');
+        Route::patch('/{item}/toggle-active', [AmbulatoriesController::class, 'toggleActive'])->name('toggleActive');
+        Route::delete('/{item}', [AmbulatoriesController::class, 'destroy'])->name('destroy');
+    });
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class])
+    ->get('/icd11/suggest', [Icd11Controller::class, 'suggest'])
+    ->name('icd11.suggest');
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('icd11')
+    ->name('icd11.')
+    ->group(function () {
+        Route::get('/', [Icd11Controller::class, 'index'])->name('index');
+        Route::post('/import', [Icd11Controller::class, 'import'])->name('import');
+        Route::get('/{code}', [Icd11Controller::class, 'show'])
+            ->where('code', '[A-Za-z0-9.\-]+')
+            ->name('show');
+    });
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('clinical-timeline')
+    ->name('clinical-timeline.')
+    ->group(function () {
+        Route::get('/', [ClinicalTimelineController::class, 'index'])->name('index');
+    });
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('medical-records')
+    ->name('medical-records.')
+    ->group(function () {
+        Route::get('/', [MedicalRecordsController::class, 'index'])->name('index');
+        Route::get('/lookup-patient', [MedicalRecordsController::class, 'lookupPatient'])->name('lookup-patient');
+        Route::post('/', [MedicalRecordsController::class, 'store'])->name('store');
+        Route::get('/{medicalRecord}', [MedicalRecordsController::class, 'show'])->name('show');
+        Route::patch('/{medicalRecord}', [MedicalRecordsController::class, 'update'])->name('update');
+        Route::delete('/{medicalRecord}', [MedicalRecordsController::class, 'destroy'])->name('destroy');
+        Route::post('/{medicalRecord}/episodes', [MedicalRecordsController::class, 'storeEpisode'])->name('episodes.store');
+        Route::patch('/{medicalRecord}/episodes/{episode}/status', [MedicalRecordsController::class, 'updateEpisodeStatus'])->name('episodes.status');
+        Route::post('/{medicalRecord}/activities', [MedicalRecordsController::class, 'storeActivity'])->name('activities.store');
+        Route::post('/{medicalRecord}/episodes/{episode}/specialist-referral', [MedicalRecordsController::class, 'storeSpecialistReferral'])->name('episodes.specialist-referral');
     });
 
 Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
@@ -292,4 +491,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::patch('municipalities/{item}', [MunicipalitiesController::class, 'update'])->name('municipalities.update');
     Route::patch('municipalities/{item}/toggle-active', [MunicipalitiesController::class, 'toggleActive'])->name('municipalities.toggleActive');
     Route::delete('municipalities/{item}', [MunicipalitiesController::class, 'destroy'])->name('municipalities.destroy');
+});
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class])->group(function () {
+    foreach (PlaceholderModuleController::MODULES as $slug => $meta) {
+        Route::get('/'.$slug, PlaceholderModuleController::class)
+            ->defaults('placeholderSlug', $slug)
+            ->name($slug.'.index');
+    }
 });

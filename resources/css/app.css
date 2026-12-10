@@ -72,6 +72,7 @@
 }
 
 :root {
+    color-scheme: light;
     --background: hsl(210 33% 97%);
     --foreground: hsl(222 47% 11%);
     --card: hsl(0 0% 100%);
@@ -114,6 +115,7 @@
 }
 
 .dark {
+    color-scheme: dark;
     --background: hsl(222 47% 11%);
     --foreground: hsl(210 40% 98%);
     --card: hsl(217 33% 16%);

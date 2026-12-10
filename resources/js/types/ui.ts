@@ -18,5 +18,6 @@ export interface NavItem {
     href?: string;
     icon?: any;
     isActive?: boolean;
-    items?: NavItem[]; // <- Agrega esta línea si no existía
+    unavailable?: boolean;
+    items?: NavItem[];
 }

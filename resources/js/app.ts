@@ -22,6 +22,8 @@ createInertiaApp({
         switch (true) {
             case name === 'Welcome':
                 return null;
+            case name === 'telemedicine/GuestJoin':
+                return null;
             case name === 'Dashboard':
                 return DashboardLayout;
             case name === 'errors/ErrorPage':

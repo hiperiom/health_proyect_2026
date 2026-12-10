@@ -171,6 +171,171 @@ PGADMIN_DEFAULT_PASSWORD=admin1234
 # Caché y sesiones en Redis
 DOCKER_CACHE_STORE=redis
 DOCKER_SESSION_DRIVER=redis
+
+# OpenVidu — Videollamadas clínicas (opcional; sin configurar usa vista previa WebRTC local)
+OPENVIDU_URL=
+OPENVIDU_SECRET=
+OPENVIDU_VERIFY_SSL=true
+OPENVIDU_TIMEOUT=8
+```
+
+---
+
+## Módulo de Videollamada (Telemedicina con OpenVidu)
+
+MedicalApp incluye un módulo completo de **Telemedicina** (`/telemedicine`) construido alrededor del componente [`TelemedicineVideoStage.vue`](./resources/js/components/telemedicine/TelemedicineVideoStage.vue), el cliente WebRTC/WebSocket [`openviduClient.ts`](./resources/js/lib/openviduClient.ts) y el servicio backend [`OpenViduService.php`](./app/Services/Telemedicine/OpenViduService.php).
+
+### Modos de Operación
+
+El componente funciona en **dos modos automáticos** sin necesidad de compilaciones separadas:
+
+1. **Modo OpenVidu Server (`mode: "openvidu"`):** cuando `OPENVIDU_URL` y `OPENVIDU_SECRET` están configurados en `.env`, Laravel crea o reutiliza la sala vía REST (`POST /openvidu/api/sessions`), genera un token WebRTC seguro por participante (`POST /openvidu/api/sessions/{sessionId}/connection`) con autenticación Basic (`OPENVIDUAPP`) y el cliente Vue abre el canal de señalización WebSocket (`wss://`) con latidos (`ping`) cada 5 segundos.
+2. **Modo Vista Previa WebRTC Local (`mode: "local_preview"`):** si las variables `OPENVIDU_*` no están configuradas o el servidor OpenVidu no responde, el componente degrada automáticamente a vista previa local (`getUserMedia` / `getDisplayMedia`) manteniendo 100% operativo el panel clínico en tiempo real.
+
+### Arquitectura de Archivos
+
+| Capa | Archivo | Responsabilidad |
+| --- | --- | --- |
+| Configuración | [`config/services.php`](./config/services.php) | Lee `OPENVIDU_URL`, `OPENVIDU_SECRET`, `OPENVIDU_VERIFY_SSL` y `OPENVIDU_TIMEOUT` |
+| Backend OpenVidu | [`app/Services/Telemedicine/OpenViduService.php`](./app/Services/Telemedicine/OpenViduService.php) | Crea salas, emite tokens WebRTC y cierra sesiones en OpenVidu Server |
+| Backend Clínico | [`app/Services/Telemedicine/TelemedicineService.php`](./app/Services/Telemedicine/TelemedicineService.php) | Gestiona sesiones, notas evolutivas, récipes, órdenes de laboratorio y constancias |
+| Controlador | [`app/Http/Controllers/Telemedicine/TelemedicineController.php`](./app/Http/Controllers/Telemedicine/TelemedicineController.php) | Expone la vista Inertia y endpoints JSON CSRF-protegidos sin recargar el video |
+| Autorización | [`app/Policies/TelemedicineSessionPolicy.php`](./app/Policies/TelemedicineSessionPolicy.php) | Restringe acceso por rol activo (`telemedicine.read` / `telemedicine.create`) y participación |
+| Cliente WebRTC | [`resources/js/lib/openviduClient.ts`](./resources/js/lib/openviduClient.ts) | Wrapper `fetch` con CSRF, captura de cámara/micrófono/pantalla, manejo de errores y señalización WS |
+| Escenario de Video | [`resources/js/components/telemedicine/TelemedicineVideoStage.vue`](./resources/js/components/telemedicine/TelemedicineVideoStage.vue) | Controles de llamada, PiP, compartir pantalla, temporizador y cierre de sesión |
+| Panel Clínico | [`resources/js/components/telemedicine/TelemedicineClinicalPanel.vue`](./resources/js/components/telemedicine/TelemedicineClinicalPanel.vue) | Pestañas en vivo: Historia/Evolución, Récipes, Laboratorio y Constancias |
+| Vista Principal | [`resources/js/pages/telemedicine/Index.vue`](./resources/js/pages/telemedicine/Index.vue) | Orquesta selector de consulta, escenario de video, panel lateral y vista previa de documentos |
+
+### 1. Configuración de OpenVidu
+
+Agrega las siguientes variables a tu archivo `.env`:
+
+```env
+# URL base del servidor OpenVidu (sin barra final)
+OPENVIDU_URL=https://openvidu.tudominio.com:4443
+OPENVIDU_SECRET=TU_SECRETO_OPENVIDU
+
+# true en producción con certificado válido; false solo en desarrollo local autofirmado
+OPENVIDU_VERIFY_SSL=true
+
+# Timeout HTTP en segundos para peticiones REST hacia OpenVidu (mínimo interno: 2)
+OPENVIDU_TIMEOUT=8
+```
+
+#### Levantar OpenVidu rápidamente en local para pruebas (Docker)
+
+Si deseas probar la señalización real en desarrollo local con `openvidu-dev`:
+
+```bash
+docker run -d --name medicalapp_openvidu -p 4443:4443 \
+  -e OPENVIDU_SECRET=MY_SECRET \
+  openvidu/openvidu-dev:2.30.0
+```
+
+Luego configura `.env` apuntando desde el contenedor `medicalapp_app` al host local:
+
+```env
+OPENVIDU_URL=http://host.docker.internal:4443
+OPENVIDU_SECRET=MY_SECRET
+OPENVIDU_VERIFY_SSL=false
+OPENVIDU_TIMEOUT=8
+```
+
+Aplica los cambios limpiando la caché de configuración de Laravel y reiniciando PHP-FPM:
+
+```bash
+docker exec medicalapp_app php artisan optimize:clear
+docker exec medicalapp_app php artisan optimize
+docker compose restart app
+```
+
+> **Requisito HTTPS en navegadores:** Las APIs `navigator.mediaDevices.getUserMedia` y `getDisplayMedia` requieren un contexto seguro (**HTTPS**). Solo funcionan sobre HTTP en `localhost` o `127.0.0.1`. En servidores remotos o red LAN debes publicar MedicalApp detrás de HTTPS con un certificado válido.
+
+### 2. Migración, Roles y Permisos
+
+La migración [`2026_12_10_014000_create_telemedicine_sessions_table.php`](./database/migrations/2026_12_10_014000_create_telemedicine_sessions_table.php) crea la tabla `telemedicine_sessions`, registra el módulo `telemedicine` (tipo `registro`), crea los permisos `telemedicine.read` y `telemedicine.create` y siembra una sesión demo (`TLM-2026-001`) cuando existen los usuarios `doctor@test.com` y `paciente@test.com`.
+
+```bash
+docker exec -it medicalapp_app php artisan migrate
+```
+
+| Rol activo | Permisos asignados | Capacidades en `/telemedicine` |
+| --- | --- | --- |
+| `superusuario` | `telemedicine.read`, `telemedicine.create` | Acceso total a sesiones, videollamada, edición clínica y cierre |
+| `administrador` | `telemedicine.read`, `telemedicine.create` | Acceso a sesiones asignadas y permisos de registro |
+| `doctor` | `telemedicine.read`, `telemedicine.create` | Unirse a sus consultas asignadas, documentar notas, emitir récipes/órdenes/constancias y finalizar la consulta |
+| `paciente` | `telemedicine.read` | Ver y unirse únicamente a sus propias videoconsultas asignadas (solo lectura en el panel clínico) |
+
+> Por seguridad, [`AuditLogMiddleware.php`](./app/Http/Middleware/AuditLogMiddleware.php) excluye automáticamente los campos `token` y `openvidu_token` de los registros de auditoría.
+
+### 3. Cómo Usar el Módulo de Videollamada
+
+1. Inicia sesión en MedicalApp (por ejemplo como `doctor@test.com`, `paciente@test.com` o `superusuario@test.com`) y abre **Vistas de Usuario → Telemedicina** (`/telemedicine`).
+2. Si tienes más de una sesión asignada, elige la consulta en el selector superior.
+3. Al ingresar a una sesión activa o programada, `TelemedicineVideoStage` solicita acceso a cámara (`1280×720`) y micrófono con cancelación de eco/ruido, pide el token a `POST /telemedicine/{session}/token` y arranca el temporizador de llamada.
+4. **Controles disponibles en la barra de video:**
+   - **Micrófono / Cámara:** silenciar audio o apagar video sin desconectar la sesión.
+   - **Compartir pantalla:** captura pantalla o ventana mediante `getDisplayMedia` (ideal para mostrar estudios o imágenes clínicas).
+   - **Miniatura PiP:** permite minimizar o restaurar la vista previa local.
+   - **Panel clínico lateral:** botón para mostrar/ocultar el panel sin interrumpir el flujo de video.
+   - **Modo sin cámara / Reintentar dispositivos:** si el navegador bloquea el permiso o no hay cámara conectada, puedes continuar en modo solo audio o sin cámara manteniendo el panel clínico 100% operativo.
+   - **Finalizar consulta:** solicita confirmación, libera las pistas locales, cierra la sala en OpenVidu (`DELETE /openvidu/api/sessions/{sessionId}`) y marca la sesión como `completed`.
+5. **Documentación en tiempo real sin cortar la llamada:** todas las acciones del panel lateral (guardar notas evolutivas, emitir/eliminar récipes, órdenes de laboratorio y constancias/reposos con vista previa imprimible) usan `telemedicineJsonRequest` (`fetch` JSON con CSRF), evitando navegaciones Inertia o recargas que interrumpan el `MediaStream`.
+
+### 4. Reutilización del Componente `TelemedicineVideoStage.vue`
+
+Si necesitas incrustar el escenario de videollamada en otra vista Vue 3 de MedicalApp:
+
+```vue
+<script setup lang="ts">
+import { ref } from 'vue';
+import TelemedicineVideoStage from '@/components/telemedicine/TelemedicineVideoStage.vue';
+import type { TelemedicineSessionDto } from '@/types/telemedicine';
+
+defineProps<{ session: TelemedicineSessionDto }>();
+const panelOpen = ref(true);
+</script>
+
+<template>
+    <TelemedicineVideoStage
+        :session="session"
+        :panel-open="panelOpen"
+        @toggle-panel="panelOpen = !panelOpen"
+        @session-ended="(payload) => console.log('Finalizada:', payload)"
+        @notify="({ title, message }) => console.log(title, message)"
+    />
+</template>
+```
+
+| Prop / Evento | Tipo | Descripción |
+| --- | --- | --- |
+| Prop `session` | `TelemedicineSessionDto` | Datos de la consulta (`id`, `code`, `openvidu_session_id`, `status`, `doctor`, `patient`, `can_manage_clinical_data`) |
+| Prop `panelOpen` | `boolean` | Estado visual del botón de alternancia del panel clínico lateral |
+| Evento `toggle-panel` | `[]` | Emitido cuando el usuario abre o colapsa el panel lateral |
+| Evento `session-ended` | `{ status: string; ended_at: string \| null }` | Emitido tras cerrar la consulta desde el diálogo de confirmación |
+| Evento `notify` | `{ title: string; message: string }` | Notificaciones operativas (errores de señalización, pantalla compartida, dispositivos listos) |
+
+### 5. Endpoints del Módulo (`/telemedicine`)
+
+Todas las rutas están protegidas por `auth`, `verified`, `EnsureRoleSelection` y `EnsureModuleAccess`:
+
+| Método | Ruta | Nombre | Propósito |
+| --- | --- | --- | --- |
+| `GET` | `/telemedicine` | `telemedicine.index` | Renderiza la vista Inertia con sesiones accesibles y estado `openviduConfigured` |
+| `POST` | `/telemedicine/{telemedicineSession}/token` | `telemedicine.token` | Emite token WebRTC de OpenVidu (o payload `local_preview`) y pasa la sesión de `scheduled` a `active` |
+| `PATCH` | `/telemedicine/{telemedicineSession}/notes` | `telemedicine.notes.update` | Guarda notas evolutivas clínicas en tiempo real |
+| `POST` | `/telemedicine/{telemedicineSession}/prescriptions` | `telemedicine.prescriptions.store` | Agrega un récipe médico estructurado |
+| `DELETE` | `/telemedicine/{telemedicineSession}/prescriptions/{prescriptionId}` | `telemedicine.prescriptions.destroy` | Elimina un récipe de la sesión |
+| `POST` | `/telemedicine/{telemedicineSession}/lab-orders` | `telemedicine.lab-orders.store` | Crea una orden de laboratorio o imágenes |
+| `DELETE` | `/telemedicine/{telemedicineSession}/lab-orders/{orderId}` | `telemedicine.lab-orders.destroy` | Elimina una orden de laboratorio |
+| `POST` | `/telemedicine/{telemedicineSession}/certificates` | `telemedicine.certificates.store` | Emite una constancia de asistencia o reposo médico |
+| `DELETE` | `/telemedicine/{telemedicineSession}/certificates/{certificateId}` | `telemedicine.certificates.destroy` | Elimina una constancia emitida |
+| `POST` | `/telemedicine/{telemedicineSession}/end` | `telemedicine.end` | Finaliza la consulta y cierra la sala en OpenVidu Server |
+
+### 6. Pruebas del Módulo de Videollamada
+
+```bash
+docker exec -it medicalapp_app php artisan test --compact tests/Feature/Telemedicine/TelemedicineTest.php
 ```
 
 ---
@@ -294,7 +459,13 @@ docker compose up -d pgadmin
 ### 4. Conflictos de puertos (`8080`, `5432`, `5051` o `6379` ocupados)
 Edita `APP_PORT`, `DB_EXTERNAL_PORT`, `PGADMIN_PORT` o `REDIS_EXTERNAL_PORT` en `.env` y vuelve a ejecutar `docker compose up -d`.
 
-### 5. Reinicio completo desde cero (borra base de datos y volúmenes)
+### 5. Problemas con cámara, micrófono o conexión OpenVidu en Telemedicina
+- **`Se requiere conexión segura (HTTPS)` (`SecurityError`):** fuera de `localhost`/`127.0.0.1`, el navegador bloquea cámara y micrófono sobre HTTP. Publica la app mediante HTTPS válido.
+- **`Permiso denegado` (`NotAllowedError`):** habilita Cámara y Micrófono en el icono de candado de la barra de direcciones y pulsa **Reintentar dispositivos**.
+- **`Dispositivo en uso` (`NotReadableError`):** cierra otras pestañas o apps (Zoom, Meet, Teams) que estén usando la cámara/micrófono y reintenta.
+- **OpenVidu cae en `Vista previa local`:** verifica `OPENVIDU_URL` (accesible desde el contenedor `medicalapp_app`), `OPENVIDU_SECRET`, revisa los logs con `docker compose logs -f app` y, si usas certificado autofirmado en desarrollo, establece `OPENVIDU_VERIFY_SSL=false` seguido de `php artisan optimize:clear`.
+
+### 6. Reinicio completo desde cero (borra base de datos y volúmenes)
 > **Advertencia:** Este comando elimina permanentemente los datos de PostgreSQL, Redis, pgAdmin y `vendor_data`.
 
 ```bash

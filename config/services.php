@@ -35,4 +35,23 @@ return [
         ],
     ],
 
+    'openvidu' => [
+        'url' => env('OPENVIDU_URL', ''),
+        'secret' => env('OPENVIDU_SECRET', ''),
+        'verify_ssl' => (bool) env('OPENVIDU_VERIFY_SSL', true),
+        'timeout' => (int) env('OPENVIDU_TIMEOUT', 8),
+    ],
+
+    'icd11' => [
+        'driver' => env('ICD11_DRIVER', 'auto'), // auto | docker | cloud | local
+        'docker_url' => rtrim((string) env('ICD11_DOCKER_URL', 'http://icd11-api'), '/'),
+        'cloud_url' => rtrim((string) env('ICD11_CLOUD_URL', 'https://id.who.int'), '/'),
+        'token_url' => env('ICD11_TOKEN_URL', 'https://icdaccessmanagement.who.int/connect/token'),
+        'client_id' => env('ICD11_CLIENT_ID', ''),
+        'client_secret' => env('ICD11_CLIENT_SECRET', ''),
+        'release' => env('ICD11_RELEASE', '2025-01'),
+        'language' => env('ICD11_LANGUAGE', 'es'),
+        'timeout' => (int) env('ICD11_TIMEOUT', 3),
+    ],
+
 ];

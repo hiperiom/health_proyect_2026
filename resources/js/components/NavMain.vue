@@ -91,7 +91,12 @@ const isSubItemActive = (subHref?: string | null): boolean => {
     if (!href) {
         return false;
     }
-    return currentPath.value === href;
+
+    if (currentPath.value === href) {
+        return true;
+    }
+
+    return href !== '/dashboard' && currentPath.value.startsWith(`${href}/`);
 };
 
 const hasActiveSubItem = (item: NavItem): boolean => {
@@ -103,6 +108,12 @@ const hasActiveSubItem = (item: NavItem): boolean => {
 
 const isParentActive = (item: NavItem): boolean =>
     isItemActive(item) || hasActiveSubItem(item);
+
+const handleUnavailableClick = (): void => {
+    if (typeof window !== 'undefined') {
+        window.alert('No disponible');
+    }
+};
 </script>
 
 <template>
@@ -110,9 +121,9 @@ const isParentActive = (item: NavItem): boolean =>
         <SidebarGroupLabel>Plataforma</SidebarGroupLabel>
         <SidebarMenu>
             <template v-for="item in items" :key="item.title">
-                <!-- Si el elemento tiene subítems, renderizamos un Collapsible -->
+                <!-- Si el elemento tiene subítems (incluso vacío si es grupo padre), renderizamos un Collapsible -->
                 <Collapsible
-                    v-if="item.items && item.items.length > 0"
+                    v-if="Array.isArray(item.items)"
                     as-child
                     :default-open="hasActiveSubItem(item)"
                     class="group/collapsible"
@@ -137,6 +148,25 @@ const isParentActive = (item: NavItem): boolean =>
                                     :key="subItem.title"
                                 >
                                     <SidebarMenuSubButton
+                                        v-if="subItem.unavailable || !subItem.href"
+                                        as-child
+                                        :is-active="false"
+                                    >
+                                        <button
+                                            type="button"
+                                            class="w-full cursor-pointer text-left text-muted-foreground hover:text-foreground"
+                                            @click="handleUnavailableClick"
+                                        >
+                                            <component
+                                                :is="subItem.icon"
+                                                v-if="subItem.icon"
+                                                class="opacity-70"
+                                            />
+                                            <span>{{ subItem.title }}</span>
+                                        </button>
+                                    </SidebarMenuSubButton>
+                                    <SidebarMenuSubButton
+                                        v-else
                                         as-child
                                         :is-active="isSubItemActive(subItem.href)"
                                     >
@@ -145,6 +175,13 @@ const isParentActive = (item: NavItem): boolean =>
                                             <span>{{ subItem.title }}</span>
                                         </Link>
                                     </SidebarMenuSubButton>
+                                </SidebarMenuSubItem>
+                                <SidebarMenuSubItem v-if="item.items.length === 0">
+                                    <span
+                                        class="block px-2 py-1.5 text-xs text-muted-foreground"
+                                    >
+                                        Sin módulos aún
+                                    </span>
                                 </SidebarMenuSubItem>
                             </SidebarMenuSub>
                         </CollapsibleContent>

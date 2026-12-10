@@ -2,28 +2,59 @@
 import { Link, usePage } from '@inertiajs/vue3';
 import {
     Activity,
+    Banknote,
+    BarChart3,
+    Beaker,
+    Bed,
     BedDouble,
     Blocks,
+    BookOpenText,
+    BriefcaseMedical,
+    Building,
     Building2,
+    Calculator,
+    CalendarClock,
     CalendarDays,
+    CalendarPlus,
     ClipboardCheck,
     ClipboardList,
     ClipboardPlus,
-    Eye,
+    CreditCard,
+    Droplets,
+    FileHeart,
     FileText,
+    FlaskConical,
+    GitCommitVertical,
     HeartPulse,
+    Home,
+    Hospital,
     KeyRound,
+    Landmark,
+    LayoutDashboard,
     LayoutGrid,
     Map,
     MapPin,
+    Microscope,
     Monitor,
+    Package,
+    PawPrint,
+    Pill,
+    Receipt,
     Scan,
     Search,
+    Settings,
     Shield,
+    SlidersHorizontal,
+    Smile,
     Stethoscope,
     Ticket,
+    Truck,
     UserCheck,
     Users,
+    Utensils,
+    Video,
+    Wallet,
+    Wrench,
 } from '@lucide/vue';
 import type { Component } from 'vue';
 import { computed } from 'vue';
@@ -41,9 +72,8 @@ import {
     SidebarMenuButton,
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
-import type { RoleModel } from '@/types';
-import type { NavItem } from '@/types';
 import { dashboard } from '@/routes';
+import type { NavItem, RoleModel } from '@/types';
 
 type AuthUser = {
     id: number;
@@ -72,6 +102,18 @@ type PageProps = {
     auth: Auth;
 };
 
+type SidebarEntryDefinition =
+    | { kind: 'dashboard-home'; title: string; icon: Component }
+    | { kind: 'module'; module: string }
+    | { kind: 'stub'; slug: string; title: string; icon: Component };
+
+type SidebarSectionDefinition = {
+    title: string;
+    icon: Component;
+    alwaysShow?: boolean;
+    entries: SidebarEntryDefinition[];
+};
+
 const page = usePage<PageProps>();
 
 const dashboardUrl = computed(() => dashboard().url);
@@ -84,10 +126,6 @@ const moduleDisplayNames = computed<Record<string, string>>(
     () => page.props.auth.moduleDisplayNames ?? {},
 );
 
-/**
- * Build a default human-readable title from a snake/kebab-case
- * module name. Used only as a last-resort fallback.
- */
 const fallbackModuleTitle = (moduleName: string): string =>
     moduleName
         .replace(/[-_]+/g, ' ')
@@ -96,13 +134,6 @@ const fallbackModuleTitle = (moduleName: string): string =>
         .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
         .join(' ');
 
-/**
- * Resolve the display title for a module. The canonical source is the
- * server-provided `moduleDisplayNames` map (sourced from the
- * `modules` table in the database via
- * `App\Http\Middleware\HandleInertiaRequests`). This keeps the
- * sidebar always in sync with the data layer.
- */
 const moduleTitle = (moduleName: string): string => {
     const dbTitle = moduleDisplayNames.value[moduleName];
     if (dbTitle && dbTitle !== '') {
@@ -129,6 +160,9 @@ const MODULE_ICON_MAP: Record<string, Component> = {
     roles: Shield,
     permissions: KeyRound,
     modules: Blocks,
+    states: Map,
+    municipalities: MapPin,
+    parishes: MapPin,
     'audit-logs': ClipboardList,
     'medical-specialties': Stethoscope,
     doctors: UserCheck,
@@ -138,257 +172,517 @@ const MODULE_ICON_MAP: Record<string, Component> = {
     'patient-tracking': Activity,
     'preconsultation-triage': ClipboardPlus,
     'patient-evolution': FileText,
+    'clinical-timeline': GitCommitVertical,
     'interactive-anatomy': Scan,
     'waiting-room': Monitor,
     'patient-dashboard': LayoutGrid,
+    'admin-dashboard': LayoutDashboard,
+    'doctor-dashboard': Stethoscope,
+    'nurse-dashboard': HeartPulse,
+    'assistance-dashboard': ClipboardList,
+    'veterinary-dashboard': PawPrint,
+    'dental-dashboard': Smile,
     'medical-consultation': ClipboardCheck,
     'general-search': Search,
     'digital-queue': Ticket,
+    'home-care': Home,
+    telemedicine: Video,
+    'new-appointment': CalendarPlus,
+    'nursing-care': HeartPulse,
+    'staff-shifts': CalendarClock,
     'appointment-organizer': CalendarDays,
     'consulting-rooms': Building2,
+    'health-centers': Hospital,
+    ambulatories: Building2,
+    'medical-records': FileHeart,
+    icd11: BookOpenText,
     'hospital-rooms': BedDouble,
 };
 
 const moduleIcon = (moduleName: string): Component =>
     MODULE_ICON_MAP[moduleName] ?? FileText;
 
+/**
+ * Taxonomía completa del menú hospitalario (HIS).
+ * Los módulos desarrollados respetan los permisos del rol activo y los módulos
+ * pendientes enlazan a su componente Vue vacío dedicado.
+ */
+const MENU_SECTIONS: SidebarSectionDefinition[] = [
+    {
+        title: 'Dashboard',
+        icon: LayoutDashboard,
+        entries: [
+            {
+                kind: 'dashboard-home',
+                title: 'Resumen Ejecutivo',
+                icon: LayoutGrid,
+            },
+            { kind: 'module', module: 'admin-dashboard' },
+            { kind: 'module', module: 'doctor-dashboard' },
+            { kind: 'module', module: 'nurse-dashboard' },
+            { kind: 'module', module: 'assistance-dashboard' },
+            { kind: 'module', module: 'patient-dashboard' },
+            { kind: 'module', module: 'veterinary-dashboard' },
+            { kind: 'module', module: 'dental-dashboard' },
+            {
+                kind: 'stub',
+                slug: 'clinical-indicators',
+                title: 'Indicadores Clínicos y Ocupación',
+                icon: Activity,
+            },
+            {
+                kind: 'stub',
+                slug: 'financial-indicators',
+                title: 'Indicadores Financieros',
+                icon: BarChart3,
+            },
+        ],
+    },
+    {
+        title: 'Admisión y Recepción',
+        icon: CalendarDays,
+        entries: [
+            { kind: 'module', module: 'appointment-organizer' },
+            { kind: 'module', module: 'new-appointment' },
+            { kind: 'module', module: 'waiting-room' },
+            { kind: 'module', module: 'digital-queue' },
+            {
+                kind: 'stub',
+                slug: 'patient-registration',
+                title: 'Registro de Pacientes',
+                icon: Users,
+            },
+            { kind: 'module', module: 'patient-tracking' },
+            { kind: 'module', module: 'general-search' },
+            {
+                kind: 'stub',
+                slug: 'budgets',
+                title: 'Presupuestos',
+                icon: Calculator,
+            },
+            {
+                kind: 'stub',
+                slug: 'hospital-census',
+                title: 'Censo Hospitalario (Mapa de Camas)',
+                icon: Bed,
+            },
+        ],
+    },
+    {
+        title: 'Área Clínica (Asistencial)',
+        icon: Stethoscope,
+        entries: [
+            { kind: 'module', module: 'medical-consultation' },
+            { kind: 'module', module: 'preconsultation-triage' },
+            { kind: 'module', module: 'nursing-care' },
+            { kind: 'module', module: 'patient-evolution' },
+            {
+                kind: 'stub',
+                slug: 'operating-room',
+                title: 'Quirófano y Programación Quirúrgica',
+                icon: Activity,
+            },
+            {
+                kind: 'stub',
+                slug: 'intensive-care-unit',
+                title: 'Unidad de Cuidados Intensivos (UCI)',
+                icon: HeartPulse,
+            },
+            { kind: 'module', module: 'medical-records' },
+            { kind: 'module', module: 'clinical-timeline' },
+            { kind: 'module', module: 'telemedicine' },
+            { kind: 'module', module: 'home-care' },
+            { kind: 'module', module: 'interactive-anatomy' },
+        ],
+    },
+    {
+        title: 'Servicios de Apoyo Diagnóstico',
+        icon: FlaskConical,
+        entries: [
+            {
+                kind: 'stub',
+                slug: 'clinical-laboratory',
+                title: 'Laboratorio Clínico',
+                icon: FlaskConical,
+            },
+            {
+                kind: 'stub',
+                slug: 'imaging-radiology',
+                title: 'Imagenología y Radiología',
+                icon: Scan,
+            },
+            {
+                kind: 'stub',
+                slug: 'blood-bank',
+                title: 'Banco de Sangre',
+                icon: Droplets,
+            },
+            {
+                kind: 'stub',
+                slug: 'pathology',
+                title: 'Anatomía Patológica',
+                icon: Microscope,
+            },
+            {
+                kind: 'stub',
+                slug: 'rehabilitation-physiotherapy',
+                title: 'Rehabilitación y Fisioterapia',
+                icon: Activity,
+            },
+        ],
+    },
+    {
+        title: 'Farmacia e Inventarios',
+        icon: Pill,
+        entries: [
+            {
+                kind: 'stub',
+                slug: 'patient-dispensing',
+                title: 'Dispensación a Pacientes',
+                icon: Pill,
+            },
+            {
+                kind: 'stub',
+                slug: 'retail-pharmacy',
+                title: 'Farmacia Venta al Público',
+                icon: CreditCard,
+            },
+            {
+                kind: 'stub',
+                slug: 'warehouses-stock',
+                title: 'Almacenes y Stock',
+                icon: Package,
+            },
+            {
+                kind: 'stub',
+                slug: 'supply-kits',
+                title: 'Kits y Paquetes de Insumos',
+                icon: Blocks,
+            },
+            {
+                kind: 'stub',
+                slug: 'batch-expiry-control',
+                title: 'Control de Lotes y Vencimientos',
+                icon: CalendarClock,
+            },
+            {
+                kind: 'stub',
+                slug: 'controlled-medications',
+                title: 'Medicamentos Controlados',
+                icon: Shield,
+            },
+            {
+                kind: 'stub',
+                slug: 'purchases-requisitions',
+                title: 'Compras y Requisiciones',
+                icon: ClipboardList,
+            },
+        ],
+    },
+    {
+        title: 'Facturación y Seguros',
+        icon: Receipt,
+        entries: [
+            {
+                kind: 'stub',
+                slug: 'cashier-pos',
+                title: 'Caja y Punto de Venta',
+                icon: CreditCard,
+            },
+            {
+                kind: 'stub',
+                slug: 'patient-receivables',
+                title: 'Cuentas por Cobrar Pacientes',
+                icon: Wallet,
+            },
+            {
+                kind: 'stub',
+                slug: 'insurers-agreements',
+                title: 'Gestión de Aseguradoras y Convenios',
+                icon: Building,
+            },
+            {
+                kind: 'stub',
+                slug: 'guarantee-letters',
+                title: 'Cartas Avales y Autorizaciones',
+                icon: ClipboardCheck,
+            },
+            {
+                kind: 'stub',
+                slug: 'medical-billing-audit',
+                title: 'Auditoría de Cuentas Médicas',
+                icon: FileText,
+            },
+            {
+                kind: 'stub',
+                slug: 'insurance-billing',
+                title: 'Facturación a Seguros',
+                icon: Receipt,
+            },
+        ],
+    },
+    {
+        title: 'Honorarios Médicos',
+        icon: BriefcaseMedical,
+        entries: [
+            { kind: 'module', module: 'doctor-directory' },
+            {
+                kind: 'stub',
+                slug: 'medical-contracts',
+                title: 'Contratos Médicos',
+                icon: FileText,
+            },
+            {
+                kind: 'stub',
+                slug: 'fee-calculation',
+                title: 'Cálculo de Honorarios',
+                icon: Calculator,
+            },
+            {
+                kind: 'stub',
+                slug: 'fee-settlements',
+                title: 'Liquidación y Pagos',
+                icon: Banknote,
+            },
+            { kind: 'module', module: 'consulting-rooms' },
+        ],
+    },
+    {
+        title: 'Finanzas y Contabilidad',
+        icon: Landmark,
+        entries: [
+            {
+                kind: 'stub',
+                slug: 'accounts-payable',
+                title: 'Cuentas por Pagar (Proveedores)',
+                icon: Wallet,
+            },
+            {
+                kind: 'stub',
+                slug: 'banks-reconciliation',
+                title: 'Bancos y Conciliación',
+                icon: Landmark,
+            },
+            {
+                kind: 'stub',
+                slug: 'general-accounting',
+                title: 'Contabilidad General',
+                icon: Calculator,
+            },
+            {
+                kind: 'stub',
+                slug: 'cost-centers',
+                title: 'Centros de Costo',
+                icon: Building2,
+            },
+            {
+                kind: 'stub',
+                slug: 'fixed-assets-biomedical',
+                title: 'Activos Fijos y Equipos Biomédicos',
+                icon: Wrench,
+            },
+            {
+                kind: 'stub',
+                slug: 'taxes-withholdings',
+                title: 'Impuestos y Retenciones',
+                icon: Receipt,
+            },
+        ],
+    },
+    {
+        title: 'Servicios Generales y Hotelería',
+        icon: Wrench,
+        entries: [
+            {
+                kind: 'stub',
+                slug: 'nutrition-diets',
+                title: 'Nutrición y Dietas',
+                icon: Utensils,
+            },
+            {
+                kind: 'stub',
+                slug: 'biomedical-maintenance',
+                title: 'Mantenimiento Biomédico e Infraestructura',
+                icon: Wrench,
+            },
+            {
+                kind: 'stub',
+                slug: 'cleaning-disinfection',
+                title: 'Limpieza y Desinfección',
+                icon: Shield,
+            },
+            {
+                kind: 'stub',
+                slug: 'laundry-linens',
+                title: 'Lavandería y Lencería',
+                icon: Package,
+            },
+            {
+                kind: 'stub',
+                slug: 'ambulance-management',
+                title: 'Gestión de Ambulancias',
+                icon: Truck,
+            },
+        ],
+    },
+    {
+        title: 'Talento Humano',
+        icon: Users,
+        entries: [
+            { kind: 'module', module: 'doctors' },
+            { kind: 'module', module: 'nurses' },
+            { kind: 'module', module: 'assistance-staff' },
+            {
+                kind: 'stub',
+                slug: 'employees-files',
+                title: 'Empleados y Expedientes',
+                icon: Users,
+            },
+            { kind: 'module', module: 'staff-shifts' },
+            {
+                kind: 'stub',
+                slug: 'payroll',
+                title: 'Nómina',
+                icon: Banknote,
+            },
+        ],
+    },
+    {
+        title: 'Reportes y Analítica',
+        icon: BarChart3,
+        entries: [
+            {
+                kind: 'stub',
+                slug: 'epidemiological-reports',
+                title: 'Reportes Epidemiológicos y Legales',
+                icon: FileHeart,
+            },
+            {
+                kind: 'stub',
+                slug: 'financial-reports',
+                title: 'Reportes Financieros',
+                icon: BarChart3,
+            },
+            {
+                kind: 'stub',
+                slug: 'operational-reports',
+                title: 'Reportes Operativos y de Inventario',
+                icon: ClipboardList,
+            },
+        ],
+    },
+    {
+        title: 'Configuración y Seguridad',
+        icon: Settings,
+        entries: [
+            { kind: 'module', module: 'health-centers' },
+            { kind: 'module', module: 'ambulatories' },
+            { kind: 'module', module: 'hospital-rooms' },
+            {
+                kind: 'stub',
+                slug: 'services-tariffs',
+                title: 'Catálogo de Servicios y Baremos',
+                icon: ClipboardList,
+            },
+            { kind: 'module', module: 'medical-specialties' },
+            { kind: 'module', module: 'icd11' },
+            { kind: 'module', module: 'users' },
+            { kind: 'module', module: 'roles' },
+            { kind: 'module', module: 'permissions' },
+            { kind: 'module', module: 'modules' },
+            { kind: 'module', module: 'audit-logs' },
+            { kind: 'module', module: 'states' },
+            { kind: 'module', module: 'municipalities' },
+            { kind: 'module', module: 'parishes' },
+            {
+                kind: 'stub',
+                slug: 'system-parameters',
+                title: 'Parámetros del Sistema',
+                icon: SlidersHorizontal,
+            },
+        ],
+    },
+    {
+        title: 'EXPERIMENTALES',
+        icon: Beaker,
+        alwaysShow: true,
+        entries: [],
+    },
+];
+
 const mainNavItems = computed<NavItem[]>(() => {
-    const items: NavItem[] = [
-        {
-            title: 'Panel Principal',
-            href: dashboardUrl.value,
-            icon: LayoutGrid,
-        },
-    ];
+    const visibleSet = new Set(visibleModules.value);
+    const assignedModules = new Set<string>();
+    const items: NavItem[] = [];
 
-    const hasStatesModule = visibleModules.value.includes('states');
-    const hasMunicipalitiesModule = visibleModules.value.includes('municipalities');
-    const hasParishesModule = visibleModules.value.includes('parishes');
-    const hasDoctorsModule = visibleModules.value.includes('doctors');
-    const hasNursesModule = visibleModules.value.includes('nurses');
-    const hasAssistanceStaffModule =
-        visibleModules.value.includes('assistance-staff');
-    const hasDoctorDirectoryModule =
-        visibleModules.value.includes('doctor-directory');
-    const hasPatientTrackingModule =
-        visibleModules.value.includes('patient-tracking');
-    const hasPreconsultationTriageModule =
-        visibleModules.value.includes('preconsultation-triage');
-    const hasPatientEvolutionModule =
-        visibleModules.value.includes('patient-evolution');
-    const hasInteractiveAnatomyModule =
-        visibleModules.value.includes('interactive-anatomy');
-    const hasWaitingRoomModule =
-        visibleModules.value.includes('waiting-room');
-    const hasPatientDashboardModule =
-        visibleModules.value.includes('patient-dashboard');
-    const hasMedicalConsultationModule = visibleModules.value.includes(
-        'medical-consultation',
-    );
-    const hasGeneralSearchModule =
-        visibleModules.value.includes('general-search');
-    const hasDigitalQueueModule =
-        visibleModules.value.includes('digital-queue');
+    for (const section of MENU_SECTIONS) {
+        const children: NavItem[] = [];
 
-    for (const moduleName of visibleModules.value) {
-        // "states", "municipalities" y "parishes" se agrupan bajo "Ubicación Geográfica".
-        // "doctors", "nurses" y "assistance-staff" se agrupan bajo "Equipo de salud".
-        // "doctor-directory", "patient-tracking", "preconsultation-triage", "patient-evolution", "interactive-anatomy", "waiting-room", "patient-dashboard", "medical-consultation", "general-search" y "digital-queue" se agrupan bajo "Vistas de Usuario".
-        if (
-            moduleName === 'states' ||
-            moduleName === 'municipalities' ||
-            moduleName === 'parishes' ||
-            moduleName === 'doctors' ||
-            moduleName === 'nurses' ||
-            moduleName === 'assistance-staff' ||
-            moduleName === 'doctor-directory' ||
-            moduleName === 'patient-tracking' ||
-            moduleName === 'preconsultation-triage' ||
-            moduleName === 'patient-evolution' ||
-            moduleName === 'interactive-anatomy' ||
-            moduleName === 'waiting-room' ||
-            moduleName === 'patient-dashboard' ||
-            moduleName === 'medical-consultation' ||
-            moduleName === 'general-search' ||
-            moduleName === 'digital-queue'
-        ) {
+        for (const entry of section.entries) {
+            if (entry.kind === 'dashboard-home') {
+                children.push({
+                    title: entry.title,
+                    href: dashboardUrl.value,
+                    icon: entry.icon,
+                });
+                continue;
+            }
+
+            if (entry.kind === 'stub') {
+                children.push({
+                    title: entry.title,
+                    href: `/${entry.slug}`,
+                    icon: entry.icon,
+                });
+                continue;
+            }
+
+            if (!visibleSet.has(entry.module)) {
+                continue;
+            }
+
+            assignedModules.add(entry.module);
+            children.push({
+                title: moduleTitle(entry.module),
+                href: `/${entry.module}`,
+                icon: moduleIcon(entry.module),
+            });
+        }
+
+        if (children.length === 0 && !section.alwaysShow) {
             continue;
         }
 
         items.push({
+            title: section.title,
+            icon: section.icon,
+            items: children,
+        });
+    }
+
+    // Respaldo: cualquier módulo futuro no mapeado aún se inserta antes de EXPERIMENTALES.
+    const unmappedItems: NavItem[] = [];
+    for (const moduleName of visibleModules.value) {
+        if (assignedModules.has(moduleName)) {
+            continue;
+        }
+
+        unmappedItems.push({
             title: moduleTitle(moduleName),
             href: `/${moduleName}`,
             icon: moduleIcon(moduleName),
         });
     }
 
-    if (
-        hasDoctorDirectoryModule ||
-        hasPatientTrackingModule ||
-        hasPreconsultationTriageModule ||
-        hasPatientEvolutionModule ||
-        hasInteractiveAnatomyModule ||
-        hasWaitingRoomModule ||
-        hasPatientDashboardModule ||
-        hasMedicalConsultationModule ||
-        hasGeneralSearchModule ||
-        hasDigitalQueueModule
-    ) {
-        const userViewItems: NavItem[] = [];
-
-        if (hasDoctorDirectoryModule) {
-            userViewItems.push({
-                title: moduleTitle('doctor-directory'),
-                href: '/doctor-directory',
-                icon: Stethoscope,
-            });
+    if (unmappedItems.length > 0) {
+        const experimentalIndex = items.findIndex(
+            (item) => item.title === 'EXPERIMENTALES',
+        );
+        if (experimentalIndex >= 0) {
+            items.splice(experimentalIndex, 0, ...unmappedItems);
+        } else {
+            items.push(...unmappedItems);
         }
-
-        if (hasPatientTrackingModule) {
-            userViewItems.push({
-                title: moduleTitle('patient-tracking'),
-                href: '/patient-tracking',
-                icon: Activity,
-            });
-        }
-
-        if (hasPreconsultationTriageModule) {
-            userViewItems.push({
-                title: moduleTitle('preconsultation-triage'),
-                href: '/preconsultation-triage',
-                icon: ClipboardPlus,
-            });
-        }
-
-        if (hasPatientEvolutionModule) {
-            userViewItems.push({
-                title: moduleTitle('patient-evolution'),
-                href: '/patient-evolution',
-                icon: FileText,
-            });
-        }
-
-        if (hasInteractiveAnatomyModule) {
-            userViewItems.push({
-                title: moduleTitle('interactive-anatomy'),
-                href: '/interactive-anatomy',
-                icon: Scan,
-            });
-        }
-
-        if (hasWaitingRoomModule) {
-            userViewItems.push({
-                title: moduleTitle('waiting-room'),
-                href: '/waiting-room',
-                icon: Monitor,
-            });
-        }
-
-        if (hasPatientDashboardModule) {
-            userViewItems.push({
-                title: moduleTitle('patient-dashboard'),
-                href: '/patient-dashboard',
-                icon: LayoutGrid,
-            });
-        }
-
-        if (hasMedicalConsultationModule) {
-            userViewItems.push({
-                title: moduleTitle('medical-consultation'),
-                href: '/medical-consultation',
-                icon: ClipboardCheck,
-            });
-        }
-
-        if (hasGeneralSearchModule) {
-            userViewItems.push({
-                title: moduleTitle('general-search'),
-                href: '/general-search',
-                icon: Search,
-            });
-        }
-
-        if (hasDigitalQueueModule) {
-            userViewItems.push({
-                title: moduleTitle('digital-queue'),
-                href: '/digital-queue',
-                icon: Ticket,
-            });
-        }
-
-        items.push({
-            title: 'Vistas de Usuario',
-            icon: Eye,
-            items: userViewItems,
-        });
-    }
-
-    if (hasDoctorsModule || hasNursesModule || hasAssistanceStaffModule) {
-        const healthTeamItems: NavItem[] = [];
-
-        if (hasDoctorsModule) {
-            healthTeamItems.push({
-                title: moduleTitle('doctors'),
-                href: '/doctors',
-                icon: UserCheck,
-            });
-        }
-
-        if (hasNursesModule) {
-            healthTeamItems.push({
-                title: moduleTitle('nurses'),
-                href: '/nurses',
-                icon: Activity,
-            });
-        }
-
-        if (hasAssistanceStaffModule) {
-            healthTeamItems.push({
-                title: moduleTitle('assistance-staff'),
-                href: '/assistance-staff',
-                icon: ClipboardList,
-            });
-        }
-
-        items.push({
-            title: 'Equipo de salud',
-            icon: HeartPulse,
-            items: healthTeamItems,
-        });
-    }
-
-    if (hasStatesModule || hasMunicipalitiesModule || hasParishesModule) {
-        const geoItems: NavItem[] = [];
-
-        if (hasStatesModule) {
-            geoItems.push({
-                title: moduleTitle('states'),
-                href: '/states',
-                icon: MapPin,
-            });
-        }
-
-        if (hasMunicipalitiesModule) {
-            geoItems.push({
-                title: moduleTitle('municipalities'),
-                href: '/municipalities',
-                icon: MapPin,
-            });
-        }
-
-        if (hasParishesModule) {
-            geoItems.push({
-                title: moduleTitle('parishes'),
-                href: '/parishes',
-                icon: MapPin,
-            });
-        }
-
-        items.push({
-            title: 'Ubicación Geográfica',
-            icon: Map,
-            items: geoItems,
-        });
     }
 
     return items;

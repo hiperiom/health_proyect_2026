@@ -126,4 +126,79 @@ return [
 
     // Turnero Digital
     ['name' => 'View',   'slug' => 'digital-queue.read', 'module' => 'digital-queue', 'description' => 'View and operate the Turnero Digital queue and calling board'],
+
+    // Atención Domiciliaria
+    ['name' => 'View',   'slug' => 'home-care.read', 'module' => 'home-care', 'description' => 'Access and manage the Atención Domiciliaria clinical Kanban board and patient chat workstation'],
+
+    // Telemedicina
+    ['name' => 'View',   'slug' => 'telemedicine.read', 'module' => 'telemedicine', 'description' => 'View and join assigned Telemedicina video consultations'],
+    ['name' => 'Create', 'slug' => 'telemedicine.create', 'module' => 'telemedicine', 'description' => 'Record clinical evolution notes, prescriptions, lab orders, and medical certificates during Telemedicina consultations'],
+
+    // Nueva Cita
+    ['name' => 'View',   'slug' => 'new-appointment.read', 'module' => 'new-appointment', 'description' => 'Access the Nueva Cita appointment scheduling wizard'],
+    ['name' => 'Create', 'slug' => 'new-appointment.create', 'module' => 'new-appointment', 'description' => 'Register and confirm new medical appointments with attached lab exams'],
+
+    // Dashboard Doctores
+    ['name' => 'View',   'slug' => 'doctor-dashboard.read', 'module' => 'doctor-dashboard', 'description' => 'View the Dashboard Doctores clinical workstation overview'],
+
+    // Dashboard Enfermería
+    ['name' => 'View',   'slug' => 'nurse-dashboard.read', 'module' => 'nurse-dashboard', 'description' => 'View the Dashboard Enfermería shift, eMAR, and NEWS2 monitoring board'],
+
+    // Dashboard Personal Asistencial
+    ['name' => 'View',   'slug' => 'assistance-dashboard.read', 'module' => 'assistance-dashboard', 'description' => 'View the Dashboard Personal Asistencial admissions and hospital logistics overview'],
+
+    // Ambulatorios
+    ['name' => 'View',   'slug' => 'ambulatories.read', 'module' => 'ambulatories', 'description' => 'View ambulatories catalog'],
+    ['name' => 'Create', 'slug' => 'ambulatories.create', 'module' => 'ambulatories', 'description' => 'Create new ambulatories'],
+    ['name' => 'Update', 'slug' => 'ambulatories.update', 'module' => 'ambulatories', 'description' => 'Update ambulatories and toggle active status'],
+    ['name' => 'Delete', 'slug' => 'ambulatories.delete', 'module' => 'ambulatories', 'description' => 'Soft-delete ambulatories'],
+
+    // Guardias Asistenciales
+    ['name' => 'View',   'slug' => 'staff-shifts.read', 'module' => 'staff-shifts', 'description' => 'View medical, nursing, and assistance staff shifts'],
+    ['name' => 'Create', 'slug' => 'staff-shifts.create', 'module' => 'staff-shifts', 'description' => 'Schedule new staff shifts'],
+    ['name' => 'Update', 'slug' => 'staff-shifts.update', 'module' => 'staff-shifts', 'description' => 'Update shifts, status transitions, and SBAR handovers'],
+    ['name' => 'Delete', 'slug' => 'staff-shifts.delete', 'module' => 'staff-shifts', 'description' => 'Cancel or delete staff shifts'],
+
+    // Control de Enfermería
+    ['name' => 'View',   'slug' => 'nursing-care.read', 'module' => 'nursing-care', 'description' => 'View the Control de Enfermería dashboard and care rounds'],
+    ['name' => 'Create', 'slug' => 'nursing-care.create', 'module' => 'nursing-care', 'description' => 'Create care rounds, log vitals, medication, evolution notes, and restock requests'],
+    ['name' => 'Update', 'slug' => 'nursing-care.update', 'module' => 'nursing-care', 'description' => 'Toggle care tasks, resolve alerts, and update patient monitoring'],
+    ['name' => 'Delete', 'slug' => 'nursing-care.delete', 'module' => 'nursing-care', 'description' => 'Delete nursing care round entries'],
+
+    // Nueva Cita
+    ['name' => 'View',   'slug' => 'new-appointment.read', 'module' => 'new-appointment', 'description' => 'Access the Nueva Cita appointment scheduling wizard'],
+    ['name' => 'Create', 'slug' => 'new-appointment.create', 'module' => 'new-appointment', 'description' => 'Register and confirm new medical appointments with attached lab exams'],
+
+    // Ambulatorios
+    ['name' => 'View',   'slug' => 'ambulatories.read', 'module' => 'ambulatories', 'description' => 'View ambulatories catalog'],
+    ['name' => 'Create', 'slug' => 'ambulatories.create', 'module' => 'ambulatories', 'description' => 'Create new ambulatories'],
+    ['name' => 'Update', 'slug' => 'ambulatories.update', 'module' => 'ambulatories', 'description' => 'Update ambulatories and toggle active status'],
+    ['name' => 'Delete', 'slug' => 'ambulatories.delete', 'module' => 'ambulatories', 'description' => 'Soft-delete ambulatories'],
+
+    // Dashboard Veterinario
+    ['name' => 'View',   'slug' => 'veterinary-dashboard.read', 'module' => 'veterinary-dashboard', 'description' => 'View the Dashboard Veterinario clinical workstation overview'],
+
+    // Dashboard Odontológico
+    ['name' => 'View',   'slug' => 'dental-dashboard.read', 'module' => 'dental-dashboard', 'description' => 'View the Dashboard Odontológico clinical workstation overview'],
+
+    // Historias Médicas (HCE)
+    ['name' => 'View',   'slug' => 'medical-records.read',   'module' => 'medical-records', 'description' => 'View electronic health records, episodes, and clinical activities'],
+    ['name' => 'Create', 'slug' => 'medical-records.create', 'module' => 'medical-records', 'description' => 'Open new electronic health records, episodes, activities, and specialist referrals'],
+    ['name' => 'Update', 'slug' => 'medical-records.update', 'module' => 'medical-records', 'description' => 'Update patient IPS summary and episode clinical statuses'],
+    ['name' => 'Delete', 'slug' => 'medical-records.delete', 'module' => 'medical-records', 'description' => 'Archive or soft-delete electronic health records'],
+
+    // Línea de Tiempo Clínica
+    ['name' => 'View',   'slug' => 'clinical-timeline.read', 'module' => 'clinical-timeline', 'description' => 'View the longitudinal vertical clinical timeline of patient medical records'],
+
+    // Centros de Salud
+    ['name' => 'View',   'slug' => 'health-centers.read',   'module' => 'health-centers', 'description' => 'View health centers catalog and linked branches'],
+    ['name' => 'Create', 'slug' => 'health-centers.create', 'module' => 'health-centers', 'description' => 'Create new health centers'],
+    ['name' => 'Update', 'slug' => 'health-centers.update', 'module' => 'health-centers', 'description' => 'Update health centers, linked branches, and active status'],
+    ['name' => 'Delete', 'slug' => 'health-centers.delete', 'module' => 'health-centers', 'description' => 'Soft-delete health centers'],
+
+    // Catálogo CIE-11
+    ['name' => 'View',   'slug' => 'icd11.read', 'module' => 'icd11', 'description' => 'Search and browse the hybrid WHO ICD-11 clinical catalog and autocomplete diagnoses'],
+
+    // Dashboard Administrador
+    ['name' => 'View',   'slug' => 'admin-dashboard.read', 'module' => 'admin-dashboard', 'description' => 'View the operational Dashboard Administrador tailored for non-superuser administrators'],
 ];
