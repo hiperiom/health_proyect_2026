@@ -211,37 +211,29 @@ function isDayCollapsed(episodeId: number, dayDate: string): boolean {
 
 function entryBorderClass(type: EvolutionEntryType): string {
     switch (type) {
-        case 'historia_inicial':
-            return 'border-l-sky-500';
         case 'evolucion':
-            return 'border-l-primary';
-        case 'laboratorio':
-            return 'border-l-emerald-500';
-        case 'imagenes':
-            return 'border-l-amber-500';
-        case 'plan':
-            return 'border-l-orange-500';
+            return 'border-primary/35';
         case 'receta':
-            return 'border-l-rose-500';
+            return 'border-rose-500/25';
         default:
-            return 'border-l-primary';
+            return 'border-border';
     }
 }
 
 function entryBadgeClass(type: EvolutionEntryType): string {
     switch (type) {
         case 'historia_inicial':
-            return 'bg-sky-500/12 text-sky-700 dark:bg-sky-500/18 dark:text-sky-300';
+            return 'bg-primary/10 text-primary';
         case 'evolucion':
             return 'bg-primary/12 text-primary';
         case 'laboratorio':
-            return 'bg-emerald-500/12 text-emerald-700 dark:bg-emerald-500/18 dark:text-emerald-300';
+            return 'bg-sky-500/12 text-sky-700 dark:bg-sky-500/18 dark:text-sky-300';
         case 'imagenes':
-            return 'bg-amber-500/12 text-amber-700 dark:bg-amber-500/18 dark:text-amber-300';
+            return 'bg-sky-500/12 text-sky-700 dark:bg-sky-500/18 dark:text-sky-300';
         case 'plan':
-            return 'bg-orange-500/12 text-orange-700 dark:bg-orange-500/18 dark:text-orange-300';
+            return 'bg-amber-500/12 text-amber-700 dark:bg-amber-500/18 dark:text-amber-300';
         case 'receta':
-            return 'bg-rose-500/12 text-rose-700 dark:bg-rose-500/18 dark:text-rose-300';
+            return 'bg-muted text-foreground';
         default:
             return 'bg-primary/12 text-primary';
     }
@@ -335,75 +327,77 @@ function handleNewEntryCreated(
             />
         </div>
 
-        <!-- Patient Hero Header Bar -->
-        <section
-            class="flex flex-col gap-4 rounded-2xl bg-primary px-6 py-5 text-primary-foreground shadow-sm md:flex-row md:items-center md:justify-between"
-        >
-            <div class="flex items-center gap-4">
-                <div
-                    class="flex size-14 shrink-0 items-center justify-center rounded-full bg-primary-foreground/20 text-primary-foreground ring-2 ring-primary-foreground/25"
-                >
-                    <User class="size-7 stroke-[1.75]" />
-                </div>
-                <div class="min-w-0">
-                    <h2 class="truncate text-lg font-bold tracking-tight sm:text-xl">
-                        {{ patientBanner.fullName }}
-                    </h2>
-                    <p
-                        class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-primary-foreground/90 tabular-nums"
+        <!-- Aligned Clinical Timeline Container (Banner + Episodes share exact column edges) -->
+        <div class="mx-auto w-full max-w-5xl space-y-5 pb-6">
+            <!-- Patient Hero Header Bar -->
+            <section
+                class="clinical-banner-surface flex flex-col gap-4 rounded-xl px-6 py-5 shadow-xs lg:flex-row lg:items-center lg:justify-between"
+            >
+                <div class="flex min-w-0 items-center gap-4">
+                    <div
+                        class="flex size-12 shrink-0 items-center justify-center rounded-full bg-white/15 text-white ring-1 ring-white/25"
                     >
-                        <span>Cédula: {{ patientBanner.documentId }}</span>
-                        <span>·</span>
-                        <span>Edad: {{ patientBanner.age }} años</span>
-                        <span>·</span>
-                        <span>
-                            Fecha de nacimiento: {{ patientBanner.birthDate }}
-                        </span>
-                        <span>·</span>
-                        <span>Grupo sanguíneo: {{ patientBanner.bloodType }}</span>
-                        <span>·</span>
-                        <span>Última visita: {{ patientBanner.lastVisit }}</span>
-                    </p>
+                        <User class="size-6 stroke-[1.75]" />
+                    </div>
+                    <div class="min-w-0">
+                        <h2 class="truncate text-lg font-semibold tracking-tight sm:text-xl">
+                            {{ patientBanner.fullName }}
+                        </h2>
+                        <p
+                            class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-white/85 tabular-nums"
+                        >
+                            <span>Cédula: {{ patientBanner.documentId }}</span>
+                            <span>·</span>
+                            <span>Edad: {{ patientBanner.age }} años</span>
+                            <span>·</span>
+                            <span>
+                                Nac: {{ patientBanner.birthDate }}
+                            </span>
+                            <span>·</span>
+                            <span>Grupo: {{ patientBanner.bloodType }}</span>
+                            <span>·</span>
+                            <span>Última visita: {{ patientBanner.lastVisit }}</span>
+                        </p>
+                    </div>
                 </div>
-            </div>
 
-            <div class="flex flex-wrap items-center gap-2">
-                <button
-                    type="button"
-                    class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-primary-foreground/30 bg-primary-foreground/10 px-3.5 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary-foreground/20 active:scale-[0.98]"
-                    @click="handlePrintPage"
-                >
-                    <Printer class="size-3.5" />
-                    Imprimir
-                </button>
-                <button
-                    type="button"
-                    class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-primary-foreground/30 bg-primary-foreground/10 px-3.5 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary-foreground/20 active:scale-[0.98]"
-                    @click="handleExportHistory"
-                >
-                    <Download class="size-3.5" />
-                    Exportar
-                </button>
-                <button
-                    type="button"
-                    class="inline-flex h-9 items-center gap-1.5 rounded-lg bg-card px-4 text-xs font-semibold text-primary shadow-xs transition-colors hover:bg-card/90 active:scale-[0.98]"
-                    @click="newEntryOpen = true"
-                >
-                    <Plus class="size-4 stroke-[2.5]" />
-                    Nueva Entrada
-                </button>
-            </div>
-        </section>
+                <div class="flex shrink-0 flex-wrap items-center gap-2 lg:flex-nowrap">
+                    <button
+                        type="button"
+                        class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-3 text-xs font-semibold text-white transition-colors hover:bg-white/20 active:scale-[0.98]"
+                        @click="handlePrintPage"
+                    >
+                        <Printer class="size-3.5" />
+                        Imprimir
+                    </button>
+                    <button
+                        type="button"
+                        class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-3 text-xs font-semibold text-white transition-colors hover:bg-white/20 active:scale-[0.98]"
+                        @click="handleExportHistory"
+                    >
+                        <Download class="size-3.5" />
+                        Exportar
+                    </button>
+                    <button
+                        type="button"
+                        class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-card px-3.5 text-xs font-semibold text-primary shadow-xs transition-colors hover:bg-card/90 active:scale-[0.98]"
+                        @click="newEntryOpen = true"
+                    >
+                        <Plus class="size-4 stroke-[2.5]" />
+                        Nueva Entrada
+                    </button>
+                </div>
+            </section>
 
-        <!-- Centered Episode Timeline -->
-        <div class="mx-auto w-full max-w-4xl space-y-5">
+            <!-- Episode Timeline -->
+            <div class="space-y-5">
             <article
                 v-for="episode in episodes"
                 :key="episode.id"
                 class="app-surface-card overflow-hidden transition-colors"
                 :class="
                     episode.status === 'open'
-                        ? 'border-l-4 border-emerald-500/45 border-l-emerald-600'
+                        ? 'border-primary/40 ring-1 ring-primary/15'
                         : collapsedEpisodes[episode.id]
                           ? 'opacity-90'
                           : ''
@@ -684,7 +678,7 @@ function handleNewEntryCreated(
                                         day,
                                     )"
                                     :key="entry.id"
-                                    class="overflow-hidden rounded-xl border border-border border-l-4 bg-card shadow-2xs transition-shadow hover:shadow-xs"
+                                    class="overflow-hidden rounded-xl border bg-card shadow-2xs transition-shadow hover:shadow-xs"
                                     :class="entryBorderClass(entry.type)"
                                 >
                                     <!-- Entry Header -->
@@ -1123,6 +1117,7 @@ function handleNewEntryCreated(
                     </div>
                 </div>
             </article>
+            </div>
         </div>
 
         <!-- New Entry Modal -->
@@ -1136,7 +1131,7 @@ function handleNewEntryCreated(
             v-if="toast"
             role="status"
             aria-live="polite"
-            class="fixed right-5 bottom-5 z-50 flex max-w-sm items-center gap-3 rounded-xl border border-border border-l-4 border-l-primary bg-card px-4 py-3 shadow-lg"
+            class="fixed right-5 bottom-5 z-50 flex max-w-sm items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 shadow-lg"
         >
             <span
                 class="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary"

@@ -11,6 +11,14 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { GENERAL_SEARCH_AREAS } from '@/data/generalSearchMock';
 import type { GeneralSearchRecord } from '@/types/general_search';
 
@@ -125,19 +133,22 @@ function handlePickRecord(record: GeneralSearchRecord): void {
                 <div class="space-y-3">
                     <div class="relative">
                         <Search
-                            class="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                            class="pointer-events-none absolute top-1/2 left-3 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground"
                         />
-                        <input
+                        <Input
+                            id="global-search-modal-input"
+                            name="global_search_query"
                             v-model="query"
                             type="text"
                             placeholder="Escribe el nombre del paciente, cédula o estudio..."
-                            class="h-11 w-full rounded-xl border-2 border-border bg-muted/40 pr-9 pl-10 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:bg-background focus:ring-[3px] focus:ring-primary/15 focus:outline-none"
+                            aria-label="Término de búsqueda global"
+                            class="h-10 pr-9 pl-9 text-sm"
                             @keydown.enter.prevent="handleApply"
                         />
                         <button
                             v-if="query"
                             type="button"
-                            class="absolute top-1/2 right-3 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
+                            class="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground"
                             aria-label="Limpiar búsqueda"
                             @click="query = ''"
                         >
@@ -152,20 +163,23 @@ function handlePickRecord(record: GeneralSearchRecord): void {
                         >
                             Área / Servicio
                         </label>
-                        <select
-                            id="modal-area"
-                            v-model="selectedArea"
-                            class="h-10 w-full rounded-xl border-2 border-border bg-muted/40 px-3 text-xs font-medium text-foreground focus:border-primary focus:bg-background focus:outline-none"
-                        >
-                            <option value="all">Todas las áreas</option>
-                            <option
-                                v-for="area in GENERAL_SEARCH_AREAS"
-                                :key="area"
-                                :value="area"
-                            >
-                                {{ area }}
-                            </option>
-                        </select>
+                        <Select v-model="selectedArea">
+                            <SelectTrigger id="modal-area" class="w-full text-xs">
+                                <SelectValue placeholder="Todas las áreas" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">
+                                    Todas las áreas
+                                </SelectItem>
+                                <SelectItem
+                                    v-for="area in GENERAL_SEARCH_AREAS"
+                                    :key="area"
+                                    :value="area"
+                                >
+                                    {{ area }}
+                                </SelectItem>
+                            </SelectContent>
+                        </Select>
                     </div>
                 </div>
 

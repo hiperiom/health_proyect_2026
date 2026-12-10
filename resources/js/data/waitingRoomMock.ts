@@ -13,9 +13,9 @@ export const WAITING_ROOM_STATUS_LIST: WaitingRoomStatusMeta[] = [
         dotClass: 'bg-emerald-500',
         badgeClass:
             'bg-emerald-500/15 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300',
-        headerClass:
-            'border-l-[3px] border-l-emerald-500 bg-gradient-to-br from-emerald-500/10 to-card',
-        avatarClass: 'bg-gradient-to-br from-emerald-500 to-emerald-600',
+        headerClass: 'bg-muted/35',
+        avatarClass:
+            'bg-emerald-500/15 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300',
     },
     {
         key: 'with-patient',
@@ -24,9 +24,9 @@ export const WAITING_ROOM_STATUS_LIST: WaitingRoomStatusMeta[] = [
         dotClass: 'bg-amber-500',
         badgeClass:
             'bg-amber-500/15 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300',
-        headerClass:
-            'border-l-[3px] border-l-amber-500 bg-gradient-to-br from-amber-500/10 to-card',
-        avatarClass: 'bg-gradient-to-br from-amber-500 to-amber-600',
+        headerClass: 'bg-muted/35',
+        avatarClass:
+            'bg-amber-500/15 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300',
     },
     {
         key: 'in-surgery',
@@ -35,31 +35,30 @@ export const WAITING_ROOM_STATUS_LIST: WaitingRoomStatusMeta[] = [
         dotClass: 'bg-rose-500',
         badgeClass:
             'bg-rose-500/15 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300',
-        headerClass:
-            'border-l-[3px] border-l-rose-500 bg-gradient-to-br from-rose-500/10 to-card',
-        avatarClass: 'bg-gradient-to-br from-rose-500 to-rose-600',
+        headerClass: 'bg-rose-500/[0.06] dark:bg-rose-500/10',
+        avatarClass:
+            'bg-rose-500/15 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300',
     },
     {
         key: 'on-break',
         label: 'En Descanso',
         filterLabel: 'En Descanso',
-        dotClass: 'bg-blue-500',
+        dotClass: 'bg-sky-500',
         badgeClass:
-            'bg-blue-500/15 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300',
-        headerClass:
-            'border-l-[3px] border-l-blue-500 bg-gradient-to-br from-blue-500/10 to-card',
-        avatarClass: 'bg-gradient-to-br from-blue-500 to-blue-600',
+            'bg-sky-500/15 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300',
+        headerClass: 'bg-muted/35',
+        avatarClass:
+            'bg-sky-500/15 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300',
     },
     {
         key: 'busy',
         label: 'Ocupado',
         filterLabel: 'Ocupados',
-        dotClass: 'bg-slate-500',
+        dotClass: 'bg-muted-foreground',
         badgeClass:
             'bg-muted text-muted-foreground dark:bg-muted dark:text-foreground/80',
-        headerClass:
-            'border-l-[3px] border-l-slate-500 bg-gradient-to-br from-muted/70 to-card',
-        avatarClass: 'bg-gradient-to-br from-slate-500 to-slate-600',
+        headerClass: 'bg-muted/35',
+        avatarClass: 'bg-muted text-muted-foreground',
     },
     {
         key: 'other',
@@ -68,9 +67,9 @@ export const WAITING_ROOM_STATUS_LIST: WaitingRoomStatusMeta[] = [
         dotClass: 'bg-violet-500',
         badgeClass:
             'bg-violet-500/15 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300',
-        headerClass:
-            'border-l-[3px] border-l-violet-500 bg-gradient-to-br from-violet-500/10 to-card',
-        avatarClass: 'bg-gradient-to-br from-violet-500 to-violet-600',
+        headerClass: 'bg-muted/35',
+        avatarClass:
+            'bg-violet-500/15 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300',
     },
 ];
 

@@ -29,43 +29,45 @@ const CATEGORY_ICON: Record<GeneralSearchRecord['category'], Component> = {
 function iconContainerClass(category: GeneralSearchRecord['category']): string {
     switch (category) {
         case 'patient':
-            return 'bg-primary/12 text-primary';
+            return 'bg-primary/10 text-primary';
         case 'exam':
-            return 'bg-violet-500/15 text-violet-600 dark:text-violet-400';
+            return 'bg-violet-500/12 text-violet-700 dark:text-violet-300';
         case 'doctor':
-            return 'bg-sky-500/15 text-sky-600 dark:text-sky-400';
+            return 'bg-sky-500/12 text-sky-700 dark:text-sky-300';
         case 'appointment':
-            return 'bg-amber-500/15 text-amber-600 dark:text-amber-400';
+            return 'bg-amber-500/12 text-amber-700 dark:text-amber-300';
     }
 }
 
-function badgeVariantClass(variant: GeneralSearchBadgeVariant): string {
-    switch (variant) {
-        case 'primary':
-            return 'bg-primary/12 text-primary';
-        case 'purple':
-            return 'bg-violet-500/15 text-violet-700 dark:text-violet-300';
-        case 'neutral':
-            return 'bg-muted text-muted-foreground';
+function badgeVariantClass(
+    variant: GeneralSearchBadgeVariant,
+    category: GeneralSearchRecord['category'],
+): string {
+    if (variant === 'primary') {
+        return 'bg-primary/10 text-primary';
     }
+    if (variant === 'purple') {
+        return iconContainerClass(category);
+    }
+    return 'bg-muted text-muted-foreground';
 }
 </script>
 
 <template>
     <button
         type="button"
-        class="group flex w-full flex-col gap-3 rounded-2xl border border-border bg-card px-5 py-4 text-left shadow-xs transition-colors hover:border-primary/40 hover:bg-primary/[0.02] hover:shadow-md sm:flex-row sm:items-center sm:gap-4"
+        class="app-surface-card group flex w-full flex-col gap-3 px-5 py-4 text-left transition-colors hover:border-primary/40 hover:bg-primary/[0.02] active:scale-[0.995] sm:flex-row sm:items-center sm:gap-4"
         @click="emit('select', record)"
     >
         <div
-            class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl transition-transform group-hover:scale-105"
+            class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg"
             :class="iconContainerClass(record.category)"
         >
-            <component :is="CATEGORY_ICON[record.category]" class="h-6 w-6" />
+            <component :is="CATEGORY_ICON[record.category]" class="h-5 w-5" />
         </div>
 
         <div class="min-w-0 flex-1">
-            <div class="truncate text-sm font-bold text-foreground">
+            <div class="truncate text-sm font-semibold text-foreground">
                 {{ record.title }}
             </div>
             <div class="mt-0.5 truncate text-xs text-muted-foreground">
@@ -75,8 +77,8 @@ function badgeVariantClass(variant: GeneralSearchBadgeVariant): string {
                 <span
                     v-for="(tag, idx) in record.tags"
                     :key="`${record.id}-tag-${idx}`"
-                    class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
-                    :class="badgeVariantClass(tag.variant)"
+                    class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium"
+                    :class="badgeVariantClass(tag.variant, record.category)"
                 >
                     {{ tag.label }}
                 </span>

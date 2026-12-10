@@ -32,7 +32,7 @@ export const PATIENT_DASHBOARD_STATS: PatientDashboardStat[] = [
         icon: 'heart',
         tone: 'pink',
         value: '98%',
-        label: 'Adherencia al trat.',
+        label: 'Adherencia al tratamiento',
         trend: 'up',
         trendText: '+5%',
     },

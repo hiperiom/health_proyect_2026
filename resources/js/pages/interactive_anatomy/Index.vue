@@ -301,40 +301,40 @@ function severityLabel(severity: ObservationSeverity): string {
                 description="Atlas anatómico interactivo masculino y femenino para inspección corporal y registro de observaciones clínicas."
             />
 
-            <div class="flex flex-wrap items-center gap-2">
-                <Badge variant="outline" class="gap-1.5 px-2.5 py-1 text-xs">
+            <div class="flex flex-wrap items-center gap-3 text-xs text-muted-foreground tabular-nums">
+                <span class="inline-flex items-center gap-1.5">
                     <Scan class="h-3.5 w-3.5 text-primary" />
-                    {{ gender === 'male' ? 'Modelo Masculino' : 'Modelo Femenino' }}
-                </Badge>
-                <Badge
-                    variant="secondary"
-                    class="gap-1.5 px-2.5 py-1 text-xs"
-                >
+                    <strong class="font-medium text-foreground">
+                        {{ gender === 'male' ? 'Modelo Masculino' : 'Modelo Femenino' }}
+                    </strong>
+                </span>
+                <span aria-hidden="true">·</span>
+                <span class="inline-flex items-center gap-1.5">
                     <Stethoscope class="h-3.5 w-3.5 text-primary" />
                     {{ observations.length }}
                     {{ observations.length === 1 ? 'observación' : 'observaciones' }}
-                </Badge>
+                </span>
             </div>
         </div>
 
         <div
-            class="grid grid-cols-1 items-start gap-6 xl:grid-cols-[290px_minmax(0,1fr)_320px]"
+            class="grid grid-cols-1 items-start gap-6 pb-6 xl:grid-cols-[276px_minmax(0,1fr)_316px]"
         >
             <!-- PANEL IZQUIERDO: Regiones anatómicas -->
             <aside
-                class="rounded-2xl border border-border bg-card p-5 shadow-xs xl:sticky xl:top-6"
+                class="app-surface-card p-5 xl:sticky xl:top-20"
             >
                 <div
                     class="mb-4 flex items-center justify-between gap-3 border-b border-border pb-4"
                 >
                     <div class="flex items-center gap-3">
                         <div
-                            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-xs"
+                            class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
                         >
-                            <Scan class="h-5 w-5" />
+                            <Scan class="h-4 w-4" />
                         </div>
                         <div>
-                            <h2 class="text-sm font-bold text-foreground">
+                            <h2 class="text-sm font-semibold text-foreground">
                                 Regiones Anatómicas
                             </h2>
                             <p class="text-xs text-muted-foreground">
@@ -410,19 +410,19 @@ function severityLabel(severity: ObservationSeverity): string {
 
             <!-- PANEL CENTRAL: Visualización SVG Hombre / Mujer -->
             <main
-                class="overflow-hidden rounded-2xl border border-border bg-card shadow-xs"
+                class="app-surface-card flex flex-col"
             >
                 <div
-                    class="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4"
+                    class="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3.5"
                 >
                     <div class="flex items-center gap-2">
                         <User class="h-4 w-4 text-primary" />
-                        <h2 class="text-sm font-bold text-foreground">
-                            Visualización Anatómica Interactiva
+                        <h2 class="text-sm font-semibold text-foreground">
+                            Visualización Anatómica
                         </h2>
                     </div>
 
-                    <div class="flex flex-wrap items-center gap-2">
+                    <div class="flex flex-wrap items-center justify-end gap-2">
                         <!-- Selector Hombre / Mujer -->
                         <div
                             role="tablist"
@@ -433,10 +433,10 @@ function severityLabel(severity: ObservationSeverity): string {
                                 type="button"
                                 role="tab"
                                 :aria-selected="gender === 'male'"
-                                class="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors"
+                                class="inline-flex min-h-8 items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold transition-colors"
                                 :class="
                                     gender === 'male'
-                                        ? 'bg-primary text-primary-foreground shadow-xs'
+                                        ? 'bg-primary text-primary-foreground shadow-2xs'
                                         : 'text-muted-foreground hover:text-foreground'
                                 "
                                 @click="setGender('male')"
@@ -448,10 +448,10 @@ function severityLabel(severity: ObservationSeverity): string {
                                 type="button"
                                 role="tab"
                                 :aria-selected="gender === 'female'"
-                                class="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors"
+                                class="inline-flex min-h-8 items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold transition-colors"
                                 :class="
                                     gender === 'female'
-                                        ? 'bg-primary text-primary-foreground shadow-xs'
+                                        ? 'bg-primary text-primary-foreground shadow-2xs'
                                         : 'text-muted-foreground hover:text-foreground'
                                 "
                                 @click="setGender('female')"
@@ -469,8 +469,9 @@ function severityLabel(severity: ObservationSeverity): string {
                                 type="button"
                                 variant="ghost"
                                 size="icon"
-                                class="h-7 w-7"
+                                class="size-8"
                                 title="Alejar"
+                                aria-label="Alejar modelo anatómico"
                                 :disabled="zoom <= 70"
                                 @click="zoomOut"
                             >
@@ -478,8 +479,9 @@ function severityLabel(severity: ObservationSeverity): string {
                             </Button>
                             <button
                                 type="button"
-                                class="min-w-[44px] px-1.5 text-center text-xs font-semibold text-muted-foreground hover:text-foreground"
+                                class="min-w-[46px] px-1.5 text-center text-xs font-semibold text-muted-foreground tabular-nums hover:text-foreground"
                                 title="Restablecer zoom"
+                                aria-label="Restablecer zoom al cien por ciento"
                                 @click="resetZoom"
                             >
                                 {{ zoom }}%
@@ -488,8 +490,9 @@ function severityLabel(severity: ObservationSeverity): string {
                                 type="button"
                                 variant="ghost"
                                 size="icon"
-                                class="h-7 w-7"
+                                class="size-8"
                                 title="Acercar"
+                                aria-label="Acercar modelo anatómico"
                                 :disabled="zoom >= 140"
                                 @click="zoomIn"
                             >
@@ -502,8 +505,9 @@ function severityLabel(severity: ObservationSeverity): string {
                             type="button"
                             variant="outline"
                             size="icon"
-                            class="h-8 w-8"
+                            class="size-8"
                             title="Limpiar selección"
+                            aria-label="Limpiar selección anatómica"
                             @click="clearSelection"
                         >
                             <RotateCcw class="h-3.5 w-3.5" />
@@ -514,7 +518,7 @@ function severityLabel(severity: ObservationSeverity): string {
                 <!-- Escenario SVG -->
                 <div
                     ref="stageRef"
-                    class="anatomy-stage relative flex min-h-[640px] items-center justify-center overflow-auto px-4 py-6 sm:px-8"
+                    class="anatomy-stage relative flex min-h-[520px] items-center justify-center overflow-auto px-4 py-5 sm:px-8"
                 >
                     <!-- Tooltip flotante -->
                     <div
@@ -567,11 +571,12 @@ function severityLabel(severity: ObservationSeverity): string {
 
                 <!-- Leyenda -->
                 <div
-                    class="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 border-t border-border bg-muted/40 px-5 py-3 text-xs text-muted-foreground"
+                    class="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 rounded-b-xl border-t border-border bg-muted/40 px-5 py-3 text-xs text-muted-foreground"
                 >
                     <div class="flex items-center gap-1.5">
                         <span
-                            class="h-3.5 w-3.5 rounded border border-border bg-background"
+                            class="h-3.5 w-3.5 rounded border border-border"
+                            style="background-color: var(--anatomy-fill)"
                         />
                         <span>Normal</span>
                     </div>
@@ -601,16 +606,16 @@ function severityLabel(severity: ObservationSeverity): string {
             </main>
 
             <!-- PANEL DERECHO: Detalle y Observaciones -->
-            <aside class="space-y-5 xl:sticky xl:top-6">
+            <aside class="space-y-5 xl:sticky xl:top-20">
                 <!-- Detalle de región -->
                 <section
-                    class="rounded-2xl border border-border bg-card p-5 shadow-xs"
+                    class="app-surface-card p-5"
                 >
                     <div
                         class="mb-4 flex items-center gap-3 border-b border-border pb-4"
                     >
                         <div
-                            class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-xs"
+                            class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
                         >
                             <component
                                 :is="
@@ -618,11 +623,11 @@ function severityLabel(severity: ObservationSeverity): string {
                                         ? ICON_MAP[activeRegion.icon]
                                         : User
                                 "
-                                class="h-5 w-5"
+                                class="h-4 w-4"
                             />
                         </div>
                         <div class="min-w-0">
-                            <h2 class="truncate text-sm font-bold text-foreground">
+                            <h2 class="truncate text-sm font-semibold text-foreground">
                                 {{ activeRegion?.name ?? 'Selecciona una región' }}
                             </h2>
                             <p class="truncate text-xs text-muted-foreground">
@@ -693,17 +698,17 @@ function severityLabel(severity: ObservationSeverity): string {
 
                 <!-- Observaciones registradas -->
                 <section
-                    class="rounded-2xl border border-border bg-card p-5 shadow-xs"
+                    class="app-surface-card p-5"
                 >
                     <div
                         class="mb-3 flex items-center justify-between gap-2 border-b border-border pb-3"
                     >
                         <div class="flex items-center gap-2">
                             <ClipboardList class="h-4 w-4 text-primary" />
-                            <h3 class="text-sm font-bold text-foreground">
+                            <h3 class="text-sm font-semibold text-foreground">
                                 Observaciones
                             </h3>
-                            <Badge variant="secondary" class="px-1.5 py-0 text-[11px]">
+                            <Badge variant="secondary" class="px-1.5 py-0 text-[11px] tabular-nums">
                                 {{ visibleObservations.length }}
                             </Badge>
                         </div>
@@ -812,8 +817,9 @@ function severityLabel(severity: ObservationSeverity): string {
 
                                 <button
                                     type="button"
-                                    class="rounded-md p-1 text-muted-foreground opacity-70 transition-colors hover:bg-destructive/10 hover:text-destructive hover:opacity-100"
+                                    class="rounded-md p-1.5 text-muted-foreground opacity-75 transition-colors hover:bg-destructive/10 hover:text-destructive hover:opacity-100"
                                     title="Eliminar observación"
+                                    aria-label="Eliminar observación clínica"
                                     @click.stop="removeObservation(obs.id)"
                                 >
                                     <Trash2 class="h-3.5 w-3.5" />
@@ -869,13 +875,13 @@ function severityLabel(severity: ObservationSeverity): string {
     background: linear-gradient(
         180deg,
         var(--card) 0%,
-        color-mix(in oklab, var(--primary) 6%, var(--card)) 100%
+        color-mix(in oklab, var(--primary) 5%, var(--card)) 100%
     );
 }
 
 .anatomy-zoom-wrapper {
     transform-origin: center top;
-    transition: transform 180ms ease;
+    transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 :deep(.anatomy-svg) {
@@ -886,11 +892,7 @@ function severityLabel(severity: ObservationSeverity): string {
 }
 
 :deep(.anatomy-svg .body-outline) {
-    fill: #1e293b;
-}
-
-:global(.dark) :deep(.anatomy-svg .body-outline) {
-    fill: #64748b;
+    fill: var(--anatomy-outline);
 }
 
 :deep(.anatomy-svg .body-part) {
@@ -899,25 +901,20 @@ function severityLabel(severity: ObservationSeverity): string {
 }
 
 :deep(.anatomy-svg .body-part .part-fill:not(.not-apply-style)) {
-    fill: #fafbfc;
-    stroke: #334155;
+    fill: var(--anatomy-fill);
+    stroke: var(--anatomy-stroke);
     stroke-width: 1.2;
     stroke-linejoin: round;
     transition:
-        fill 180ms ease,
-        stroke 180ms ease,
-        stroke-width 180ms ease,
-        filter 180ms ease;
-}
-
-:global(.dark) :deep(.anatomy-svg .body-part .part-fill:not(.not-apply-style)) {
-    fill: #1e293b;
-    stroke: #94a3b8;
+        fill 180ms ease-out,
+        stroke 180ms ease-out,
+        stroke-width 180ms ease-out,
+        filter 180ms ease-out;
 }
 
 /* Regiones con observación registrada (sin estar seleccionadas) */
 :deep(.anatomy-svg .body-part.observed .part-fill:not(.not-apply-style)) {
-    fill: color-mix(in oklab, var(--primary) 18%, var(--card));
+    fill: color-mix(in oklab, var(--primary) 20%, var(--card));
     stroke: var(--primary);
     stroke-width: 1.6;
 }
@@ -929,27 +926,27 @@ function severityLabel(severity: ObservationSeverity): string {
     fill: color-mix(in oklab, var(--primary) 32%, var(--card));
     stroke: var(--primary);
     stroke-width: 1.8;
-    filter: drop-shadow(0 2px 6px color-mix(in oklab, var(--primary) 30%, transparent));
+    filter: drop-shadow(0 2px 6px color-mix(in oklab, var(--primary) 28%, transparent));
 }
 
 /* Región seleccionada */
 :deep(.anatomy-svg .body-part.selected .part-fill:not(.not-apply-style)) {
     fill: var(--primary);
-    stroke: color-mix(in oklab, var(--primary) 70%, #0f172a);
+    stroke: color-mix(in oklab, var(--primary) 72%, var(--foreground));
     stroke-width: 2;
-    filter: drop-shadow(0 4px 10px color-mix(in oklab, var(--primary) 35%, transparent));
+    filter: drop-shadow(0 4px 10px color-mix(in oklab, var(--primary) 32%, transparent));
 }
 
 :deep(.anatomy-svg .body-part.selected:hover .part-fill:not(.not-apply-style)),
 :deep(.anatomy-svg .body-part.selected.hovered .part-fill:not(.not-apply-style)) {
-    fill: color-mix(in oklab, var(--primary) 85%, #ffffff);
+    fill: color-mix(in oklab, var(--primary) 85%, var(--card));
 }
 
 .anatomy-fade-enter-active,
 .anatomy-fade-leave-active {
     transition:
-        opacity 180ms ease,
-        transform 180ms ease;
+        opacity 180ms ease-out,
+        transform 180ms ease-out;
 }
 
 .anatomy-fade-enter-from,
@@ -961,13 +958,23 @@ function severityLabel(severity: ObservationSeverity): string {
 .toast-slide-enter-active,
 .toast-slide-leave-active {
     transition:
-        opacity 200ms ease,
-        transform 200ms ease;
+        opacity 180ms ease-out,
+        transform 180ms ease-out;
 }
 
 .toast-slide-enter-from,
 .toast-slide-leave-to {
     opacity: 0;
     transform: translateY(14px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .anatomy-zoom-wrapper,
+    .anatomy-fade-enter-active,
+    .anatomy-fade-leave-active,
+    .toast-slide-enter-active,
+    .toast-slide-leave-active {
+        transition: none;
+    }
 }
 </style>

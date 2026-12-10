@@ -19,6 +19,7 @@ import type { Component } from 'vue';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import ProviderQueueCard from '@/components/waiting_room/ProviderQueueCard.vue';
 import {
     WAITING_ROOM_PROVIDERS,
@@ -270,33 +271,41 @@ function selectSummaryFilter(status: WaitingRoomProviderStatus): void {
                     : '',
             ]"
         >
-            <!-- PANEL LATERAL TEAL -->
+            <!-- PANEL LATERAL CLÍNICO -->
             <aside
-                class="waiting-sidebar relative flex shrink-0 flex-col overflow-hidden rounded-2xl p-6 text-white shadow-lg xl:w-[310px]"
+                class="clinical-banner-surface relative flex shrink-0 flex-col rounded-xl p-5 shadow-xs xl:w-[296px]"
+                :class="
+                    isFullscreen
+                        ? 'xl:h-full xl:justify-between'
+                        : 'xl:sticky xl:top-20 xl:self-start'
+                "
             >
-                <div class="relative z-10 flex items-center gap-3">
+                <div
+                    v-if="isFullscreen"
+                    class="mb-5 flex items-center gap-3 border-b border-white/15 pb-4"
+                >
                     <div
-                        class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/25 bg-white/15 backdrop-blur-md"
+                        class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/20 bg-white/10"
                     >
                         <Sparkles class="h-5 w-5 text-white" />
                     </div>
                     <div>
-                        <div class="text-xl font-extrabold tracking-tight">
+                        <div class="text-lg font-bold tracking-tight">
                             MedicalApp
                         </div>
                         <div class="text-xs text-white/75">
-                            Tu salud, nuestra prioridad
+                            Modo pantalla de sala de espera
                         </div>
                     </div>
                 </div>
 
-                <div class="relative z-10 mt-6">
+                <div>
                     <h2
-                        class="text-2xl font-extrabold leading-tight tracking-tight"
+                        class="text-lg font-semibold leading-tight tracking-tight"
                     >
                         Panel de Sala de Espera
                     </h2>
-                    <p class="mt-2 text-xs leading-relaxed text-white/80">
+                    <p class="mt-1.5 text-xs leading-relaxed text-white/80">
                         Monitoreo en tiempo real del flujo de pacientes y estado
                         de proveedores del centro de salud.
                     </p>
@@ -304,10 +313,10 @@ function selectSummaryFilter(status: WaitingRoomProviderStatus): void {
 
                 <!-- Reloj en vivo -->
                 <div
-                    class="relative z-10 mt-5 rounded-xl border border-white/15 bg-white/12 p-4 backdrop-blur-md"
+                    class="mt-4 rounded-lg border border-white/15 bg-white/10 p-4"
                 >
                     <div
-                        class="text-4xl font-extrabold leading-none tracking-tight tabular-nums"
+                        class="text-3xl font-bold leading-none tracking-tight tabular-nums"
                     >
                         {{ clockTime }}
                     </div>
@@ -315,167 +324,139 @@ function selectSummaryFilter(status: WaitingRoomProviderStatus): void {
                         {{ clockDate }}
                     </div>
                     <div
-                        class="mt-2.5 flex items-center gap-2 text-[11px] font-semibold tracking-wider text-teal-100 uppercase"
+                        class="mt-2.5 flex items-center gap-2 text-[11px] font-semibold tracking-wider text-white/90 uppercase"
                     >
                         <span class="live-dot h-2 w-2 rounded-full bg-emerald-400" />
                         <span>En vivo</span>
                     </div>
                 </div>
 
-                <!-- Guía de Estados -->
-                <div class="relative z-10 mt-5 flex-1">
+                <!-- Estadísticas rápidas 2x2 -->
+                <div class="mt-4 grid grid-cols-2 gap-2.5">
                     <div
-                        class="mb-2.5 text-[11px] font-bold tracking-widest text-white/65 uppercase"
+                        class="rounded-lg border border-white/15 bg-white/10 p-3"
+                    >
+                        <div class="text-xl font-bold leading-none tabular-nums">
+                            {{ providers.length }}
+                        </div>
+                        <div class="mt-1 text-[11px] text-white/80">
+                            Proveedores
+                        </div>
+                    </div>
+                    <div
+                        class="rounded-lg border border-white/15 bg-white/10 p-3"
+                    >
+                        <div class="text-xl font-bold leading-none tabular-nums">
+                            {{ totalPatients }}
+                        </div>
+                        <div class="mt-1 text-[11px] text-white/80">
+                            Pacientes
+                        </div>
+                    </div>
+                    <div
+                        class="rounded-lg border border-white/15 bg-white/10 p-3"
+                    >
+                        <div class="text-xl font-bold leading-none tabular-nums">
+                            {{ totalWaiting }}
+                        </div>
+                        <div class="mt-1 text-[11px] text-white/80">
+                            En Espera
+                        </div>
+                    </div>
+                    <div
+                        class="rounded-lg border border-white/15 bg-white/10 p-3"
+                    >
+                        <div class="text-xl font-bold leading-none tabular-nums">
+                            {{ totalActive }}
+                        </div>
+                        <div class="mt-1 text-[11px] text-white/80">
+                            Atendiendo
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Guía de Estados -->
+                <div class="mt-5 border-t border-white/15 pt-4">
+                    <div
+                        class="mb-2 text-[11px] font-semibold tracking-wider text-white/75 uppercase"
                     >
                         Guía de Estados
                     </div>
-                    <div class="grid grid-cols-2 gap-2 xl:grid-cols-1">
+                    <div class="grid grid-cols-2 gap-1.5 xl:grid-cols-1">
                         <button
                             v-for="status in WAITING_ROOM_STATUS_LIST"
                             :key="status.key"
                             type="button"
-                            class="flex items-center gap-2.5 rounded-lg px-2 py-1 text-left text-xs font-medium text-white/90 transition-colors hover:bg-white/10"
+                            class="flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs font-medium text-white/90 transition-colors hover:bg-white/10"
                             :class="
                                 activeFilter === status.key ? 'bg-white/15' : ''
                             "
                             @click="selectSummaryFilter(status.key)"
                         >
-                            <span
-                                class="h-3 w-3 shrink-0 rounded-full ring-2 ring-white/30"
-                                :class="status.dotClass"
-                            />
-                            <span>{{ status.label }}</span>
+                            <span class="flex items-center gap-2">
+                                <span
+                                    class="h-2.5 w-2.5 shrink-0 rounded-full ring-2 ring-white/25"
+                                    :class="status.dotClass"
+                                />
+                                <span>{{ status.label }}</span>
+                            </span>
+                            <span class="text-[11px] font-semibold text-white/80 tabular-nums">
+                                {{ statusCounts[status.key] }}
+                            </span>
                         </button>
-                    </div>
-                </div>
-
-                <!-- Estadísticas rápidas 2x2 -->
-                <div class="relative z-10 mt-5 grid grid-cols-2 gap-2.5">
-                    <div
-                        class="rounded-xl border border-white/15 bg-white/10 p-3"
-                    >
-                        <div class="text-xl font-extrabold leading-none tabular-nums">
-                            {{ providers.length }}
-                        </div>
-                        <div class="mt-1 text-[11px] text-white/70">
-                            Proveedores
-                        </div>
-                    </div>
-                    <div
-                        class="rounded-xl border border-white/15 bg-white/10 p-3"
-                    >
-                        <div class="text-xl font-extrabold leading-none tabular-nums">
-                            {{ totalPatients }}
-                        </div>
-                        <div class="mt-1 text-[11px] text-white/70">
-                            Pacientes
-                        </div>
-                    </div>
-                    <div
-                        class="rounded-xl border border-white/15 bg-white/10 p-3"
-                    >
-                        <div class="text-xl font-extrabold leading-none tabular-nums">
-                            {{ totalWaiting }}
-                        </div>
-                        <div class="mt-1 text-[11px] text-white/70">
-                            En Espera
-                        </div>
-                    </div>
-                    <div
-                        class="rounded-xl border border-white/15 bg-white/10 p-3"
-                    >
-                        <div class="text-xl font-extrabold leading-none tabular-nums">
-                            {{ totalActive }}
-                        </div>
-                        <div class="mt-1 text-[11px] text-white/70">
-                            Atendiendo
-                        </div>
                     </div>
                 </div>
             </aside>
 
             <!-- CONTENIDO PRINCIPAL -->
             <main
-                class="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xs"
+                class="app-surface-card flex min-w-0 flex-1 flex-col overflow-hidden"
             >
-                <!-- Cabecera y Chips Resumen -->
+                <!-- Cabecera y toolbar unificada -->
                 <div class="border-b border-border px-5 pt-5 pb-4 sm:px-6">
                     <div
-                        class="mb-4 flex flex-wrap items-start justify-between gap-3"
+                        class="flex flex-wrap items-start justify-between gap-3"
                     >
                         <div>
                             <h2
-                                class="text-xl font-extrabold tracking-tight text-foreground"
+                                class="text-base font-semibold tracking-tight text-foreground"
                             >
                                 Registro de Pacientes en Sala de Espera
                             </h2>
                             <p class="mt-0.5 text-xs text-muted-foreground">
-                                Completa el seguimiento de todos los pacientes en
-                                tiempo real
+                                Seguimiento en tiempo real por proveedor y turno
+                                de atención
                             </p>
                         </div>
 
                         <Button
+                            v-if="isFullscreen"
                             type="button"
-                            :variant="isFullscreen ? 'default' : 'outline'"
+                            variant="default"
                             size="sm"
                             class="gap-1.5"
                             @click="toggleFullscreen"
                         >
-                            <Minimize2
-                                v-if="isFullscreen"
-                                class="h-3.5 w-3.5"
-                            />
-                            <Maximize2 v-else class="h-3.5 w-3.5" />
-                            <span>
-                                {{
-                                    isFullscreen
-                                        ? 'Salir de pantalla completa (Esc)'
-                                        : 'Pantalla completa'
-                                }}
-                            </span>
+                            <Minimize2 class="h-3.5 w-3.5" />
+                            <span>Salir de pantalla completa (Esc)</span>
                         </Button>
-                    </div>
-
-                    <div class="flex flex-wrap gap-2">
-                        <button
-                            v-for="status in WAITING_ROOM_STATUS_LIST"
-                            :key="status.key"
-                            type="button"
-                            class="inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors"
-                            :class="
-                                activeFilter === status.key
-                                    ? 'border-primary bg-primary/10 text-foreground'
-                                    : 'border-border bg-muted/40 text-muted-foreground hover:border-primary/40 hover:bg-muted/70'
-                            "
-                            @click="selectSummaryFilter(status.key)"
-                        >
-                            <span
-                                class="h-2 w-2 rounded-full"
-                                :class="status.dotClass"
-                            />
-                            <span class="font-extrabold text-foreground tabular-nums">
-                                {{ statusCounts[status.key] }}
-                            </span>
-                            <span>{{ status.label }}</span>
-                        </button>
                     </div>
                 </div>
 
-                <!-- Toolbar de filtros y búsqueda -->
+                <!-- Toolbar unificada de filtros y búsqueda -->
                 <div
-                    class="flex flex-col gap-3 border-b border-border px-5 py-3 sm:px-6 lg:flex-row lg:items-center lg:justify-between"
+                    class="flex flex-col gap-3 border-b border-border bg-muted/20 px-5 py-3 sm:px-6 lg:flex-row lg:items-center lg:justify-between"
                 >
                     <div class="flex flex-wrap gap-1.5">
                         <button
                             v-for="option in filterOptions"
                             :key="option.key"
                             type="button"
-                            class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors"
+                            class="inline-flex min-h-8 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors"
                             :class="
                                 activeFilter === option.key
-                                    ? 'border-primary bg-primary text-primary-foreground shadow-xs'
-                                    : 'border-border bg-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground'
+                                    ? 'border-primary bg-primary text-primary-foreground shadow-2xs'
+                                    : 'border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground'
                             "
                             @click="activeFilter = option.key"
                         >
@@ -484,26 +465,42 @@ function selectSummaryFilter(status: WaitingRoomProviderStatus): void {
                                 class="h-3.5 w-3.5"
                             />
                             <span>{{ option.label }}</span>
+                            <span
+                                class="rounded-full px-1.5 py-0.2 text-[10px] font-semibold tabular-nums"
+                                :class="
+                                    activeFilter === option.key
+                                        ? 'bg-primary-foreground/20 text-primary-foreground'
+                                        : 'bg-muted text-muted-foreground'
+                                "
+                            >
+                                {{
+                                    option.key === 'all'
+                                        ? providers.length
+                                        : statusCounts[option.key]
+                                }}
+                            </span>
                         </button>
                     </div>
 
                     <div
-                        class="relative flex w-full items-center lg:w-[260px]"
+                        class="relative flex w-full items-center lg:w-[290px]"
                     >
                         <Search
-                            class="pointer-events-none absolute left-3 h-3.5 w-3.5 text-muted-foreground"
+                            class="pointer-events-none absolute left-3 z-10 h-3.5 w-3.5 text-muted-foreground"
                         />
-                        <input
+                        <Input
+                            id="waiting-room-search"
+                            name="waiting_room_search"
                             v-model="searchQuery"
                             type="text"
                             placeholder="Buscar proveedor o paciente..."
                             aria-label="Buscar proveedor o paciente"
-                            class="h-9 w-full rounded-lg border border-input bg-background pr-8 pl-9 text-xs text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
+                            class="h-9 bg-background pr-8 pl-9 text-xs"
                         />
                         <button
                             v-if="searchQuery"
                             type="button"
-                            class="absolute right-2.5 rounded p-0.5 text-muted-foreground hover:text-foreground"
+                            class="absolute right-2 rounded p-1 text-muted-foreground hover:text-foreground"
                             aria-label="Limpiar búsqueda"
                             @click="searchQuery = ''"
                         >
@@ -569,39 +566,6 @@ function selectSummaryFilter(status: WaitingRoomProviderStatus): void {
 </template>
 
 <style scoped>
-.waiting-sidebar {
-    background: linear-gradient(
-        160deg,
-        var(--primary) 0%,
-        color-mix(in oklab, var(--primary) 78%, #0f172a) 55%,
-        color-mix(in oklab, var(--primary) 62%, #0f172a) 100%
-    );
-}
-
-.waiting-sidebar::before {
-    content: '';
-    position: absolute;
-    top: -80px;
-    right: -80px;
-    width: 240px;
-    height: 240px;
-    border-radius: 9999px;
-    background: rgba(255, 255, 255, 0.07);
-    pointer-events: none;
-}
-
-.waiting-sidebar::after {
-    content: '';
-    position: absolute;
-    bottom: -60px;
-    left: -60px;
-    width: 190px;
-    height: 190px;
-    border-radius: 9999px;
-    background: rgba(255, 255, 255, 0.05);
-    pointer-events: none;
-}
-
 .live-dot {
     animation: pulseLiveDot 2s ease-in-out infinite;
 }
@@ -610,10 +574,10 @@ function selectSummaryFilter(status: WaitingRoomProviderStatus): void {
     0%,
     100% {
         opacity: 1;
-        box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.6);
+        box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.55);
     }
     50% {
-        opacity: 0.7;
+        opacity: 0.72;
         box-shadow: 0 0 0 5px rgba(52, 211, 153, 0);
     }
 }
@@ -625,5 +589,11 @@ function selectSummaryFilter(status: WaitingRoomProviderStatus): void {
 .waiting-grid::-webkit-scrollbar-thumb {
     background: var(--border);
     border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .live-dot {
+        animation: none;
+    }
 }
 </style>

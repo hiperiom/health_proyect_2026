@@ -131,14 +131,14 @@ function goToday(): void {
 
 <template>
     <section
-        class="flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xs"
+        class="app-surface-card flex flex-col overflow-hidden"
     >
         <div
             class="flex items-center justify-between gap-2 border-b border-border px-5 py-4"
         >
             <div class="flex items-center gap-2">
                 <CalendarDays class="h-4 w-4 text-primary" />
-                <h2 class="text-sm font-bold text-foreground">Calendario</h2>
+                <h2 class="text-sm font-semibold text-foreground">Calendario</h2>
             </div>
 
             <Button
@@ -146,7 +146,7 @@ function goToday(): void {
                 type="button"
                 variant="ghost"
                 size="sm"
-                class="h-7 px-2 text-xs text-primary"
+                class="h-8 px-2.5 text-xs text-primary"
                 @click="goToday"
             >
                 Hoy
@@ -155,7 +155,7 @@ function goToday(): void {
 
         <div class="p-5">
             <div class="mb-4 flex items-center justify-between">
-                <span class="text-sm font-bold text-foreground">
+                <span class="text-sm font-semibold text-foreground">
                     {{ monthTitle }}
                 </span>
 
@@ -164,7 +164,7 @@ function goToday(): void {
                         type="button"
                         variant="outline"
                         size="icon"
-                        class="h-8 w-8"
+                        class="size-9"
                         aria-label="Mes anterior"
                         @click="prevMonth"
                     >
@@ -174,7 +174,7 @@ function goToday(): void {
                         type="button"
                         variant="outline"
                         size="icon"
-                        class="h-8 w-8"
+                        class="size-9"
                         aria-label="Mes siguiente"
                         @click="nextMonth"
                     >

@@ -166,13 +166,13 @@ const FEATURE_ICONS: Record<PatientFeatureItem['icon'], Component> = {
 function iconToneClass(tone: PatientStatTone): string {
     switch (tone) {
         case 'teal':
-            return 'bg-primary/12 text-primary';
+            return 'bg-primary/10 text-primary';
         case 'blue':
-            return 'bg-sky-500/12 text-sky-600 dark:text-sky-400';
+            return 'bg-muted text-foreground';
         case 'pink':
-            return 'bg-rose-500/12 text-rose-600 dark:text-rose-400';
+            return 'bg-primary/10 text-primary';
         case 'orange':
-            return 'bg-amber-500/15 text-amber-600 dark:text-amber-400';
+            return 'bg-muted text-foreground';
     }
 }
 
@@ -181,11 +181,11 @@ function dividerToneClass(tone: PatientStatTone): string {
         case 'teal':
             return 'bg-primary';
         case 'blue':
-            return 'bg-sky-500';
+            return 'bg-border';
         case 'pink':
-            return 'bg-rose-500';
+            return 'bg-primary/60';
         case 'orange':
-            return 'bg-amber-500';
+            return 'bg-amber-500/70';
     }
 }
 
@@ -250,16 +250,16 @@ function togglePreference(
             <div
                 role="tablist"
                 aria-label="Secciones del panel de pacientes"
-                class="inline-flex items-center rounded-xl border border-border bg-muted/60 p-1"
+                class="inline-flex items-center rounded-lg border border-border bg-muted/60 p-1"
             >
                 <button
                     type="button"
                     role="tab"
                     :aria-selected="activeTab === 'dashboard'"
-                    class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors"
+                    class="inline-flex min-h-9 items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors"
                     :class="
                         activeTab === 'dashboard'
-                            ? 'bg-primary text-primary-foreground shadow-xs'
+                            ? 'bg-primary text-primary-foreground shadow-2xs'
                             : 'text-muted-foreground hover:text-foreground'
                     "
                     @click="activeTab = 'dashboard'"
@@ -271,10 +271,10 @@ function togglePreference(
                     type="button"
                     role="tab"
                     :aria-selected="activeTab === 'perfil'"
-                    class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors"
+                    class="inline-flex min-h-9 items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors"
                     :class="
                         activeTab === 'perfil'
-                            ? 'bg-primary text-primary-foreground shadow-xs'
+                            ? 'bg-primary text-primary-foreground shadow-2xs'
                             : 'text-muted-foreground hover:text-foreground'
                     "
                     @click="activeTab = 'perfil'"
@@ -286,10 +286,10 @@ function togglePreference(
                     type="button"
                     role="tab"
                     :aria-selected="activeTab === 'preferencias'"
-                    class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors"
+                    class="inline-flex min-h-9 items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors"
                     :class="
                         activeTab === 'preferencias'
-                            ? 'bg-primary text-primary-foreground shadow-xs'
+                            ? 'bg-primary text-primary-foreground shadow-2xs'
                             : 'text-muted-foreground hover:text-foreground'
                     "
                     @click="activeTab = 'preferencias'"
@@ -303,21 +303,23 @@ function togglePreference(
         <!-- SECCIÓN 1: RESUMEN DEL DASHBOARD -->
         <div
             v-if="activeTab === 'dashboard'"
-            class="space-y-6"
+            class="space-y-6 pb-6"
         >
-            <!-- Banner de Bienvenida -->
+            <!-- Banner de Bienvenida (sin formas decorativas, contraste AAA en modo claro y oscuro) -->
             <section
-                class="welcome-banner relative overflow-hidden rounded-2xl px-6 py-7 text-white shadow-sm sm:px-8"
+                class="clinical-banner-surface rounded-xl px-6 py-5 shadow-xs sm:px-7"
             >
-                <div class="relative z-10 max-w-2xl">
-                    <h2 class="text-xl font-extrabold tracking-tight sm:text-2xl">
-                        ¡{{ greeting }}, {{ userFirstName }}!
-                    </h2>
-                    <p class="mt-1.5 text-sm leading-relaxed text-white/90">
-                        {{ PATIENT_DASHBOARD_SUMMARY }}
-                    </p>
+                <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div class="max-w-2xl">
+                        <h2 class="text-lg font-semibold tracking-tight sm:text-xl">
+                            {{ greeting }}, {{ userFirstName }}
+                        </h2>
+                        <p class="mt-1 text-sm leading-relaxed text-white/85">
+                            {{ PATIENT_DASHBOARD_SUMMARY }}
+                        </p>
+                    </div>
                     <div
-                        class="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-white/80"
+                        class="inline-flex shrink-0 items-center gap-1.5 self-start rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-medium text-white/90 sm:self-center"
                     >
                         <Calendar class="h-3.5 w-3.5" />
                         <span>{{ formattedToday }}</span>
@@ -328,21 +330,21 @@ function togglePreference(
             <!-- Acciones Rápidas -->
             <section
                 aria-label="Acciones rápidas"
-                class="grid grid-cols-2 gap-4 lg:grid-cols-4"
+                class="grid grid-cols-2 gap-3.5 lg:grid-cols-4"
             >
                 <button
                     v-for="action in PATIENT_QUICK_ACTIONS"
                     :key="action.id"
                     type="button"
-                    class="group flex flex-col items-center gap-2.5 rounded-2xl border border-border bg-card px-4 py-5 text-center shadow-xs transition-colors hover:border-primary hover:bg-primary/5"
+                    class="app-surface-card group flex flex-col items-center gap-2 px-4 py-4 text-center transition-colors hover:border-primary/50 hover:bg-primary/[0.03] active:scale-[0.98]"
                     @click="showToast(`${action.label} — ${action.description}`)"
                 >
                     <div
-                        class="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/12 text-primary transition-transform group-hover:scale-105"
+                        class="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground"
                     >
                         <component
                             :is="QUICK_ACTION_ICONS[action.icon]"
-                            class="h-5 w-5"
+                            class="h-4 w-4"
                         />
                     </div>
                     <span class="text-xs font-semibold text-foreground">
@@ -354,26 +356,26 @@ function togglePreference(
             <!-- Tarjetas KPI -->
             <section
                 aria-label="Indicadores del paciente"
-                class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
+                class="grid grid-cols-2 gap-3.5 xl:grid-cols-4"
             >
                 <article
                     v-for="stat in PATIENT_DASHBOARD_STATS"
                     :key="stat.id"
-                    class="rounded-2xl border border-border bg-card p-5 shadow-xs transition-shadow hover:shadow-md"
+                    class="app-surface-card p-4 sm:p-5"
                 >
-                    <div class="mb-3.5 flex items-center justify-between">
+                    <div class="mb-3 flex items-center justify-between">
                         <div
-                            class="flex h-11 w-11 items-center justify-center rounded-xl"
+                            class="flex h-9 w-9 items-center justify-center rounded-lg"
                             :class="iconToneClass(stat.tone)"
                         >
                             <component
                                 :is="STAT_ICONS[stat.icon]"
-                                class="h-5 w-5"
+                                class="h-4 w-4"
                             />
                         </div>
 
                         <span
-                            class="inline-flex items-center gap-1 text-xs font-semibold"
+                            class="inline-flex items-center gap-1 text-xs font-semibold tabular-nums"
                             :class="
                                 stat.trend === 'up'
                                     ? 'text-emerald-600 dark:text-emerald-400'
@@ -390,7 +392,7 @@ function togglePreference(
                     </div>
 
                     <div
-                        class="text-3xl font-extrabold leading-none tracking-tight text-foreground tabular-nums"
+                        class="text-2xl font-bold leading-none tracking-tight text-foreground tabular-nums sm:text-3xl"
                     >
                         {{ stat.value }}
                     </div>
@@ -401,15 +403,15 @@ function togglePreference(
             </section>
 
             <!-- Próximas Citas + Calendario -->
-            <div class="grid grid-cols-1 gap-5 lg:grid-cols-12">
+            <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
                 <!-- Próximas Citas -->
                 <section
-                    class="overflow-hidden rounded-2xl border border-border bg-card shadow-xs lg:col-span-7"
+                    class="app-surface-card overflow-hidden lg:col-span-7"
                 >
                     <div
                         class="flex items-center justify-between border-b border-border px-5 py-4"
                     >
-                        <h2 class="text-sm font-bold text-foreground">
+                        <h2 class="text-sm font-semibold text-foreground">
                             Próximas Citas
                         </h2>
                         <button
@@ -430,16 +432,16 @@ function togglePreference(
                             v-for="appt in PATIENT_UPCOMING_APPOINTMENTS"
                             :key="appt.id"
                             type="button"
-                            class="flex w-full items-center gap-4 px-5 py-4 text-left transition-colors hover:bg-primary/5"
+                            class="flex w-full items-start gap-3.5 px-5 py-4 text-left transition-colors hover:bg-muted/40 sm:items-center sm:gap-4"
                             :class="
                                 activeAppointmentId === appt.id
-                                    ? 'bg-primary/8'
+                                    ? 'bg-primary/[0.06]'
                                     : ''
                             "
                             @click="handleAppointmentClick(appt)"
                         >
                             <div
-                                class="flex min-w-[54px] flex-col items-center tabular-nums"
+                                class="flex min-w-[52px] flex-col items-center tabular-nums"
                             >
                                 <span class="text-sm font-bold text-foreground">
                                     {{ appt.time }}
@@ -452,25 +454,25 @@ function togglePreference(
                             </div>
 
                             <span
-                                class="h-10 w-1 shrink-0 rounded-full"
+                                class="mt-0.5 h-9 w-1 shrink-0 rounded-full sm:mt-0"
                                 :class="dividerToneClass(appt.tone)"
                             />
 
                             <div class="min-w-0 flex-1">
                                 <div
-                                    class="truncate text-sm font-semibold text-foreground"
+                                    class="text-sm font-semibold leading-snug text-foreground"
                                 >
                                     {{ appt.title }}
                                 </div>
                                 <div
-                                    class="mt-0.5 truncate text-xs text-muted-foreground"
+                                    class="mt-0.5 text-xs text-muted-foreground"
                                 >
                                     {{ appt.subtitle }} · Día {{ appt.dayOfMonth }}
                                 </div>
                             </div>
 
                             <span
-                                class="shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold"
+                                class="shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
                                 :class="appointmentStatusClass(appt.status)"
                             >
                                 {{ appt.statusText }}
@@ -489,25 +491,27 @@ function togglePreference(
                 </div>
             </div>
 
-            <!-- Funciones de Paciente -->
+            <!-- Servicios del Portal de Salud -->
             <section
-                class="rounded-2xl border border-border bg-card p-6 shadow-xs"
+                class="app-surface-card p-5 sm:p-6"
             >
-                <h2 class="text-base font-bold text-foreground">
-                    Funciones de Paciente
-                </h2>
-                <p class="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-                    {{ PATIENT_DASHBOARD_SUMMARY }}
-                </p>
+                <div class="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
+                    <h2 class="text-sm font-semibold text-foreground">
+                        Servicios disponibles en tu portal
+                    </h2>
+                    <span class="text-xs text-muted-foreground">
+                        Accesos directos a tu historia y controles médicos
+                    </span>
+                </div>
 
                 <div
-                    class="mt-5 grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4"
+                    class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
                 >
                     <button
                         v-for="feature in PATIENT_FEATURES"
                         :key="feature.id"
                         type="button"
-                        class="flex items-center gap-3 rounded-xl border border-border/60 bg-muted/40 px-4 py-3.5 text-left transition-colors hover:border-primary/40 hover:bg-primary/8"
+                        class="flex items-start gap-3 rounded-lg border border-border bg-muted/25 px-3.5 py-3 text-left transition-colors hover:border-primary/40 hover:bg-primary/[0.04]"
                         @click="
                             showToast(
                                 `${feature.label}: ${feature.description}`,
@@ -515,7 +519,7 @@ function togglePreference(
                         "
                     >
                         <div
-                            class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
+                            class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
                             :class="iconToneClass(feature.tone)"
                         >
                             <component
@@ -525,12 +529,12 @@ function togglePreference(
                         </div>
                         <div class="min-w-0">
                             <div
-                                class="truncate text-xs font-semibold text-foreground"
+                                class="text-xs font-semibold text-foreground"
                             >
                                 {{ feature.label }}
                             </div>
                             <div
-                                class="truncate text-[11px] text-muted-foreground"
+                                class="mt-0.5 text-[11px] leading-snug text-muted-foreground"
                             >
                                 {{ feature.description }}
                             </div>
@@ -543,18 +547,18 @@ function togglePreference(
         <!-- SECCIÓN 2: MI PERFIL -->
         <div
             v-else-if="activeTab === 'perfil'"
-            class="max-w-3xl"
+            class="max-w-3xl pb-6"
         >
             <section
-                class="overflow-hidden rounded-2xl border border-border bg-card shadow-xs"
+                class="app-surface-card overflow-hidden"
             >
-                <div class="welcome-banner h-28" />
+                <div class="clinical-banner-surface h-24" />
 
                 <div
                     class="relative z-10 -mt-10 flex flex-col items-center gap-4 px-6 sm:flex-row sm:items-end"
                 >
                     <div
-                        class="flex h-20 w-20 items-center justify-center rounded-2xl border-4 border-card bg-card text-2xl font-extrabold text-primary shadow-md"
+                        class="flex h-20 w-20 items-center justify-center rounded-xl border-4 border-card bg-card text-2xl font-bold text-primary shadow-xs"
                     >
                         {{ userInitials }}
                     </div>
@@ -657,7 +661,7 @@ function togglePreference(
         >
             <!-- Notificaciones -->
             <section
-                class="overflow-hidden rounded-2xl border border-border bg-card shadow-xs"
+                class="app-surface-card overflow-hidden"
             >
                 <div class="border-b border-border px-5 py-4">
                     <h2 class="text-sm font-bold text-foreground">
@@ -706,7 +710,7 @@ function togglePreference(
                             "
                         >
                             <span
-                                class="inline-block h-4 w-4 rounded-full bg-white shadow-xs transition-transform"
+                                class="inline-block h-4 w-4 rounded-full bg-card shadow-xs transition-transform"
                                 :class="
                                     preferences.pushNotifications
                                         ? 'translate-x-6'
@@ -753,7 +757,7 @@ function togglePreference(
                             "
                         >
                             <span
-                                class="inline-block h-4 w-4 rounded-full bg-white shadow-xs transition-transform"
+                                class="inline-block h-4 w-4 rounded-full bg-card shadow-xs transition-transform"
                                 :class="
                                     preferences.emailNotifications
                                         ? 'translate-x-6'
@@ -800,7 +804,7 @@ function togglePreference(
                             "
                         >
                             <span
-                                class="inline-block h-4 w-4 rounded-full bg-white shadow-xs transition-transform"
+                                class="inline-block h-4 w-4 rounded-full bg-card shadow-xs transition-transform"
                                 :class="
                                     preferences.weeklySummary
                                         ? 'translate-x-6'
@@ -814,7 +818,7 @@ function togglePreference(
 
             <!-- Seguridad y Densidad -->
             <section
-                class="overflow-hidden rounded-2xl border border-border bg-card shadow-xs"
+                class="app-surface-card overflow-hidden"
             >
                 <div class="border-b border-border px-5 py-4">
                     <h2 class="text-sm font-bold text-foreground">
@@ -863,7 +867,7 @@ function togglePreference(
                             "
                         >
                             <span
-                                class="inline-block h-4 w-4 rounded-full bg-white shadow-xs transition-transform"
+                                class="inline-block h-4 w-4 rounded-full bg-card shadow-xs transition-transform"
                                 :class="
                                     preferences.compactLayout
                                         ? 'translate-x-6'
@@ -910,7 +914,7 @@ function togglePreference(
                             "
                         >
                             <span
-                                class="inline-block h-4 w-4 rounded-full bg-white shadow-xs transition-transform"
+                                class="inline-block h-4 w-4 rounded-full bg-card shadow-xs transition-transform"
                                 :class="
                                     preferences.twoFactor
                                         ? 'translate-x-6'
@@ -966,48 +970,23 @@ function togglePreference(
 </template>
 
 <style scoped>
-.welcome-banner {
-    background: linear-gradient(
-        135deg,
-        var(--primary) 0%,
-        color-mix(in oklab, var(--primary) 76%, #0f172a) 100%
-    );
-}
-
-.welcome-banner::before {
-    content: '';
-    position: absolute;
-    top: -50%;
-    right: -8%;
-    width: 280px;
-    height: 280px;
-    border-radius: 9999px;
-    background: rgba(255, 255, 255, 0.08);
-    pointer-events: none;
-}
-
-.welcome-banner::after {
-    content: '';
-    position: absolute;
-    bottom: -45%;
-    right: 12%;
-    width: 190px;
-    height: 190px;
-    border-radius: 9999px;
-    background: rgba(255, 255, 255, 0.05);
-    pointer-events: none;
-}
-
 .toast-pop-enter-active,
 .toast-pop-leave-active {
     transition:
-        opacity 200ms ease,
-        transform 200ms ease;
+        opacity 180ms ease-out,
+        transform 180ms ease-out;
 }
 
 .toast-pop-enter-from,
 .toast-pop-leave-to {
     opacity: 0;
     transform: translate(-50%, 16px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .toast-pop-enter-active,
+    .toast-pop-leave-active {
+        transition: none;
+    }
 }
 </style>

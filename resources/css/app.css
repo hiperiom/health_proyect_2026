@@ -106,6 +106,11 @@
     --sidebar-border: hsl(214 28% 90%);
     --sidebar-ring: hsl(173 58% 39%);
     --sidebar: hsl(0 0% 100%);
+    --clinical-banner-start: hsl(175 62% 28%);
+    --clinical-banner-end: hsl(184 54% 21%);
+    --anatomy-outline: hsl(215 28% 22%);
+    --anatomy-fill: hsl(210 33% 99%);
+    --anatomy-stroke: hsl(215 22% 32%);
 }
 
 .dark {
@@ -142,6 +147,11 @@
     --sidebar-border: hsl(217 28% 22%);
     --sidebar-ring: hsl(173 60% 48%);
     --sidebar: hsl(218 38% 14%);
+    --clinical-banner-start: hsl(182 46% 18%);
+    --clinical-banner-end: hsl(204 42% 14%);
+    --anatomy-outline: hsl(215 20% 56%);
+    --anatomy-fill: hsl(217 30% 21%);
+    --anatomy-stroke: hsl(215 20% 65%);
 }
 
 @layer base {
@@ -150,6 +160,11 @@
     }
     body {
         @apply bg-background text-foreground antialiased;
+        caret-color: var(--primary);
+    }
+    ::selection {
+        background-color: color-mix(in oklab, var(--primary) 22%, transparent);
+        color: var(--foreground);
     }
     h1,
     h2,
@@ -159,6 +174,16 @@
 }
 
 @layer components {
+    /* Clinical dark-mode-safe banner surface (WCAG AAA white text in light & dark) */
+    .clinical-banner-surface {
+        background: linear-gradient(
+            145deg,
+            var(--clinical-banner-start) 0%,
+            var(--clinical-banner-end) 100%
+        );
+        color: hsl(0 0% 100%);
+    }
+
     /* Application shell */
     .app-header-bar {
         @apply sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border/80 bg-background/85 px-4 backdrop-blur-md transition-[width,height] ease-linear sm:px-6;
@@ -247,7 +272,7 @@
     }
 
     .status-switch-thumb {
-        @apply inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform;
+        @apply inline-block h-4 w-4 transform rounded-full bg-card shadow transition-transform;
     }
 
     /* Smooth GPU-composited page entrance transition */

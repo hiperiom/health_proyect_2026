@@ -500,7 +500,7 @@ function actionBadgeClass(action: string): string {
                 </div>
             </div>
 
-            <div class="grid gap-6 lg:grid-cols-12">
+            <div class="grid items-start gap-6 lg:grid-cols-12">
                 <div class="flex flex-col gap-6 lg:col-span-8">
                     <section class="app-surface-card flex flex-col">
                         <div
@@ -657,7 +657,7 @@ function actionBadgeClass(action: string): string {
                     </section>
                 </div>
 
-                <section class="app-surface-card flex flex-col lg:col-span-4">
+                <section class="app-surface-card flex flex-col self-start lg:col-span-4">
                     <div class="border-b border-border px-5 py-4">
                         <h2
                             class="text-base font-semibold tracking-tight text-foreground"
@@ -688,7 +688,7 @@ function actionBadgeClass(action: string): string {
                                     {{ mod.title }}
                                 </p>
                                 <p
-                                    class="truncate text-xs text-muted-foreground"
+                                    class="line-clamp-2 text-xs leading-snug text-muted-foreground"
                                 >
                                     {{ mod.description }}
                                 </p>
@@ -796,7 +796,7 @@ function actionBadgeClass(action: string): string {
                 </div>
             </div>
 
-            <div class="grid gap-6 lg:grid-cols-12">
+            <div class="grid items-start gap-6 lg:grid-cols-12">
                 <section class="app-surface-card flex flex-col lg:col-span-8">
                     <div
                         class="flex items-center justify-between border-b border-border px-5 py-4"
@@ -903,7 +903,7 @@ function actionBadgeClass(action: string): string {
                     </div>
                 </section>
 
-                <section class="app-surface-card flex flex-col lg:col-span-4">
+                <section class="app-surface-card flex flex-col self-start lg:col-span-4">
                     <div class="border-b border-border px-5 py-4">
                         <h2
                             class="text-base font-semibold tracking-tight text-foreground"
@@ -934,7 +934,7 @@ function actionBadgeClass(action: string): string {
                                     {{ mod.title }}
                                 </p>
                                 <p
-                                    class="truncate text-xs text-muted-foreground"
+                                    class="line-clamp-2 text-xs leading-snug text-muted-foreground"
                                 >
                                     {{ mod.description }}
                                 </p>
@@ -1076,7 +1076,7 @@ function actionBadgeClass(action: string): string {
                 </div>
             </div>
 
-            <div class="grid gap-6 lg:grid-cols-12">
+            <div class="grid items-start gap-6 lg:grid-cols-12">
                 <section class="app-surface-card flex flex-col lg:col-span-8">
                     <div
                         class="flex items-center justify-between border-b border-border px-5 py-4"
@@ -1208,7 +1208,7 @@ function actionBadgeClass(action: string): string {
                     </div>
                 </section>
 
-                <section class="app-surface-card flex flex-col lg:col-span-4">
+                <section class="app-surface-card flex flex-col self-start lg:col-span-4">
                     <div class="border-b border-border px-5 py-4">
                         <h2
                             class="text-base font-semibold tracking-tight text-foreground"
@@ -1239,7 +1239,7 @@ function actionBadgeClass(action: string): string {
                                     {{ mod.title }}
                                 </p>
                                 <p
-                                    class="truncate text-xs text-muted-foreground"
+                                    class="line-clamp-2 text-xs leading-snug text-muted-foreground"
                                 >
                                     {{ mod.description }}
                                 </p>

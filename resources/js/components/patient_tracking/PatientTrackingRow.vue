@@ -101,14 +101,14 @@ function dotClass(status: ModuleIndicatorStatus): string {
                 : 'hover:bg-muted/25'
         "
     >
-        <!-- Left Group: Location/Timer + Patient Clinical Card -->
-        <div class="flex flex-col gap-3 sm:flex-row sm:items-stretch">
+        <!-- Left Group: Location/Timer + Fluid Patient Clinical Card -->
+        <div class="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-stretch">
             <!-- Zone A: Location & Elapsed Stay Time -->
             <div
-                class="flex shrink-0 flex-row gap-2 sm:w-[96px] sm:flex-col sm:justify-between"
+                class="flex shrink-0 flex-row gap-2 sm:w-[104px] sm:flex-col sm:justify-between"
             >
                 <div
-                    class="flex flex-1 flex-col items-center justify-center rounded-xl border border-border bg-card px-2 py-2 text-center shadow-2xs"
+                    class="flex flex-1 flex-col items-center justify-center rounded-lg border border-border bg-muted/25 px-2 py-2 text-center"
                 >
                     <MapPin class="mb-1 size-3.5 text-muted-foreground" />
                     <span
@@ -119,12 +119,12 @@ function dotClass(status: ModuleIndicatorStatus): string {
                 </div>
 
                 <div
-                    class="flex flex-1 flex-col items-center justify-center rounded-xl bg-emerald-600 px-2 py-2 text-center text-white shadow-2xs dark:bg-emerald-600/90"
+                    class="flex flex-1 flex-col items-center justify-center rounded-lg border border-primary/25 bg-primary/10 px-2 py-2 text-center text-primary"
                 >
                     <span
-                        class="text-[9px] font-semibold tracking-wider uppercase opacity-90"
+                        class="text-[9px] font-semibold tracking-wide uppercase opacity-85"
                     >
-                        HORA S
+                        Estancia
                     </span>
                     <span
                         class="mt-0.5 text-[11px] leading-tight font-bold tabular-nums"
@@ -134,17 +134,17 @@ function dotClass(status: ModuleIndicatorStatus): string {
                 </div>
             </div>
 
-            <!-- Zone B: Clinical Patient Card -->
+            <!-- Zone B: Clinical Patient Details (Fluid, zero horizontal void) -->
             <div
-                class="w-full rounded-xl border border-border bg-card p-3.5 shadow-2xs sm:w-[410px] md:w-[440px]"
+                class="min-w-0 flex-1 rounded-lg border border-border/80 bg-muted/15 p-3.5"
             >
-                <!-- Card Top: Identity + Badges + Quick Actions -->
+                <!-- Card Top: Identity + Metadata + Risk/VIP -->
                 <div
-                    class="flex items-start justify-between gap-3 border-b border-border/70 pb-3"
+                    class="flex flex-wrap items-start justify-between gap-3 border-b border-border/70 pb-3"
                 >
                     <div class="flex min-w-0 items-center gap-3">
                         <div
-                            class="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"
+                            class="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"
                         >
                             <User class="size-5 stroke-[1.75]" />
                         </div>
@@ -157,31 +157,19 @@ function dotClass(status: ModuleIndicatorStatus): string {
                                 {{ patient.fullName }}
                             </p>
 
-                            <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
-                                <span
-                                    class="inline-flex items-center gap-1 rounded-md bg-sky-500/12 px-1.5 py-0.5 text-[11px] font-medium text-sky-700 tabular-nums dark:bg-sky-500/18 dark:text-sky-300"
-                                >
-                                    <CreditCard class="size-3 shrink-0" />
+                            <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground tabular-nums">
+                                <span class="inline-flex items-center gap-1 font-medium text-foreground/85">
+                                    <CreditCard class="size-3 shrink-0 text-muted-foreground" />
                                     {{ patient.documentId }}
                                 </span>
 
-                                <span
-                                    class="inline-flex items-center gap-1 rounded-md bg-amber-500/12 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 tabular-nums dark:bg-amber-500/18 dark:text-amber-300"
-                                >
-                                    <Clock class="size-3 shrink-0" />
-                                    {{ patient.age }} A
+                                <span class="inline-flex items-center gap-1">
+                                    <Clock class="size-3 shrink-0 text-muted-foreground" />
+                                    {{ patient.age }} años
                                 </span>
 
-                                <span
-                                    class="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] font-semibold"
-                                    :class="
-                                        patient.gender === 'M'
-                                            ? 'bg-sky-500/12 text-sky-700 dark:bg-sky-500/18 dark:text-sky-300'
-                                            : 'bg-rose-500/12 text-rose-700 dark:bg-rose-500/18 dark:text-rose-300'
-                                    "
-                                >
-                                    {{ patient.gender === 'M' ? '♂' : '♀' }}
-                                    {{ patient.gender }}
+                                <span class="font-medium">
+                                    {{ patient.gender === 'M' ? 'Masculino' : 'Femenino' }}
                                 </span>
                             </div>
                         </div>
@@ -264,17 +252,18 @@ function dotClass(status: ModuleIndicatorStatus): string {
                     </div>
                 </div>
 
-                <!-- Card Bottom: 5 Clinical Action Icon Buttons with Popover Menus -->
-                <div class="flex items-center gap-2 pt-3">
+                <!-- Card Bottom: 5 Clinical Action Icon Buttons with clear labels -->
+                <div class="flex flex-wrap items-center gap-2 pt-3">
                     <!-- 1. Info (i) -->
                     <DropdownMenu>
                         <DropdownMenuTrigger as-child>
                             <button
                                 type="button"
                                 :aria-label="`Información y datos administrativos de ${patient.fullName}`"
-                                class="relative flex size-9 items-center justify-center rounded-lg bg-emerald-600 text-white shadow-2xs transition-colors hover:bg-emerald-700 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:bg-emerald-600/90 dark:hover:bg-emerald-600"
+                                class="relative inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-2.5 text-xs font-medium text-primary-foreground shadow-2xs transition-colors hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                             >
-                                <Info class="size-4" />
+                                <Info class="size-3.5" />
+                                <span>Ficha</span>
                                 <span
                                     class="absolute -top-1 -right-1 flex size-3.5 items-center justify-center rounded-full ring-2 ring-card"
                                     :class="dotClass(patient.indicators.info)"
@@ -324,9 +313,10 @@ function dotClass(status: ModuleIndicatorStatus): string {
                             <button
                                 type="button"
                                 :aria-label="`Historia clínica y episodios de ${patient.fullName}`"
-                                class="relative flex size-9 items-center justify-center rounded-lg border border-border bg-card text-sm font-bold text-foreground shadow-2xs transition-colors hover:border-primary/50 hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                class="relative inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground shadow-2xs transition-colors hover:border-primary/50 hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                             >
-                                H
+                                <FileText class="size-3.5 text-muted-foreground" />
+                                <span>Historia</span>
                                 <span
                                     class="absolute -top-1 -right-1 flex size-3.5 items-center justify-center rounded-full ring-2 ring-card"
                                     :class="dotClass(patient.indicators.history)"
@@ -379,9 +369,10 @@ function dotClass(status: ModuleIndicatorStatus): string {
                             <button
                                 type="button"
                                 :aria-label="`Estudios y exámenes de ${patient.fullName}`"
-                                class="relative flex size-9 items-center justify-center rounded-lg border border-border bg-card text-sm font-bold text-foreground shadow-2xs transition-colors hover:border-primary/50 hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                class="relative inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground shadow-2xs transition-colors hover:border-primary/50 hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                             >
-                                e
+                                <FlaskConical class="size-3.5 text-muted-foreground" />
+                                <span>Estudios</span>
                                 <span
                                     class="absolute -top-1 -right-1 flex size-3.5 items-center justify-center rounded-full ring-2 ring-card"
                                     :class="dotClass(patient.indicators.studies)"
@@ -425,9 +416,10 @@ function dotClass(status: ModuleIndicatorStatus): string {
                             <button
                                 type="button"
                                 :aria-label="`Evolución e indicaciones de ${patient.fullName}`"
-                                class="relative flex size-9 items-center justify-center rounded-lg border border-sky-500/50 bg-sky-500/10 text-sky-600 shadow-2xs transition-colors hover:bg-sky-500/20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:text-sky-400"
+                                class="relative inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground shadow-2xs transition-colors hover:border-primary/50 hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                             >
-                                <CheckSquare class="size-4" />
+                                <CheckSquare class="size-3.5 text-primary" />
+                                <span>Evolución</span>
                                 <span
                                     class="absolute -top-1 -right-1 flex size-3.5 items-center justify-center rounded-full ring-2 ring-card"
                                     :class="dotClass(patient.indicators.tasks)"
@@ -484,15 +476,15 @@ function dotClass(status: ModuleIndicatorStatus): string {
 
         <!-- Right Group: Stacked Guardar & Imprimir Buttons -->
         <div
-            class="flex shrink-0 flex-row gap-2 lg:w-[116px] lg:flex-col lg:justify-center"
+            class="flex shrink-0 flex-row gap-2 lg:w-[120px] lg:flex-col lg:justify-center"
         >
             <button
                 type="button"
-                class="inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors active:scale-[0.98] lg:flex-none"
+                class="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors active:scale-[0.98] lg:flex-none"
                 :class="
                     justSaved
-                        ? 'border-emerald-600 bg-emerald-600 text-white'
-                        : 'border-emerald-500/50 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300'
+                        ? 'border-primary bg-primary text-primary-foreground'
+                        : 'border-primary/45 bg-primary/10 text-primary hover:bg-primary/15'
                 "
                 @click="handleSave"
             >
@@ -503,10 +495,10 @@ function dotClass(status: ModuleIndicatorStatus): string {
 
             <button
                 type="button"
-                class="inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg border border-primary/45 bg-card px-3 text-xs font-semibold text-primary transition-colors hover:bg-primary/10 active:scale-[0.98] lg:flex-none"
+                class="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-semibold text-foreground transition-colors hover:bg-muted/60 active:scale-[0.98] lg:flex-none"
                 @click="emit('printRow', patient)"
             >
-                <Printer class="size-3.5" />
+                <Printer class="size-3.5 text-muted-foreground" />
                 Imprimir
             </button>
         </div>

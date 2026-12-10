@@ -347,38 +347,44 @@ function saveConsultation(): void {
     <div class="crud-page">
         <Head title="Consulta Médica" />
 
-        <!-- Cabecera de Consulta -->
+        <!-- Cabecera de Consulta (alineada con el resto de módulos) -->
         <div
-            class="flex flex-col gap-3 rounded-2xl border border-border bg-card px-5 py-4 shadow-xs sm:flex-row sm:items-center sm:justify-between"
+            class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"
         >
             <div class="min-w-0">
                 <Heading
                     variant="page"
                     title="Consulta Médica"
                 />
-                <p class="mt-0.5 text-xs text-muted-foreground">
-                    Paciente:
-                    <strong class="font-semibold text-foreground">
-                        {{ CONSULTATION_PATIENT.name }}
-                    </strong>
-                    · Exp:
-                    <span class="font-mono font-semibold text-foreground">
-                        {{ CONSULTATION_PATIENT.recordNumber }}
+                <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground tabular-nums">
+                    <span>
+                        Paciente:
+                        <strong class="font-semibold text-foreground">
+                            {{ CONSULTATION_PATIENT.name }}
+                        </strong>
                     </span>
-                    · {{ CONSULTATION_PATIENT.age }} años · Grupo
-                    {{ CONSULTATION_PATIENT.bloodType }}
+                    <span aria-hidden="true">·</span>
+                    <span>
+                        Exp:
+                        <span class="font-mono font-semibold text-foreground">
+                            {{ CONSULTATION_PATIENT.recordNumber }}
+                        </span>
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>{{ CONSULTATION_PATIENT.age }} años</span>
+                    <span aria-hidden="true">·</span>
+                    <span>Grupo {{ CONSULTATION_PATIENT.bloodType }}</span>
                 </p>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2.5">
+            <div class="flex flex-wrap items-center gap-2">
                 <Button
                     type="button"
                     :variant="splitMode ? 'default' : 'outline'"
-                    size="sm"
-                    class="gap-1.5"
+                    class="h-9 gap-1.5"
                     @click="toggleSplitMode"
                 >
-                    <Columns2 class="h-3.5 w-3.5" />
+                    <Columns2 class="h-4 w-4" />
                     <span>
                         {{
                             splitMode
@@ -387,25 +393,12 @@ function saveConsultation(): void {
                         }}
                     </span>
                 </Button>
-
-                <div
-                    class="flex items-center gap-2 rounded-xl border border-border bg-muted/40 px-2.5 py-1.5"
-                >
-                    <span class="text-xs font-medium text-muted-foreground">
-                        {{ clinicianName }}
-                    </span>
-                    <div
-                        class="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/15 text-[11px] font-bold text-primary"
-                    >
-                        {{ clinicianInitials }}
-                    </div>
-                </div>
             </div>
         </div>
 
         <!-- Layout Principal: Vista Única vs Vista Dividida -->
         <div
-            class="grid grid-cols-1 items-start gap-5"
+            class="grid grid-cols-1 items-start gap-5 pb-6"
             :class="splitMode ? 'xl:grid-cols-2' : ''"
         >
             <!-- Panel Izquierdo: Historial Comparativo -->
@@ -419,13 +412,13 @@ function saveConsultation(): void {
 
             <!-- Panel Derecho: Cita Actual + Carrusel de Recursos -->
             <section
-                class="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xs"
+                class="app-surface-card flex min-w-0 flex-col overflow-hidden"
             >
                 <div
-                    class="flex items-center justify-between gap-2 border-b border-border bg-muted/40 px-5 py-3.5"
+                    class="flex items-center justify-between gap-2 border-b border-border bg-muted/35 px-5 py-3.5"
                 >
                     <div
-                        class="flex items-center gap-2 text-sm font-bold text-foreground"
+                        class="flex items-center gap-2 text-sm font-semibold text-foreground"
                     >
                         <FilePenLine class="h-4 w-4 text-primary" />
                         <span>Cita Actual</span>
@@ -449,15 +442,15 @@ function saveConsultation(): void {
 
                 <!-- Carrusel Superior de Herramientas Clínicas -->
                 <div
-                    class="flex items-center gap-2 border-b border-border bg-muted/30 px-3 py-2"
+                    class="flex items-center gap-2 border-b border-border bg-muted/25 px-3 py-2"
                 >
                     <button
                         type="button"
-                        class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition-colors hover:border-primary hover:bg-primary/10 hover:text-primary"
+                        class="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-card text-muted-foreground transition-colors hover:border-primary hover:bg-primary/10 hover:text-primary xl:hidden"
                         aria-label="Desplazar menú a la izquierda"
                         @click="scrollMenu(-1)"
                     >
-                        <ChevronLeft class="h-3.5 w-3.5" />
+                        <ChevronLeft class="h-4 w-4" />
                     </button>
 
                     <div
@@ -466,10 +459,10 @@ function saveConsultation(): void {
                     >
                         <button
                             type="button"
-                            class="inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors"
+                            class="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors"
                             :class="
                                 splitMode || activeMenuKey === 'historial'
-                                    ? 'border-primary bg-primary text-primary-foreground shadow-xs'
+                                    ? 'border-primary bg-primary text-primary-foreground shadow-2xs'
                                     : 'border-border bg-card text-muted-foreground hover:border-primary hover:bg-primary/10 hover:text-primary'
                             "
                             @click="selectHistoryMenu"
@@ -480,7 +473,7 @@ function saveConsultation(): void {
                                 class="rounded px-1.5 py-0.5 text-[10px] font-bold"
                                 :class="
                                     splitMode || activeMenuKey === 'historial'
-                                        ? 'bg-primary-foreground/20 text-primary-foreground'
+                                        ? 'bg-primary-foreground/25 text-primary-foreground'
                                         : 'bg-muted text-muted-foreground'
                                 "
                             >
@@ -492,10 +485,10 @@ function saveConsultation(): void {
                             v-for="item in CONSULTATION_RESOURCES"
                             :key="item.key"
                             type="button"
-                            class="inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors"
+                            class="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors"
                             :class="
                                 activeMenuKey === item.key && resourceDialogOpen
-                                    ? 'border-primary bg-primary text-primary-foreground shadow-xs'
+                                    ? 'border-primary bg-primary text-primary-foreground shadow-2xs'
                                     : 'border-border bg-card text-muted-foreground hover:border-primary hover:bg-primary/10 hover:text-primary'
                             "
                             @click="openResourceModal(item.key)"
@@ -511,7 +504,7 @@ function saveConsultation(): void {
                                 :class="
                                     activeMenuKey === item.key &&
                                     resourceDialogOpen
-                                        ? 'bg-primary-foreground/20 text-primary-foreground'
+                                        ? 'bg-primary-foreground/25 text-primary-foreground'
                                         : resourceRecords[item.key].length > 0
                                           ? 'bg-primary/15 text-primary'
                                           : 'bg-muted text-muted-foreground'
@@ -524,11 +517,11 @@ function saveConsultation(): void {
 
                     <button
                         type="button"
-                        class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition-colors hover:border-primary hover:bg-primary/10 hover:text-primary"
+                        class="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-card text-muted-foreground transition-colors hover:border-primary hover:bg-primary/10 hover:text-primary xl:hidden"
                         aria-label="Desplazar menú a la derecha"
                         @click="scrollMenu(1)"
                     >
-                        <ChevronRight class="h-3.5 w-3.5" />
+                        <ChevronRight class="h-4 w-4" />
                     </button>
                 </div>
 
@@ -542,140 +535,174 @@ function saveConsultation(): void {
                             Signos Vitales
                         </div>
                         <div
-                            class="flex flex-wrap gap-2.5 rounded-xl border border-border bg-muted/35 p-3"
+                            class="grid grid-cols-2 gap-3 rounded-lg border border-border bg-muted/30 p-3.5 sm:grid-cols-4"
                         >
-                            <label class="flex min-w-[76px] flex-1 flex-col gap-1">
+                            <label
+                                for="consult-peso"
+                                class="flex min-w-0 flex-col gap-1"
+                            >
                                 <span
-                                    class="text-[10px] font-semibold text-muted-foreground uppercase"
+                                    class="text-[11px] font-medium text-muted-foreground"
                                 >
-                                    Peso (Kg)
+                                    Peso (kg)
                                 </span>
                                 <input
+                                    id="consult-peso"
+                                    name="peso"
                                     v-model="vitals.peso"
                                     type="number"
                                     step="0.1"
                                     placeholder="0.0"
-                                    class="h-8 w-full rounded-md border border-input bg-background px-2 text-xs font-semibold text-foreground outline-none focus:border-primary"
+                                    class="h-9 w-full min-w-0 rounded-md border border-input bg-background px-2.5 text-xs font-semibold text-foreground tabular-nums outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40"
                                 />
                             </label>
 
-                            <label class="flex min-w-[76px] flex-1 flex-col gap-1">
+                            <label
+                                for="consult-talla"
+                                class="flex min-w-0 flex-col gap-1"
+                            >
                                 <span
-                                    class="text-[10px] font-semibold text-muted-foreground uppercase"
+                                    class="text-[11px] font-medium text-muted-foreground"
                                 >
                                     Talla (m)
                                 </span>
                                 <input
+                                    id="consult-talla"
+                                    name="talla"
                                     v-model="vitals.talla"
                                     type="number"
                                     step="0.01"
                                     placeholder="0.00"
-                                    class="h-8 w-full rounded-md border border-input bg-background px-2 text-xs font-semibold text-foreground outline-none focus:border-primary"
+                                    class="h-9 w-full min-w-0 rounded-md border border-input bg-background px-2.5 text-xs font-semibold text-foreground tabular-nums outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40"
                                 />
                             </label>
 
-                            <label class="flex min-w-[76px] flex-1 flex-col gap-1">
+                            <label
+                                for="consult-temp"
+                                class="flex min-w-0 flex-col gap-1"
+                            >
                                 <span
-                                    class="text-[10px] font-semibold text-muted-foreground uppercase"
+                                    class="text-[11px] font-medium text-muted-foreground"
                                 >
                                     Temp (°C)
                                 </span>
                                 <input
+                                    id="consult-temp"
+                                    name="temp"
                                     v-model="vitals.temp"
                                     type="number"
                                     step="0.1"
                                     placeholder="36.5"
-                                    class="h-8 w-full rounded-md border border-input bg-background px-2 text-xs font-semibold text-foreground outline-none focus:border-primary"
+                                    class="h-9 w-full min-w-0 rounded-md border border-input bg-background px-2.5 text-xs font-semibold text-foreground tabular-nums outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40"
                                 />
                             </label>
 
-                            <label class="flex min-w-[76px] flex-1 flex-col gap-1">
+                            <label
+                                for="consult-spo2"
+                                class="flex min-w-0 flex-col gap-1"
+                            >
                                 <span
-                                    class="text-[10px] font-semibold text-muted-foreground uppercase"
+                                    class="text-[11px] font-medium text-muted-foreground"
                                 >
                                     SpO2 (%)
                                 </span>
                                 <input
+                                    id="consult-spo2"
+                                    name="spo2"
                                     v-model="vitals.spo2"
                                     type="number"
                                     placeholder="98"
-                                    class="h-8 w-full rounded-md border border-input bg-background px-2 text-xs font-semibold text-foreground outline-none focus:border-primary"
+                                    class="h-9 w-full min-w-0 rounded-md border border-input bg-background px-2.5 text-xs font-semibold text-foreground tabular-nums outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40"
                                 />
                             </label>
 
-                            <label class="flex min-w-[76px] flex-1 flex-col gap-1">
+                            <label
+                                for="consult-fc"
+                                class="flex min-w-0 flex-col gap-1"
+                            >
                                 <span
-                                    class="text-[10px] font-semibold text-muted-foreground uppercase"
+                                    class="text-[11px] font-medium text-muted-foreground"
                                 >
                                     FC (lpm)
                                 </span>
                                 <input
+                                    id="consult-fc"
+                                    name="fc"
                                     v-model="vitals.fc"
                                     type="number"
                                     placeholder="72"
-                                    class="h-8 w-full rounded-md border border-input bg-background px-2 text-xs font-semibold text-foreground outline-none focus:border-primary"
+                                    class="h-9 w-full min-w-0 rounded-md border border-input bg-background px-2.5 text-xs font-semibold text-foreground tabular-nums outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40"
                                 />
                             </label>
 
-                            <label class="flex min-w-[76px] flex-1 flex-col gap-1">
+                            <label
+                                for="consult-fr"
+                                class="flex min-w-0 flex-col gap-1"
+                            >
                                 <span
-                                    class="text-[10px] font-semibold text-muted-foreground uppercase"
+                                    class="text-[11px] font-medium text-muted-foreground"
                                 >
-                                    Fr (rpm)
+                                    FR (rpm)
                                 </span>
                                 <input
+                                    id="consult-fr"
+                                    name="fr"
                                     v-model="vitals.fr"
                                     type="number"
                                     placeholder="16"
-                                    class="h-8 w-full rounded-md border border-input bg-background px-2 text-xs font-semibold text-foreground outline-none focus:border-primary"
+                                    class="h-9 w-full min-w-0 rounded-md border border-input bg-background px-2.5 text-xs font-semibold text-foreground tabular-nums outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40"
                                 />
                             </label>
 
-                            <label class="flex min-w-[96px] flex-1 flex-col gap-1">
+                            <label
+                                for="consult-glic"
+                                class="flex min-w-0 flex-col gap-1"
+                            >
                                 <span
-                                    class="text-[10px] font-semibold text-muted-foreground uppercase"
+                                    class="text-[11px] font-medium text-muted-foreground"
                                 >
                                     Glicemia (mg/dL)
                                 </span>
                                 <input
+                                    id="consult-glic"
+                                    name="glic"
                                     v-model="vitals.glic"
                                     type="number"
                                     placeholder="90"
-                                    class="h-8 w-full rounded-md border border-input bg-background px-2 text-xs font-semibold text-foreground outline-none focus:border-primary"
+                                    class="h-9 w-full min-w-0 rounded-md border border-input bg-background px-2.5 text-xs font-semibold text-foreground tabular-nums outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40"
                                 />
                             </label>
 
-                            <div class="flex w-full flex-col gap-1 pt-1">
+                            <div class="col-span-2 flex min-w-0 flex-col gap-1 sm:col-span-1">
                                 <span
-                                    class="text-[10px] font-semibold text-muted-foreground uppercase"
+                                    class="text-[11px] font-medium text-muted-foreground"
                                 >
-                                    Tensión Arterial (Sistólica / Diastólica)
+                                    TA (mmHg)
                                 </span>
-                                <div class="flex items-center gap-2">
+                                <div class="flex min-w-0 items-center gap-1.5">
                                     <input
+                                        id="consult-ta-sis"
+                                        name="ta_sis"
                                         v-model="vitals.taSis"
                                         type="number"
                                         placeholder="120"
                                         aria-label="Tensión arterial sistólica"
-                                        class="h-8 flex-1 rounded-md border border-input bg-background px-2.5 text-xs font-semibold text-foreground outline-none focus:border-primary"
+                                        class="h-9 w-full min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs font-semibold text-foreground tabular-nums outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40"
                                     />
                                     <span
-                                        class="font-bold text-muted-foreground"
+                                        class="shrink-0 font-semibold text-muted-foreground"
                                     >
                                         /
                                     </span>
                                     <input
+                                        id="consult-ta-dia"
+                                        name="ta_dia"
                                         v-model="vitals.taDia"
                                         type="number"
                                         placeholder="80"
                                         aria-label="Tensión arterial diastólica"
-                                        class="h-8 flex-1 rounded-md border border-input bg-background px-2.5 text-xs font-semibold text-foreground outline-none focus:border-primary"
+                                        class="h-9 w-full min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs font-semibold text-foreground tabular-nums outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40"
                                     />
-                                    <span
-                                        class="shrink-0 text-xs font-medium text-muted-foreground"
-                                    >
-                                        mmHg
-                                    </span>
                                 </div>
                             </div>
                         </div>
@@ -691,10 +718,11 @@ function saveConsultation(): void {
                         </label>
                         <textarea
                             id="current-motivo"
+                            name="motivo"
                             v-model="form.motivo"
                             rows="3"
                             placeholder="Describa brevemente el motivo de la consulta actual..."
-                            class="min-h-[82px] w-full resize-y rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:ring-[3px] focus:ring-primary/15 focus:outline-none"
+                            class="crud-textarea resize-y bg-background"
                         />
                     </div>
 
@@ -708,10 +736,11 @@ function saveConsultation(): void {
                         </label>
                         <textarea
                             id="current-enfermedad"
+                            name="enfermedad"
                             v-model="form.enfermedad"
                             rows="3"
                             placeholder="Describa aquí el problema de salud actual..."
-                            class="min-h-[82px] w-full resize-y rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:ring-[3px] focus:ring-primary/15 focus:outline-none"
+                            class="crud-textarea resize-y bg-background"
                         />
                     </div>
 
@@ -725,10 +754,11 @@ function saveConsultation(): void {
                         </label>
                         <textarea
                             id="current-examen"
+                            name="examen"
                             v-model="form.examen"
                             rows="3"
                             placeholder="Describa brevemente los hallazgos positivos del examen físico..."
-                            class="min-h-[82px] w-full resize-y rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:ring-[3px] focus:ring-primary/15 focus:outline-none"
+                            class="crud-textarea resize-y bg-background"
                         />
                     </div>
 
@@ -738,14 +768,16 @@ function saveConsultation(): void {
                             <span class="text-xs font-semibold text-foreground">
                                 Impresión diagnóstica
                             </span>
-                            <button
+                            <Button
                                 type="button"
-                                class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-600/50 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-500/20 dark:text-emerald-300"
+                                variant="outline"
+                                size="sm"
+                                class="h-8 gap-1.5 border-primary/40 text-xs text-primary hover:bg-primary/10 hover:text-primary"
                                 @click="addDiagnosisDraft"
                             >
                                 <Plus class="h-3.5 w-3.5" />
                                 Agregar CIE-11
-                            </button>
+                            </Button>
                         </div>
 
                         <!-- Filas en edición -->
@@ -756,39 +788,50 @@ function saveConsultation(): void {
                             <div
                                 v-for="draft in diagnosisDrafts"
                                 :key="draft.id"
-                                class="grid grid-cols-1 items-center gap-2 rounded-xl border border-border bg-muted/30 p-2.5 sm:grid-cols-[2fr_1fr_2fr_auto]"
+                                class="grid grid-cols-1 items-center gap-2 rounded-lg border border-border bg-muted/30 p-2.5 sm:grid-cols-[2fr_1fr_2fr_auto]"
                             >
                                 <input
+                                    :id="`diag-name-${draft.id}`"
+                                    name="diag_name"
                                     v-model="draft.name"
                                     type="text"
                                     placeholder="Diagnóstico médico"
-                                    class="h-8 rounded-md border border-input bg-background px-2.5 text-xs text-foreground outline-none focus:border-primary"
+                                    aria-label="Diagnóstico médico"
+                                    class="h-8 rounded-md border border-input bg-background px-2.5 text-xs text-foreground outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40"
                                 />
                                 <input
+                                    :id="`diag-code-${draft.id}`"
+                                    name="diag_code"
                                     v-model="draft.code"
                                     type="text"
                                     placeholder="CIE-11"
-                                    class="h-8 rounded-md border border-input bg-background px-2.5 font-mono text-xs text-foreground uppercase outline-none focus:border-primary"
+                                    aria-label="Código CIE-11"
+                                    class="h-8 rounded-md border border-input bg-background px-2.5 font-mono text-xs text-foreground uppercase outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40"
                                 />
                                 <input
+                                    :id="`diag-desc-${draft.id}`"
+                                    name="diag_desc"
                                     v-model="draft.desc"
                                     type="text"
                                     placeholder="Descripción"
-                                    class="h-8 rounded-md border border-input bg-background px-2.5 text-xs text-foreground outline-none focus:border-primary"
+                                    aria-label="Descripción del diagnóstico"
+                                    class="h-8 rounded-md border border-input bg-background px-2.5 text-xs text-foreground outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40"
                                 />
                                 <div class="flex items-center justify-end gap-1">
                                     <button
                                         type="button"
-                                        class="flex h-8 w-8 items-center justify-center rounded-md bg-emerald-600 text-white transition-colors hover:bg-emerald-700"
+                                        class="flex size-8 items-center justify-center rounded-md bg-primary text-primary-foreground transition-colors hover:bg-primary/90"
                                         title="Confirmar diagnóstico"
+                                        aria-label="Confirmar diagnóstico"
                                         @click="confirmDiagnosisDraft(draft)"
                                     >
                                         <Check class="h-4 w-4" />
                                     </button>
                                     <button
                                         type="button"
-                                        class="flex h-8 w-8 items-center justify-center rounded-md border border-border bg-card text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                                        class="flex size-8 items-center justify-center rounded-md border border-border bg-card text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
                                         title="Cancelar fila"
+                                        aria-label="Cancelar fila de diagnóstico"
                                         @click="removeDiagnosisDraft(draft.id)"
                                     >
                                         <X class="h-4 w-4" />
@@ -799,20 +842,20 @@ function saveConsultation(): void {
 
                         <!-- Tabla de diagnósticos confirmados -->
                         <div
-                            class="overflow-x-auto rounded-xl border border-border"
+                            class="overflow-x-auto rounded-lg border border-border"
                         >
                             <table class="w-full border-collapse text-xs">
                                 <thead>
                                     <tr
                                         class="border-b border-border bg-muted/40 text-left text-muted-foreground"
                                     >
-                                        <th class="px-3 py-2.5 font-semibold">
+                                        <th class="w-[34%] px-3 py-2.5 font-semibold">
                                             Diagnóstico médico
                                         </th>
-                                        <th class="px-3 py-2.5 font-semibold">
+                                        <th class="w-[18%] px-3 py-2.5 font-semibold">
                                             Código CIE-11
                                         </th>
-                                        <th class="px-3 py-2.5 font-semibold">
+                                        <th class="w-[42%] px-3 py-2.5 font-semibold">
                                             Descripción
                                         </th>
                                         <th class="w-10 px-2 py-2.5" />
@@ -851,6 +894,7 @@ function saveConsultation(): void {
                                                 type="button"
                                                 class="rounded-md p-1 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
                                                 title="Eliminar diagnóstico"
+                                                aria-label="Eliminar diagnóstico"
                                                 @click="removeDiagnosis(diag.id)"
                                             >
                                                 <X class="h-3.5 w-3.5" />
@@ -872,10 +916,11 @@ function saveConsultation(): void {
                         </label>
                         <textarea
                             id="current-plan"
+                            name="plan"
                             v-model="form.plan"
                             rows="3"
                             placeholder="Describa el plan de tratamiento, medicamentos y seguimiento..."
-                            class="min-h-[82px] w-full resize-y rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:ring-[3px] focus:ring-primary/15 focus:outline-none"
+                            class="crud-textarea resize-y bg-background"
                         />
                     </div>
                 </div>
@@ -950,5 +995,12 @@ function saveConsultation(): void {
 .toast-slide-leave-to {
     opacity: 0;
     transform: translateY(14px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .toast-slide-enter-active,
+    .toast-slide-leave-active {
+        transition: none;
+    }
 }
 </style>

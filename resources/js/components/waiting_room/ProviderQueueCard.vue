@@ -53,28 +53,28 @@ const waitingCount = computed(
 
 function patientRowClass(patient: WaitingRoomPatient): string {
     if (patient.status === 'with-provider' || patient.status === 'next-up') {
-        return 'border-emerald-500/25 bg-emerald-500/12 dark:bg-emerald-500/15';
+        return 'border-primary/25 bg-primary/[0.06] dark:bg-primary/10';
     }
     if (patient.status === 'in-surgery') {
-        return 'border-rose-500/20 bg-rose-500/12 dark:bg-rose-500/15';
+        return 'border-rose-500/20 bg-rose-500/[0.07] dark:bg-rose-500/12';
     }
-    return 'border-transparent bg-muted/50 hover:border-primary/30 hover:bg-primary/5';
+    return 'border-border/50 bg-muted/35 hover:border-primary/30 hover:bg-muted/60';
 }
 
 function patientIdClass(patient: WaitingRoomPatient): string {
     if (patient.status === 'with-provider' || patient.status === 'next-up') {
-        return 'border-emerald-500 bg-emerald-500 text-white';
+        return 'border-primary/30 bg-primary/12 text-primary';
     }
     if (patient.status === 'in-surgery') {
-        return 'border-rose-500 bg-rose-500 text-white';
+        return 'border-rose-500/30 bg-rose-500/12 text-rose-700 dark:text-rose-300';
     }
-    return 'border-border bg-card text-primary';
+    return 'border-border bg-card text-foreground';
 }
 </script>
 
 <template>
     <article
-        class="provider-card flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xs transition-shadow hover:border-border/80 hover:shadow-md"
+        class="provider-card app-surface-card flex flex-col overflow-hidden transition-shadow hover:shadow-sm"
         :style="{ animationDelay: `${(index ?? 0) * 35}ms` }"
     >
         <!-- Header del proveedor -->
@@ -83,7 +83,7 @@ function patientIdClass(patient: WaitingRoomPatient): string {
             :class="statusMeta.headerClass"
         >
             <div
-                class="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white shadow-xs"
+                class="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-bold"
                 :class="statusMeta.avatarClass"
             >
                 <span>{{ initials }}</span>
@@ -184,7 +184,7 @@ function patientIdClass(patient: WaitingRoomPatient): string {
 
         <!-- Pie de tarjeta -->
         <div
-            class="flex items-center justify-between gap-2 border-t border-border bg-muted/40 px-3.5 py-2 text-[11px] text-muted-foreground"
+            class="flex items-center justify-between gap-2 border-t border-border bg-muted/35 px-3.5 py-2 text-[11px] text-muted-foreground tabular-nums"
         >
             <div class="flex items-center gap-1.5">
                 <Users class="h-3 w-3 text-primary" />
@@ -199,7 +199,7 @@ function patientIdClass(patient: WaitingRoomPatient): string {
 
                 <span
                     v-if="provider.extra > 0"
-                    class="rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px] font-bold text-primary"
+                    class="rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px] font-bold text-primary tabular-nums"
                 >
                     +{{ provider.extra }}
                 </span>
@@ -245,5 +245,12 @@ function patientIdClass(patient: WaitingRoomPatient): string {
 .patients-scroll::-webkit-scrollbar-thumb {
     background: var(--border);
     border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .provider-card,
+    .next-up-pulse {
+        animation: none;
+    }
 }
 </style>

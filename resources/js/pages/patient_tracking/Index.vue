@@ -449,7 +449,7 @@ function resetFilters(): void {
             </div>
         </div>
 
-        <!-- Toolbar: Search, Filter Menu, Reload, Export PDF, Admit Patient -->
+        <!-- Toolbar: Search & Filter Left, Actions Right -->
         <div
             class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between"
         >
@@ -506,11 +506,7 @@ function resetFilters(): void {
                             "
                             @click="activeFilter = 'male'"
                         >
-                            <span
-                                class="inline-flex size-4 items-center justify-center text-sm font-bold text-sky-600 dark:text-sky-400"
-                            >
-                                ♂
-                            </span>
+                            <User class="size-4 text-sky-600 dark:text-sky-400" />
                             Masculino
                         </DropdownMenuItem>
                         <DropdownMenuItem
@@ -521,11 +517,7 @@ function resetFilters(): void {
                             "
                             @click="activeFilter = 'female'"
                         >
-                            <span
-                                class="inline-flex size-4 items-center justify-center text-sm font-bold text-rose-600 dark:text-rose-400"
-                            >
-                                ♀
-                            </span>
+                            <User class="size-4 text-rose-600 dark:text-rose-400" />
                             Femenino
                         </DropdownMenuItem>
                         <DropdownMenuItem
@@ -574,7 +566,9 @@ function resetFilters(): void {
                         </DropdownMenuItem>
                     </DropdownMenuContent>
                 </DropdownMenu>
+            </div>
 
+            <div class="flex flex-wrap items-center gap-2 sm:justify-end">
                 <Button
                     type="button"
                     variant="outline"

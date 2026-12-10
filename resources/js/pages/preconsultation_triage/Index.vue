@@ -2,6 +2,7 @@
 import { Head, Link } from '@inertiajs/vue3';
 import {
     ArrowLeft,
+    Camera,
     Check,
     ChevronDown,
     MessageCircle,
@@ -11,6 +12,7 @@ import {
 } from '@lucide/vue';
 import { computed, reactive, ref } from 'vue';
 import Heading from '@/components/Heading.vue';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { dashboard } from '@/routes';
 import { index as patientTrackingIndexRoute } from '@/routes/patient-tracking';
@@ -315,10 +317,11 @@ function completeTriage(): void {
                                 <button
                                     type="button"
                                     aria-label="Cambiar fotografía del paciente"
-                                    class="absolute right-0 bottom-0 flex size-6 items-center justify-center rounded-full border-2 border-card bg-primary text-primary-foreground shadow-xs transition-colors hover:bg-primary/90"
+                                    title="Cambiar fotografía del paciente"
+                                    class="absolute right-0 bottom-0 flex size-7 items-center justify-center rounded-full border-2 border-card bg-primary text-primary-foreground shadow-xs transition-colors hover:bg-primary/90"
                                     @click="triggerPhotoPicker"
                                 >
-                                    <Plus class="size-3.5 stroke-[2.5]" />
+                                    <Camera class="size-3.5" />
                                 </button>
                                 <input
                                     ref="photoInputRef"
@@ -425,7 +428,7 @@ function completeTriage(): void {
                                 class="inline-flex size-5 items-center justify-center rounded-md text-[11px] font-bold tabular-nums"
                                 :class="
                                     antecedentes.length > 0
-                                        ? 'bg-emerald-600 text-white'
+                                        ? 'bg-primary text-primary-foreground'
                                         : 'bg-muted text-muted-foreground'
                                 "
                             >
@@ -521,7 +524,7 @@ function completeTriage(): void {
                                 class="inline-flex size-5 items-center justify-center rounded-md text-[11px] font-bold tabular-nums"
                                 :class="
                                     condiciones.length > 0
-                                        ? 'bg-emerald-600 text-white'
+                                        ? 'bg-primary text-primary-foreground'
                                         : 'bg-muted text-muted-foreground'
                                 "
                             >
@@ -617,7 +620,7 @@ function completeTriage(): void {
                                 class="inline-flex size-5 items-center justify-center rounded-md text-[11px] font-bold tabular-nums"
                                 :class="
                                     alergias.length > 0
-                                        ? 'bg-emerald-600 text-white'
+                                        ? 'bg-primary text-primary-foreground'
                                         : 'bg-muted text-muted-foreground'
                                 "
                             >
@@ -712,7 +715,7 @@ function completeTriage(): void {
                                 class="inline-flex size-5 items-center justify-center rounded-md text-[11px] font-bold tabular-nums"
                                 :class="
                                     medicamentos.length > 0
-                                        ? 'bg-emerald-600 text-white'
+                                        ? 'bg-primary text-primary-foreground'
                                         : 'bg-muted text-muted-foreground'
                                 "
                             >
@@ -852,14 +855,14 @@ function completeTriage(): void {
                                     <td
                                         class="w-[62px] py-2.5 pr-4 pl-2 text-right text-[11px] text-muted-foreground"
                                     >
-                                        Kg.
+                                        kg
                                     </td>
                                 </tr>
                                 <tr>
                                     <td
                                         class="py-2.5 pr-2 pl-4 font-medium text-muted-foreground"
                                     >
-                                        Altura
+                                        Talla
                                     </td>
                                     <td class="py-2">
                                         <Input
@@ -875,7 +878,7 @@ function completeTriage(): void {
                                     <td
                                         class="py-2.5 pr-4 pl-2 text-right text-[11px] text-muted-foreground"
                                     >
-                                        Mts.
+                                        m
                                     </td>
                                 </tr>
                                 <tr>
@@ -927,7 +930,7 @@ function completeTriage(): void {
                                     <td
                                         class="py-2.5 pr-2 pl-4 font-medium text-muted-foreground"
                                     >
-                                        Fc
+                                        FC
                                     </td>
                                     <td class="py-2">
                                         <Input
@@ -942,14 +945,14 @@ function completeTriage(): void {
                                     <td
                                         class="py-2.5 pr-4 pl-2 text-right text-[11px] text-muted-foreground"
                                     >
-                                        lat./min.
+                                        lpm
                                     </td>
                                 </tr>
                                 <tr>
                                     <td
                                         class="py-2.5 pr-2 pl-4 font-medium text-muted-foreground"
                                     >
-                                        Fr
+                                        FR
                                     </td>
                                     <td class="py-2">
                                         <Input
@@ -964,7 +967,7 @@ function completeTriage(): void {
                                     <td
                                         class="py-2.5 pr-4 pl-2 text-right text-[11px] text-muted-foreground"
                                     >
-                                        resp./min.
+                                        rpm
                                     </td>
                                 </tr>
                                 <tr>
@@ -993,7 +996,7 @@ function completeTriage(): void {
                                     <td
                                         class="py-2.5 pr-2 pl-4 font-medium text-muted-foreground"
                                     >
-                                        Ta
+                                        TA
                                     </td>
                                     <td class="py-2">
                                         <div class="flex items-center gap-1.5">
@@ -1048,16 +1051,17 @@ function completeTriage(): void {
                 </section>
             </aside>
 
-            <!-- Full-Width Submit Action (Spans all 3 columns) -->
-            <div class="pt-1 lg:col-span-2 xl:col-span-3">
-                <button
+            <!-- Submit Action Footer (right-aligned primary clinical CTA) -->
+            <div class="flex justify-end pt-2 pb-6 lg:col-span-2 xl:col-span-3">
+                <Button
                     type="button"
-                    class="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700 active:scale-[0.99] dark:bg-emerald-600/95 dark:hover:bg-emerald-600"
+                    size="lg"
+                    class="w-full gap-2 px-6 sm:w-auto"
                     @click="completeTriage"
                 >
                     <Check class="size-4 stroke-[2.5]" />
                     Completar y pasar a consulta
-                </button>
+                </Button>
             </div>
         </div>
 
@@ -1066,10 +1070,10 @@ function completeTriage(): void {
             v-if="toast"
             role="status"
             aria-live="polite"
-            class="fixed right-5 bottom-5 z-50 flex max-w-sm items-center gap-3 rounded-xl border border-border border-l-4 border-l-emerald-600 bg-card px-4 py-3 shadow-lg"
+            class="fixed right-5 bottom-5 z-50 flex max-w-sm items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 shadow-lg"
         >
             <span
-                class="flex size-8 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                class="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary"
             >
                 <Check class="size-4 stroke-[2.5]" />
             </span>

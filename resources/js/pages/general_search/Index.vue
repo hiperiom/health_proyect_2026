@@ -32,6 +32,14 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { Input } from '@/components/ui/input';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import {
     GENERAL_SEARCH_AREAS,
     GENERAL_SEARCH_CATEGORIES,
@@ -300,13 +308,14 @@ function filterOnlyActive(): void {
             <div class="flex flex-wrap items-center gap-2">
                 <Button
                     type="button"
-                    class="gap-2"
+                    variant="outline"
+                    class="gap-2 bg-card"
                     @click="globalModalOpen = true"
                 >
-                    <Search class="h-4 w-4" />
+                    <Search class="h-4 w-4 text-primary" />
                     <span>Búsqueda Global</span>
                     <kbd
-                        class="hidden rounded bg-primary-foreground/20 px-1.5 py-0.5 font-mono text-[10px] sm:inline-block"
+                        class="hidden rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground sm:inline-block"
                     >
                         Ctrl+K
                     </kbd>
@@ -357,7 +366,7 @@ function filterOnlyActive(): void {
 
         <!-- Panel Principal con Pestañas Simple / Avanzada -->
         <section
-            class="overflow-hidden rounded-2xl border border-border bg-card shadow-xs"
+            class="app-surface-card overflow-hidden"
         >
             <!-- Tabs Header (Estilo Medical UI) -->
             <div
@@ -431,19 +440,21 @@ function filterOnlyActive(): void {
                 >
                     <div class="relative flex-1">
                         <Search
-                            class="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                            class="pointer-events-none absolute top-1/2 left-3 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground"
                         />
-                        <input
+                        <Input
+                            id="general-search-simple-query"
+                            name="simple_query"
                             v-model="simpleQuery"
                             type="text"
                             placeholder="Buscar paciente, cédula, doctor, examen o ubicación (Ej. Carlos Pérez, V-1.761.308)..."
                             aria-label="Término de búsqueda simple"
-                            class="h-11 w-full rounded-xl border-2 border-border bg-muted/35 pr-9 pl-10 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:bg-background focus:ring-[3px] focus:ring-primary/15 focus:outline-none"
+                            class="h-10 pr-9 pl-9 text-sm"
                         />
                         <button
                             v-if="simpleQuery"
                             type="button"
-                            class="absolute top-1/2 right-3 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
+                            class="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground"
                             aria-label="Limpiar búsqueda"
                             @click="simpleQuery = ''"
                         >
@@ -451,9 +462,9 @@ function filterOnlyActive(): void {
                         </button>
                     </div>
 
-                    <Button type="submit" class="h-11 gap-2 px-6">
+                    <Button type="submit" class="h-10 gap-2 px-6">
                         <Search class="h-4 w-4" />
-                        Buscar Paciente
+                        Buscar
                     </Button>
                 </form>
 
@@ -466,20 +477,20 @@ function filterOnlyActive(): void {
                             v-for="cat in GENERAL_SEARCH_CATEGORIES"
                             :key="cat.key"
                             type="button"
-                            class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors"
+                            class="inline-flex min-h-8 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors"
                             :class="
                                 simpleCategory === cat.key
-                                    ? 'border-primary bg-primary text-primary-foreground shadow-xs'
+                                    ? 'border-primary bg-primary text-primary-foreground shadow-2xs'
                                     : 'border-border bg-muted/30 text-muted-foreground hover:border-primary/40 hover:text-foreground'
                             "
                             @click="simpleCategory = cat.key"
                         >
                             <span>{{ cat.label }}</span>
                             <span
-                                class="rounded-full px-1.5 py-0.2 text-[10px] tabular-nums"
+                                class="rounded-full px-1.5 py-0.2 text-[10px] font-bold tabular-nums"
                                 :class="
                                     simpleCategory === cat.key
-                                        ? 'bg-primary-foreground/20 text-primary-foreground'
+                                        ? 'bg-primary-foreground/25 text-primary-foreground'
                                         : 'bg-background text-muted-foreground'
                                 "
                             >
@@ -494,7 +505,7 @@ function filterOnlyActive(): void {
                             v-for="suggestion in QUICK_SUGGESTIONS"
                             :key="suggestion"
                             type="button"
-                            class="rounded-md bg-muted/60 px-2 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-primary/12 hover:text-primary"
+                            class="min-h-7 rounded-md border border-border/60 bg-muted/45 px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/35 hover:bg-primary/10 hover:text-primary"
                             @click="simpleQuery = suggestion"
                         >
                             {{ suggestion }}
@@ -519,12 +530,13 @@ function filterOnlyActive(): void {
                         >
                             Nombre del paciente / título
                         </label>
-                        <input
+                        <Input
                             id="adv-name"
+                            name="adv_name"
                             v-model="advanced.name"
                             type="text"
                             placeholder="Ej. Carlos Pérez"
-                            class="h-10 w-full rounded-xl border-2 border-border bg-muted/35 px-3.5 text-xs font-medium text-foreground placeholder:text-muted-foreground focus:border-primary focus:bg-background focus:ring-[3px] focus:ring-primary/15 focus:outline-none"
+                            class="text-xs"
                         />
                     </div>
 
@@ -535,12 +547,13 @@ function filterOnlyActive(): void {
                         >
                             Documento / Cédula
                         </label>
-                        <input
+                        <Input
                             id="adv-doc"
+                            name="adv_doc"
                             v-model="advanced.document"
                             type="text"
                             placeholder="Ej. V-1.761.308"
-                            class="h-10 w-full rounded-xl border-2 border-border bg-muted/35 px-3.5 text-xs font-medium text-foreground placeholder:text-muted-foreground focus:border-primary focus:bg-background focus:ring-[3px] focus:ring-primary/15 focus:outline-none"
+                            class="text-xs"
                         />
                     </div>
 
@@ -551,19 +564,20 @@ function filterOnlyActive(): void {
                         >
                             Tipo de registro
                         </label>
-                        <select
-                            id="adv-category"
-                            v-model="advanced.category"
-                            class="h-10 w-full rounded-xl border-2 border-border bg-muted/35 px-3 text-xs font-medium text-foreground focus:border-primary focus:bg-background focus:ring-[3px] focus:ring-primary/15 focus:outline-none"
-                        >
-                            <option
-                                v-for="cat in GENERAL_SEARCH_CATEGORIES"
-                                :key="cat.key"
-                                :value="cat.key"
-                            >
-                                {{ cat.label }}
-                            </option>
-                        </select>
+                        <Select v-model="advanced.category">
+                            <SelectTrigger id="adv-category" class="w-full text-xs">
+                                <SelectValue placeholder="Todos" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem
+                                    v-for="cat in GENERAL_SEARCH_CATEGORIES"
+                                    :key="cat.key"
+                                    :value="cat.key"
+                                >
+                                    {{ cat.label }}
+                                </SelectItem>
+                            </SelectContent>
+                        </Select>
                     </div>
 
                     <div class="space-y-1.5">
@@ -573,20 +587,21 @@ function filterOnlyActive(): void {
                         >
                             Área / Servicio
                         </label>
-                        <select
-                            id="adv-area"
-                            v-model="advanced.area"
-                            class="h-10 w-full rounded-xl border-2 border-border bg-muted/35 px-3 text-xs font-medium text-foreground focus:border-primary focus:bg-background focus:ring-[3px] focus:ring-primary/15 focus:outline-none"
-                        >
-                            <option value="all">Todas las áreas</option>
-                            <option
-                                v-for="area in GENERAL_SEARCH_AREAS"
-                                :key="area"
-                                :value="area"
-                            >
-                                {{ area }}
-                            </option>
-                        </select>
+                        <Select v-model="advanced.area">
+                            <SelectTrigger id="adv-area" class="w-full text-xs">
+                                <SelectValue placeholder="Todas las áreas" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">Todas las áreas</SelectItem>
+                                <SelectItem
+                                    v-for="area in GENERAL_SEARCH_AREAS"
+                                    :key="area"
+                                    :value="area"
+                                >
+                                    {{ area }}
+                                </SelectItem>
+                            </SelectContent>
+                        </Select>
                     </div>
 
                     <div class="space-y-1.5">
@@ -596,15 +611,16 @@ function filterOnlyActive(): void {
                         >
                             Género
                         </label>
-                        <select
-                            id="adv-gender"
-                            v-model="advanced.gender"
-                            class="h-10 w-full rounded-xl border-2 border-border bg-muted/35 px-3 text-xs font-medium text-foreground focus:border-primary focus:bg-background focus:ring-[3px] focus:ring-primary/15 focus:outline-none"
-                        >
-                            <option value="all">Todos</option>
-                            <option value="Masculino">Masculino</option>
-                            <option value="Femenino">Femenino</option>
-                        </select>
+                        <Select v-model="advanced.gender">
+                            <SelectTrigger id="adv-gender" class="w-full text-xs">
+                                <SelectValue placeholder="Todos" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">Todos</SelectItem>
+                                <SelectItem value="Masculino">Masculino</SelectItem>
+                                <SelectItem value="Femenino">Femenino</SelectItem>
+                            </SelectContent>
+                        </Select>
                     </div>
 
                     <div class="space-y-1.5">
@@ -614,20 +630,21 @@ function filterOnlyActive(): void {
                         >
                             Estado
                         </label>
-                        <select
-                            id="adv-status"
-                            v-model="advanced.status"
-                            class="h-10 w-full rounded-xl border-2 border-border bg-muted/35 px-3 text-xs font-medium text-foreground focus:border-primary focus:bg-background focus:ring-[3px] focus:ring-primary/15 focus:outline-none"
-                        >
-                            <option value="all">Todos los estados</option>
-                            <option
-                                v-for="st in GENERAL_SEARCH_STATUSES"
-                                :key="st"
-                                :value="st"
-                            >
-                                {{ st }}
-                            </option>
-                        </select>
+                        <Select v-model="advanced.status">
+                            <SelectTrigger id="adv-status" class="w-full text-xs">
+                                <SelectValue placeholder="Todos los estados" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">Todos los estados</SelectItem>
+                                <SelectItem
+                                    v-for="st in GENERAL_SEARCH_STATUSES"
+                                    :key="st"
+                                    :value="st"
+                                >
+                                    {{ st }}
+                                </SelectItem>
+                            </SelectContent>
+                        </Select>
                     </div>
 
                     <div class="space-y-1.5">
@@ -637,11 +654,12 @@ function filterOnlyActive(): void {
                         >
                             Fecha desde
                         </label>
-                        <input
+                        <Input
                             id="adv-from"
+                            name="adv_from"
                             v-model="advanced.dateFrom"
                             type="date"
-                            class="h-10 w-full rounded-xl border-2 border-border bg-muted/35 px-3 text-xs font-medium text-foreground focus:border-primary focus:bg-background focus:ring-[3px] focus:ring-primary/15 focus:outline-none"
+                            class="text-xs"
                         />
                     </div>
 
@@ -652,11 +670,12 @@ function filterOnlyActive(): void {
                         >
                             Fecha hasta
                         </label>
-                        <input
+                        <Input
                             id="adv-to"
+                            name="adv_to"
                             v-model="advanced.dateTo"
                             type="date"
-                            class="h-10 w-full rounded-xl border-2 border-border bg-muted/35 px-3 text-xs font-medium text-foreground focus:border-primary focus:bg-background focus:ring-[3px] focus:ring-primary/15 focus:outline-none"
+                            class="text-xs"
                         />
                     </div>
                 </div>
@@ -718,24 +737,27 @@ function filterOnlyActive(): void {
                 </div>
 
                 <div class="flex items-center gap-2 text-xs">
-                    <label for="sort-select" class="text-muted-foreground">
-                        Ordenar por:
-                    </label>
-                    <select
-                        id="sort-select"
-                        v-model="sortBy"
-                        class="h-8 rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground outline-none focus:border-primary"
-                    >
-                        <option value="recent">Más recientes</option>
-                        <option value="name">Nombre (A-Z)</option>
-                        <option value="area">Área / Servicio</option>
-                    </select>
+                    <span class="text-muted-foreground">Ordenar por:</span>
+                    <Select v-model="sortBy">
+                        <SelectTrigger
+                            id="sort-select"
+                            aria-label="Ordenar resultados por"
+                            class="h-8 w-[160px] bg-card text-xs"
+                        >
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="recent">Más recientes</SelectItem>
+                            <SelectItem value="name">Nombre (A-Z)</SelectItem>
+                            <SelectItem value="area">Área / Servicio</SelectItem>
+                        </SelectContent>
+                    </Select>
                 </div>
             </div>
 
             <div
                 v-if="filteredRecords.length === 0"
-                class="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-card py-14 text-center"
+                class="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card py-14 text-center"
             >
                 <Search class="mb-3 h-10 w-10 text-muted-foreground/35" />
                 <p class="text-sm font-semibold text-foreground">
@@ -854,13 +876,13 @@ function filterOnlyActive(): void {
             </DialogContent>
         </Dialog>
 
-        <!-- Toast estilo Medical UI (esquina superior derecha con borde izquierdo teal) -->
+        <!-- Toast de confirmación -->
         <Transition name="mui-toast-slide">
             <div
                 v-if="toastVisible"
                 role="status"
                 aria-live="polite"
-                class="fixed top-6 right-6 z-50 flex max-w-sm items-center gap-3 rounded-xl border border-border border-l-4 border-l-primary bg-card px-5 py-3.5 shadow-lg"
+                class="fixed top-6 right-6 z-50 flex max-w-sm items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 shadow-lg"
             >
                 <div
                     class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary"
@@ -892,5 +914,12 @@ function filterOnlyActive(): void {
 .mui-toast-slide-leave-to {
     opacity: 0;
     transform: translateX(40px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mui-toast-slide-enter-active,
+    .mui-toast-slide-leave-active {
+        transition: none;
+    }
 }
 </style>

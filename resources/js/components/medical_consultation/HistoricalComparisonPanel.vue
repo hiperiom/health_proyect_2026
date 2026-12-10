@@ -37,7 +37,7 @@ function shortDoctorName(fullName: string): string {
 
 <template>
     <section
-        class="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xs"
+        class="app-surface-card flex min-w-0 flex-col overflow-hidden"
     >
         <!-- Cabecera del Historial -->
         <div
@@ -89,11 +89,11 @@ function shortDoctorName(fullName: string): string {
                     v-for="episode in episodes"
                     :key="episode.id"
                     type="button"
-                    class="flex shrink-0 items-center gap-2.5 rounded-xl border-2 px-3 py-2 text-left transition-colors"
+                    class="flex shrink-0 items-center gap-2.5 rounded-lg border px-3 py-2 text-left transition-colors"
                     :class="
                         selectedEpisode?.id === episode.id
-                            ? 'border-primary bg-primary text-primary-foreground shadow-sm'
-                            : 'border-transparent bg-card text-foreground shadow-xs hover:border-primary/50 hover:bg-primary/5'
+                            ? 'border-primary bg-primary text-primary-foreground shadow-2xs ring-1 ring-primary'
+                            : 'border-border bg-card text-foreground shadow-2xs hover:border-primary/50 hover:bg-primary/5'
                     "
                     @click="emit('select', episode)"
                 >
