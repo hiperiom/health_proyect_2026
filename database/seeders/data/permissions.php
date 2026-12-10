@@ -87,4 +87,10 @@ return [
     ['name' => 'Create', 'slug' => 'appointment-organizer.create', 'module' => 'appointment-organizer', 'description' => 'Create schedules, slots, and non-working days'],
     ['name' => 'Update', 'slug' => 'appointment-organizer.update', 'module' => 'appointment-organizer', 'description' => 'Move, resize, and update schedules and slots'],
     ['name' => 'Delete', 'slug' => 'appointment-organizer.delete', 'module' => 'appointment-organizer', 'description' => 'Delete schedules, slots, and non-working days'],
+
+    // Consultorios
+    ['name' => 'View',   'slug' => 'consulting-rooms.read',   'module' => 'consulting-rooms', 'description' => 'View the Consultorios list and details'],
+    ['name' => 'Create', 'slug' => 'consulting-rooms.create', 'module' => 'consulting-rooms', 'description' => 'Create new Consultorios'],
+    ['name' => 'Update', 'slug' => 'consulting-rooms.update', 'module' => 'consulting-rooms', 'description' => 'Edit existing Consultorios'],
+    ['name' => 'Delete', 'slug' => 'consulting-rooms.delete', 'module' => 'consulting-rooms', 'description' => 'Delete Consultorios'],
 ];

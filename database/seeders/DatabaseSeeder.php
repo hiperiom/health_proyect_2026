@@ -60,6 +60,7 @@ class DatabaseSeeder extends Seeder
         $this->call(MunicipalitySeeder::class);
         $this->call(ParishSeeder::class);
         $this->call(MedicalSpecialtySeeder::class);
+        $this->call(ConsultingRoomSeeder::class);
     }
 
     /**

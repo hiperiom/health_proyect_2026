@@ -4,10 +4,12 @@ namespace App\Services\AppointmentOrganizer;
 
 use App\Contracts\AppointmentOrganizerServiceInterface;
 use App\Enums\SchedulePeriod;
+use App\Enums\ScheduleShiftPreset;
 use App\Enums\SlotStatus;
 use App\Enums\SlotType;
 use App\Models\AppointmentSchedule;
 use App\Models\AppointmentSlot;
+use App\Models\ConsultingRoom;
 use App\Models\Doctor;
 use App\Models\MedicalSpecialty;
 use App\Models\NonWorkingDay;
@@ -189,29 +191,31 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
     }
 
     /**
-     * @return list<array{id: int, name: string, parent_id: int|null}>
+     * @return list<array{id: int, name: string, description: string|null, imageUrl: string|null, parent_id: int|null}>
      */
     public function getSpecialtyOptions(): array
     {
         return MedicalSpecialty::query()
             ->orderBy('name')
-            ->get(['id', 'name', 'parent_id'])
+            ->get(['id', 'name', 'description', 'image', 'parent_id'])
             ->map(fn (MedicalSpecialty $specialty): array => [
                 'id' => $specialty->id,
                 'name' => $specialty->name,
+                'description' => $specialty->description,
+                'imageUrl' => $specialty->image_url,
                 'parent_id' => $specialty->parent_id,
             ])
             ->all();
     }
 
     /**
-     * @return list<array{id: int, name: string, specialtyIds: list<int>, photoUrl: string|null}>
+     * @return list<array{id: int, name: string, specialtyIds: list<int>, specialtyNames: list<string>, licenseNumber: string|null, photoUrl: string|null}>
      */
     public function getDoctorOptions(): array
     {
         return Doctor::query()
             ->where('is_active', true)
-            ->with(['user.usersProfile', 'specialties:id'])
+            ->with(['user.usersProfile', 'specialties:id,name'])
             ->orderBy('id')
             ->get()
             ->map(function (Doctor $doctor): array {
@@ -221,12 +225,121 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
                     'id' => $doctor->id,
                     'name' => $doctor->user?->name ?? "Doctor #{$doctor->id}",
                     'specialtyIds' => $doctor->specialties->pluck('id')->map(fn ($id): int => (int) $id)->values()->all(),
+                    'specialtyNames' => $doctor->specialties->pluck('name')->map(fn ($name): string => (string) $name)->values()->all(),
+                    'licenseNumber' => $doctor->license_number,
                     'photoUrl' => $profile?->photo_url,
                 ];
             })
             ->sortBy('name')
             ->values()
             ->all();
+    }
+
+    /**
+     * Return ONLY active consulting rooms that are NOT committed to any other schedule/slot
+     * for the requested date(s) and time range.
+     *
+     * @param  array<string, mixed>  $criteria
+     * @return array{
+     *     rooms: list<array{id: int, code: string, name: string, floor: string|null, wing: string|null}>,
+     *     occupiedCount: int,
+     *     totalActive: int,
+     * }
+     */
+    public function getAvailableConsultingRooms(array $criteria): array
+    {
+        $activeRooms = ConsultingRoom::query()
+            ->where('is_active', true)
+            ->orderBy('code')
+            ->orderBy('id')
+            ->get(['id', 'code', 'name', 'floor', 'wing']);
+
+        $totalActive = $activeRooms->count();
+        $occupiedIds = [];
+
+        $startTime = is_string($criteria['start_time'] ?? null) ? trim($criteria['start_time']) : '';
+        $endTime = is_string($criteria['end_time'] ?? null) ? trim($criteria['end_time']) : '';
+        $hasValidTimes = $this->isValidHalfHourTime($startTime)
+            && $this->isValidHalfHourTime($endTime)
+            && $this->toMinutes($endTime) > $this->toMinutes($startTime);
+
+        if ($hasValidTimes) {
+            $ignoreSlotId = ! empty($criteria['ignore_slot_id']) && is_numeric($criteria['ignore_slot_id'])
+                ? (int) $criteria['ignore_slot_id']
+                : null;
+
+            if (! empty($criteria['slot_date']) && is_string($criteria['slot_date'])) {
+                try {
+                    $dateStr = CarbonImmutable::parse($criteria['slot_date'])->toDateString();
+                    $occupiedIds = $this->findOccupiedConsultingRoomIds(
+                        eligibleDates: [$dateStr],
+                        startTime: $startTime,
+                        endTime: $endTime,
+                        ignoreSlotId: $ignoreSlotId,
+                    );
+                } catch (\Throwable) {
+                    $occupiedIds = [];
+                }
+            } elseif (! empty($criteria['start_date']) && is_string($criteria['start_date']) && ! empty($criteria['period_type'])) {
+                try {
+                    $periodType = SchedulePeriod::from((string) $criteria['period_type']);
+                    $startDate = CarbonImmutable::parse($criteria['start_date'])->startOfDay();
+                    $endDate = $periodType->calculateEndDate($startDate);
+
+                    $rawWorkDays = $criteria['work_days'] ?? [1, 2, 3, 4, 5];
+                    $workDays = is_array($rawWorkDays) && $rawWorkDays !== []
+                        ? array_values(array_unique(array_map('intval', $rawWorkDays)))
+                        : [1, 2, 3, 4, 5];
+
+                    $specialtyId = ! empty($criteria['medical_specialty_id']) && is_numeric($criteria['medical_specialty_id'])
+                        ? (int) $criteria['medical_specialty_id']
+                        : null;
+                    $doctorId = ! empty($criteria['doctor_id']) && is_numeric($criteria['doctor_id'])
+                        ? (int) $criteria['doctor_id']
+                        : null;
+
+                    $eligibleDates = $this->resolveEligibleScheduleDates(
+                        startDate: $startDate,
+                        endDate: $endDate,
+                        workDays: $workDays,
+                        specialtyId: $specialtyId,
+                        doctorId: $doctorId,
+                        nonWorkingDays: $this->getNonWorkingDays(),
+                    );
+
+                    $occupiedIds = $this->findOccupiedConsultingRoomIds(
+                        eligibleDates: $eligibleDates,
+                        startTime: $startTime,
+                        endTime: $endTime,
+                        ignoreSlotId: $ignoreSlotId,
+                    );
+                } catch (\Throwable) {
+                    $occupiedIds = [];
+                }
+            }
+        }
+
+        $occupiedLookup = array_flip($occupiedIds);
+
+        $available = $activeRooms
+            ->reject(fn (ConsultingRoom $room): bool => isset($occupiedLookup[$room->id]))
+            ->map(fn (ConsultingRoom $room): array => [
+                'id' => $room->id,
+                'code' => $room->code,
+                'name' => $room->name,
+                'floor' => $room->floor,
+                'wing' => $room->wing,
+            ])
+            ->values()
+            ->all();
+
+        $occupiedActiveCount = $totalActive - count($available);
+
+        return [
+            'rooms' => $available,
+            'occupiedCount' => max(0, $occupiedActiveCount),
+            'totalActive' => $totalActive,
+        ];
     }
 
     /**
@@ -250,10 +363,55 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
 
         $specialtyId = (int) $data['medical_specialty_id'];
         $doctorId = ! empty($data['doctor_id']) ? (int) $data['doctor_id'] : null;
+        $consultingRoomId = ! empty($data['consulting_room_id']) ? (int) $data['consulting_room_id'] : null;
         $consultingRoom = $data['consulting_room'] ?? null;
         $visibility = (string) $data['visibility'];
 
+        $scheduleName = isset($data['name']) && trim((string) $data['name']) !== ''
+            ? trim((string) $data['name'])
+            : sprintf(
+                '%s · %s',
+                MedicalSpecialty::query()->whereKey($specialtyId)->value('name') ?? 'Agenda Clínica',
+                ScheduleShiftPreset::from((string) $data['shift_preset'])->label(),
+            );
+
         $nonWorkingDays = $this->getNonWorkingDays();
+
+        if ($consultingRoomId !== null) {
+            $room = ConsultingRoom::query()
+                ->where('id', $consultingRoomId)
+                ->where('is_active', true)
+                ->first();
+
+            if ($room === null) {
+                throw ValidationException::withMessages([
+                    'consulting_room_id' => 'El consultorio seleccionado no está disponible o fue desactivado.',
+                ]);
+            }
+
+            $eligibleDates = $this->resolveEligibleScheduleDates(
+                startDate: $startDate,
+                endDate: $endDate,
+                workDays: $workDays,
+                specialtyId: $specialtyId,
+                doctorId: $doctorId,
+                nonWorkingDays: $nonWorkingDays,
+            );
+
+            $occupiedIds = $this->findOccupiedConsultingRoomIds(
+                eligibleDates: $eligibleDates,
+                startTime: (string) $data['start_time'],
+                endTime: (string) $data['end_time'],
+            );
+
+            if (in_array($consultingRoomId, $occupiedIds, true)) {
+                throw ValidationException::withMessages([
+                    'consulting_room_id' => "El {$room->name} ({$room->code}) ya está comprometido con otra agenda en los días y horarios seleccionados.",
+                ]);
+            }
+
+            $consultingRoom = $room->name;
+        }
 
         return DB::transaction(function () use (
             $data,
@@ -269,14 +427,17 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
             $breakEndMin,
             $specialtyId,
             $doctorId,
+            $consultingRoomId,
             $consultingRoom,
+            $scheduleName,
             $visibility,
             $nonWorkingDays,
         ): array {
             $schedule = AppointmentSchedule::query()->create([
-                'name' => $data['name'],
+                'name' => $scheduleName,
                 'medical_specialty_id' => $specialtyId,
                 'doctor_id' => $doctorId,
+                'consulting_room_id' => $consultingRoomId,
                 'consulting_room' => $consultingRoom,
                 'period_type' => $periodType->value,
                 'start_date' => $startDate->toDateString(),
@@ -318,6 +479,7 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
                         'appointment_schedule_id' => $schedule->id,
                         'medical_specialty_id' => $specialtyId,
                         'doctor_id' => $doctorId,
+                        'consulting_room_id' => $consultingRoomId,
                         'consulting_room' => $consultingRoom,
                         'slot_date' => $dateStr,
                         'start_time' => $this->fromMinutes($breakStartMin),
@@ -354,6 +516,7 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
                         'appointment_schedule_id' => $schedule->id,
                         'medical_specialty_id' => $specialtyId,
                         'doctor_id' => $doctorId,
+                        'consulting_room_id' => $consultingRoomId,
                         'consulting_room' => $consultingRoom,
                         'slot_date' => $dateStr,
                         'start_time' => $this->fromMinutes($cursor),
@@ -401,6 +564,23 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
         $date = CarbonImmutable::parse((string) $data['slot_date'])->startOfDay();
         $specialtyId = (int) $data['medical_specialty_id'];
         $doctorId = ! empty($data['doctor_id']) ? (int) $data['doctor_id'] : null;
+        $consultingRoomId = ! empty($data['consulting_room_id']) ? (int) $data['consulting_room_id'] : null;
+        $consultingRoom = $data['consulting_room'] ?? null;
+
+        if ($consultingRoomId !== null) {
+            $room = ConsultingRoom::query()
+                ->where('id', $consultingRoomId)
+                ->where('is_active', true)
+                ->first();
+
+            if ($room === null) {
+                throw ValidationException::withMessages([
+                    'consulting_room_id' => 'El consultorio seleccionado no está disponible o fue desactivado.',
+                ]);
+            }
+
+            $consultingRoom = $room->name;
+        }
 
         $blockingDay = $this->findBlockingNonWorkingDay($date, $specialtyId, $doctorId, $this->getNonWorkingDays());
         if ($blockingDay !== null) {
@@ -416,6 +596,7 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
             specialtyId: $specialtyId,
             doctorId: $doctorId,
             scheduleId: ! empty($data['appointment_schedule_id']) ? (int) $data['appointment_schedule_id'] : null,
+            consultingRoomId: $consultingRoomId,
         );
 
         $isBreak = $data['slot_type'] === SlotType::Break->value;
@@ -424,7 +605,8 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
             'appointment_schedule_id' => $data['appointment_schedule_id'] ?? null,
             'medical_specialty_id' => $specialtyId,
             'doctor_id' => $doctorId,
-            'consulting_room' => $data['consulting_room'] ?? null,
+            'consulting_room_id' => $consultingRoomId,
+            'consulting_room' => $consultingRoom,
             'slot_date' => $date->toDateString(),
             'start_time' => $data['start_time'],
             'end_time' => $data['end_time'],
@@ -449,6 +631,33 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
             ? ($data['doctor_id'] !== null ? (int) $data['doctor_id'] : null)
             : $slot->doctor_id;
 
+        $targetConsultingRoomId = array_key_exists('consulting_room_id', $data)
+            ? ($data['consulting_room_id'] !== null ? (int) $data['consulting_room_id'] : null)
+            : $slot->consulting_room_id;
+
+        $targetConsultingRoomName = array_key_exists('consulting_room', $data)
+            ? $data['consulting_room']
+            : $slot->consulting_room;
+
+        if (array_key_exists('consulting_room_id', $data)) {
+            if ($targetConsultingRoomId !== null) {
+                $room = ConsultingRoom::query()
+                    ->where('id', $targetConsultingRoomId)
+                    ->where('is_active', true)
+                    ->first();
+
+                if ($room === null) {
+                    throw ValidationException::withMessages([
+                        'consulting_room_id' => 'El consultorio seleccionado no está disponible o fue desactivado.',
+                    ]);
+                }
+
+                $targetConsultingRoomName = $room->name;
+            } else {
+                $targetConsultingRoomName = null;
+            }
+        }
+
         $blockingDay = $this->findBlockingNonWorkingDay($targetDate, $slot->medical_specialty_id, $targetDoctorId, $this->getNonWorkingDays());
         if ($blockingDay !== null) {
             throw ValidationException::withMessages([
@@ -456,12 +665,13 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
             ]);
         }
 
-        $timeChanged = $targetDate->toDateString() !== $slot->slot_date->toDateString()
+        $timeOrResourceChanged = $targetDate->toDateString() !== $slot->slot_date->toDateString()
             || $targetStart !== $slot->start_time
             || $targetEnd !== $slot->end_time
-            || $targetDoctorId !== $slot->doctor_id;
+            || $targetDoctorId !== $slot->doctor_id
+            || $targetConsultingRoomId !== $slot->consulting_room_id;
 
-        if ($timeChanged) {
+        if ($timeOrResourceChanged) {
             $this->ensureNoOverlap(
                 date: $targetDate->toDateString(),
                 startTime: $targetStart,
@@ -470,6 +680,7 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
                 doctorId: $targetDoctorId,
                 scheduleId: $slot->appointment_schedule_id,
                 ignoreSlotId: $slot->id,
+                consultingRoomId: $targetConsultingRoomId,
             );
         }
 
@@ -482,7 +693,8 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
             'end_time' => $targetEnd,
             'slot_type' => $targetType,
             'doctor_id' => $targetDoctorId,
-            'consulting_room' => array_key_exists('consulting_room', $data) ? $data['consulting_room'] : $slot->consulting_room,
+            'consulting_room_id' => $targetConsultingRoomId,
+            'consulting_room' => $targetConsultingRoomName,
             'visibility' => $isBreak ? 'private' : ($data['visibility'] ?? $slot->visibility->value),
             'capacity' => $isBreak ? 0 : 1,
             'status' => $isBreak ? SlotStatus::Blocked->value : ($data['status'] ?? $slot->status->value),
@@ -586,6 +798,83 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
         return null;
     }
 
+    /**
+     * @param  list<int>  $workDays
+     * @param  Collection<int, NonWorkingDay>  $nonWorkingDays
+     * @return list<string>
+     */
+    protected function resolveEligibleScheduleDates(
+        CarbonImmutable $startDate,
+        CarbonImmutable $endDate,
+        array $workDays,
+        ?int $specialtyId,
+        ?int $doctorId,
+        Collection $nonWorkingDays,
+    ): array {
+        $dates = [];
+
+        foreach (CarbonPeriod::create($startDate, $endDate) as $day) {
+            if (! in_array((int) $day->dayOfWeekIso, $workDays, true)) {
+                continue;
+            }
+
+            if ($this->findBlockingNonWorkingDay($day, $specialtyId, $doctorId, $nonWorkingDays) !== null) {
+                continue;
+            }
+
+            $dates[] = $day->toDateString();
+        }
+
+        return $dates;
+    }
+
+    /**
+     * Find all consulting_room_id values that have at least one overlapping slot
+     * on any of the given eligible dates and [startTime, endTime) window.
+     *
+     * @param  list<string>  $eligibleDates
+     * @return list<int>
+     */
+    protected function findOccupiedConsultingRoomIds(
+        array $eligibleDates,
+        string $startTime,
+        string $endTime,
+        ?int $ignoreSlotId = null,
+    ): array {
+        if ($eligibleDates === []) {
+            return [];
+        }
+
+        $minDate = $eligibleDates[0];
+        $maxDate = $eligibleDates[count($eligibleDates) - 1];
+        $eligibleLookup = array_flip($eligibleDates);
+
+        $rows = AppointmentSlot::query()
+            ->whereNotNull('consulting_room_id')
+            ->whereDate('slot_date', '>=', $minDate)
+            ->whereDate('slot_date', '<=', $maxDate)
+            ->when($ignoreSlotId !== null, fn ($q) => $q->where('id', '!=', $ignoreSlotId))
+            ->where('start_time', '<', $endTime)
+            ->where('end_time', '>', $startTime)
+            ->get(['consulting_room_id', 'slot_date']);
+
+        $occupied = [];
+
+        foreach ($rows as $row) {
+            $dateStr = $row->slot_date->toDateString();
+            if (isset($eligibleLookup[$dateStr]) && $row->consulting_room_id !== null) {
+                $occupied[(int) $row->consulting_room_id] = true;
+            }
+        }
+
+        return array_keys($occupied);
+    }
+
+    protected function isValidHalfHourTime(string $time): bool
+    {
+        return (bool) preg_match('/^([01]\d|2[0-3]):(00|30)$/', $time);
+    }
+
     protected function ensureNoOverlap(
         string $date,
         string $startTime,
@@ -594,7 +883,24 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
         ?int $doctorId,
         ?int $scheduleId,
         ?int $ignoreSlotId = null,
+        ?int $consultingRoomId = null,
     ): void {
+        if ($consultingRoomId !== null) {
+            $roomConflict = AppointmentSlot::query()
+                ->whereDate('slot_date', $date)
+                ->where('consulting_room_id', $consultingRoomId)
+                ->when($ignoreSlotId !== null, fn ($q) => $q->where('id', '!=', $ignoreSlotId))
+                ->where('start_time', '<', $endTime)
+                ->where('end_time', '>', $startTime)
+                ->first();
+
+            if ($roomConflict !== null) {
+                throw ValidationException::withMessages([
+                    'consulting_room_id' => "Conflicto de consultorio: este consultorio ya está ocupado de {$roomConflict->start_time} a {$roomConflict->end_time} en esa fecha.",
+                ]);
+            }
+        }
+
         $query = AppointmentSlot::query()
             ->whereDate('slot_date', $date)
             ->when($ignoreSlotId !== null, fn ($q) => $q->where('id', '!=', $ignoreSlotId))
@@ -692,6 +998,7 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
             'medicalSpecialtyName' => $slot->medicalSpecialty?->name ?? '',
             'doctorId' => $slot->doctor_id,
             'doctorName' => $slot->doctor?->user?->name,
+            'consultingRoomId' => $slot->consulting_room_id,
             'consultingRoom' => $slot->consulting_room,
             'slotDate' => $slot->slot_date->toDateString(),
             'startTime' => $slot->start_time,
@@ -720,6 +1027,7 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
             'medicalSpecialtyName' => $schedule->medicalSpecialty?->name ?? '',
             'doctorId' => $schedule->doctor_id,
             'doctorName' => $schedule->doctor?->user?->name,
+            'consultingRoomId' => $schedule->consulting_room_id,
             'consultingRoom' => $schedule->consulting_room,
             'periodType' => $schedule->period_type->value,
             'periodTypeLabel' => $schedule->period_type->label(),

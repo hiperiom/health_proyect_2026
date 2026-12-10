@@ -4,6 +4,7 @@ import {
     Activity,
     ArrowUpRight,
     Blocks,
+    Building2,
     CalendarDays,
     ClipboardList,
     FileText,
@@ -213,6 +214,7 @@ const MODULE_ICONS: Record<string, Component> = {
     'assistance-staff': ClipboardList,
     'doctor-directory': Stethoscope,
     'appointment-organizer': CalendarDays,
+    'consulting-rooms': Building2,
 };
 
 const MODULE_DESCRIPTIONS: Record<string, string> = {
@@ -230,6 +232,7 @@ const MODULE_DESCRIPTIONS: Record<string, string> = {
     'assistance-staff': 'Personal asistencial, admisiones, logística, puesto y turnos',
     'doctor-directory': 'Directorio consultable de especialistas médicos y perfiles',
     'appointment-organizer': 'Planificación dinámica de agendas médicas, descansos y cupos',
+    'consulting-rooms': 'Catálogo de consultorios físicos y disponibilidad para agendas médicas',
 };
 
 const quickModules = computed(() =>

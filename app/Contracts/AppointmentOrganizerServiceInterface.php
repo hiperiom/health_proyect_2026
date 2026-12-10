@@ -26,14 +26,27 @@ interface AppointmentOrganizerServiceInterface
     public function getCalendarData(array $filters): array;
 
     /**
-     * @return list<array{id: int, name: string, parent_id: int|null}>
+     * @return list<array{id: int, name: string, description: string|null, imageUrl: string|null, parent_id: int|null}>
      */
     public function getSpecialtyOptions(): array;
 
     /**
-     * @return list<array{id: int, name: string, specialtyIds: list<int>, photoUrl: string|null}>
+     * @return list<array{id: int, name: string, specialtyIds: list<int>, specialtyNames: list<string>, licenseNumber: string|null, photoUrl: string|null}>
      */
     public function getDoctorOptions(): array;
+
+    /**
+     * Return ONLY active consulting rooms that are NOT committed to any other schedule/slot
+     * for the requested date(s) and time range.
+     *
+     * @param  array<string, mixed>  $criteria
+     * @return array{
+     *     rooms: list<array{id: int, code: string, name: string, floor: string|null, wing: string|null}>,
+     *     occupiedCount: int,
+     *     totalActive: int,
+     * }
+     */
+    public function getAvailableConsultingRooms(array $criteria): array;
 
     /**
      * Create a schedule and automatically generate all eligible slots skipping weekends (unless enabled) and non-working days.

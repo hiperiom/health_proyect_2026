@@ -25,4 +25,5 @@ return [
     ['name' => 'assistance-staff', 'display_name' => 'Personal Asistencial', 'type' => 'crud', 'description' => 'Gestión del personal asistencial, admisiones, logística hospitalaria, áreas y turnos.'],
     ['name' => 'doctor-directory', 'display_name' => 'Directorio Médico', 'type' => 'directorio', 'description' => 'Directorio consultable de especialistas médicos, disponibilidad y perfiles profesionales.'],
     ['name' => 'appointment-organizer', 'display_name' => 'Organizador de Citas', 'type' => 'crud', 'description' => 'Planificación dinámica de agendas médicas, bloques de horario, descansos, cupos públicos/privados y días no laborables.'],
+    ['name' => 'consulting-rooms', 'display_name' => 'Consultorios', 'type' => 'crud', 'description' => 'Catálogo y administración de consultorios físicos y su disponibilidad para agendas médicas.'],
 ];

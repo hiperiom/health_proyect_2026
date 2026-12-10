@@ -16,6 +16,7 @@ use App\Http\Requests\AppointmentOrganizer\UpdateSlotRequest;
 use App\Models\AppointmentSchedule;
 use App\Models\AppointmentSlot;
 use App\Models\NonWorkingDay;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -60,6 +61,30 @@ class AppointmentOrganizerController extends Controller
             'availableStatuses' => fn (): array => SlotStatus::options(),
             'availableNonWorkingTypes' => fn (): array => NonWorkingDayType::options(),
         ]);
+    }
+
+    public function availableConsultingRooms(Request $request): JsonResponse
+    {
+        Gate::authorize('viewAny', AppointmentSchedule::class);
+
+        $workDays = $request->query('work_days');
+        if (is_string($workDays)) {
+            $workDays = array_filter(explode(',', $workDays), fn (string $v): bool => $v !== '');
+        }
+
+        $result = $this->service->getAvailableConsultingRooms([
+            'slot_date' => $request->query('slot_date'),
+            'start_date' => $request->query('start_date'),
+            'period_type' => $request->query('period_type'),
+            'start_time' => $request->query('start_time'),
+            'end_time' => $request->query('end_time'),
+            'work_days' => is_array($workDays) ? $workDays : null,
+            'medical_specialty_id' => $request->query('medical_specialty_id'),
+            'doctor_id' => $request->query('doctor_id'),
+            'ignore_slot_id' => $request->query('ignore_slot_id'),
+        ]);
+
+        return response()->json($result);
     }
 
     public function storeSchedule(StoreScheduleRequest $request): RedirectResponse

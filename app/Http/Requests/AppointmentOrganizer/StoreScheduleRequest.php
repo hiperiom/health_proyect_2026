@@ -21,7 +21,7 @@ class StoreScheduleRequest extends FormRequest
     {
         $merge = [];
 
-        foreach (['doctor_id', 'consulting_room', 'break_start_time', 'break_end_time', 'notes'] as $nullable) {
+        foreach (['name', 'doctor_id', 'consulting_room_id', 'consulting_room', 'break_start_time', 'break_end_time', 'notes'] as $nullable) {
             if ($this->has($nullable) && trim((string) $this->input($nullable)) === '') {
                 $merge[$nullable] = null;
             }
@@ -42,9 +42,10 @@ class StoreScheduleRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => ['required', 'string', 'max:150'],
+            'name' => ['nullable', 'string', 'max:150'],
             'medical_specialty_id' => ['required', 'integer', Rule::exists('medical_specialties', 'id')->whereNull('deleted_at')],
             'doctor_id' => ['nullable', 'integer', Rule::exists('doctors', 'id')->whereNull('deleted_at')],
+            'consulting_room_id' => ['nullable', 'integer', Rule::exists('consulting_rooms', 'id')->whereNull('deleted_at')->where('is_active', true)],
             'consulting_room' => ['nullable', 'string', 'max:100'],
             'period_type' => ['required', 'string', Rule::in(array_map(fn (SchedulePeriod $p): string => $p->value, SchedulePeriod::cases()))],
             'start_date' => ['required', 'date'],
@@ -98,6 +99,7 @@ class StoreScheduleRequest extends FormRequest
     {
         return [
             'medical_specialty_id.required' => 'La agenda debe estar vinculada obligatoriamente a una Especialidad Médica.',
+            'consulting_room_id.exists' => 'El consultorio seleccionado no existe o está inactivo.',
             'patients_per_hour.in' => 'El máximo permitido es de 2 pacientes por hora (1 cada 60 min o 2 cada 30 min).',
             'start_time.regex' => 'Las horas deben configurarse en bloques exactos de 30 minutos (ej. 08:00 o 08:30).',
             'end_time.regex' => 'Las horas deben configurarse en bloques exactos de 30 minutos (ej. 16:00 o 16:30).',

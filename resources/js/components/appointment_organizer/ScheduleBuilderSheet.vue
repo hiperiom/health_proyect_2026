@@ -1,8 +1,35 @@
 <script setup lang="ts">
 import { useForm } from '@inertiajs/vue3';
-import { Coffee, Globe, Lock, Users } from '@lucide/vue';
-import { computed, ref, watch } from 'vue';
+import {
+    Activity,
+    Baby,
+    Bone,
+    Brain,
+    Building2,
+    Coffee,
+    Ear,
+    Eye,
+    Globe,
+    Heart,
+    HeartHandshake,
+    HeartPulse,
+    Loader2,
+    Lock,
+    Microscope,
+    Pill,
+    Scissors,
+    ShieldPlus,
+    Smile,
+    Sparkles,
+    Stethoscope,
+    Users,
+} from '@lucide/vue';
+import type { Component } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import SelectableCardCarousel from '@/components/appointment_organizer/SelectableCardCarousel.vue';
+import type { CarouselCardItem } from '@/components/appointment_organizer/SelectableCardCarousel.vue';
 import InputError from '@/components/InputError.vue';
+import { getInitials } from '@/composables/useInitials';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -22,8 +49,11 @@ import {
     SheetHeader,
     SheetTitle,
 } from '@/components/ui/sheet';
+import { availableConsultingRooms as availableConsultingRoomsRoute } from '@/routes/appointment-organizer';
 import { store as storeScheduleRoute } from '@/routes/appointment-organizer/schedules';
 import type {
+    AvailableConsultingRoomOption,
+    AvailableConsultingRoomsResponse,
     OrganizerDoctorOption,
     OrganizerOption,
     OrganizerSpecialtyOption,
@@ -75,12 +105,20 @@ const WEEK_DAYS = [
 ];
 
 const hasBreak = ref(true);
+const availableRooms = ref<AvailableConsultingRoomOption[]>([]);
+const occupiedRoomsCount = ref(0);
+const totalActiveRooms = ref(0);
+const loadingRooms = ref(false);
+const roomResetNotice = ref<string | null>(null);
+
+let roomAbortController: AbortController | null = null;
+let roomDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+let roomRequestSeq = 0;
 
 const form = useForm<{
-    name: string;
     medical_specialty_id: string;
     doctor_id: string;
-    consulting_room: string;
+    consulting_room_id: string;
     period_type: string;
     start_date: string;
     shift_preset: string;
@@ -93,10 +131,9 @@ const form = useForm<{
     work_days: number[];
     notes: string;
 }>({
-    name: '',
     medical_specialty_id: '',
     doctor_id: NONE_VALUE,
-    consulting_room: '',
+    consulting_room_id: NONE_VALUE,
     period_type: 'weekly',
     start_date: props.defaultDate,
     shift_preset: 'full_day',
@@ -110,11 +147,107 @@ const form = useForm<{
     notes: '',
 });
 
+async function fetchAvailableRooms(): Promise<void> {
+    if (!props.open || !form.start_date || !form.start_time || !form.end_time) {
+        return;
+    }
+
+    if (roomAbortController) {
+        roomAbortController.abort();
+    }
+    roomAbortController = new AbortController();
+    const seq = ++roomRequestSeq;
+    loadingRooms.value = true;
+
+    const params = new URLSearchParams({
+        start_date: form.start_date,
+        period_type: form.period_type,
+        start_time: form.start_time,
+        end_time: form.end_time,
+        work_days: form.work_days.join(','),
+    });
+
+    if (form.medical_specialty_id !== '') {
+        params.set('medical_specialty_id', form.medical_specialty_id);
+    }
+    if (form.doctor_id !== '' && form.doctor_id !== NONE_VALUE) {
+        params.set('doctor_id', form.doctor_id);
+    }
+
+    try {
+        const response = await fetch(
+            `${availableConsultingRoomsRoute().url}?${params.toString()}`,
+            {
+                headers: {
+                    Accept: 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                credentials: 'same-origin',
+                signal: roomAbortController.signal,
+            },
+        );
+
+        if (!response.ok || seq !== roomRequestSeq) {
+            return;
+        }
+
+        const payload =
+            (await response.json()) as AvailableConsultingRoomsResponse;
+        availableRooms.value = payload.rooms ?? [];
+        occupiedRoomsCount.value = Number(payload.occupiedCount ?? 0);
+        totalActiveRooms.value = Number(payload.totalActive ?? 0);
+
+        if (
+            form.consulting_room_id !== NONE_VALUE &&
+            !availableRooms.value.some(
+                (room) => String(room.id) === form.consulting_room_id,
+            )
+        ) {
+            form.consulting_room_id = NONE_VALUE;
+            roomResetNotice.value =
+                'El consultorio elegido ya está ocupado en este horario y fue restablecido.';
+        }
+    } catch {
+        // Ignore aborted fetches when inputs change rapidly.
+    } finally {
+        if (seq === roomRequestSeq) {
+            loadingRooms.value = false;
+        }
+    }
+}
+
+function scheduleFetchAvailableRooms(immediate = false): void {
+    if (roomDebounceTimer) {
+        clearTimeout(roomDebounceTimer);
+        roomDebounceTimer = null;
+    }
+
+    if (immediate) {
+        void fetchAvailableRooms();
+
+        return;
+    }
+
+    roomDebounceTimer = setTimeout(() => {
+        void fetchAvailableRooms();
+    }, 150);
+}
+
+onBeforeUnmount(() => {
+    if (roomDebounceTimer) {
+        clearTimeout(roomDebounceTimer);
+    }
+    if (roomAbortController) {
+        roomAbortController.abort();
+    }
+});
+
 watch(
     () => props.open,
     (isOpen) => {
         if (isOpen) {
             form.clearErrors();
+            roomResetNotice.value = null;
             form.start_date = props.defaultDate;
             if (
                 form.medical_specialty_id === '' &&
@@ -124,6 +257,34 @@ watch(
                     props.availableSpecialties[0].id,
                 );
             }
+            scheduleFetchAvailableRooms(true);
+        }
+    },
+);
+
+watch(
+    () =>
+        [
+            form.start_date,
+            form.period_type,
+            form.start_time,
+            form.end_time,
+            form.work_days.join(','),
+            form.medical_specialty_id,
+            form.doctor_id,
+        ] as const,
+    () => {
+        if (props.open) {
+            scheduleFetchAvailableRooms(false);
+        }
+    },
+);
+
+watch(
+    () => form.consulting_room_id,
+    (val) => {
+        if (val !== NONE_VALUE) {
+            roomResetNotice.value = null;
         }
     },
 );
@@ -139,6 +300,133 @@ const filteredDoctors = computed<OrganizerDoctorOption[]>(() => {
     );
 
     return matching.length > 0 ? matching : props.availableDoctors;
+});
+
+watch(
+    () => form.medical_specialty_id,
+    () => {
+        if (
+            form.doctor_id !== NONE_VALUE &&
+            !filteredDoctors.value.some((d) => String(d.id) === form.doctor_id)
+        ) {
+            form.doctor_id = NONE_VALUE;
+        }
+    },
+);
+
+function resolveSpecialtyMeta(specialty: OrganizerSpecialtyOption): {
+    icon: Component;
+    subtitle: string;
+} {
+    const normalized = specialty.name
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase();
+
+    if (normalized.includes('cardio')) {
+        return { icon: Heart, subtitle: 'Corazón' };
+    }
+    if (normalized.includes('derma')) {
+        return { icon: Smile, subtitle: 'Piel' };
+    }
+    if (normalized.includes('pediat')) {
+        return { icon: Baby, subtitle: 'Niños' };
+    }
+    if (normalized.includes('trauma') || normalized.includes('ortoped')) {
+        return { icon: Bone, subtitle: 'Huesos' };
+    }
+    if (normalized.includes('oftalm')) {
+        return { icon: Eye, subtitle: 'Ojos' };
+    }
+    if (normalized.includes('neuro')) {
+        return { icon: Brain, subtitle: 'Cerebro' };
+    }
+    if (normalized.includes('ginec') || normalized.includes('obstet')) {
+        return { icon: HeartPulse, subtitle: 'Salud femenina' };
+    }
+    if (normalized.includes('otorrino')) {
+        return { icon: Ear, subtitle: 'Oído y garganta' };
+    }
+    if (normalized.includes('psiquiat') || normalized.includes('psicolog')) {
+        return { icon: HeartHandshake, subtitle: 'Salud mental' };
+    }
+    if (normalized.includes('cirug')) {
+        return { icon: Scissors, subtitle: 'Quirúrgica' };
+    }
+    if (normalized.includes('odont')) {
+        return { icon: Sparkles, subtitle: 'Salud dental' };
+    }
+    if (normalized.includes('oncolog') || normalized.includes('urgenc')) {
+        return { icon: ShieldPlus, subtitle: 'Atención especializada' };
+    }
+    if (normalized.includes('patolog') || normalized.includes('laborat')) {
+        return { icon: Microscope, subtitle: 'Diagnóstico' };
+    }
+    if (normalized.includes('interna')) {
+        return { icon: Activity, subtitle: 'Medicina clínica' };
+    }
+    if (normalized.includes('endocrin') || normalized.includes('alerg')) {
+        return { icon: Pill, subtitle: 'Clínica' };
+    }
+
+    const fallbackSubtitle = specialty.description?.trim()
+        ? specialty.description.trim()
+        : 'Especialidad médica';
+
+    return { icon: Stethoscope, subtitle: fallbackSubtitle };
+}
+
+const specialtyCarouselItems = computed<CarouselCardItem[]>(() =>
+    props.availableSpecialties.map((spec, index) => {
+        const meta = resolveSpecialtyMeta(spec);
+
+        return {
+            value: String(spec.id),
+            title: spec.name,
+            subtitle: meta.subtitle,
+            searchText: spec.description ?? '',
+            imageUrl: spec.imageUrl,
+            icon: meta.icon,
+            tintIndex: index,
+            isAvatar: false,
+        };
+    }),
+);
+
+const doctorCarouselItems = computed<CarouselCardItem[]>(() => {
+    const neutralOption: CarouselCardItem = {
+        value: NONE_VALUE,
+        title: 'Sin doctor',
+        subtitle: 'Por especialidad',
+        searchText: 'sin doctor especifico especialidad cualquiera',
+        icon: Users,
+        isAvatar: true,
+        isNeutral: true,
+    };
+
+    const doctors: CarouselCardItem[] = filteredDoctors.value.map(
+        (doc, index) => ({
+            value: String(doc.id),
+            title: doc.name,
+            subtitle:
+                doc.specialtyNames?.[0] ??
+                doc.licenseNumber ??
+                'Médico especialista',
+            searchText: `${(doc.specialtyNames ?? []).join(' ')} ${doc.licenseNumber ?? ''}`,
+            imageUrl: doc.photoUrl,
+            initials: getInitials(doc.name),
+            tintIndex: index + 2,
+            isAvatar: true,
+        }),
+    );
+
+    return [neutralOption, ...doctors];
+});
+
+const doctorsBadgeText = computed<string>(() => {
+    const count = filteredDoctors.value.length;
+
+    return count === 1 ? '1 médico' : `${count} médicos`;
 });
 
 function applyShiftPreset(presetValue: string): void {
@@ -205,32 +493,22 @@ const slotsPerDayPreview = computed<number>(() => {
     return count;
 });
 
-const suggestedName = computed<string>(() => {
-    const spec = props.availableSpecialties.find(
-        (s) => String(s.id) === form.medical_specialty_id,
-    );
-    const shift = props.availableShiftPresets.find(
-        (p) => p.value === form.shift_preset,
-    );
-
-    if (!spec) return '';
-
-    return `${spec.name} · ${shift?.label ?? 'Agenda'}`;
-});
-
 function submit(): void {
-    const nameToSend = form.name.trim() || suggestedName.value || 'Agenda Clínica';
-
     form.transform((data) => ({
         ...data,
-        name: nameToSend,
         doctor_id: data.doctor_id === NONE_VALUE ? '' : data.doctor_id,
+        consulting_room_id:
+            data.consulting_room_id === NONE_VALUE
+                ? ''
+                : data.consulting_room_id,
         break_start_time: hasBreak.value ? data.break_start_time : '',
         break_end_time: hasBreak.value ? data.break_end_time : '',
     })).post(storeScheduleRoute().url, {
         preserveScroll: true,
         onSuccess: () => {
-            form.reset('name', 'consulting_room', 'notes');
+            form.reset('notes');
+            form.consulting_room_id = NONE_VALUE;
+            roomResetNotice.value = null;
             emit('success');
         },
     });
@@ -239,7 +517,7 @@ function submit(): void {
 
 <template>
     <Sheet :open="open" @update:open="(value) => emit('update:open', value)">
-        <SheetContent class="overflow-y-auto sm:max-w-2xl">
+        <SheetContent class="overflow-y-auto sm:max-w-3xl">
             <SheetHeader>
                 <SheetTitle>Nueva Agenda de Citas</SheetTitle>
                 <SheetDescription>
@@ -250,102 +528,144 @@ function submit(): void {
             </SheetHeader>
 
             <form class="space-y-5 px-4 pt-4" @submit.prevent="submit">
-                <!-- 1. Jerarquía: Especialidad (obligatoria), Doctor y Consultorio -->
-                <div class="space-y-3">
+                <!-- 1. Especialidad y Médico (Carruseles con buscador) -->
+                <div class="space-y-4">
                     <h3
                         class="border-b border-border pb-1.5 text-sm font-semibold text-foreground"
                     >
                         1. Especialidad y Asignación
                     </h3>
 
-                    <div class="grid gap-3 sm:grid-cols-2">
-                        <div class="grid gap-2">
-                            <Label for="schedule-specialty">
-                                Especialidad Médica
-                                <span class="text-destructive">*</span>
-                            </Label>
-                            <Select v-model="form.medical_specialty_id">
-                                <SelectTrigger
-                                    id="schedule-specialty"
-                                    class="w-full"
-                                >
-                                    <SelectValue
-                                        placeholder="Seleccione especialidad"
-                                    />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem
-                                        v-for="spec in availableSpecialties"
-                                        :key="spec.id"
-                                        :value="String(spec.id)"
-                                    >
-                                        {{ spec.name }}
-                                    </SelectItem>
-                                </SelectContent>
-                            </Select>
-                            <InputError
-                                :message="form.errors.medical_specialty_id"
-                            />
-                        </div>
+                    <!-- Carrusel 1: Especialidad Médica -->
+                    <div class="space-y-1">
+                        <SelectableCardCarousel
+                            v-model="form.medical_specialty_id"
+                            :items="specialtyCarouselItems"
+                            label="Selecciona especialidad"
+                            :required="true"
+                            input-id="schedule-specialty-search"
+                            search-placeholder="Buscar especialidad..."
+                            empty-message="No se encontraron especialidades con ese nombre."
+                        />
+                        <InputError
+                            :message="form.errors.medical_specialty_id"
+                        />
+                    </div>
 
+                    <!-- Carrusel 2: Médicos (debajo de Especialidad) -->
+                    <div
+                        class="space-y-1 border-t border-border/70 pt-3.5"
+                    >
+                        <SelectableCardCarousel
+                            v-model="form.doctor_id"
+                            :items="doctorCarouselItems"
+                            label="Selecciona médico (opcional)"
+                            input-id="schedule-doctor-search"
+                            search-placeholder="Buscar médico o matrícula..."
+                            empty-message="No se encontraron médicos con ese filtro."
+                            :badge-text="doctorsBadgeText"
+                        />
+                        <InputError :message="form.errors.doctor_id" />
+                    </div>
+
+                    <div class="border-t border-border/70 pt-3.5">
                         <div class="grid gap-2">
-                            <Label for="schedule-doctor">
-                                Profesional / Doctor (opcional)
-                            </Label>
-                            <Select v-model="form.doctor_id">
+                            <div class="flex items-center justify-between gap-2">
+                                <Label for="schedule-room">
+                                    Consultorio (disponibles)
+                                </Label>
+                                <span
+                                    v-if="loadingRooms"
+                                    class="inline-flex items-center gap-1 text-[11px] text-muted-foreground"
+                                >
+                                    <Loader2 class="size-3 animate-spin" />
+                                    Verificando...
+                                </span>
+                                <span
+                                    v-else-if="totalActiveRooms > 0"
+                                    class="text-[11px] font-medium tabular-nums"
+                                    :class="
+                                        availableRooms.length === 0
+                                            ? 'text-destructive'
+                                            : 'text-primary'
+                                    "
+                                >
+                                    {{ availableRooms.length }}/{{
+                                        totalActiveRooms
+                                    }}
+                                    libre(s)
+                                </span>
+                            </div>
+
+                            <Select
+                                v-model="form.consulting_room_id"
+                                :disabled="loadingRooms"
+                            >
                                 <SelectTrigger
-                                    id="schedule-doctor"
+                                    id="schedule-room"
                                     class="w-full"
                                 >
                                     <SelectValue
-                                        placeholder="Sin asignar (por especialidad)"
+                                        placeholder="Seleccione consultorio disponible"
                                     />
                                 </SelectTrigger>
                                 <SelectContent>
                                     <SelectItem :value="NONE_VALUE">
-                                        Sin doctor específico
+                                        Sin consultorio asignado
                                     </SelectItem>
                                     <SelectItem
-                                        v-for="doc in filteredDoctors"
-                                        :key="doc.id"
-                                        :value="String(doc.id)"
+                                        v-for="room in availableRooms"
+                                        :key="room.id"
+                                        :value="String(room.id)"
                                     >
-                                        {{ doc.name }}
+                                        <span class="inline-flex items-center gap-1.5">
+                                            <Building2
+                                                class="size-3.5 text-muted-foreground"
+                                            />
+                                            <span class="font-mono text-xs">
+                                                {{ room.code }}
+                                            </span>
+                                            <span>· {{ room.name }}</span>
+                                            <span
+                                                v-if="room.floor"
+                                                class="text-xs text-muted-foreground"
+                                            >
+                                                ({{ room.floor }})
+                                            </span>
+                                        </span>
                                     </SelectItem>
                                 </SelectContent>
                             </Select>
-                            <InputError :message="form.errors.doctor_id" />
-                        </div>
-                    </div>
 
-                    <div class="grid gap-3 sm:grid-cols-2">
-                        <div class="grid gap-2">
-                            <Label for="schedule-name">
-                                Nombre de la agenda
-                            </Label>
-                            <Input
-                                id="schedule-name"
-                                name="name"
-                                v-model="form.name"
-                                :placeholder="
-                                    suggestedName || 'Ej. Cardiología - Mañana'
+                            <p
+                                v-if="roomResetNotice"
+                                class="text-[11px] text-amber-700 dark:text-amber-300"
+                            >
+                                {{ roomResetNotice }}
+                            </p>
+                            <p
+                                v-else-if="
+                                    !loadingRooms &&
+                                    totalActiveRooms > 0 &&
+                                    availableRooms.length === 0
                                 "
-                            />
-                            <InputError :message="form.errors.name" />
-                        </div>
-
-                        <div class="grid gap-2">
-                            <Label for="schedule-room">
-                                Consultorio / Sala (opcional)
-                            </Label>
-                            <Input
-                                id="schedule-room"
-                                name="consulting_room"
-                                v-model="form.consulting_room"
-                                placeholder="Ej. Consultorio 1 - Piso 2"
-                            />
+                                class="text-[11px] text-destructive"
+                            >
+                                Todos los consultorios están comprometidos en el
+                                día y horario seleccionados.
+                            </p>
+                            <p
+                                v-else-if="
+                                    !loadingRooms && occupiedRoomsCount > 0
+                                "
+                                class="text-[11px] text-muted-foreground tabular-nums"
+                            >
+                                Solo se muestran consultorios libres ·
+                                {{ occupiedRoomsCount }} ocupado(s) en este
+                                horario.
+                            </p>
                             <InputError
-                                :message="form.errors.consulting_room"
+                                :message="form.errors.consulting_room_id"
                             />
                         </div>
                     </div>

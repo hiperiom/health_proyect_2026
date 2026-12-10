@@ -3,6 +3,7 @@
 use App\Http\Controllers\AppointmentOrganizer\AppointmentOrganizerController;
 use App\Http\Controllers\AssistanceStaff\AssistanceStaffController;
 use App\Http\Controllers\AuditLogs\AuditLogController;
+use App\Http\Controllers\ConsultingRooms\ConsultingRoomsController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DoctorDirectory\DoctorDirectoryController;
 use App\Http\Controllers\Doctors\DoctorsController;
@@ -167,6 +168,7 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleA
     ->name('appointment-organizer.')
     ->group(function () {
         Route::get('/', [AppointmentOrganizerController::class, 'index'])->name('index');
+        Route::get('/available-consulting-rooms', [AppointmentOrganizerController::class, 'availableConsultingRooms'])->name('available-consulting-rooms');
         Route::post('/schedules', [AppointmentOrganizerController::class, 'storeSchedule'])->name('schedules.store');
         Route::delete('/schedules/{schedule}', [AppointmentOrganizerController::class, 'destroySchedule'])->name('schedules.destroy');
         Route::post('/slots', [AppointmentOrganizerController::class, 'storeSlot'])->name('slots.store');
@@ -174,6 +176,18 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleA
         Route::delete('/slots/{slot}', [AppointmentOrganizerController::class, 'destroySlot'])->name('slots.destroy');
         Route::post('/non-working-days', [AppointmentOrganizerController::class, 'storeNonWorkingDay'])->name('non-working-days.store');
         Route::delete('/non-working-days/{nonWorkingDay}', [AppointmentOrganizerController::class, 'destroyNonWorkingDay'])->name('non-working-days.destroy');
+    });
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('consulting-rooms')
+    ->name('consulting-rooms.')
+    ->group(function () {
+        Route::get('/', [ConsultingRoomsController::class, 'index'])->name('index');
+        Route::post('/', [ConsultingRoomsController::class, 'store'])->name('store');
+        Route::get('/{item}/edit', [ConsultingRoomsController::class, 'edit'])->name('edit');
+        Route::patch('/{item}', [ConsultingRoomsController::class, 'update'])->name('update');
+        Route::patch('/{item}/toggle-active', [ConsultingRoomsController::class, 'toggleActive'])->name('toggleActive');
+        Route::delete('/{item}', [ConsultingRoomsController::class, 'destroy'])->name('destroy');
     });
 
 Route::middleware(['auth', 'verified'])->group(function () {

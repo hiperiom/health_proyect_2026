@@ -1,7 +1,15 @@
 <script setup lang="ts">
 import { router, useForm } from '@inertiajs/vue3';
-import { Coffee, Globe, Lock, Stethoscope, Trash } from '@lucide/vue';
-import { computed, watch } from 'vue';
+import {
+    Building2,
+    Coffee,
+    Globe,
+    Loader2,
+    Lock,
+    Stethoscope,
+    Trash,
+} from '@lucide/vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -22,6 +30,7 @@ import {
     SheetHeader,
     SheetTitle,
 } from '@/components/ui/sheet';
+import { availableConsultingRooms as availableConsultingRoomsRoute } from '@/routes/appointment-organizer';
 import {
     destroy as destroySlotRoute,
     store as storeSlotRoute,
@@ -29,6 +38,8 @@ import {
 } from '@/routes/appointment-organizer/slots';
 import type {
     AppointmentSlotModel,
+    AvailableConsultingRoomOption,
+    AvailableConsultingRoomsResponse,
     OrganizerDoctorOption,
     OrganizerOption,
     OrganizerSpecialtyOption,
@@ -75,10 +86,20 @@ function addMinutes(time: string, delta: number): string {
     return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 }
 
+const availableRooms = ref<AvailableConsultingRoomOption[]>([]);
+const occupiedRoomsCount = ref(0);
+const totalActiveRooms = ref(0);
+const loadingRooms = ref(false);
+const roomResetNotice = ref<string | null>(null);
+
+let roomAbortController: AbortController | null = null;
+let roomDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+let roomRequestSeq = 0;
+
 const form = useForm<{
     medical_specialty_id: string;
     doctor_id: string;
-    consulting_room: string;
+    consulting_room_id: string;
     slot_date: string;
     start_time: string;
     end_time: string;
@@ -90,7 +111,7 @@ const form = useForm<{
 }>({
     medical_specialty_id: '',
     doctor_id: NONE_VALUE,
-    consulting_room: '',
+    consulting_room_id: NONE_VALUE,
     slot_date: '',
     start_time: '08:00',
     end_time: '08:30',
@@ -101,18 +122,111 @@ const form = useForm<{
     notes: '',
 });
 
+async function fetchAvailableRooms(): Promise<void> {
+    if (!props.open || !form.slot_date || !form.start_time || !form.end_time) {
+        return;
+    }
+
+    if (roomAbortController) {
+        roomAbortController.abort();
+    }
+    roomAbortController = new AbortController();
+    const seq = ++roomRequestSeq;
+    loadingRooms.value = true;
+
+    const params = new URLSearchParams({
+        slot_date: form.slot_date,
+        start_time: form.start_time,
+        end_time: form.end_time,
+    });
+
+    if (props.slot) {
+        params.set('ignore_slot_id', String(props.slot.id));
+    }
+
+    try {
+        const response = await fetch(
+            `${availableConsultingRoomsRoute().url}?${params.toString()}`,
+            {
+                headers: {
+                    Accept: 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                credentials: 'same-origin',
+                signal: roomAbortController.signal,
+            },
+        );
+
+        if (!response.ok || seq !== roomRequestSeq) {
+            return;
+        }
+
+        const payload =
+            (await response.json()) as AvailableConsultingRoomsResponse;
+        availableRooms.value = payload.rooms ?? [];
+        occupiedRoomsCount.value = Number(payload.occupiedCount ?? 0);
+        totalActiveRooms.value = Number(payload.totalActive ?? 0);
+
+        if (
+            form.consulting_room_id !== NONE_VALUE &&
+            !availableRooms.value.some(
+                (room) => String(room.id) === form.consulting_room_id,
+            )
+        ) {
+            form.consulting_room_id = NONE_VALUE;
+            roomResetNotice.value =
+                'El consultorio elegido está ocupado en este horario y se restableció.';
+        }
+    } catch {
+        // Ignore aborted requests.
+    } finally {
+        if (seq === roomRequestSeq) {
+            loadingRooms.value = false;
+        }
+    }
+}
+
+function scheduleFetchAvailableRooms(immediate = false): void {
+    if (roomDebounceTimer) {
+        clearTimeout(roomDebounceTimer);
+        roomDebounceTimer = null;
+    }
+
+    if (immediate) {
+        void fetchAvailableRooms();
+
+        return;
+    }
+
+    roomDebounceTimer = setTimeout(() => {
+        void fetchAvailableRooms();
+    }, 150);
+}
+
+onBeforeUnmount(() => {
+    if (roomDebounceTimer) {
+        clearTimeout(roomDebounceTimer);
+    }
+    if (roomAbortController) {
+        roomAbortController.abort();
+    }
+});
+
 watch(
     () => [props.open, props.slot?.id ?? null, props.createDraft?.date ?? null, props.createDraft?.startTime ?? null] as const,
     ([isOpen]) => {
         if (!isOpen) return;
         form.clearErrors();
+        roomResetNotice.value = null;
 
         if (props.slot) {
             form.medical_specialty_id = String(props.slot.medicalSpecialtyId);
             form.doctor_id = props.slot.doctorId
                 ? String(props.slot.doctorId)
                 : NONE_VALUE;
-            form.consulting_room = props.slot.consultingRoom ?? '';
+            form.consulting_room_id = props.slot.consultingRoomId
+                ? String(props.slot.consultingRoomId)
+                : NONE_VALUE;
             form.slot_date = props.slot.slotDate;
             form.start_time = props.slot.startTime;
             form.end_time = props.slot.endTime;
@@ -127,7 +241,7 @@ watch(
                     ? String(props.availableSpecialties[0].id)
                     : '';
             form.doctor_id = NONE_VALUE;
-            form.consulting_room = '';
+            form.consulting_room_id = NONE_VALUE;
             form.slot_date = props.createDraft.date;
             form.start_time = props.createDraft.startTime;
             form.end_time = addMinutes(props.createDraft.startTime, 30);
@@ -137,8 +251,28 @@ watch(
             form.patient_name = '';
             form.notes = '';
         }
+
+        scheduleFetchAvailableRooms(true);
     },
     { immediate: true },
+);
+
+watch(
+    () => [form.slot_date, form.start_time, form.end_time] as const,
+    () => {
+        if (props.open) {
+            scheduleFetchAvailableRooms(false);
+        }
+    },
+);
+
+watch(
+    () => form.consulting_room_id,
+    (val) => {
+        if (val !== NONE_VALUE) {
+            roomResetNotice.value = null;
+        }
+    },
 );
 
 function submit(): void {
@@ -146,6 +280,10 @@ function submit(): void {
         form.transform((data) => ({
             ...data,
             doctor_id: data.doctor_id === NONE_VALUE ? '' : data.doctor_id,
+            consulting_room_id:
+                data.consulting_room_id === NONE_VALUE
+                    ? ''
+                    : data.consulting_room_id,
         })).patch(updateSlotRoute(props.slot.id).url, {
             preserveScroll: true,
             onSuccess: () => emit('success'),
@@ -157,6 +295,10 @@ function submit(): void {
     form.transform((data) => ({
         ...data,
         doctor_id: data.doctor_id === NONE_VALUE ? '' : data.doctor_id,
+        consulting_room_id:
+            data.consulting_room_id === NONE_VALUE
+                ? ''
+                : data.consulting_room_id,
     })).post(storeSlotRoute().url, {
         preserveScroll: true,
         onSuccess: () => emit('success'),
@@ -265,12 +407,78 @@ function removeSlot(): void {
                         </Select>
                     </div>
                     <div class="grid gap-2">
-                        <Label for="slot-room">Consultorio</Label>
-                        <Input
-                            id="slot-room"
-                            name="consulting_room"
-                            v-model="form.consulting_room"
-                            placeholder="Ej. Consultorio 1"
+                        <div class="flex items-center justify-between gap-2">
+                            <Label for="slot-room">Consultorio</Label>
+                            <span
+                                v-if="loadingRooms"
+                                class="inline-flex items-center gap-1 text-[11px] text-muted-foreground"
+                            >
+                                <Loader2 class="size-3 animate-spin" />
+                                Verificando...
+                            </span>
+                            <span
+                                v-else-if="totalActiveRooms > 0"
+                                class="text-[11px] font-medium tabular-nums"
+                                :class="
+                                    availableRooms.length === 0
+                                        ? 'text-destructive'
+                                        : 'text-primary'
+                                "
+                            >
+                                {{ availableRooms.length }}/{{
+                                    totalActiveRooms
+                                }}
+                                libre(s)
+                            </span>
+                        </div>
+                        <Select
+                            v-model="form.consulting_room_id"
+                            :disabled="loadingRooms"
+                        >
+                            <SelectTrigger id="slot-room" class="w-full">
+                                <SelectValue
+                                    placeholder="Consultorio disponible"
+                                />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem :value="NONE_VALUE">
+                                    Sin consultorio
+                                </SelectItem>
+                                <SelectItem
+                                    v-for="room in availableRooms"
+                                    :key="room.id"
+                                    :value="String(room.id)"
+                                >
+                                    <span
+                                        class="inline-flex items-center gap-1.5"
+                                    >
+                                        <Building2
+                                            class="size-3.5 text-muted-foreground"
+                                        />
+                                        <span class="font-mono text-xs">
+                                            {{ room.code }}
+                                        </span>
+                                        <span>· {{ room.name }}</span>
+                                    </span>
+                                </SelectItem>
+                            </SelectContent>
+                        </Select>
+                        <p
+                            v-if="roomResetNotice"
+                            class="text-[11px] text-amber-700 dark:text-amber-300"
+                        >
+                            {{ roomResetNotice }}
+                        </p>
+                        <p
+                            v-else-if="
+                                !loadingRooms && occupiedRoomsCount > 0
+                            "
+                            class="text-[11px] text-muted-foreground tabular-nums"
+                        >
+                            {{ occupiedRoomsCount }} ocupado(s) en este horario.
+                        </p>
+                        <InputError
+                            :message="form.errors.consulting_room_id"
                         />
                     </div>
                 </div>

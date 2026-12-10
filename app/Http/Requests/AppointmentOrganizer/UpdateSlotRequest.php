@@ -21,7 +21,7 @@ class UpdateSlotRequest extends FormRequest
     {
         $merge = [];
 
-        foreach (['doctor_id', 'consulting_room', 'patient_name', 'notes'] as $nullable) {
+        foreach (['doctor_id', 'consulting_room_id', 'consulting_room', 'patient_name', 'notes'] as $nullable) {
             if ($this->has($nullable) && trim((string) $this->input($nullable)) === '') {
                 $merge[$nullable] = null;
             }
@@ -45,6 +45,7 @@ class UpdateSlotRequest extends FormRequest
             'visibility' => ['sometimes', 'required', 'string', Rule::in(array_map(fn (SlotVisibility $v): string => $v->value, SlotVisibility::cases()))],
             'status' => ['sometimes', 'required', 'string', Rule::in(array_map(fn (SlotStatus $s): string => $s->value, SlotStatus::cases()))],
             'doctor_id' => ['sometimes', 'nullable', 'integer', Rule::exists('doctors', 'id')->whereNull('deleted_at')],
+            'consulting_room_id' => ['sometimes', 'nullable', 'integer', Rule::exists('consulting_rooms', 'id')->whereNull('deleted_at')->where('is_active', true)],
             'consulting_room' => ['sometimes', 'nullable', 'string', 'max:100'],
             'patient_name' => ['sometimes', 'nullable', 'string', 'max:150'],
             'notes' => ['sometimes', 'nullable', 'string', 'max:300'],

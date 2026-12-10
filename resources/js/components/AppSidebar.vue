@@ -3,6 +3,7 @@ import { Link, usePage } from '@inertiajs/vue3';
 import {
     Activity,
     Blocks,
+    Building2,
     CalendarDays,
     ClipboardList,
     Eye,
@@ -128,6 +129,7 @@ const MODULE_ICON_MAP: Record<string, Component> = {
     'assistance-staff': ClipboardList,
     'doctor-directory': Stethoscope,
     'appointment-organizer': CalendarDays,
+    'consulting-rooms': Building2,
 };
 
 const moduleIcon = (moduleName: string): Component =>

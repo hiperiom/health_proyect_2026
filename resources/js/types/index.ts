@@ -15,3 +15,4 @@ export * from './doctors';
 export * from './nurses';
 export * from './assistance_staff';
 export * from './appointment_organizer';
+export * from './consulting_rooms';

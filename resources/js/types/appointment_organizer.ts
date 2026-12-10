@@ -25,6 +25,8 @@ export type ShiftPresetOption = {
 export type OrganizerSpecialtyOption = {
     id: number;
     name: string;
+    description: string | null;
+    imageUrl: string | null;
     parent_id: number | null;
 };
 
@@ -32,7 +34,23 @@ export type OrganizerDoctorOption = {
     id: number;
     name: string;
     specialtyIds: number[];
+    specialtyNames: string[];
+    licenseNumber: string | null;
     photoUrl: string | null;
+};
+
+export type AvailableConsultingRoomOption = {
+    id: number;
+    code: string;
+    name: string;
+    floor: string | null;
+    wing: string | null;
+};
+
+export type AvailableConsultingRoomsResponse = {
+    rooms: AvailableConsultingRoomOption[];
+    occupiedCount: number;
+    totalActive: number;
 };
 
 export type AppointmentSlotModel = {
@@ -43,6 +61,7 @@ export type AppointmentSlotModel = {
     medicalSpecialtyName: string;
     doctorId: number | null;
     doctorName: string | null;
+    consultingRoomId: number | null;
     consultingRoom: string | null;
     slotDate: string;
     startTime: string;
@@ -65,6 +84,7 @@ export type AppointmentScheduleModel = {
     medicalSpecialtyName: string;
     doctorId: number | null;
     doctorName: string | null;
+    consultingRoomId: number | null;
     consultingRoom: string | null;
     periodType: CalendarViewMode;
     periodTypeLabel: string;
