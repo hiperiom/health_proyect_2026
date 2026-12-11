@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { Award, CalendarDays, MapPin, Phone } from '@lucide/vue';
+import { Link } from '@inertiajs/vue3';
+import { CalendarDays, MapPin } from '@lucide/vue';
 import { computed } from 'vue';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -7,11 +8,13 @@ import type { DoctorModel } from '@/types/doctors';
 
 const props = defineProps<{
     item: DoctorModel;
+    selected: boolean;
+    selectionHref: string;
+    appointmentHref?: string;
+    canCreateAppointment: boolean;
 }>();
 
-const emit = defineEmits<{
-    view: [item: DoctorModel];
-}>();
+const dayLabels = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 
 function initials(name: string): string {
     return name
@@ -23,156 +26,123 @@ function initials(name: string): string {
         .toUpperCase();
 }
 
-function formatDate(isoDate: string | null): string {
-    if (!isoDate) {
-        return 'No registrada';
-    }
+const displayName = computed<string>(() => {
+    const name = props.item.name
+        .trim()
+        .replace(/^(?:dr\.?|dra\.?)\s+/i, '')
+        .split(/\s+/)
+        .slice(0, 2)
+        .join(' ');
 
-    const parts = isoDate.split('-');
-    if (parts.length !== 3) {
-        return isoDate;
-    }
-
-    return `${parts[2]}/${parts[1]}/${parts[0]}`;
-}
-
-const locationSummary = computed<string>(() => {
-    const parts = [
-        props.item.municipalityName,
-        props.item.stateName,
-    ].filter((part): part is string => Boolean(part && part.length > 0));
-
-    return parts.length > 0 ? parts.join(', ') : 'Ubicación no registrada';
+    return name || 'Médico';
 });
 
-const credentialSummary = computed<string>(() => {
-    const parts: string[] = [];
+const attentionDayLabels = computed<string[]>(() =>
+    props.item.attentionDays
+        .map((day) => dayLabels[day - 1])
+        .filter((day): day is string => Boolean(day)),
+);
 
-    if (props.item.licenseNumber) {
-        parts.push(props.item.licenseNumber);
-    }
+const specialtyNames = computed<string>(
+    () =>
+        props.item.specialties.map((specialty) => specialty.name).join(' · ') ||
+        'Medicina General',
+);
 
-    if (props.item.titlesCount > 0) {
-        const suffix =
-            props.item.verifiedTitlesCount > 0
-                ? ` (${props.item.verifiedTitlesCount} verif.)`
-                : '';
-        parts.push(`${props.item.titlesCount} título(s)${suffix}`);
-    }
-
-    return parts.length > 0 ? parts.join(' · ') : 'Credenciales en validación';
-});
+const practiceLocation = computed(
+    () => props.item.practiceLocations[0] ?? null,
+);
 </script>
 
 <template>
     <article
-        class="relative flex flex-col rounded-xl border border-border bg-card p-5 shadow-xs transition-colors hover:border-primary/40"
+        class="flex min-h-64 flex-col items-center rounded-xl border border-border bg-card p-4 text-center shadow-xs transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md"
     >
-        <!-- Pill de disponibilidad en la esquina superior derecha -->
-        <span
-            class="absolute top-4 right-4 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium"
-            :class="
-                item.isActive
-                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
-                    : 'bg-muted text-muted-foreground'
-            "
-        >
-            <span
-                class="size-1.5 rounded-full"
-                :class="
-                    item.isActive ? 'bg-emerald-500' : 'bg-muted-foreground'
-                "
-            />
-            {{ item.isActive ? 'Disponible' : 'No disponible' }}
-        </span>
-
-        <!-- Avatar circular grande centrado -->
-        <Avatar
-            class="mx-auto mt-2 mb-4 size-24 border-2 border-border bg-muted/30"
-        >
+        <Avatar class="mb-3 size-14 border-2 border-border bg-muted/30">
             <AvatarImage
                 v-if="item.photoUrl"
                 :src="item.photoUrl"
                 :alt="item.name"
             />
             <AvatarFallback
-                class="bg-primary/10 text-xl font-semibold text-primary"
+                class="bg-primary/10 text-sm font-semibold text-primary"
             >
-                {{ initials(item.name || 'DR') }}
+                {{ initials(displayName) }}
             </AvatarFallback>
         </Avatar>
 
-        <!-- Nombre y especialidades -->
         <h3
-            class="truncate text-base font-semibold tracking-tight text-foreground"
+            class="max-w-full truncate text-sm font-semibold tracking-tight text-foreground"
         >
-            {{ item.name }}
+            Dr. {{ displayName }}
         </h3>
 
-        <div class="mt-1.5 flex min-h-6 flex-wrap items-center gap-1.5">
-            <span
-                v-for="spec in item.specialties.slice(0, 2)"
-                :key="spec.id"
-                class="inline-flex items-center rounded-md bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary"
-            >
-                {{ spec.name }}
-            </span>
-            <span
-                v-if="item.specialties.length > 2"
-                class="inline-flex items-center rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground tabular-nums"
-            >
-                +{{ item.specialties.length - 2 }}
-            </span>
-            <span
-                v-if="item.specialties.length === 0"
-                class="text-xs text-muted-foreground"
-            >
-                Medicina General
-            </span>
-        </div>
+        <p class="mt-1 min-h-5 text-xs text-muted-foreground">
+            {{ specialtyNames }}
+        </p>
 
-        <!-- Metadatos clínicos reales -->
         <div
-            class="mt-4 space-y-1.5 border-t border-border/70 pt-3 text-xs text-muted-foreground"
+            class="mt-3 flex w-full flex-col gap-2 border-t border-border/70 pt-3 text-xs text-muted-foreground"
         >
-            <p class="flex items-center gap-2 tabular-nums">
-                <Award class="size-3.5 shrink-0 text-muted-foreground" />
-                <span class="truncate">{{ credentialSummary }}</span>
-            </p>
-            <p class="flex items-center gap-2">
-                <MapPin class="size-3.5 shrink-0 text-muted-foreground" />
-                <span class="truncate">{{ locationSummary }}</span>
-            </p>
             <p
-                v-if="item.phoneMobile"
-                class="flex items-center gap-2 tabular-nums"
+                v-if="practiceLocation"
+                class="flex items-start justify-center gap-1.5"
             >
-                <Phone class="size-3.5 shrink-0 text-muted-foreground" />
-                <span class="truncate">{{ item.phoneMobile }}</span>
-            </p>
-            <p
-                v-else-if="item.hireDate"
-                class="flex items-center gap-2 tabular-nums"
-            >
-                <CalendarDays
-                    class="size-3.5 shrink-0 text-muted-foreground"
-                />
-                <span class="truncate">
-                    Ingreso: {{ formatDate(item.hireDate) }}
+                <MapPin class="mt-0.5 size-3.5 shrink-0 text-primary" />
+                <span class="line-clamp-2">
+                    {{ practiceLocation.healthCenterName }} ·
+                    {{ practiceLocation.name }}
                 </span>
             </p>
+            <p
+                v-if="attentionDayLabels.length > 0"
+                class="flex items-center justify-center gap-1.5"
+            >
+                <CalendarDays class="size-3.5 shrink-0 text-primary" />
+                <span>{{ attentionDayLabels.join(' · ') }}</span>
+            </p>
         </div>
 
-        <!-- Botón de acción -->
-        <div class="mt-auto pt-4">
+        <div class="mt-auto w-full pt-4">
             <Button
-                type="button"
+                v-if="!selected"
+                as-child
                 variant="outline"
-                class="w-full bg-card"
-                @click="emit('view', item)"
+                size="sm"
+                class="w-full"
             >
-                Ver Perfil
+                <Link :href="selectionHref">Ver médico</Link>
             </Button>
+            <Button
+                v-else-if="
+                    item.hasAgenda && canCreateAppointment && appointmentHref
+                "
+                as-child
+                size="sm"
+                class="w-full"
+            >
+                <Link :href="appointmentHref">Agendar cita</Link>
+            </Button>
+            <Button
+                v-else
+                type="button"
+                size="sm"
+                class="w-full"
+                disabled
+                :title="
+                    !canCreateAppointment
+                        ? 'No tienes permiso para crear citas'
+                        : 'Este médico no tiene una agenda pública disponible'
+                "
+            >
+                Agendar cita
+            </Button>
+            <p
+                v-if="selected && !item.hasAgenda"
+                class="mt-2 text-xs text-muted-foreground"
+            >
+                No hay horarios disponibles para agendar.
+            </p>
         </div>
     </article>
 </template>

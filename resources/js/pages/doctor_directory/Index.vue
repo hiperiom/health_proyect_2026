@@ -1,16 +1,18 @@
 <script setup lang="ts">
-import { Head, router } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import {
-    CalendarCheck,
-    Filter,
-    MapPin,
+    ArrowRight,
+    Building2,
+    ChevronLeft,
+    ChevronRight,
+    Hospital,
     RotateCcw,
     Search,
     Stethoscope,
+    Users,
 } from '@lucide/vue';
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import DoctorDirectoryCard from '@/components/doctor_directory/DoctorDirectoryCard.vue';
-import DoctorDetailSheet from '@/components/doctors/DoctorDetailSheet.vue';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -23,24 +25,35 @@ import {
 } from '@/components/ui/select';
 import { dashboard } from '@/routes';
 import { index } from '@/routes/doctor-directory';
-import type { DoctorModel, DoctorSpecialtyItem } from '@/types/doctors';
+import { index as newAppointmentIndexRoute } from '@/routes/new-appointment';
 import type {
-    StateOption,
-    UserGenderOption,
-    UserNacionalityOption,
-} from '@/types/users';
+    DoctorDirectoryBranchOption,
+    DoctorDirectoryCenterOption,
+    DoctorModel,
+} from '@/types/doctors';
 
 defineOptions({
     layout: () => ({
         breadcrumbs: [
             { title: 'Panel Principal', href: dashboard().url },
-            { title: 'Directorio Médico', href: index().url },
+            {
+                title: 'Dashboard Directorio Red de Salud',
+                href: index().url,
+            },
         ],
     }),
 });
 
+type DirectoryLevel = 'centers' | 'branches' | 'doctors' | 'doctor';
+type DirectoryQuery = Record<string, string | number>;
+
 type Props = {
-    items: {
+    directoryLevel: DirectoryLevel;
+    healthCenters: DoctorDirectoryCenterOption[];
+    branches: DoctorDirectoryBranchOption[];
+    selectedHealthCenter: DoctorDirectoryCenterOption | null;
+    selectedBranch: DoctorDirectoryBranchOption | null;
+    items?: {
         data: DoctorModel[];
         current_page: number;
         last_page: number;
@@ -48,82 +61,41 @@ type Props = {
         total: number;
         from: number | null;
         to: number | null;
-    };
-    availableSpecialties?: DoctorSpecialtyItem[];
-    availableStates?: StateOption[];
-    availableNacionalities?: UserNacionalityOption[];
-    availableGenders?: UserGenderOption[];
-    filters?: {
-        search?: string;
-        specialty_id?: string;
-        availability?: string;
-        state_id?: string;
-        per_page?: number;
+    } | null;
+    canCreateAppointment: boolean;
+    filters: {
+        health_center_id: number | null;
+        ambulatory_id: number | null;
+        doctor_id: number | null;
+        search: string;
+        per_page: number;
     };
 };
 
-const props = withDefaults(defineProps<Props>(), {
-    availableSpecialties: () => [],
-    availableStates: () => [],
-    availableNacionalities: () => [],
-    availableGenders: () => [],
-});
-
-const search = ref<string>(props.filters?.search ?? '');
-const specialtyFilter = ref<string>(
-    props.filters?.specialty_id && props.filters.specialty_id !== ''
-        ? String(props.filters.specialty_id)
-        : 'all',
-);
-const availabilityFilter = ref<string>(
-    props.filters?.availability &&
-        ['available', 'unavailable'].includes(props.filters.availability)
-        ? props.filters.availability
-        : 'all',
-);
-const stateFilter = ref<string>(
-    props.filters?.state_id && props.filters.state_id !== ''
-        ? String(props.filters.state_id)
-        : 'all',
-);
-const perPage = ref<string>(
-    props.filters?.per_page &&
-        [9, 12, 24, 48].includes(Number(props.filters.per_page))
-        ? String(props.filters.per_page)
-        : '9',
-);
-
+const props = defineProps<Props>();
+const search = ref(props.filters.search);
+const perPage = ref(String(props.filters.per_page));
 const isNavigating = ref(false);
-const detailOpen = ref(false);
-const viewingItem = ref<DoctorModel | null>(null);
-
-const hasActiveFilters = computed<boolean>(
-    () =>
-        search.value.trim() !== '' ||
-        specialtyFilter.value !== 'all' ||
-        availabilityFilter.value !== 'all' ||
-        stateFilter.value !== 'all',
+const doctors = computed<DoctorModel[]>(() => props.items?.data ?? []);
+const selectedDoctor = computed<DoctorModel | null>(
+    () => doctors.value[0] ?? null,
 );
 
 let searchDebounce: ReturnType<typeof setTimeout> | null = null;
 
-function buildQuery(pageNumber: number): Record<string, string | number> {
-    const query: Record<string, string | number> = { page: pageNumber };
+function directoryHref(query: DirectoryQuery = {}): string {
+    return index.url(Object.keys(query).length > 0 ? { query } : undefined);
+}
+
+function buildDoctorQuery(page = 1): DirectoryQuery {
+    const query: DirectoryQuery = {
+        health_center_id: props.filters.health_center_id ?? 0,
+        ambulatory_id: props.filters.ambulatory_id ?? 0,
+        page,
+    };
 
     if (search.value.trim() !== '') {
         query.search = search.value.trim();
-    }
-
-    if (specialtyFilter.value !== 'all') {
-        query.specialty_id = specialtyFilter.value;
-    }
-
-    if (availabilityFilter.value !== 'all') {
-        query.availability = availabilityFilter.value;
-    }
-
-    if (stateFilter.value !== 'all') {
-        query.state_id = stateFilter.value;
     }
 
     if (perPage.value !== '9') {
@@ -133,335 +105,550 @@ function buildQuery(pageNumber: number): Record<string, string | number> {
     return query;
 }
 
-function applyFilters(): void {
+function visitDirectory(query: DirectoryQuery, replace = false): void {
+    router.get(index().url, query, {
+        preserveState: false,
+        preserveScroll: false,
+        replace,
+        onStart: () => {
+            isNavigating.value = true;
+        },
+        onFinish: () => {
+            isNavigating.value = false;
+        },
+    });
+}
+
+function applySearch(replace = true): void {
+    if (props.directoryLevel !== 'doctors') {
+        return;
+    }
+
     if (searchDebounce) {
         clearTimeout(searchDebounce);
         searchDebounce = null;
     }
 
-    router.get(index().url, buildQuery(1), {
-        preserveState: true,
-        replace: true,
-        preserveScroll: true,
-        onStart: () => {
-            isNavigating.value = true;
-        },
-        onFinish: () => {
-            isNavigating.value = false;
-        },
-    });
+    visitDirectory(buildDoctorQuery(), replace);
 }
 
-function clearFilters(): void {
+function clearSearch(): void {
     search.value = '';
-    specialtyFilter.value = 'all';
-    availabilityFilter.value = 'all';
-    stateFilter.value = 'all';
-    applyFilters();
+    perPage.value = '9';
+    applySearch();
 }
 
-function navigateToPage(pageNumber: number): void {
-    router.get(index().url, buildQuery(pageNumber), {
-        preserveState: true,
-        preserveScroll: true,
-        onStart: () => {
-            isNavigating.value = true;
-        },
-        onFinish: () => {
-            isNavigating.value = false;
+function navigateToPage(page: number): void {
+    visitDirectory(buildDoctorQuery(page));
+}
+
+function appointmentHref(doctor: DoctorModel): string | undefined {
+    if (
+        props.selectedHealthCenter === null ||
+        props.selectedBranch === null ||
+        doctor.bookableSpecialtyId === null
+    ) {
+        return undefined;
+    }
+
+    return newAppointmentIndexRoute.url({
+        query: {
+            health_center_id: props.selectedHealthCenter.id,
+            ambulatory_id: props.selectedBranch.id,
+            medical_specialty_id: doctor.bookableSpecialtyId,
+            doctor_id: doctor.id,
         },
     });
 }
+
+function doctorHref(doctor: DoctorModel): string {
+    if (props.selectedHealthCenter === null || props.selectedBranch === null) {
+        return index().url;
+    }
+
+    return directoryHref({
+        health_center_id: props.selectedHealthCenter.id,
+        ambulatory_id: props.selectedBranch.id,
+        doctor_id: doctor.id,
+    });
+}
+
+const branchLevelHref = computed<string>(() =>
+    props.selectedHealthCenter
+        ? directoryHref({
+              health_center_id: props.selectedHealthCenter.id,
+          })
+        : index().url,
+);
+const doctorListHref = computed<string>(() =>
+    props.selectedHealthCenter && props.selectedBranch
+        ? directoryHref({
+              health_center_id: props.selectedHealthCenter.id,
+              ambulatory_id: props.selectedBranch.id,
+          })
+        : branchLevelHref.value,
+);
+
+const centerLevelHref = computed<string>(() => index().url);
 
 watch(search, () => {
+    if (props.directoryLevel !== 'doctors') {
+        return;
+    }
+
     if (searchDebounce) {
         clearTimeout(searchDebounce);
     }
 
-    searchDebounce = setTimeout(() => applyFilters(), 350);
+    searchDebounce = setTimeout(() => applySearch(), 350);
 });
 
-watch(specialtyFilter, () => applyFilters());
-watch(availabilityFilter, () => applyFilters());
-watch(stateFilter, () => applyFilters());
-watch(perPage, () => applyFilters());
+watch(perPage, () => applySearch());
 
-watch(detailOpen, (isOpen) => {
-    if (!isOpen) {
-        viewingItem.value = null;
+onBeforeUnmount(() => {
+    if (searchDebounce) {
+        clearTimeout(searchDebounce);
     }
 });
-
-function openDetailSheet(item: DoctorModel): void {
-    viewingItem.value = item;
-    detailOpen.value = true;
-}
 </script>
 
 <template>
     <div class="crud-page">
-        <Head title="Directorio Médico" />
+        <Head title="Dashboard Directorio Red de Salud" />
 
-        <div class="flex flex-col gap-1">
-            <Heading
-                variant="page"
-                title="Directorio Médico"
-                description="Encuentra y consulta especialistas médicos calificados."
-            />
-        </div>
+        <Heading
+            variant="page"
+            title="Dashboard Directorio Red de Salud"
+            description="Explora la red de salud desde sus centros hasta los médicos y sus agendas."
+        />
 
-        <!-- Barra horizontal de búsqueda y filtros -->
-        <div
-            class="flex flex-col gap-3 rounded-xl border border-border bg-card p-3 sm:flex-row sm:flex-wrap sm:items-center"
+        <nav
+            aria-label="Ruta del directorio"
+            class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
         >
-            <div class="relative min-w-[220px] flex-1">
-                <Search
-                    class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-                />
-                <Input
-                    id="doctor-directory-search"
-                    name="search"
-                    v-model="search"
-                    type="search"
-                    placeholder="Buscar doctor, especialidad o matrícula..."
-                    class="bg-background pl-8"
-                    @keydown.enter.prevent="applyFilters"
-                />
+            <Link
+                :href="centerLevelHref"
+                class="transition-colors hover:text-foreground"
+            >
+                Centros de salud
+            </Link>
+            <template v-if="selectedHealthCenter">
+                <ChevronRight class="size-4" />
+                <Link
+                    :href="branchLevelHref"
+                    class="transition-colors hover:text-foreground"
+                >
+                    {{ selectedHealthCenter.name }}
+                </Link>
+            </template>
+            <template v-if="selectedBranch">
+                <ChevronRight class="size-4" />
+                <Link
+                    :href="
+                        directoryHref({
+                            health_center_id: selectedHealthCenter!.id,
+                            ambulatory_id: selectedBranch.id,
+                        })
+                    "
+                    class="transition-colors hover:text-foreground"
+                >
+                    {{ selectedBranch.name }}
+                </Link>
+            </template>
+            <template v-if="directoryLevel === 'doctor' && selectedDoctor">
+                <ChevronRight class="size-4" />
+                <span class="font-medium text-foreground">
+                    {{ selectedDoctor.name }}
+                </span>
+            </template>
+        </nav>
+
+        <section
+            v-if="directoryLevel === 'centers'"
+            aria-labelledby="health-centers-heading"
+            class="space-y-4"
+        >
+            <div>
+                <h2
+                    id="health-centers-heading"
+                    class="text-lg font-semibold text-foreground"
+                >
+                    Centros de salud
+                </h2>
+                <p class="text-sm text-muted-foreground">
+                    Selecciona un centro para consultar sus sucursales.
+                </p>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2">
-                <Select v-model="specialtyFilter">
-                    <SelectTrigger
-                        class="w-full bg-background sm:w-44"
-                        aria-label="Filtrar por especialidad"
+            <div
+                v-if="healthCenters.length > 0"
+                class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3"
+            >
+                <Link
+                    v-for="center in healthCenters"
+                    :key="center.id"
+                    :href="directoryHref({ health_center_id: center.id })"
+                    class="group flex min-h-48 flex-col overflow-hidden rounded-xl border border-border bg-card transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                >
+                    <div
+                        class="flex h-28 items-center justify-center overflow-hidden bg-muted/50"
                     >
-                        <div class="flex items-center gap-1.5 truncate">
-                            <Filter
-                                class="size-3.5 shrink-0 text-muted-foreground"
-                            />
-                            <SelectValue placeholder="Especialidad" />
-                        </div>
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value="all">
-                            Todas las especialidades
-                        </SelectItem>
-                        <SelectItem
-                            v-for="spec in availableSpecialties"
-                            :key="spec.id"
-                            :value="String(spec.id)"
-                        >
-                            {{ spec.name }}
-                        </SelectItem>
-                    </SelectContent>
-                </Select>
-
-                <Select v-model="availabilityFilter">
-                    <SelectTrigger
-                        class="w-full bg-background sm:w-40"
-                        aria-label="Filtrar por disponibilidad"
+                        <img
+                            v-if="center.image"
+                            :src="center.image"
+                            :alt="center.name"
+                            loading="lazy"
+                            class="size-full object-cover transition-transform group-hover:scale-[1.02]"
+                        />
+                        <Hospital
+                            v-else
+                            class="size-10 text-primary/70"
+                            aria-hidden="true"
+                        />
+                    </div>
+                    <div
+                        class="flex flex-1 items-center justify-between gap-3 p-4"
                     >
-                        <div class="flex items-center gap-1.5 truncate">
-                            <CalendarCheck
-                                class="size-3.5 shrink-0 text-muted-foreground"
-                            />
-                            <SelectValue placeholder="Disponibilidad" />
+                        <div class="min-w-0">
+                            <h3 class="truncate font-semibold text-foreground">
+                                {{ center.name }}
+                            </h3>
+                            <p
+                                v-if="center.description"
+                                class="mt-1 line-clamp-2 text-sm text-muted-foreground"
+                            >
+                                {{ center.description }}
+                            </p>
+                            <p class="mt-2 text-xs text-muted-foreground">
+                                {{ center.branches_count }}
+                                {{
+                                    center.branches_count === 1
+                                        ? 'sucursal'
+                                        : 'sucursales'
+                                }}
+                            </p>
                         </div>
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value="all">Disponibilidad</SelectItem>
-                        <SelectItem value="available">Disponible</SelectItem>
-                        <SelectItem value="unavailable">
-                            No disponible
-                        </SelectItem>
-                    </SelectContent>
-                </Select>
+                        <ArrowRight
+                            class="size-5 shrink-0 text-primary transition-transform group-hover:translate-x-1"
+                            aria-hidden="true"
+                        />
+                    </div>
+                </Link>
+            </div>
 
-                <Select v-model="stateFilter">
-                    <SelectTrigger
-                        class="w-full bg-background sm:w-40"
-                        aria-label="Filtrar por ubicación"
+            <div
+                v-else
+                class="rounded-xl border border-dashed border-border bg-card px-6 py-12 text-center"
+            >
+                <Hospital
+                    class="mx-auto mb-3 size-8 text-muted-foreground"
+                    aria-hidden="true"
+                />
+                <p class="font-medium text-foreground">
+                    No hay centros de salud activos.
+                </p>
+            </div>
+        </section>
+
+        <section
+            v-else-if="directoryLevel === 'branches'"
+            aria-labelledby="branches-heading"
+            class="space-y-4"
+        >
+            <div>
+                <h2
+                    id="branches-heading"
+                    class="text-lg font-semibold text-foreground"
+                >
+                    Sucursales de {{ selectedHealthCenter?.name }}
+                </h2>
+                <p class="text-sm text-muted-foreground">
+                    Selecciona una sucursal para ver los médicos asignados.
+                </p>
+            </div>
+
+            <div
+                v-if="branches.length > 0"
+                class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3"
+            >
+                <Link
+                    v-for="branch in branches"
+                    :key="branch.id"
+                    :href="
+                        directoryHref({
+                            health_center_id: selectedHealthCenter!.id,
+                            ambulatory_id: branch.id,
+                        })
+                    "
+                    class="group flex min-h-48 flex-col overflow-hidden rounded-xl border border-border bg-card transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                >
+                    <div
+                        class="flex h-28 items-center justify-center overflow-hidden bg-muted/50"
                     >
-                        <div class="flex items-center gap-1.5 truncate">
-                            <MapPin
-                                class="size-3.5 shrink-0 text-muted-foreground"
-                            />
-                            <SelectValue placeholder="Ubicación" />
+                        <img
+                            v-if="branch.image"
+                            :src="branch.image"
+                            :alt="branch.name"
+                            loading="lazy"
+                            class="size-full object-cover transition-transform group-hover:scale-[1.02]"
+                        />
+                        <Building2
+                            v-else
+                            class="size-10 text-primary/70"
+                            aria-hidden="true"
+                        />
+                    </div>
+                    <div
+                        class="flex flex-1 items-center justify-between gap-3 p-4"
+                    >
+                        <div class="min-w-0">
+                            <h3 class="truncate font-semibold text-foreground">
+                                {{ branch.name }}
+                            </h3>
+                            <p
+                                v-if="branch.description"
+                                class="mt-1 line-clamp-2 text-sm text-muted-foreground"
+                            >
+                                {{ branch.description }}
+                            </p>
+                            <p
+                                class="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground"
+                            >
+                                <Users class="size-3.5" aria-hidden="true" />
+                                {{ branch.doctors_count }}
+                                {{
+                                    branch.doctors_count === 1
+                                        ? 'médico'
+                                        : 'médicos'
+                                }}
+                            </p>
                         </div>
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value="all">Todas las ubicaciones</SelectItem>
-                        <SelectItem
-                            v-for="st in availableStates"
-                            :key="st.id"
-                            :value="String(st.id)"
-                        >
-                            {{ st.name }}
-                        </SelectItem>
-                    </SelectContent>
-                </Select>
+                        <ArrowRight
+                            class="size-5 shrink-0 text-primary transition-transform group-hover:translate-x-1"
+                            aria-hidden="true"
+                        />
+                    </div>
+                </Link>
+            </div>
 
+            <div
+                v-else
+                class="rounded-xl border border-dashed border-border bg-card px-6 py-12 text-center"
+            >
+                <Building2
+                    class="mx-auto mb-3 size-8 text-muted-foreground"
+                    aria-hidden="true"
+                />
+                <p class="font-medium text-foreground">
+                    Este centro aún no tiene sucursales activas.
+                </p>
+            </div>
+        </section>
+
+        <section v-else aria-labelledby="doctors-heading" class="space-y-4">
+            <div
+                class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"
+            >
+                <div>
+                    <h2
+                        id="doctors-heading"
+                        class="text-lg font-semibold text-foreground"
+                    >
+                        Médicos de {{ selectedBranch?.name }}
+                    </h2>
+                    <p class="text-sm text-muted-foreground">
+                        Selecciona un médico para consultar su disponibilidad y
+                        continuar con la cita.
+                    </p>
+                </div>
                 <Button
-                    v-if="hasActiveFilters"
+                    v-if="directoryLevel === 'doctor'"
+                    as-child
+                    variant="outline"
+                    size="sm"
+                >
+                    <Link :href="doctorListHref">
+                        <ChevronLeft class="size-4" />
+                        Volver a médicos
+                    </Link>
+                </Button>
+            </div>
+
+            <div
+                v-if="directoryLevel === 'doctors'"
+                class="flex flex-col gap-3 rounded-xl border border-border bg-card p-3 sm:flex-row sm:items-center"
+            >
+                <div class="relative min-w-0 flex-1">
+                    <Search
+                        class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+                        aria-hidden="true"
+                    />
+                    <Input
+                        id="doctor-directory-search"
+                        v-model="search"
+                        type="search"
+                        placeholder="Buscar médico o especialidad..."
+                        class="bg-background pl-8"
+                        @keydown.enter.prevent="applySearch(false)"
+                    />
+                </div>
+                <Button
+                    v-if="search.trim() !== ''"
                     type="button"
                     variant="ghost"
                     size="icon"
-                    class="shrink-0"
-                    aria-label="Limpiar filtros"
-                    title="Limpiar filtros"
-                    @click="clearFilters"
+                    aria-label="Limpiar búsqueda"
+                    title="Limpiar búsqueda"
+                    @click="clearSearch"
                 >
                     <RotateCcw class="size-4" />
                 </Button>
-
                 <Button
                     type="button"
-                    class="shrink-0"
                     :disabled="isNavigating"
-                    @click="applyFilters"
+                    @click="applySearch(false)"
                 >
                     <Search class="size-4" />
                     Buscar
                 </Button>
             </div>
-        </div>
 
-        <!-- Skeleton de tarjetas durante la carga -->
-        <div
-            v-if="isNavigating"
-            role="status"
-            aria-label="Cargando directorio médico..."
-            aria-busy="true"
-            class="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3"
-        >
             <div
-                v-for="n in items.data.length || 6"
-                :key="n"
-                class="flex flex-col rounded-xl border border-border bg-card p-5"
+                v-if="isNavigating"
+                role="status"
+                aria-label="Cargando médicos..."
+                aria-busy="true"
+                class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
             >
                 <div
-                    class="ml-auto h-5 w-20 animate-pulse rounded-full bg-muted"
-                />
-                <div
-                    class="mx-auto mt-1 mb-4 size-24 animate-pulse rounded-full bg-muted"
-                />
-                <div class="h-5 w-2/3 animate-pulse rounded bg-muted" />
-                <div class="mt-2 flex gap-1.5">
-                    <div class="h-5 w-24 animate-pulse rounded-md bg-muted" />
-                    <div class="h-5 w-20 animate-pulse rounded-md bg-muted" />
-                </div>
-                <div
-                    class="mt-4 space-y-2 border-t border-border/70 pt-3"
+                    v-for="n in 6"
+                    :key="n"
+                    class="flex min-h-64 flex-col items-center rounded-xl border border-border bg-card p-4"
                 >
-                    <div class="h-3.5 w-3/4 animate-pulse rounded bg-muted" />
-                    <div class="h-3.5 w-1/2 animate-pulse rounded bg-muted" />
+                    <div
+                        class="mb-3 size-14 animate-pulse rounded-full bg-muted"
+                    />
+                    <div class="h-4 w-2/3 animate-pulse rounded bg-muted" />
+                    <div
+                        class="mt-2 h-3.5 w-1/2 animate-pulse rounded bg-muted"
+                    />
+                    <div
+                        class="mt-4 h-8 w-full animate-pulse rounded bg-muted"
+                    />
+                    <div
+                        class="mt-auto h-8 w-full animate-pulse rounded-md bg-muted"
+                    />
                 </div>
-                <div class="mt-4 h-9 w-full animate-pulse rounded-md bg-muted" />
             </div>
-        </div>
 
-        <!-- Grilla responsiva de tarjetas (3 columnas en escritorio) -->
-        <div
-            v-else-if="items.data.length > 0"
-            class="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3"
-        >
-            <DoctorDirectoryCard
-                v-for="doctor in items.data"
-                :key="doctor.id"
-                :item="doctor"
-                @view="openDetailSheet"
-            />
-        </div>
-
-        <!-- Estado vacío -->
-        <div
-            v-else
-            class="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card px-6 py-14 text-center"
-        >
-            <span
-                class="mb-3 flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground"
+            <div
+                v-else-if="doctors.length > 0"
+                class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
             >
-                <Stethoscope class="size-6" />
-            </span>
-            <p class="text-sm font-semibold text-foreground">
-                No se encontraron especialistas
-            </p>
-            <p class="mt-1 max-w-sm text-xs text-muted-foreground">
-                Prueba ajustando el término de búsqueda, la especialidad o los
-                filtros de disponibilidad y ubicación.
-            </p>
-            <Button
-                v-if="hasActiveFilters"
-                type="button"
-                variant="outline"
-                size="sm"
-                class="mt-4"
-                @click="clearFilters"
-            >
-                <RotateCcw class="size-3.5" />
-                Limpiar filtros
-            </Button>
-        </div>
+                <DoctorDirectoryCard
+                    v-for="doctor in doctors"
+                    :key="doctor.id"
+                    :item="doctor"
+                    :selected="directoryLevel === 'doctor'"
+                    :selection-href="doctorHref(doctor)"
+                    :appointment-href="
+                        directoryLevel === 'doctor'
+                            ? appointmentHref(doctor)
+                            : undefined
+                    "
+                    :can-create-appointment="canCreateAppointment"
+                />
+            </div>
 
-        <!-- Paginación en múltiplos de 3 -->
-        <div class="crud-pagination">
-            <div class="text-sm text-muted-foreground tabular-nums">
-                <template v-if="items.total > 0">
+            <div
+                v-else
+                class="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card px-6 py-12 text-center"
+            >
+                <Stethoscope
+                    class="mb-3 size-9 text-muted-foreground"
+                    aria-hidden="true"
+                />
+                <p class="font-semibold text-foreground">
+                    {{
+                        directoryLevel === 'doctor'
+                            ? 'El médico ya no está disponible en esta sucursal.'
+                            : 'No hay médicos activos en esta sucursal.'
+                    }}
+                </p>
+                <p class="mt-1 max-w-md text-sm text-muted-foreground">
+                    {{
+                        directoryLevel === 'doctor'
+                            ? 'Vuelve al listado para elegir otro médico.'
+                            : 'Puedes volver a las sucursales o probar con otra ubicación.'
+                    }}
+                </p>
+                <Button
+                    v-if="directoryLevel === 'doctor'"
+                    as-child
+                    variant="outline"
+                    size="sm"
+                    class="mt-4"
+                >
+                    <Link :href="doctorListHref">
+                        <ChevronLeft class="size-4" />
+                        Volver a médicos
+                    </Link>
+                </Button>
+            </div>
+
+            <div
+                v-if="
+                    directoryLevel === 'doctors' &&
+                    !isNavigating &&
+                    items &&
+                    items.total > 0
+                "
+                class="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between"
+            >
+                <p class="text-sm text-muted-foreground tabular-nums">
                     Mostrando {{ items.from }} a {{ items.to }} de
-                    {{ items.total }} especialistas.
-                </template>
-                <template v-else>Mostrando 0 especialistas.</template>
-            </div>
-            <div class="crud-pagination-controls">
-                <div class="flex items-center gap-2">
-                    <span class="text-sm text-muted-foreground">
-                        Por página
-                    </span>
-                    <Select v-model="perPage">
-                        <SelectTrigger class="w-20 bg-card">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="9">9</SelectItem>
-                            <SelectItem value="12">12</SelectItem>
-                            <SelectItem value="24">24</SelectItem>
-                            <SelectItem value="48">48</SelectItem>
-                        </SelectContent>
-                    </Select>
-                </div>
-                <div class="flex items-center gap-2">
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        class="bg-card"
-                        :disabled="isNavigating || items.current_page <= 1"
-                        @click="navigateToPage(items.current_page - 1)"
-                    >
-                        Anterior
-                    </Button>
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        class="bg-card"
-                        :disabled="
-                            isNavigating ||
-                            items.current_page >= items.last_page
-                        "
-                        @click="navigateToPage(items.current_page + 1)"
-                    >
-                        Siguiente
-                    </Button>
+                    {{ items.total }} médicos.
+                </p>
+                <div class="flex flex-wrap items-center gap-3">
+                    <div class="flex items-center gap-2">
+                        <span class="text-sm text-muted-foreground">
+                            Por página
+                        </span>
+                        <Select v-model="perPage">
+                            <SelectTrigger class="w-20 bg-card">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="9">9</SelectItem>
+                                <SelectItem value="12">12</SelectItem>
+                                <SelectItem value="24">24</SelectItem>
+                                <SelectItem value="48">48</SelectItem>
+                            </SelectContent>
+                        </Select>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            :disabled="isNavigating || items.current_page <= 1"
+                            @click="navigateToPage(items.current_page - 1)"
+                        >
+                            Anterior
+                        </Button>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            :disabled="
+                                isNavigating ||
+                                items.current_page >= items.last_page
+                            "
+                            @click="navigateToPage(items.current_page + 1)"
+                        >
+                            Siguiente
+                        </Button>
+                    </div>
                 </div>
             </div>
-        </div>
-
-        <!-- Panel lateral de solo lectura (sin botón Editar) -->
-        <DoctorDetailSheet
-            v-model:open="detailOpen"
-            :item="viewingItem"
-            :can-edit="false"
-            :available-nacionalities="availableNacionalities"
-            :available-genders="availableGenders"
-        />
+        </section>
     </div>
 </template>

@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\NewAppointment\StoreAppointmentBookingRequest;
 use App\Models\AppointmentBooking;
 use App\Models\User;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -23,6 +24,13 @@ class NewAppointmentController extends Controller
     {
         Gate::authorize('viewAny', AppointmentBooking::class);
 
+        $selection = $request->validate([
+            'health_center_id' => ['nullable', 'integer', 'min:1'],
+            'ambulatory_id' => ['nullable', 'integer', 'min:1'],
+            'medical_specialty_id' => ['nullable', 'integer', 'min:1'],
+            'doctor_id' => ['nullable', 'integer', 'min:1'],
+        ]);
+
         /** @var User $user */
         $user = $request->user();
         $catalog = $this->registrationService->getRegistrationCatalog($user);
@@ -31,7 +39,42 @@ class NewAppointmentController extends Controller
             ...$catalog,
             'today' => now()->toDateString(),
             'canCreate' => $user->can('create', AppointmentBooking::class),
+            'initialSelection' => [
+                'health_center_id' => isset($selection['health_center_id'])
+                    ? (int) $selection['health_center_id']
+                    : null,
+                'ambulatory_id' => isset($selection['ambulatory_id'])
+                    ? (int) $selection['ambulatory_id']
+                    : null,
+                'medical_specialty_id' => isset($selection['medical_specialty_id'])
+                    ? (int) $selection['medical_specialty_id']
+                    : null,
+                'doctor_id' => isset($selection['doctor_id'])
+                    ? (int) $selection['doctor_id']
+                    : null,
+            ],
         ]);
+    }
+
+    public function availability(Request $request): JsonResponse
+    {
+        Gate::authorize('viewAny', AppointmentBooking::class);
+
+        $validated = $request->validate([
+            'doctor_id' => ['required', 'integer', 'exists:doctors,id'],
+            'medical_specialty_id' => ['nullable', 'integer', 'exists:medical_specialties,id'],
+            'month' => ['nullable', 'string', 'regex:/^\d{4}-\d{2}$/'],
+        ]);
+
+        return response()->json(
+            $this->registrationService->getDoctorAvailability(
+                doctorId: (int) $validated['doctor_id'],
+                specialtyId: isset($validated['medical_specialty_id'])
+                    ? (int) $validated['medical_specialty_id']
+                    : null,
+                month: isset($validated['month']) ? (string) $validated['month'] : null,
+            )
+        );
     }
 
     public function store(StoreAppointmentBookingRequest $request): RedirectResponse

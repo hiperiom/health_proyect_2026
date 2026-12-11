@@ -89,6 +89,25 @@ class Doctor extends Model
     }
 
     /**
+     * Branches (Sucursales) where this doctor practices.
+     *
+     * @return BelongsToMany<Ambulatory, $this>
+     */
+    public function ambulatories(): BelongsToMany
+    {
+        return $this->belongsToMany(Ambulatory::class, 'ambulatory_doctor')
+            ->withTimestamps();
+    }
+
+    /**
+     * @return HasMany<AppointmentSchedule, $this>
+     */
+    public function appointmentSchedules(): HasMany
+    {
+        return $this->hasMany(AppointmentSchedule::class);
+    }
+
+    /**
      * @return HasMany<DoctorTitle, $this>
      */
     public function titles(): HasMany

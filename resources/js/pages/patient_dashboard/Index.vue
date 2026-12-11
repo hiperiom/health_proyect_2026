@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, usePage } from '@inertiajs/vue3';
+import { Head, Link, usePage } from '@inertiajs/vue3';
 import {
     Bell,
     Calendar,
@@ -33,6 +33,7 @@ import {
     PATIENT_UPCOMING_APPOINTMENTS,
 } from '@/data/patientDashboardMock';
 import { dashboard } from '@/routes';
+import { index as newAppointmentIndexRoute } from '@/routes/new-appointment';
 import { index as patientDashboardIndexRoute } from '@/routes/patient-dashboard';
 import type {
     PatientAppointmentItem,
@@ -332,25 +333,46 @@ function togglePreference(
                 aria-label="Acciones rápidas"
                 class="grid grid-cols-2 gap-3.5 lg:grid-cols-4"
             >
-                <button
-                    v-for="action in PATIENT_QUICK_ACTIONS"
-                    :key="action.id"
-                    type="button"
-                    class="app-surface-card group flex flex-col items-center gap-2 px-4 py-4 text-center transition-colors hover:border-primary/50 hover:bg-primary/[0.03] active:scale-[0.98]"
-                    @click="showToast(`${action.label} — ${action.description}`)"
-                >
-                    <div
-                        class="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground"
+                <template v-for="action in PATIENT_QUICK_ACTIONS" :key="action.id">
+                    <Link
+                        v-if="action.id === 'book-appointment'"
+                        :href="newAppointmentIndexRoute().url"
+                        class="app-surface-card group flex flex-col items-center gap-2 px-4 py-4 text-center transition-colors hover:border-primary/50 hover:bg-primary/[0.03] active:scale-[0.98]"
                     >
-                        <component
-                            :is="QUICK_ACTION_ICONS[action.icon]"
-                            class="h-4 w-4"
-                        />
-                    </div>
-                    <span class="text-xs font-semibold text-foreground">
-                        {{ action.label }}
-                    </span>
-                </button>
+                        <div
+                            class="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground"
+                        >
+                            <component
+                                :is="QUICK_ACTION_ICONS[action.icon]"
+                                class="h-4 w-4"
+                            />
+                        </div>
+                        <span class="text-xs font-semibold text-foreground">
+                            {{ action.label }}
+                        </span>
+                    </Link>
+
+                    <button
+                        v-else
+                        type="button"
+                        class="app-surface-card group flex flex-col items-center gap-2 px-4 py-4 text-center transition-colors hover:border-primary/50 hover:bg-primary/[0.03] active:scale-[0.98]"
+                        @click="
+                            showToast(`${action.label} — ${action.description}`)
+                        "
+                    >
+                        <div
+                            class="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground"
+                        >
+                            <component
+                                :is="QUICK_ACTION_ICONS[action.icon]"
+                                class="h-4 w-4"
+                            />
+                        </div>
+                        <span class="text-xs font-semibold text-foreground">
+                            {{ action.label }}
+                        </span>
+                    </button>
+                </template>
             </section>
 
             <!-- Tarjetas KPI -->

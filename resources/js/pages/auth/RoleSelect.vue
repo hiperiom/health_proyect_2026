@@ -233,10 +233,10 @@ function handleBackToLogin(): void {
                 </p>
             </div>
 
-            <!-- Horizontal 3-Step Stepper -->
+            <!-- Horizontal 4-Step Stepper -->
             <nav
                 aria-label="Progreso de inicio de sesión"
-                class="mb-10 flex items-center justify-center gap-3"
+                class="mb-10 flex flex-wrap items-center justify-center gap-2.5 sm:gap-3"
             >
                 <div class="flex items-center gap-2">
                     <span
@@ -249,7 +249,7 @@ function handleBackToLogin(): void {
                     </span>
                 </div>
 
-                <span class="h-[1.5px] w-9 bg-[#14b8a6]" aria-hidden="true" />
+                <span class="h-[1.5px] w-7 bg-[#14b8a6]" aria-hidden="true" />
 
                 <div class="flex items-center gap-2">
                     <span
@@ -262,13 +262,26 @@ function handleBackToLogin(): void {
                     </span>
                 </div>
 
-                <span class="h-[1.5px] w-9 bg-[#e2e8f0]" aria-hidden="true" />
+                <span class="h-[1.5px] w-7 bg-[#e2e8f0]" aria-hidden="true" />
 
                 <div class="flex items-center gap-2">
                     <span
                         class="flex size-7 items-center justify-center rounded-full bg-[#e2e8f0] text-xs font-medium text-[#94a3b8]"
                     >
                         3
+                    </span>
+                    <span class="text-xs font-medium text-[#94a3b8]">
+                        Sede
+                    </span>
+                </div>
+
+                <span class="h-[1.5px] w-7 bg-[#e2e8f0]" aria-hidden="true" />
+
+                <div class="flex items-center gap-2">
+                    <span
+                        class="flex size-7 items-center justify-center rounded-full bg-[#e2e8f0] text-xs font-medium text-[#94a3b8]"
+                    >
+                        4
                     </span>
                     <span class="text-xs font-medium text-[#94a3b8]">
                         Dashboard

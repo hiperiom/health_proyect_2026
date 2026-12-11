@@ -17,11 +17,14 @@ class AppointmentBooking extends Model
     protected $fillable = [
         'code',
         'patient_user_id',
+        'health_center_id',
+        'ambulatory_id',
         'outpatient_center',
         'outpatient_location',
         'medical_specialty_id',
         'specialty_name',
         'doctor_id',
+        'appointment_slot_id',
         'doctor_name',
         'doctor_specialty_label',
         'appointment_date',
@@ -48,6 +51,30 @@ class AppointmentBooking extends Model
     public function patient(): BelongsTo
     {
         return $this->belongsTo(User::class, 'patient_user_id');
+    }
+
+    /**
+     * @return BelongsTo<HealthCenter, $this>
+     */
+    public function healthCenter(): BelongsTo
+    {
+        return $this->belongsTo(HealthCenter::class, 'health_center_id');
+    }
+
+    /**
+     * @return BelongsTo<Ambulatory, $this>
+     */
+    public function ambulatory(): BelongsTo
+    {
+        return $this->belongsTo(Ambulatory::class, 'ambulatory_id');
+    }
+
+    /**
+     * @return BelongsTo<AppointmentSlot, $this>
+     */
+    public function appointmentSlot(): BelongsTo
+    {
+        return $this->belongsTo(AppointmentSlot::class, 'appointment_slot_id');
     }
 
     /**

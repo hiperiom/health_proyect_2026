@@ -8,7 +8,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 interface DoctorDirectoryServiceInterface
 {
     /**
-     * Retrieve a paginated directory list of doctors matching the given filters.
+     * Retrieve active doctors assigned to the selected health center and branch.
      *
      * @param  array<string, mixed>  $filters
      * @return LengthAwarePaginator<int, Doctor>
@@ -16,12 +16,12 @@ interface DoctorDirectoryServiceInterface
     public function getList(array $filters): LengthAwarePaginator;
 
     /**
-     * @return list<array{id: int, name: string, parent_id: int|null}>
+     * @return list<array{id: int, name: string, description: string|null, image: string|null, branches_count: int}>
      */
-    public function getSpecialtyOptions(): array;
+    public function getHealthCenterOptions(): array;
 
     /**
-     * @return list<array{id: int, name: string}>
+     * @return list<array{id: int, health_center_id: int, health_center_name: string, name: string, description: string|null, image: string|null, doctors_count: int}>
      */
-    public function getStateOptions(): array;
+    public function getBranchOptions(int $healthCenterId): array;
 }

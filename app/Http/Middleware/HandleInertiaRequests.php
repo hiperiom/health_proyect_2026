@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\HealthCenter;
 use App\Models\Module;
 use App\Models\Role;
 use App\Models\User;
@@ -9,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 use Inertia\Middleware;
 
@@ -201,7 +203,10 @@ class HandleInertiaRequests extends Middleware
     {
         /** @var User|null $user */
         $user = $request->user();
-        $user?->loadMissing(['activeRole', 'roles']);
+        $user?->loadMissing(['activeRole', 'roles', 'activeHealthCenter', 'activeAmbulatory']);
+
+        $hasFacilities = Schema::hasTable('health_centers')
+            && HealthCenter::query()->where('is_active', true)->exists();
 
         $roles = $user?->selectableRoles()->map(fn (Role $role): array => [
             'id' => $role->id,
@@ -237,6 +242,18 @@ class HandleInertiaRequests extends Middleware
                     'name' => $user->activeRole?->name,
                     'slug' => $user->activeRole?->slug,
                 ] : null,
+                'activeFacility' => $user && $user->activeHealthCenter ? [
+                    'healthCenter' => [
+                        'id' => $user->activeHealthCenter->id,
+                        'name' => $user->activeHealthCenter->name,
+                        'centerTypeLabel' => $user->activeHealthCenter->center_type_label,
+                    ],
+                    'branch' => $user->activeAmbulatory ? [
+                        'id' => $user->activeAmbulatory->id,
+                        'name' => $user->activeAmbulatory->name,
+                    ] : null,
+                ] : null,
+                'hasFacilities' => $hasFacilities,
                 'hasMultipleRoles' => (bool) (count($roles) > 1),
                 'isSuperuser' => $isSuperuser,
                 'accessibleModules' => $accessibleModules,

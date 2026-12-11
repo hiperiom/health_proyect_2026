@@ -14,6 +14,7 @@ use App\Http\Controllers\DigitalQueue\DigitalQueueController;
 use App\Http\Controllers\DoctorDashboard\DoctorDashboardController;
 use App\Http\Controllers\DoctorDirectory\DoctorDirectoryController;
 use App\Http\Controllers\Doctors\DoctorsController;
+use App\Http\Controllers\FacilitySelectionController;
 use App\Http\Controllers\GeneralSearch\GeneralSearchController;
 use App\Http\Controllers\HealthCenters\HealthCentersController;
 use App\Http\Controllers\HomeCare\HomeCareController;
@@ -72,6 +73,8 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class])->group(funct
     Route::get('dashboard', DashboardController::class)->name('dashboard');
     Route::get('role-selection', [RoleSelectionController::class, 'index'])->name('role.selection');
     Route::post('role-selection', [RoleSelectionController::class, 'store'])->name('role.selection.store');
+    Route::get('facility-selection', [FacilitySelectionController::class, 'index'])->name('facility.selection');
+    Route::post('facility-selection', [FacilitySelectionController::class, 'store'])->name('facility.selection.store');
     Route::post('switch-role', SwitchRoleController::class)->name('switch-role');
 });
 
@@ -335,6 +338,7 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleA
     ->name('new-appointment.')
     ->group(function () {
         Route::get('/', [NewAppointmentController::class, 'index'])->name('index');
+        Route::get('/availability', [NewAppointmentController::class, 'availability'])->name('availability');
         Route::post('/', [NewAppointmentController::class, 'store'])->name('store');
     });
 
@@ -363,14 +367,6 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleA
         Route::patch('/alerts/{nursingAlert}/resolve', [NursingCareController::class, 'resolveAlert'])->name('alerts.resolve');
         Route::post('/inventory/restock', [NursingCareController::class, 'requestInventoryRestock'])->name('inventory.restock');
         Route::delete('/{nursingCareRecord}', [NursingCareController::class, 'destroy'])->name('destroy');
-    });
-
-Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
-    ->prefix('new-appointment')
-    ->name('new-appointment.')
-    ->group(function () {
-        Route::get('/', [NewAppointmentController::class, 'index'])->name('index');
-        Route::post('/', [NewAppointmentController::class, 'store'])->name('store');
     });
 
 Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])

@@ -68,6 +68,17 @@ class MedicalSpecialty extends Model
     }
 
     /**
+     * Branches (Sucursales) offering this specialty.
+     *
+     * @return BelongsToMany<Ambulatory, $this>
+     */
+    public function ambulatories(): BelongsToMany
+    {
+        return $this->belongsToMany(Ambulatory::class, 'ambulatory_medical_specialty')
+            ->withTimestamps();
+    }
+
+    /**
      * @return Attribute<string|null, string|null>
      */
     protected function imageUrl(): Attribute

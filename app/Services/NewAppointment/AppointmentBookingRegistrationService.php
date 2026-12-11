@@ -3,84 +3,389 @@
 namespace App\Services\NewAppointment;
 
 use App\Contracts\AppointmentBookingRegistrationServiceInterface;
+use App\Enums\SlotStatus;
+use App\Enums\SlotType;
+use App\Enums\SlotVisibility;
+use App\Models\Ambulatory;
 use App\Models\AppointmentBooking;
+use App\Models\AppointmentSlot;
 use App\Models\Doctor;
+use App\Models\HealthCenter;
 use App\Models\MedicalSpecialty;
-use App\Models\Role;
+use App\Models\NonWorkingDay;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class AppointmentBookingRegistrationService implements AppointmentBookingRegistrationServiceInterface
 {
     /**
-     * @return array{
-     *     outpatientCenters: list<array{id: string, name: string, subtitle: string, image: string}>,
-     *     specialties: list<array{id: int|null, key: string, name: string, subtitle: string, icon: string, tone: string}>,
-     *     doctors: list<array{id: int|null, key: string, name: string, subtitle: string, specialtyNames: list<string>, rating: float, reviews: int, avatar: string|null, initials: string}>,
-     *     timeSlots: list<array{value: string, label: string}>,
-     *     consultationReasons: list<string>,
-     *     recentBookings: list<array<string, mixed>>
-     * }
+     * Visual icon and tonal mapping for known medical specialties.
+     *
+     * @var array<string, array{icon: string, tone: string, subtitle: string}>
+     */
+    private const SPECIALTY_META = [
+        'cardiología' => ['icon' => 'heart', 'tone' => 'rose', 'subtitle' => 'Corazón'],
+        'cardiología pediátrica' => ['icon' => 'heart', 'tone' => 'rose', 'subtitle' => 'Corazón infantil'],
+        'dermatología' => ['icon' => 'sparkles', 'tone' => 'amber', 'subtitle' => 'Piel'],
+        'pediatría' => ['icon' => 'baby', 'tone' => 'sky', 'subtitle' => 'Niños'],
+        'neonatología' => ['icon' => 'baby', 'tone' => 'sky', 'subtitle' => 'Recién nacidos'],
+        'traumatología' => ['icon' => 'bone', 'tone' => 'purple', 'subtitle' => 'Huesos y articulaciones'],
+        'traumatología y ortopedia' => ['icon' => 'bone', 'tone' => 'purple', 'subtitle' => 'Huesos y articulaciones'],
+        'oftalmología' => ['icon' => 'eye', 'tone' => 'teal', 'subtitle' => 'Ojos'],
+        'neurología' => ['icon' => 'brain', 'tone' => 'indigo', 'subtitle' => 'Sistema nervioso'],
+        'ginecología' => ['icon' => 'heart-pulse', 'tone' => 'pink', 'subtitle' => 'Salud femenina'],
+        'ginecología y obstetricia' => ['icon' => 'heart-pulse', 'tone' => 'pink', 'subtitle' => 'Salud femenina'],
+        'urología' => ['icon' => 'shield-plus', 'tone' => 'blue', 'subtitle' => 'Sistema urinario'],
+        'endocrinología' => ['icon' => 'activity', 'tone' => 'emerald', 'subtitle' => 'Hormonas'],
+        'medicina interna' => ['icon' => 'stethoscope', 'tone' => 'teal', 'subtitle' => 'Atención integral'],
+    ];
+
+    /**
+     * {@inheritDoc}
      */
     public function getRegistrationCatalog(User $user): array
     {
+        $healthCenters = $this->resolveHealthCenters();
+        $branches = $this->resolveBranches();
+        $specialties = $this->resolveSpecialties();
+        $doctors = $this->resolveDoctors();
+
         return [
-            'outpatientCenters' => $this->outpatientCenters(),
-            'specialties' => $this->resolveSpecialties(),
-            'doctors' => $this->resolveDoctors(),
-            'timeSlots' => $this->timeSlots(),
+            'healthCenters' => $healthCenters,
+            'branches' => $branches,
+            'specialties' => $specialties,
+            'doctors' => $doctors,
             'consultationReasons' => $this->consultationReasons(),
-            'recentBookings' => $this->recentBookings($user),
+            'featuredReasons' => array_slice($this->consultationReasons(), 0, 8),
         ];
     }
 
     /**
-     * @param  array<string, mixed>  $payload
-     * @param  array<int, UploadedFile|null>  $examFiles
+     * {@inheritDoc}
+     */
+    public function getDoctorAvailability(int $doctorId, ?int $specialtyId = null, ?string $month = null): array
+    {
+        $today = CarbonImmutable::today();
+        $nowTime = CarbonImmutable::now()->format('H:i');
+
+        $requestedMonth = $this->parseMonth($month) ?? $today->startOfMonth();
+        if ($requestedMonth->lt($today->startOfMonth())) {
+            $requestedMonth = $today->startOfMonth();
+        }
+
+        // Scan up to 6 months ahead so we can report available months & first available date.
+        $scanStart = $today;
+        $scanEnd = $today->addMonths(6)->endOfMonth();
+
+        $slotsQuery = AppointmentSlot::query()
+            ->where('doctor_id', $doctorId)
+            ->where('slot_type', SlotType::Attention->value)
+            ->where('visibility', SlotVisibility::Public->value)
+            ->where('status', SlotStatus::Available->value)
+            ->where('capacity', '>', 0)
+            ->whereDate('slot_date', '>=', $scanStart->toDateString())
+            ->whereDate('slot_date', '<=', $scanEnd->toDateString())
+            ->whereHas('schedule', fn ($q) => $q->where('is_active', true))
+            ->orderBy('slot_date')
+            ->orderBy('start_time');
+
+        if ($specialtyId !== null) {
+            $slotsQuery->where('medical_specialty_id', $specialtyId);
+        }
+
+        $slots = $slotsQuery->get([
+            'id',
+            'slot_date',
+            'start_time',
+            'end_time',
+            'consulting_room',
+            'capacity',
+        ]);
+
+        if ($slots->isEmpty()) {
+            return [
+                'month' => $requestedMonth->format('Y-m'),
+                'first_available_date' => null,
+                'available_months' => [],
+                'days' => [],
+            ];
+        }
+
+        // Load non-working / holiday rules applicable globally, to this doctor, or to this specialty.
+        $nonWorkingDays = NonWorkingDay::query()
+            ->where(function ($q) use ($doctorId, $specialtyId): void {
+                $q->where(function ($global): void {
+                    $global->whereNull('doctor_id')->whereNull('medical_specialty_id');
+                })
+                    ->orWhere('doctor_id', $doctorId);
+
+                if ($specialtyId !== null) {
+                    $q->orWhere(function ($spec) use ($specialtyId): void {
+                        $spec->whereNull('doctor_id')->where('medical_specialty_id', $specialtyId);
+                    });
+                }
+            })
+            ->get(['date', 'is_recurring']);
+
+        $blockedExactDates = [];
+        $blockedRecurringMonthDays = [];
+
+        foreach ($nonWorkingDays as $nwd) {
+            if (! $nwd->date) {
+                continue;
+            }
+            $blockedExactDates[$nwd->date->toDateString()] = true;
+            if ($nwd->is_recurring) {
+                $blockedRecurringMonthDays[$nwd->date->format('m-d')] = true;
+            }
+        }
+
+        // Load existing non-cancelled bookings for this doctor across the scan window.
+        $existingBookings = AppointmentBooking::query()
+            ->where('doctor_id', $doctorId)
+            ->where('status', '!=', 'cancelled')
+            ->whereDate('appointment_date', '>=', $scanStart->toDateString())
+            ->whereDate('appointment_date', '<=', $scanEnd->toDateString())
+            ->get(['appointment_slot_id', 'appointment_date', 'appointment_time']);
+
+        $bookingsBySlotId = [];
+        $bookingsByDateTime = [];
+
+        foreach ($existingBookings as $booking) {
+            if ($booking->appointment_slot_id !== null) {
+                $bookingsBySlotId[$booking->appointment_slot_id] = ($bookingsBySlotId[$booking->appointment_slot_id] ?? 0) + 1;
+            }
+
+            if ($booking->appointment_date !== null) {
+                $dtKey = $booking->appointment_date->toDateString().'|'.$this->normalizeTime((string) $booking->appointment_time);
+                $bookingsByDateTime[$dtKey] = ($bookingsByDateTime[$dtKey] ?? 0) + 1;
+            }
+        }
+
+        $allAvailableDays = [];
+        $availableMonthsSet = [];
+        $firstAvailableDate = null;
+
+        foreach ($slots as $slot) {
+            if (! $slot->slot_date) {
+                continue;
+            }
+
+            $dateStr = $slot->slot_date->toDateString();
+            $monthDay = $slot->slot_date->format('m-d');
+
+            // Exclude holidays / non-working days completely.
+            if (isset($blockedExactDates[$dateStr]) || isset($blockedRecurringMonthDays[$monthDay])) {
+                continue;
+            }
+
+            $startTime = $this->normalizeTime((string) $slot->start_time);
+
+            // Exclude past times on today's date.
+            if ($dateStr === $today->toDateString() && $startTime <= $nowTime) {
+                continue;
+            }
+
+            $dtKey = $dateStr.'|'.$startTime;
+            $occupiedCount = max(
+                $bookingsBySlotId[$slot->id] ?? 0,
+                $bookingsByDateTime[$dtKey] ?? 0,
+            );
+            $remainingCapacity = $slot->capacity - $occupiedCount;
+
+            // Exclude fully booked slots completely.
+            if ($remainingCapacity <= 0) {
+                continue;
+            }
+
+            // Avoid duplicate time entries for the same date.
+            if (isset($allAvailableDays[$dateStr][$startTime])) {
+                continue;
+            }
+
+            $allAvailableDays[$dateStr][$startTime] = [
+                'slot_id' => $slot->id,
+                'value' => $startTime,
+                'label' => $this->formatTime12h($startTime),
+                'end_time' => $this->normalizeTime((string) $slot->end_time),
+                'consulting_room' => $slot->consulting_room,
+                'remaining_capacity' => $remainingCapacity,
+            ];
+
+            $monthKey = substr($dateStr, 0, 7);
+            $availableMonthsSet[$monthKey] = true;
+
+            if ($firstAvailableDate === null) {
+                $firstAvailableDate = $dateStr;
+            }
+        }
+
+        $availableMonths = array_keys($availableMonthsSet);
+        sort($availableMonths);
+
+        // If no explicit month was passed and current month has no availability, jump to first available month.
+        $activeMonthKey = $requestedMonth->format('Y-m');
+        if ($month === null && $firstAvailableDate !== null && ! isset($availableMonthsSet[$activeMonthKey])) {
+            $activeMonthKey = substr($firstAvailableDate, 0, 7);
+        }
+
+        // Return days belonging to the active month (only days with >= 1 open slot).
+        $monthDays = [];
+        foreach ($allAvailableDays as $dateStr => $timeMap) {
+            if (! str_starts_with($dateStr, $activeMonthKey.'-')) {
+                continue;
+            }
+
+            ksort($timeMap);
+            $monthDays[$dateStr] = array_values($timeMap);
+        }
+
+        ksort($monthDays);
+
+        return [
+            'month' => $activeMonthKey,
+            'first_available_date' => $firstAvailableDate,
+            'available_months' => $availableMonths,
+            'days' => $monthDays,
+        ];
+    }
+
+    /**
+     * {@inheritDoc}
      */
     public function registerBooking(User $user, array $payload, array $examFiles = []): AppointmentBooking
     {
         return DB::transaction(function () use ($user, $payload, $examFiles): AppointmentBooking {
-            $rawExams = is_array($payload['exams'] ?? null) ? $payload['exams'] : [];
-            $storedExams = [];
+            $healthCenter = HealthCenter::query()
+                ->where('is_active', true)
+                ->find((int) $payload['health_center_id']);
 
-            foreach ($rawExams as $index => $exam) {
-                if (! is_array($exam)) {
-                    continue;
-                }
-
-                $title = trim((string) ($exam['title'] ?? ''));
-                $examDate = trim((string) ($exam['exam_date'] ?? ''));
-                $observations = trim((string) ($exam['observations'] ?? ''));
-                $uploadedFile = $examFiles[$index] ?? null;
-
-                if ($title === '' && ! $uploadedFile instanceof UploadedFile && $observations === '') {
-                    continue;
-                }
-
-                $fileName = null;
-                $filePath = null;
-                $fileSize = null;
-
-                if ($uploadedFile instanceof UploadedFile) {
-                    $filePath = Storage::disk('public')->putFile('appointments/exams', $uploadedFile);
-                    $fileName = $uploadedFile->getClientOriginalName();
-                    $fileSize = $uploadedFile->getSize();
-                }
-
-                $storedExams[] = [
-                    'id' => 'exm-'.Str::uuid()->toString(),
-                    'title' => $title !== '' ? $title : 'Examen de laboratorio',
-                    'exam_date' => $examDate !== '' ? $examDate : null,
-                    'observations' => $observations !== '' ? $observations : null,
-                    'file_name' => $fileName,
-                    'file_path' => $filePath,
-                    'file_size' => $fileSize,
-                ];
+            if ($healthCenter === null) {
+                throw ValidationException::withMessages([
+                    'health_center_id' => 'El centro de salud seleccionado no existe o está inactivo.',
+                ]);
             }
+
+            $branch = Ambulatory::query()
+                ->where('is_active', true)
+                ->where('health_center_id', $healthCenter->id)
+                ->find((int) $payload['ambulatory_id']);
+
+            if ($branch === null) {
+                throw ValidationException::withMessages([
+                    'ambulatory_id' => 'La sucursal seleccionada no pertenece al centro de salud indicado o está inactiva.',
+                ]);
+            }
+
+            $specialtyId = (int) $payload['medical_specialty_id'];
+            $specialty = $branch->medicalSpecialties()
+                ->where('medical_specialties.id', $specialtyId)
+                ->first();
+
+            if ($specialty === null) {
+                throw ValidationException::withMessages([
+                    'medical_specialty_id' => 'La especialidad seleccionada no está habilitada para esta sucursal.',
+                ]);
+            }
+
+            $doctorId = (int) $payload['doctor_id'];
+            $doctor = Doctor::query()
+                ->where('is_active', true)
+                ->whereHas('ambulatories', fn ($q) => $q->where('ambulatories.id', $branch->id))
+                ->whereHas('specialties', fn ($q) => $q->where('medical_specialties.id', $specialty->id))
+                ->with('user:id,name')
+                ->find($doctorId);
+
+            if ($doctor === null) {
+                throw ValidationException::withMessages([
+                    'doctor_id' => 'El médico seleccionado no está asociado a esta especialidad y sucursal.',
+                ]);
+            }
+
+            $appointmentDate = CarbonImmutable::parse((string) $payload['appointment_date']);
+            $dateStr = $appointmentDate->toDateString();
+            $timeStr = $this->normalizeTime((string) $payload['appointment_time']);
+
+            // Reject holidays / non-working days.
+            $isBlockedDay = NonWorkingDay::query()
+                ->where(function ($q) use ($doctor, $specialty): void {
+                    $q->where(function ($global): void {
+                        $global->whereNull('doctor_id')->whereNull('medical_specialty_id');
+                    })
+                        ->orWhere('doctor_id', $doctor->id)
+                        ->orWhere(function ($spec) use ($specialty): void {
+                            $spec->whereNull('doctor_id')->where('medical_specialty_id', $specialty->id);
+                        });
+                })
+                ->get(['date', 'is_recurring'])
+                ->contains(fn (NonWorkingDay $nwd): bool => $nwd->date !== null && (
+                    $nwd->date->toDateString() === $dateStr
+                    || ($nwd->is_recurring && $nwd->date->format('m-d') === $appointmentDate->format('m-d'))
+                ));
+
+            if ($isBlockedDay) {
+                throw ValidationException::withMessages([
+                    'appointment_date' => 'La fecha seleccionada corresponde a un día feriado o no laborable.',
+                ]);
+            }
+
+            // Lock the matching physician slot to prevent concurrent double-booking.
+            $slotQuery = AppointmentSlot::query()
+                ->where('doctor_id', $doctor->id)
+                ->where('medical_specialty_id', $specialty->id)
+                ->whereDate('slot_date', $dateStr)
+                ->where('slot_type', SlotType::Attention->value)
+                ->where('visibility', SlotVisibility::Public->value)
+                ->where('status', SlotStatus::Available->value)
+                ->whereHas('schedule', fn ($q) => $q->where('is_active', true));
+
+            if (! empty($payload['appointment_slot_id'])) {
+                $slotQuery->where('id', (int) $payload['appointment_slot_id']);
+            } else {
+                $slotQuery->where('start_time', $timeStr);
+            }
+
+            /** @var AppointmentSlot|null $slot */
+            $slot = $slotQuery->lockForUpdate()->first();
+
+            if ($slot === null) {
+                throw ValidationException::withMessages([
+                    'appointment_time' => 'El horario seleccionado no pertenece a la planificación disponible del médico o ya fue ocupado.',
+                ]);
+            }
+
+            $normalizedSlotTime = $this->normalizeTime((string) $slot->start_time);
+
+            if ($dateStr === CarbonImmutable::today()->toDateString() && $normalizedSlotTime <= CarbonImmutable::now()->format('H:i')) {
+                throw ValidationException::withMessages([
+                    'appointment_time' => 'La hora seleccionada ya transcurrió. Elige otro horario disponible.',
+                ]);
+            }
+
+            $alreadyBooked = AppointmentBooking::query()
+                ->where('doctor_id', $doctor->id)
+                ->where('status', '!=', 'cancelled')
+                ->where(function ($q) use ($slot, $dateStr, $normalizedSlotTime): void {
+                    $q->where('appointment_slot_id', $slot->id)
+                        ->orWhere(function ($byTime) use ($dateStr, $normalizedSlotTime): void {
+                            $byTime->whereDate('appointment_date', $dateStr)
+                                ->where('appointment_time', $normalizedSlotTime);
+                        });
+                })
+                ->count();
+
+            if ($alreadyBooked >= $slot->capacity) {
+                throw ValidationException::withMessages([
+                    'appointment_time' => 'Los cupos para esta hora ya están copados. Selecciona otro horario disponible.',
+                ]);
+            }
+
+            $storedExams = $this->storeOptionalExams($payload['exams'] ?? null, $examFiles);
 
             $sequence = str_pad((string) (AppointmentBooking::withTrashed()->count() + 1), 4, '0', STR_PAD_LEFT);
             $code = 'CIT-'.now()->format('Y').'-'.$sequence;
@@ -89,200 +394,225 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
                 $code = 'CIT-'.now()->format('Y').'-'.strtoupper(Str::random(4));
             }
 
-            return AppointmentBooking::query()->create([
+            $booking = AppointmentBooking::query()->create([
                 'code' => $code,
                 'patient_user_id' => $user->id,
-                'outpatient_center' => trim((string) $payload['outpatient_center']),
-                'outpatient_location' => isset($payload['outpatient_location'])
-                    ? trim((string) $payload['outpatient_location'])
-                    : null,
-                'medical_specialty_id' => $payload['medical_specialty_id'] ?? null,
-                'specialty_name' => trim((string) $payload['specialty_name']),
-                'doctor_id' => $payload['doctor_id'] ?? null,
-                'doctor_name' => trim((string) $payload['doctor_name']),
-                'doctor_specialty_label' => isset($payload['doctor_specialty_label'])
-                    ? trim((string) $payload['doctor_specialty_label'])
-                    : null,
-                'appointment_date' => (string) $payload['appointment_date'],
-                'appointment_time' => (string) $payload['appointment_time'],
+                'health_center_id' => $healthCenter->id,
+                'ambulatory_id' => $branch->id,
+                'outpatient_center' => $branch->name,
+                'outpatient_location' => $healthCenter->name,
+                'medical_specialty_id' => $specialty->id,
+                'specialty_name' => $specialty->name,
+                'doctor_id' => $doctor->id,
+                'appointment_slot_id' => $slot->id,
+                'doctor_name' => $doctor->user?->name ?? 'Médico especialista',
+                'doctor_specialty_label' => $specialty->name,
+                'appointment_date' => $dateStr,
+                'appointment_time' => $normalizedSlotTime,
                 'consultation_reason' => trim((string) $payload['consultation_reason']),
                 'lab_exams' => $storedExams,
                 'status' => 'confirmed',
             ]);
+
+            // Mark slot as booked once its capacity is reached so Organizador de Citas reflects it.
+            if (($alreadyBooked + 1) >= $slot->capacity) {
+                $slot->update([
+                    'status' => SlotStatus::Booked,
+                    'patient_name' => $user->name,
+                ]);
+            }
+
+            return $booking;
         });
     }
 
     /**
-     * @return list<array{id: string, name: string, subtitle: string, image: string}>
+     * @return list<array<string, mixed>>
      */
-    protected function outpatientCenters(): array
+    protected function resolveHealthCenters(): array
     {
-        return [
-            ['id' => 'amb-1', 'name' => 'Centro Norte', 'subtitle' => 'Av. Principal', 'image' => 'https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&w=320&q=80'],
-            ['id' => 'amb-2', 'name' => 'Clínica San José', 'subtitle' => 'Zona Sur', 'image' => 'https://images.unsplash.com/photo-1586773860418-d37222d8fce3?auto=format&fit=crop&w=320&q=80'],
-            ['id' => 'amb-3', 'name' => 'Hospital Metro', 'subtitle' => 'Zona Este', 'image' => 'https://images.unsplash.com/photo-1516549655169-df83a0774514?auto=format&fit=crop&w=320&q=80'],
-            ['id' => 'amb-4', 'name' => 'Ambulatorio Central', 'subtitle' => 'Casco Viejo', 'image' => 'https://images.unsplash.com/photo-1538108149393-fbbd81895907?auto=format&fit=crop&w=320&q=80'],
-            ['id' => 'amb-5', 'name' => 'Policlínica del Sol', 'subtitle' => 'Zona Oeste', 'image' => 'https://images.unsplash.com/photo-1538108149393-fbbd81895907?auto=format&fit=crop&w=320&q=80'],
-            ['id' => 'amb-6', 'name' => 'Clínica El Parque', 'subtitle' => 'Zona Norte', 'image' => 'https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&w=320&q=80'],
-            ['id' => 'amb-7', 'name' => 'Centro Salud Sur', 'subtitle' => 'Av. Bolívar', 'image' => 'https://images.unsplash.com/photo-1586773860418-d37222d8fce3?auto=format&fit=crop&w=320&q=80'],
-            ['id' => 'amb-8', 'name' => 'Clínica Los Andes', 'subtitle' => 'Zona Centro', 'image' => 'https://images.unsplash.com/photo-1516549655169-df83a0774514?auto=format&fit=crop&w=320&q=80'],
-        ];
+        return HealthCenter::query()
+            ->where('is_active', true)
+            ->withCount(['branches' => fn ($q) => $q->where('is_active', true)])
+            ->orderBy('name')
+            ->get()
+            ->map(fn (HealthCenter $center): array => [
+                'id' => $center->id,
+                'name' => $center->name,
+                'subtitle' => $center->center_type_label,
+                'description' => $center->description,
+                'image' => $center->image_url,
+                'branches_count' => (int) ($center->branches_count ?? 0),
+            ])
+            ->values()
+            ->all();
     }
 
     /**
-     * @return list<array{id: int|null, key: string, name: string, subtitle: string, icon: string, tone: string}>
+     * @return list<array<string, mixed>>
+     */
+    protected function resolveBranches(): array
+    {
+        return Ambulatory::query()
+            ->where('is_active', true)
+            ->whereNotNull('health_center_id')
+            ->with([
+                'healthCenter:id,name',
+                'medicalSpecialties:id',
+                'doctors' => fn ($q) => $q->where('is_active', true)->select('doctors.id'),
+            ])
+            ->orderBy('name')
+            ->get()
+            ->map(fn (Ambulatory $branch): array => [
+                'id' => $branch->id,
+                'health_center_id' => $branch->health_center_id,
+                'health_center_name' => $branch->healthCenter?->name,
+                'name' => $branch->name,
+                'subtitle' => $branch->description
+                    ? Str::limit($branch->description, 44)
+                    : ($branch->healthCenter?->name ?? 'Sucursal operativa'),
+                'image' => $branch->image_url,
+                'specialty_ids' => $branch->medicalSpecialties
+                    ->pluck('id')
+                    ->map(fn ($id): int => (int) $id)
+                    ->values()
+                    ->all(),
+                'doctor_ids' => $branch->doctors
+                    ->pluck('id')
+                    ->map(fn ($id): int => (int) $id)
+                    ->values()
+                    ->all(),
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return list<array<string, mixed>>
      */
     protected function resolveSpecialties(): array
     {
-        $catalog = [
-            ['key' => 'cardiologia', 'name' => 'Cardiología', 'subtitle' => 'Corazón', 'icon' => 'heart', 'tone' => 'rose'],
-            ['key' => 'dermatologia', 'name' => 'Dermatología', 'subtitle' => 'Piel', 'icon' => 'sparkles', 'tone' => 'amber'],
-            ['key' => 'pediatria', 'name' => 'Pediatría', 'subtitle' => 'Niños', 'icon' => 'baby', 'tone' => 'sky'],
-            ['key' => 'traumatologia', 'name' => 'Traumatología', 'subtitle' => 'Huesos', 'icon' => 'bone', 'tone' => 'purple'],
-            ['key' => 'oftalmologia', 'name' => 'Oftalmología', 'subtitle' => 'Ojos', 'icon' => 'eye', 'tone' => 'teal'],
-            ['key' => 'neurologia', 'name' => 'Neurología', 'subtitle' => 'Cerebro', 'icon' => 'brain', 'tone' => 'indigo'],
-            ['key' => 'ginecologia', 'name' => 'Ginecología', 'subtitle' => 'Mujer', 'icon' => 'heart-pulse', 'tone' => 'pink'],
-            ['key' => 'urologia', 'name' => 'Urología', 'subtitle' => 'Renal', 'icon' => 'shield-plus', 'tone' => 'blue'],
-            ['key' => 'endocrinologia', 'name' => 'Endocrinología', 'subtitle' => 'Hormonas', 'icon' => 'activity', 'tone' => 'emerald'],
-        ];
-
-        $dbSpecialties = MedicalSpecialty::query()
+        return MedicalSpecialty::query()
+            ->with(['ambulatories' => fn ($q) => $q->where('is_active', true)->select('ambulatories.id')])
             ->orderBy('name')
-            ->get(['id', 'name', 'description']);
+            ->get(['id', 'name', 'description'])
+            ->map(function (MedicalSpecialty $spec): array {
+                $meta = self::SPECIALTY_META[mb_strtolower(trim($spec->name))] ?? [
+                    'icon' => 'stethoscope',
+                    'tone' => 'teal',
+                    'subtitle' => Str::words((string) ($spec->description ?: 'Consulta médica'), 3, '…'),
+                ];
 
-        $dbByLower = [];
-        foreach ($dbSpecialties as $spec) {
-            $dbByLower[mb_strtolower(trim($spec->name))] = $spec;
-        }
-
-        $items = [];
-        $usedLower = [];
-
-        foreach ($catalog as $entry) {
-            $lower = mb_strtolower($entry['name']);
-            $matched = $dbByLower[$lower] ?? null;
-            $usedLower[$lower] = true;
-
-            $items[] = [
-                'id' => $matched?->id,
-                'key' => $entry['key'],
-                'name' => $matched?->name ?? $entry['name'],
-                'subtitle' => $entry['subtitle'],
-                'icon' => $entry['icon'],
-                'tone' => $entry['tone'],
-            ];
-        }
-
-        foreach ($dbSpecialties as $spec) {
-            $lower = mb_strtolower(trim($spec->name));
-            if (isset($usedLower[$lower])) {
-                continue;
-            }
-
-            $items[] = [
-                'id' => $spec->id,
-                'key' => 'db-'.$spec->id,
-                'name' => $spec->name,
-                'subtitle' => Str::words((string) ($spec->description ?: 'Consulta médica'), 2, '…'),
-                'icon' => 'stethoscope',
-                'tone' => 'teal',
-            ];
-        }
-
-        return $items;
+                return [
+                    'id' => $spec->id,
+                    'name' => $spec->name,
+                    'subtitle' => $meta['subtitle'],
+                    'icon' => $meta['icon'],
+                    'tone' => $meta['tone'],
+                    'ambulatory_ids' => $spec->ambulatories
+                        ->pluck('id')
+                        ->map(fn ($id): int => (int) $id)
+                        ->values()
+                        ->all(),
+                ];
+            })
+            ->values()
+            ->all();
     }
 
     /**
-     * @return list<array{id: int|null, key: string, name: string, subtitle: string, specialtyNames: list<string>, rating: float, reviews: int, avatar: string|null, initials: string}>
+     * @return list<array<string, mixed>>
      */
     protected function resolveDoctors(): array
     {
-        $items = [];
-
-        $dbDoctors = Doctor::query()
+        return Doctor::query()
             ->where('is_active', true)
-            ->with(['user:id,name', 'specialties:id,name'])
+            ->with([
+                'user:id,name',
+                'specialties:id,name',
+                'ambulatories' => fn ($q) => $q->where('is_active', true)->select(['ambulatories.id', 'ambulatories.health_center_id']),
+            ])
             ->orderBy('id')
-            ->limit(12)
-            ->get();
+            ->get()
+            ->filter(fn (Doctor $doc): bool => $doc->user !== null)
+            ->map(function (Doctor $doctor): array {
+                $name = (string) $doctor->user->name;
+                $specialtyIds = $doctor->specialties->pluck('id')->map(fn ($id): int => (int) $id)->values()->all();
+                $specialtyNames = $doctor->specialties->pluck('name')->values()->all();
+                $ambulatoryIds = $doctor->ambulatories->pluck('id')->map(fn ($id): int => (int) $id)->values()->all();
+                $healthCenterIds = $doctor->ambulatories
+                    ->pluck('health_center_id')
+                    ->filter()
+                    ->map(fn ($id): int => (int) $id)
+                    ->unique()
+                    ->values()
+                    ->all();
 
-        foreach ($dbDoctors as $index => $doctor) {
-            $name = $doctor->user?->name;
-            if (! $name) {
-                continue;
-            }
-
-            $specialtyNames = $doctor->specialties->pluck('name')->values()->all();
-            $primarySpecialty = $specialtyNames[0] ?? 'Medicina General';
-
-            $items[] = [
-                'id' => $doctor->id,
-                'key' => 'doc-db-'.$doctor->id,
-                'name' => $name,
-                'subtitle' => $primarySpecialty,
-                'specialtyNames' => $specialtyNames,
-                'rating' => round(4.7 + (($index % 4) * 0.1), 1),
-                'reviews' => 85 + ($index * 23),
-                'avatar' => null,
-                'initials' => $this->extractInitials($name),
-            ];
-        }
-
-        $fallbackDoctors = [
-            ['key' => 'doc-1', 'name' => 'Dra. Elena R.', 'subtitle' => 'Cardióloga', 'specialtyNames' => ['Cardiología'], 'rating' => 4.9, 'reviews' => 120, 'avatar' => 'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?auto=format&fit=crop&w=240&q=80'],
-            ['key' => 'doc-2', 'name' => 'Dr. Carlos S.', 'subtitle' => 'Cardiólogo', 'specialtyNames' => ['Cardiología'], 'rating' => 4.7, 'reviews' => 85, 'avatar' => 'https://images.unsplash.com/photo-1612349317150-e413f6a5b16d?auto=format&fit=crop&w=240&q=80'],
-            ['key' => 'doc-3', 'name' => 'Dra. Ana L.', 'subtitle' => 'Pediatra', 'specialtyNames' => ['Pediatría'], 'rating' => 5.0, 'reviews' => 210, 'avatar' => 'https://images.unsplash.com/photo-1594824476967-48c8b964273f?auto=format&fit=crop&w=240&q=80'],
-            ['key' => 'doc-4', 'name' => 'Dr. Miguel Á.', 'subtitle' => 'Dermatólogo', 'specialtyNames' => ['Dermatología'], 'rating' => 4.8, 'reviews' => 150, 'avatar' => 'https://images.unsplash.com/photo-1537368910025-700350fe46c7?auto=format&fit=crop&w=240&q=80'],
-            ['key' => 'doc-5', 'name' => 'Dra. Laura M.', 'subtitle' => 'Neuróloga', 'specialtyNames' => ['Neurología'], 'rating' => 4.6, 'reviews' => 90, 'avatar' => null],
-        ];
-
-        foreach ($fallbackDoctors as $doc) {
-            if (count($items) >= 8) {
-                break;
-            }
-
-            $items[] = [
-                'id' => null,
-                'key' => $doc['key'],
-                'name' => $doc['name'],
-                'subtitle' => $doc['subtitle'],
-                'specialtyNames' => $doc['specialtyNames'],
-                'rating' => $doc['rating'],
-                'reviews' => $doc['reviews'],
-                'avatar' => $doc['avatar'],
-                'initials' => $this->extractInitials($doc['name']),
-            ];
-        }
-
-        return $items;
+                return [
+                    'id' => $doctor->id,
+                    'name' => $name,
+                    'subtitle' => $specialtyNames[0] ?? 'Medicina General',
+                    'license_number' => $doctor->license_number,
+                    'specialty_ids' => $specialtyIds,
+                    'specialty_names' => $specialtyNames,
+                    'ambulatory_ids' => $ambulatoryIds,
+                    'health_center_ids' => $healthCenterIds,
+                    'avatar' => null,
+                    'initials' => $this->extractInitials($name),
+                ];
+            })
+            ->values()
+            ->all();
     }
 
     /**
-     * @return list<array{value: string, label: string}>
+     * @param  array<int, UploadedFile|null>  $examFiles
+     * @return list<array<string, mixed>>
      */
-    protected function timeSlots(): array
+    protected function storeOptionalExams(mixed $rawExams, array $examFiles): array
     {
-        return [
-            ['value' => '08:00', 'label' => '08:00 AM'],
-            ['value' => '08:30', 'label' => '08:30 AM'],
-            ['value' => '09:00', 'label' => '09:00 AM'],
-            ['value' => '09:30', 'label' => '09:30 AM'],
-            ['value' => '10:00', 'label' => '10:00 AM'],
-            ['value' => '10:30', 'label' => '10:30 AM'],
-            ['value' => '11:00', 'label' => '11:00 AM'],
-            ['value' => '11:30', 'label' => '11:30 AM'],
-            ['value' => '12:00', 'label' => '12:00 PM'],
-            ['value' => '12:30', 'label' => '12:30 PM'],
-            ['value' => '13:00', 'label' => '01:00 PM'],
-            ['value' => '13:30', 'label' => '01:30 PM'],
-            ['value' => '14:00', 'label' => '02:00 PM'],
-            ['value' => '14:30', 'label' => '02:30 PM'],
-            ['value' => '15:00', 'label' => '03:00 PM'],
-            ['value' => '15:30', 'label' => '03:30 PM'],
-            ['value' => '16:00', 'label' => '04:00 PM'],
-            ['value' => '16:30', 'label' => '04:30 PM'],
-            ['value' => '17:00', 'label' => '05:00 PM'],
-        ];
+        if (! is_array($rawExams)) {
+            return [];
+        }
+
+        $storedExams = [];
+
+        foreach ($rawExams as $index => $exam) {
+            if (! is_array($exam)) {
+                continue;
+            }
+
+            $title = trim((string) ($exam['title'] ?? ''));
+            $examDate = trim((string) ($exam['exam_date'] ?? ''));
+            $observations = trim((string) ($exam['observations'] ?? ''));
+            $uploadedFile = $examFiles[$index] ?? null;
+
+            if ($title === '' && ! $uploadedFile instanceof UploadedFile && $observations === '') {
+                continue;
+            }
+
+            $fileName = null;
+            $filePath = null;
+            $fileSize = null;
+
+            if ($uploadedFile instanceof UploadedFile) {
+                $filePath = Storage::disk('public')->putFile('appointments/exams', $uploadedFile);
+                $fileName = $uploadedFile->getClientOriginalName();
+                $fileSize = $uploadedFile->getSize();
+            }
+
+            $storedExams[] = [
+                'id' => 'exm-'.Str::uuid()->toString(),
+                'title' => $title !== '' ? $title : 'Examen de laboratorio',
+                'exam_date' => $examDate !== '' ? $examDate : null,
+                'observations' => $observations !== '' ? $observations : null,
+                'file_name' => $fileName,
+                'file_path' => $filePath,
+                'file_size' => $fileSize,
+            ];
+        }
+
+        return $storedExams;
     }
 
     /**
@@ -291,65 +621,54 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
     protected function consultationReasons(): array
     {
         return [
-            'Dolor de cabeza persistente',
-            'Dolor en el pecho',
-            'Dificultad para respirar',
-            'Fiebre alta',
-            'Dolor abdominal',
-            'Dolor de espalda',
-            'Dolor en las articulaciones',
-            'Problemas de sueño',
-            'Ansiedad o estrés',
+            'Control médico general',
             'Control de presión arterial',
-            'Control de diabetes',
-            'Revisión anual de salud',
-            'Problemas digestivos',
-            'Erupción cutánea o alergia',
-            'Dolor de garganta',
-            'Tos persistente',
-            'Problemas de visión',
-            'Dolor de oído',
-            'Control prenatal',
-            'Vacunación',
-            'Resultado de exámenes de laboratorio',
+            'Dolor en el pecho o palpitaciones',
+            'Control de diabetes o glucosa',
+            'Revisión de resultados de laboratorio',
             'Seguimiento de tratamiento',
-            'Dolor muscular',
-            'Problemas urinarios',
+            'Dolor de cabeza persistente',
+            'Fiebre o malestar general',
+            'Dolor abdominal o digestivo',
+            'Dolor articular o lumbar',
+            'Dificultad para respirar o tos',
+            'Control pediátrico / niño sano',
+            'Control ginecológico o prenatal',
             'Mareos o vértigo',
-            'Pérdida de peso inexplicable',
-            'Aumento de peso',
-            'Problemas de tiroides',
-            'Control de colesterol',
-            'Consulta dermatológica',
+            'Erupción cutánea o alergia',
+            'Ansiedad o problemas de sueño',
+            'Vacunación o certificado médico',
+            'Dolor de garganta u oído',
         ];
     }
 
-    /**
-     * @return list<array<string, mixed>>
-     */
-    protected function recentBookings(User $user): array
+    protected function parseMonth(?string $month): ?CarbonImmutable
     {
-        $query = AppointmentBooking::query()->latest('id')->limit(5);
-
-        if ($user->activeRole?->slug !== Role::SUPERUSER_SLUG) {
-            $query->where('patient_user_id', $user->id);
+        if (! is_string($month) || ! preg_match('/^\d{4}-\d{2}$/', trim($month))) {
+            return null;
         }
 
-        return $query->get()->map(static fn (AppointmentBooking $booking): array => [
-            'id' => $booking->id,
-            'code' => $booking->code,
-            'outpatient_center' => $booking->outpatient_center,
-            'outpatient_location' => $booking->outpatient_location,
-            'specialty_name' => $booking->specialty_name,
-            'doctor_name' => $booking->doctor_name,
-            'doctor_specialty_label' => $booking->doctor_specialty_label,
-            'appointment_date' => $booking->appointment_date?->format('Y-m-d'),
-            'appointment_time' => $booking->appointment_time,
-            'consultation_reason' => $booking->consultation_reason,
-            'exams_count' => is_array($booking->lab_exams) ? count($booking->lab_exams) : 0,
-            'status' => $booking->status,
-            'created_at' => $booking->created_at?->format('d/m/Y h:i A'),
-        ])->values()->all();
+        try {
+            return CarbonImmutable::createFromFormat('Y-m-d', trim($month).'-01')->startOfMonth();
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    protected function normalizeTime(string $time): string
+    {
+        $trimmed = trim($time);
+
+        return strlen($trimmed) >= 5 ? substr($trimmed, 0, 5) : $trimmed;
+    }
+
+    protected function formatTime12h(string $hhmm): string
+    {
+        try {
+            return CarbonImmutable::createFromFormat('H:i', $hhmm)->format('h:i A');
+        } catch (\Throwable) {
+            return $hhmm;
+        }
     }
 
     protected function extractInitials(string $name): string

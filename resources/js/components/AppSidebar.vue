@@ -219,6 +219,7 @@ const MENU_SECTIONS: SidebarSectionDefinition[] = [
             },
             { kind: 'module', module: 'admin-dashboard' },
             { kind: 'module', module: 'doctor-dashboard' },
+            { kind: 'module', module: 'doctor-directory' },
             { kind: 'module', module: 'nurse-dashboard' },
             { kind: 'module', module: 'assistance-dashboard' },
             { kind: 'module', module: 'patient-dashboard' },
@@ -275,7 +276,6 @@ const MENU_SECTIONS: SidebarSectionDefinition[] = [
             { kind: 'module', module: 'medical-consultation' },
             { kind: 'module', module: 'preconsultation-triage' },
             { kind: 'module', module: 'nursing-care' },
-            { kind: 'module', module: 'patient-evolution' },
             {
                 kind: 'stub',
                 slug: 'operating-room',
@@ -292,7 +292,6 @@ const MENU_SECTIONS: SidebarSectionDefinition[] = [
             { kind: 'module', module: 'clinical-timeline' },
             { kind: 'module', module: 'telemedicine' },
             { kind: 'module', module: 'home-care' },
-            { kind: 'module', module: 'interactive-anatomy' },
         ],
     },
     {
@@ -425,7 +424,6 @@ const MENU_SECTIONS: SidebarSectionDefinition[] = [
         title: 'Honorarios Médicos',
         icon: BriefcaseMedical,
         entries: [
-            { kind: 'module', module: 'doctor-directory' },
             {
                 kind: 'stub',
                 slug: 'medical-contracts',
@@ -606,7 +604,10 @@ const MENU_SECTIONS: SidebarSectionDefinition[] = [
         title: 'EXPERIMENTALES',
         icon: Beaker,
         alwaysShow: true,
-        entries: [],
+        entries: [
+            { kind: 'module', module: 'interactive-anatomy' },
+            { kind: 'module', module: 'patient-evolution' },
+        ],
     },
 ];
 

@@ -74,7 +74,7 @@ return [
     ['name' => 'Delete', 'slug' => 'nurses.delete', 'module' => 'nurses', 'description' => 'Delete Enfermería records'],
 
     // Directorio Médico
-    ['name' => 'View',   'slug' => 'doctor-directory.read', 'module' => 'doctor-directory', 'description' => 'View the Directorio Médico directory and profiles'],
+    ['name' => 'View',   'slug' => 'doctor-directory.read', 'module' => 'doctor-directory', 'description' => 'View the health network directory and appointment availability'],
 
     // Personal Asistencial
     ['name' => 'View',   'slug' => 'assistance-staff.read',   'module' => 'assistance-staff', 'description' => 'View the Personal Asistencial list and details'],

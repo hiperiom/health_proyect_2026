@@ -23,7 +23,7 @@ return [
     ['name' => 'doctors', 'display_name' => 'Doctores', 'type' => 'crud', 'description' => 'Gestión integral de doctores, especialidades médicas, títulos profesionales y firma digital.'],
     ['name' => 'nurses', 'display_name' => 'Enfermería', 'type' => 'crud', 'description' => 'Gestión del personal de enfermería, acreditación, áreas de servicio y turnos.'],
     ['name' => 'assistance-staff', 'display_name' => 'Personal Asistencial', 'type' => 'crud', 'description' => 'Gestión del personal asistencial, admisiones, logística hospitalaria, áreas y turnos.'],
-    ['name' => 'doctor-directory', 'display_name' => 'Directorio Médico', 'type' => 'directorio', 'description' => 'Directorio consultable de especialistas médicos, disponibilidad y perfiles profesionales.'],
+    ['name' => 'doctor-directory', 'display_name' => 'Dashboard Directorio Red de Salud', 'type' => 'directorio', 'description' => 'Explora centros de salud, sucursales y médicos de la red, con acceso a la creación de citas.'],
     ['name' => 'appointment-organizer', 'display_name' => 'Organizador de Citas', 'type' => 'crud', 'description' => 'Planificación dinámica de agendas médicas, bloques de horario, descansos, cupos públicos/privados y días no laborables.'],
     ['name' => 'consulting-rooms', 'display_name' => 'Consultorios', 'type' => 'crud', 'description' => 'Catálogo y administración de consultorios físicos y su disponibilidad para agendas médicas.'],
     ['name' => 'patient-tracking', 'display_name' => 'Seguimiento de Pacientes', 'type' => 'consulta', 'description' => 'Monitoreo y seguimiento clínico de pacientes en tiempo real por ubicación, riesgo y episodio.'],

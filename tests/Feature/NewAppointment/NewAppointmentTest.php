@@ -1,14 +1,25 @@
 <?php
 
 use App\Enums\ModuleType;
+use App\Enums\NonWorkingDayType;
+use App\Enums\SchedulePeriod;
+use App\Enums\ScheduleShiftPreset;
+use App\Enums\SlotStatus;
+use App\Enums\SlotType;
+use App\Enums\SlotVisibility;
+use App\Models\Ambulatory;
 use App\Models\AppointmentBooking;
+use App\Models\AppointmentSchedule;
+use App\Models\AppointmentSlot;
+use App\Models\Doctor;
+use App\Models\HealthCenter;
+use App\Models\MedicalSpecialty;
 use App\Models\Module;
+use App\Models\NonWorkingDay;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
 function createRoleWithNewAppointmentPermissions(string $slug, string $name, array $permissionSlugs): Role
@@ -43,15 +54,196 @@ function createRoleWithNewAppointmentPermissions(string $slug, string $name, arr
     return $role;
 }
 
-it('registers Nueva Cita as a registration module and enforces active-role permissions', function (): void {
+/**
+ * Create a complete linked chain: HealthCenter -> Ambulatory -> Specialty -> Doctor -> Schedule + Slots.
+ *
+ * @return array{
+ *     center: HealthCenter,
+ *     branch: Ambulatory,
+ *     specialty: MedicalSpecialty,
+ *     doctor: Doctor,
+ *     schedule: AppointmentSchedule,
+ *     openDate: string,
+ *     holidayDate: string,
+ *     fullDate: string,
+ *     openSlot: AppointmentSlot,
+ *     occupiedSlot: AppointmentSlot
+ * }
+ */
+function createAppointmentPlanningChain(): array
+{
+    $center = HealthCenter::factory()->create(['name' => 'Centro Médico Integral', 'is_active' => true]);
+    $branch = Ambulatory::factory()->create([
+        'name' => 'Sucursal Chacao',
+        'health_center_id' => $center->id,
+        'is_active' => true,
+    ]);
+    $specialty = MedicalSpecialty::factory()->create(['name' => 'Cardiología Clínica']);
+    $branch->medicalSpecialties()->sync([$specialty->id]);
+
+    $doctorUser = User::factory()->create(['name' => 'Dr. Alejandro Vargas']);
+    $doctor = Doctor::query()->create([
+        'user_id' => $doctorUser->id,
+        'license_number' => 'MPPS-777001',
+        'is_active' => true,
+    ]);
+    $doctor->specialties()->sync([$specialty->id]);
+    $doctor->ambulatories()->sync([$branch->id]);
+
+    $openDate = now()->addDays(2)->toDateString();
+    $holidayDate = now()->addDays(3)->toDateString();
+    $fullDate = now()->addDays(4)->toDateString();
+
+    $schedule = AppointmentSchedule::query()->create([
+        'name' => 'Agenda Cardiología Test',
+        'medical_specialty_id' => $specialty->id,
+        'doctor_id' => $doctor->id,
+        'consulting_room' => 'Consultorio 204',
+        'period_type' => SchedulePeriod::Weekly,
+        'start_date' => $openDate,
+        'end_date' => $fullDate,
+        'shift_preset' => ScheduleShiftPreset::FullDay,
+        'start_time' => '08:00',
+        'end_time' => '16:00',
+        'break_start_time' => '12:00',
+        'break_end_time' => '13:00',
+        'patients_per_hour' => 2,
+        'visibility' => SlotVisibility::Public,
+        'work_days' => [1, 2, 3, 4, 5, 6, 7],
+        'is_active' => true,
+    ]);
+
+    // Open day: 1 available public slot, 1 already booked slot, 1 private slot, 1 break block
+    $openSlot = AppointmentSlot::query()->create([
+        'appointment_schedule_id' => $schedule->id,
+        'medical_specialty_id' => $specialty->id,
+        'doctor_id' => $doctor->id,
+        'consulting_room' => 'Consultorio 204',
+        'slot_date' => $openDate,
+        'start_time' => '09:00',
+        'end_time' => '09:30',
+        'slot_type' => SlotType::Attention,
+        'visibility' => SlotVisibility::Public,
+        'capacity' => 1,
+        'status' => SlotStatus::Available,
+    ]);
+
+    $occupiedSlot = AppointmentSlot::query()->create([
+        'appointment_schedule_id' => $schedule->id,
+        'medical_specialty_id' => $specialty->id,
+        'doctor_id' => $doctor->id,
+        'consulting_room' => 'Consultorio 204',
+        'slot_date' => $openDate,
+        'start_time' => '09:30',
+        'end_time' => '10:00',
+        'slot_type' => SlotType::Attention,
+        'visibility' => SlotVisibility::Public,
+        'capacity' => 1,
+        'status' => SlotStatus::Available,
+    ]);
+
+    // Pre-existing booking occupying 09:30 on $openDate
+    $otherPatient = User::factory()->create();
+    AppointmentBooking::query()->create([
+        'code' => 'CIT-TEST-OCC-1',
+        'patient_user_id' => $otherPatient->id,
+        'health_center_id' => $center->id,
+        'ambulatory_id' => $branch->id,
+        'outpatient_center' => $branch->name,
+        'outpatient_location' => $center->name,
+        'medical_specialty_id' => $specialty->id,
+        'specialty_name' => $specialty->name,
+        'doctor_id' => $doctor->id,
+        'appointment_slot_id' => $occupiedSlot->id,
+        'doctor_name' => $doctorUser->name,
+        'appointment_date' => $openDate,
+        'appointment_time' => '09:30',
+        'consultation_reason' => 'Cita previa existente',
+        'status' => 'confirmed',
+    ]);
+
+    // Break & Private slots on $openDate (must never appear)
+    AppointmentSlot::query()->create([
+        'appointment_schedule_id' => $schedule->id,
+        'medical_specialty_id' => $specialty->id,
+        'doctor_id' => $doctor->id,
+        'slot_date' => $openDate,
+        'start_time' => '12:00',
+        'end_time' => '13:00',
+        'slot_type' => SlotType::Break,
+        'visibility' => SlotVisibility::Public,
+        'capacity' => 1,
+        'status' => SlotStatus::Available,
+    ]);
+
+    AppointmentSlot::query()->create([
+        'appointment_schedule_id' => $schedule->id,
+        'medical_specialty_id' => $specialty->id,
+        'doctor_id' => $doctor->id,
+        'slot_date' => $openDate,
+        'start_time' => '14:00',
+        'end_time' => '14:30',
+        'slot_type' => SlotType::Attention,
+        'visibility' => SlotVisibility::Private,
+        'capacity' => 1,
+        'status' => SlotStatus::Available,
+    ]);
+
+    // Holiday day with an otherwise available slot (must be excluded completely)
+    AppointmentSlot::query()->create([
+        'appointment_schedule_id' => $schedule->id,
+        'medical_specialty_id' => $specialty->id,
+        'doctor_id' => $doctor->id,
+        'slot_date' => $holidayDate,
+        'start_time' => '10:00',
+        'end_time' => '10:30',
+        'slot_type' => SlotType::Attention,
+        'visibility' => SlotVisibility::Public,
+        'capacity' => 1,
+        'status' => SlotStatus::Available,
+    ]);
+
+    NonWorkingDay::query()->create([
+        'date' => $holidayDate,
+        'title' => 'Feriado Nacional de Prueba',
+        'type' => NonWorkingDayType::Holiday,
+        'is_recurring' => false,
+    ]);
+
+    // Fully booked day (single slot already status=booked -> day must NOT appear)
+    AppointmentSlot::query()->create([
+        'appointment_schedule_id' => $schedule->id,
+        'medical_specialty_id' => $specialty->id,
+        'doctor_id' => $doctor->id,
+        'slot_date' => $fullDate,
+        'start_time' => '11:00',
+        'end_time' => '11:30',
+        'slot_type' => SlotType::Attention,
+        'visibility' => SlotVisibility::Public,
+        'capacity' => 1,
+        'status' => SlotStatus::Booked,
+    ]);
+
+    return compact(
+        'center',
+        'branch',
+        'specialty',
+        'doctor',
+        'schedule',
+        'openDate',
+        'holidayDate',
+        'fullDate',
+        'openSlot',
+        'occupiedSlot',
+    );
+}
+
+it('renders cascading health-center catalog without recentBookings and enforces active-role permissions', function (): void {
     $this->get('/new-appointment')->assertRedirect('/login');
 
     $module = Module::query()->where('name', 'new-appointment')->firstOrFail();
     expect($module->display_name)->toBe('Nueva Cita')
         ->and($module->type)->toBe(ModuleType::Registration);
-
-    expect(Permission::query()->where('slug', 'new-appointment.read')->exists())->toBeTrue()
-        ->and(Permission::query()->where('slug', 'new-appointment.create')->exists())->toBeTrue();
 
     // Role without module access gets 403
     $restrictedRole = Role::query()->firstOrCreate(['slug' => 'sin-acceso-citas'], ['name' => 'Sin Acceso Citas']);
@@ -62,122 +254,141 @@ it('registers Nueva Cita as a registration module and enforces active-role permi
         ->get('/new-appointment')
         ->assertForbidden();
 
-    // Role with only read permission can view the wizard but cannot create appointments
+    $chain = createAppointmentPlanningChain();
+
+    // Role with only read permission can view the cascading wizard (no recentBookings) but cannot create
     $readOnlyRole = createRoleWithNewAppointmentPermissions('solo-lectura-citas', 'Solo Lectura Citas', ['new-appointment.read']);
     $readOnlyUser = User::factory()->create(['active_role_id' => $readOnlyRole->id]);
     $readOnlyUser->roles()->sync([$readOnlyRole->id]);
 
     $this->actingAs($readOnlyUser)
-        ->get('/new-appointment')
+        ->get('/new-appointment?health_center_id='.$chain['center']->id.'&ambulatory_id='.$chain['branch']->id.'&medical_specialty_id='.$chain['specialty']->id.'&doctor_id='.$chain['doctor']->id)
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('new_appointment/Index')
             ->where('canCreate', false)
-            ->has('outpatientCenters', 8)
-            ->has('timeSlots', 19)
-            ->has('consultationReasons', 30)
+            ->has('healthCenters')
+            ->has('branches')
+            ->has('specialties')
+            ->has('doctors')
+            ->has('featuredReasons')
+            ->missing('recentBookings')
+            ->where('initialSelection.health_center_id', $chain['center']->id)
+            ->where('initialSelection.ambulatory_id', $chain['branch']->id)
+            ->where('initialSelection.medical_specialty_id', $chain['specialty']->id)
+            ->where('initialSelection.doctor_id', $chain['doctor']->id)
         );
 
     $this->actingAs($readOnlyUser)
         ->post('/new-appointment', [
-            'outpatient_center' => 'Centro Norte',
-            'specialty_name' => 'Cardiología',
-            'doctor_name' => 'Dra. Elena R.',
-            'appointment_date' => now()->addDay()->toDateString(),
-            'appointment_time' => '09:30',
+            'health_center_id' => $chain['center']->id,
+            'ambulatory_id' => $chain['branch']->id,
+            'medical_specialty_id' => $chain['specialty']->id,
+            'doctor_id' => $chain['doctor']->id,
+            'appointment_slot_id' => $chain['openSlot']->id,
+            'appointment_date' => $chain['openDate'],
+            'appointment_time' => '09:00',
             'consultation_reason' => 'Control de presión arterial',
         ])
         ->assertForbidden();
 });
 
-it('validates required fields and rejects non-pdf lab exam uploads', function (): void {
-    Storage::fake('public');
+it('filters doctor availability excluding holidays, booked hours, breaks, private slots, and full days', function (): void {
+    $chain = createAppointmentPlanningChain();
 
     $patientRole = createRoleWithNewAppointmentPermissions('paciente', 'Paciente', ['new-appointment.read', 'new-appointment.create']);
     $patient = User::factory()->create(['active_role_id' => $patientRole->id]);
     $patient->roles()->sync([$patientRole->id]);
 
-    $this->actingAs($patient)
-        ->post('/new-appointment', [
-            'outpatient_center' => '',
-            'specialty_name' => '',
-            'doctor_name' => '',
-            'appointment_date' => now()->subDay()->toDateString(),
-            'appointment_time' => 'invalid',
-            'consultation_reason' => 'ab',
-            'exams' => [
-                [
-                    'title' => 'Rayos X',
-                    'exam_date' => now()->addDays(2)->toDateString(),
-                    'file' => UploadedFile::fake()->create('nota.txt', 10, 'text/plain'),
-                ],
-            ],
-        ])
-        ->assertSessionHasErrors([
-            'outpatient_center',
-            'specialty_name',
-            'doctor_name',
-            'appointment_date',
-            'appointment_time',
-            'consultation_reason',
-            'exams.0.exam_date',
-            'exams.0.file',
-        ]);
+    $month = substr($chain['openDate'], 0, 7);
+
+    $response = $this->actingAs($patient)
+        ->getJson('/new-appointment/availability?doctor_id='.$chain['doctor']->id.'&medical_specialty_id='.$chain['specialty']->id.'&month='.$month)
+        ->assertOk();
+
+    $days = $response->json('days');
+
+    // Only $openDate should be present; holidayDate and fullDate must be omitted completely
+    expect(array_keys($days))->toBe([$chain['openDate']])
+        ->and($days[$chain['openDate']])->toHaveCount(1)
+        ->and($days[$chain['openDate']][0]['value'])->toBe('09:00')
+        ->and($days[$chain['openDate']][0]['slot_id'])->toBe($chain['openSlot']->id);
 });
 
-it('registers a complete appointment booking with attached PDF lab exams and shows it in recent bookings', function (): void {
-    Storage::fake('public');
+it('validates the full cascading chain, books an available slot, and prevents double-booking or holiday bookings', function (): void {
+    $chain = createAppointmentPlanningChain();
+
+    $otherCenter = HealthCenter::factory()->create(['name' => 'Otro Centro', 'is_active' => true]);
 
     $patientRole = createRoleWithNewAppointmentPermissions('paciente', 'Paciente', ['new-appointment.read', 'new-appointment.create']);
     $patient = User::factory()->create(['active_role_id' => $patientRole->id]);
     $patient->roles()->sync([$patientRole->id]);
 
-    $pdf = UploadedFile::fake()->create('hemograma-completo.pdf', 150, 'application/pdf');
-    $appointmentDate = now()->addDays(3)->toDateString();
-
+    // 1. Mismatched health center <-> branch rejected
     $this->actingAs($patient)
         ->post('/new-appointment', [
-            'outpatient_center' => 'Clínica San José',
-            'outpatient_location' => 'Zona Sur',
-            'specialty_name' => 'Cardiología',
-            'doctor_name' => 'Dra. Elena R.',
-            'doctor_specialty_label' => 'Cardióloga',
-            'appointment_date' => $appointmentDate,
-            'appointment_time' => '10:30',
+            'health_center_id' => $otherCenter->id,
+            'ambulatory_id' => $chain['branch']->id,
+            'medical_specialty_id' => $chain['specialty']->id,
+            'doctor_id' => $chain['doctor']->id,
+            'appointment_slot_id' => $chain['openSlot']->id,
+            'appointment_date' => $chain['openDate'],
+            'appointment_time' => '09:00',
+            'consultation_reason' => 'Control médico general',
+        ])
+        ->assertSessionHasErrors(['ambulatory_id']);
+
+    // 2. Booking on a holiday rejected
+    $this->actingAs($patient)
+        ->post('/new-appointment', [
+            'health_center_id' => $chain['center']->id,
+            'ambulatory_id' => $chain['branch']->id,
+            'medical_specialty_id' => $chain['specialty']->id,
+            'doctor_id' => $chain['doctor']->id,
+            'appointment_date' => $chain['holidayDate'],
+            'appointment_time' => '10:00',
+            'consultation_reason' => 'Control médico general',
+        ])
+        ->assertSessionHasErrors(['appointment_date']);
+
+    // 3. Valid booking succeeds and marks slot booked
+    $this->actingAs($patient)
+        ->post('/new-appointment', [
+            'health_center_id' => $chain['center']->id,
+            'ambulatory_id' => $chain['branch']->id,
+            'medical_specialty_id' => $chain['specialty']->id,
+            'doctor_id' => $chain['doctor']->id,
+            'appointment_slot_id' => $chain['openSlot']->id,
+            'appointment_date' => $chain['openDate'],
+            'appointment_time' => '09:00',
             'consultation_reason' => 'Control de presión arterial',
-            'exams' => [
-                [
-                    'exam_date' => now()->subDays(2)->toDateString(),
-                    'title' => 'Hemograma completo',
-                    'observations' => 'Realizado en ayunas de 12 horas.',
-                    'file' => $pdf,
-                ],
-            ],
         ])
         ->assertRedirect('/new-appointment');
 
-    $booking = AppointmentBooking::query()->where('patient_user_id', $patient->id)->firstOrFail();
+    $booking = AppointmentBooking::query()
+        ->where('patient_user_id', $patient->id)
+        ->firstOrFail();
 
-    expect($booking->code)->toStartWith('CIT-'.now()->format('Y').'-')
-        ->and($booking->outpatient_center)->toBe('Clínica San José')
-        ->and($booking->specialty_name)->toBe('Cardiología')
-        ->and($booking->doctor_name)->toBe('Dra. Elena R.')
-        ->and($booking->appointment_time)->toBe('10:30')
-        ->and($booking->status)->toBe('confirmed')
-        ->and($booking->lab_exams)->toBeArray()->toHaveCount(1)
-        ->and($booking->lab_exams[0]['title'])->toBe('Hemograma completo')
-        ->and($booking->lab_exams[0]['file_name'])->toBe('hemograma-completo.pdf');
+    expect($booking->health_center_id)->toBe($chain['center']->id)
+        ->and($booking->ambulatory_id)->toBe($chain['branch']->id)
+        ->and($booking->medical_specialty_id)->toBe($chain['specialty']->id)
+        ->and($booking->doctor_id)->toBe($chain['doctor']->id)
+        ->and($booking->appointment_slot_id)->toBe($chain['openSlot']->id)
+        ->and($booking->appointment_time)->toBe('09:00');
 
-    Storage::disk('public')->assertExists($booking->lab_exams[0]['file_path']);
+    expect($chain['openSlot']->fresh()->status)->toBe(SlotStatus::Booked);
 
-    // Verify recent booking appears on the Inertia page
+    // 4. Attempting to double-book the exact same slot fails
     $this->actingAs($patient)
-        ->get('/new-appointment')
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
-            ->component('new_appointment/Index')
-            ->has('recentBookings', 1)
-            ->where('recentBookings.0.code', $booking->code)
-            ->where('recentBookings.0.exams_count', 1)
-        );
+        ->post('/new-appointment', [
+            'health_center_id' => $chain['center']->id,
+            'ambulatory_id' => $chain['branch']->id,
+            'medical_specialty_id' => $chain['specialty']->id,
+            'doctor_id' => $chain['doctor']->id,
+            'appointment_slot_id' => $chain['openSlot']->id,
+            'appointment_date' => $chain['openDate'],
+            'appointment_time' => '09:00',
+            'consultation_reason' => 'Intento duplicado',
+        ])
+        ->assertSessionHasErrors(['appointment_time']);
 });

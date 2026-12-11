@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
@@ -51,6 +52,28 @@ class Ambulatory extends Model
     public function healthCenter(): BelongsTo
     {
         return $this->belongsTo(HealthCenter::class, 'health_center_id');
+    }
+
+    /**
+     * Specialties offered by this branch (Sucursal).
+     *
+     * @return BelongsToMany<MedicalSpecialty, $this>
+     */
+    public function medicalSpecialties(): BelongsToMany
+    {
+        return $this->belongsToMany(MedicalSpecialty::class, 'ambulatory_medical_specialty')
+            ->withTimestamps();
+    }
+
+    /**
+     * Doctors assigned to this branch (Sucursal).
+     *
+     * @return BelongsToMany<Doctor, $this>
+     */
+    public function doctors(): BelongsToMany
+    {
+        return $this->belongsToMany(Doctor::class, 'ambulatory_doctor')
+            ->withTimestamps();
     }
 
     /**

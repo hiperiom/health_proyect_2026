@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\HealthCenter;
 use App\Models\Role;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -43,6 +45,10 @@ class RoleSelectionController extends Controller
         if ($roles->count() <= 1) {
             if ($roles->count() === 1) {
                 $user->update(['active_role_id' => $roles->first()->id]);
+            }
+
+            if ($this->hasActiveHealthCenters()) {
+                return to_route('facility.selection');
             }
 
             return to_route('dashboard');
@@ -91,6 +97,16 @@ class RoleSelectionController extends Controller
             'message' => __('Rol activo cambiado a :role.', ['role' => $role->name]),
         ]);
 
+        if ($this->hasActiveHealthCenters()) {
+            return to_route('facility.selection');
+        }
+
         return to_route('dashboard');
+    }
+
+    private function hasActiveHealthCenters(): bool
+    {
+        return Schema::hasTable('health_centers')
+            && HealthCenter::query()->where('is_active', true)->exists();
     }
 }

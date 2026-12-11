@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -32,13 +33,17 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property Carbon|null $two_factor_confirmed_at
  * @property string|null $remember_token
  * @property int|null $active_role_id
+ * @property int|null $active_health_center_id
+ * @property int|null $active_ambulatory_id
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Collection<int, Role> $roles
  * @property-read Collection<int, Permission> $permissions
  * @property-read Role|null $activeRole
+ * @property-read HealthCenter|null $activeHealthCenter
+ * @property-read Ambulatory|null $activeAmbulatory
  */
-#[Fillable(['name', 'email', 'status', 'password', 'password_updated', 'active_role_id'])]
+#[Fillable(['name', 'email', 'status', 'password', 'password_updated', 'active_role_id', 'active_health_center_id', 'active_ambulatory_id'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
 class User extends Authenticatable implements PasskeyUser
 {
@@ -58,7 +63,29 @@ class User extends Authenticatable implements PasskeyUser
             'password_updated' => 'boolean',
             'two_factor_confirmed_at' => 'datetime',
             'status' => UserStatus::class,
+            'active_health_center_id' => 'integer',
+            'active_ambulatory_id' => 'integer',
         ];
+    }
+
+    /**
+     * Active Health Center selected for the current session.
+     *
+     * @return BelongsTo<HealthCenter, $this>
+     */
+    public function activeHealthCenter(): BelongsTo
+    {
+        return $this->belongsTo(HealthCenter::class, 'active_health_center_id');
+    }
+
+    /**
+     * Active Branch (Sucursal) selected for the current session, if any.
+     *
+     * @return BelongsTo<Ambulatory, $this>
+     */
+    public function activeAmbulatory(): BelongsTo
+    {
+        return $this->belongsTo(Ambulatory::class, 'active_ambulatory_id');
     }
 
     /**

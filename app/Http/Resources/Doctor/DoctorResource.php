@@ -2,6 +2,8 @@
 
 namespace App\Http\Resources\Doctor;
 
+use App\Models\Ambulatory;
+use App\Models\AppointmentSchedule;
 use App\Models\Doctor;
 use App\Models\DoctorTitle;
 use App\Models\MedicalSpecialty;
@@ -42,6 +44,26 @@ class DoctorResource extends JsonResource
             ])->values()->all()
             : [];
 
+        $practiceLocations = $this->relationLoaded('ambulatories')
+            ? $this->ambulatories->map(fn (Ambulatory $branch): array => [
+                'id' => $branch->id,
+                'name' => $branch->name,
+                'healthCenterId' => $branch->relationLoaded('healthCenter') ? $branch->healthCenter?->id : null,
+                'healthCenterName' => $branch->relationLoaded('healthCenter') ? $branch->healthCenter?->name : null,
+            ])->values()->all()
+            : [];
+
+        $attentionDays = $this->relationLoaded('appointmentSchedules')
+            ? $this->appointmentSchedules
+                ->flatMap(fn (AppointmentSchedule $schedule): array => is_array($schedule->work_days) ? $schedule->work_days : [])
+                ->map(fn (mixed $day): int => (int) $day)
+                ->filter(fn (int $day): bool => $day >= 1 && $day <= 7)
+                ->unique()
+                ->sort()
+                ->values()
+                ->all()
+            : [];
+
         return [
             'id' => $this->id,
             'userId' => $this->user_id,
@@ -75,6 +97,12 @@ class DoctorResource extends JsonResource
             'address' => $profile?->address,
             'specialtyIds' => array_map(fn (array $s): int => $s['id'], $specialties),
             'specialties' => $specialties,
+            'practiceLocations' => $practiceLocations,
+            'attentionDays' => $attentionDays,
+            'hasAgenda' => (bool) ($this->is_active && ($this->has_bookable_agenda ?? false)),
+            'bookableSpecialtyId' => isset($this->bookable_specialty_id)
+                ? (int) $this->bookable_specialty_id
+                : null,
             'titles' => $titles,
             'titlesCount' => count($titles),
             'verifiedTitlesCount' => count(array_filter($titles, fn (array $t): bool => $t['is_verified'])),

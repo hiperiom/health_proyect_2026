@@ -190,8 +190,7 @@ const authUser = computed(
     () =>
         (
             page.props.auth as
-                | { user?: { name?: string; email?: string } | null }
-                | undefined
+                { user?: { name?: string; email?: string } | null } | undefined
         )?.user,
 );
 
@@ -199,8 +198,7 @@ const activeRoleName = computed(
     () =>
         (
             page.props.auth as
-                | { activeRole?: { name?: string | null } | null }
-                | undefined
+                { activeRole?: { name?: string | null } | null } | undefined
         )?.activeRole?.name ?? null,
 );
 
@@ -214,8 +212,7 @@ const moduleDisplayNames = computed<Record<string, string>>(
     () =>
         (
             page.props.auth as
-                | { moduleDisplayNames?: Record<string, string> }
-                | undefined
+                { moduleDisplayNames?: Record<string, string> } | undefined
         )?.moduleDisplayNames ?? {},
 );
 
@@ -275,36 +272,65 @@ const MODULE_DESCRIPTIONS: Record<string, string> = {
     'medical-specialties': 'Catálogo jerárquico de especialidades clínicas',
     doctors: 'Directorio médico, especialidades, títulos y firma digital',
     nurses: 'Personal de enfermería, colegiatura, área, turno y certificación BLS',
-    'assistance-staff': 'Personal asistencial, admisiones, logística, puesto y turnos',
-    'doctor-directory': 'Directorio consultable de especialistas médicos y perfiles',
-    'patient-tracking': 'Monitoreo y seguimiento clínico de pacientes en tiempo real',
-    'preconsultation-triage': 'Ficha inicial de antecedentes, alergias, medicación y signos vitales',
-    'patient-evolution': 'Historia clínica cronológica por episodios, días, evolución y récipes',
-    'clinical-timeline': 'Línea de tiempo vertical interactiva conectada a la Historia Médica Electrónica real',
-    'interactive-anatomy': 'Atlas anatómico interactivo masculino y femenino con observaciones clínicas',
-    'waiting-room': 'Panel en tiempo real de sala de espera con modo pantalla completa',
-    'patient-dashboard': 'Resumen de citas, exámenes, adherencia, calendario y perfil del paciente',
-    'admin-dashboard': 'Centro de mando operativo para administradores institucionales (sedes, equipo, consultorios, citas y alertas)',
-    'doctor-dashboard': 'Agenda clínica diaria, resultados críticos, firmas pendientes y acceso a telemedicina',
-    'nurse-dashboard': 'Ronda de medicación eMAR, signos vitales NEWS2, cuidados de guardia y entrega SBAR',
-    'assistance-dashboard': 'Admisiones, check-in, disponibilidad de consultorios y logística hospitalaria',
-    'veterinary-dashboard': 'Agenda por especie, hospitalización en boxes, quirófano ASA, laboratorio, vacunación y dosis mg/kg',
-    'dental-dashboard': 'Agenda por sillón, odontograma FDI interactivo, bioseguridad, laboratorio dental y cálculo de carpules',
-    'medical-consultation': 'Registro de consulta actual con signos vitales, CIE-11 e historial comparativo',
-    'general-search': 'Buscador general simple y avanzado de pacientes, exámenes, doctores y citas',
-    'digital-queue': 'Turnero digital clínico para llamado por servicio y pantalla de sala en tiempo real',
-    'home-care': 'Tablero Kanban de atención domiciliaria vía chat, monitoreo NEWS2, diagnósticos CIE-11 y récipes',
-    telemedicine: 'Videoconsulta OpenVidu con panel clínico en tiempo real para historia, récipes, laboratorio y constancias',
-    'new-appointment': 'Asistente paso a paso para agendar una nueva cita por ambulatorio, especialidad, médico y exámenes previos',
-    'nursing-care': 'Panel de cuidados de enfermería, rondas, camas críticas, alertas, medicación e inventario concatenado a guardias',
-    'staff-shifts': 'Gestión de guardias del personal médico, de enfermería y asistencial con relevo SBAR y cobertura',
-    'appointment-organizer': 'Planificación dinámica de agendas médicas, descansos y cupos',
-    'consulting-rooms': 'Catálogo de consultorios físicos y disponibilidad para agendas médicas',
-    'health-centers': 'Gestión de centros de salud (hospitales, clínicas, redes) y sus sucursales hijas',
-    ambulatories: 'Gestión de sucursales, centro de salud padre, Google Maps y fotografía referencial',
-    'medical-records': 'Historia Clínica Electrónica (HCE) con MRN único, episodios, laboratorio y citas a especialistas',
+    'assistance-staff':
+        'Personal asistencial, admisiones, logística, puesto y turnos',
+    'doctor-directory':
+        'Directorio de centros de salud, sucursales y médicos de la red',
+    'patient-tracking':
+        'Monitoreo y seguimiento clínico de pacientes en tiempo real',
+    'preconsultation-triage':
+        'Ficha inicial de antecedentes, alergias, medicación y signos vitales',
+    'patient-evolution':
+        'Historia clínica cronológica por episodios, días, evolución y récipes',
+    'clinical-timeline':
+        'Línea de tiempo vertical interactiva conectada a la Historia Médica Electrónica real',
+    'interactive-anatomy':
+        'Atlas anatómico interactivo masculino y femenino con observaciones clínicas',
+    'waiting-room':
+        'Panel en tiempo real de sala de espera con modo pantalla completa',
+    'patient-dashboard':
+        'Resumen de citas, exámenes, adherencia, calendario y perfil del paciente',
+    'admin-dashboard':
+        'Centro de mando operativo para administradores institucionales (sedes, equipo, consultorios, citas y alertas)',
+    'doctor-dashboard':
+        'Agenda clínica diaria, resultados críticos, firmas pendientes y acceso a telemedicina',
+    'nurse-dashboard':
+        'Ronda de medicación eMAR, signos vitales NEWS2, cuidados de guardia y entrega SBAR',
+    'assistance-dashboard':
+        'Admisiones, check-in, disponibilidad de consultorios y logística hospitalaria',
+    'veterinary-dashboard':
+        'Agenda por especie, hospitalización en boxes, quirófano ASA, laboratorio, vacunación y dosis mg/kg',
+    'dental-dashboard':
+        'Agenda por sillón, odontograma FDI interactivo, bioseguridad, laboratorio dental y cálculo de carpules',
+    'medical-consultation':
+        'Registro de consulta actual con signos vitales, CIE-11 e historial comparativo',
+    'general-search':
+        'Buscador general simple y avanzado de pacientes, exámenes, doctores y citas',
+    'digital-queue':
+        'Turnero digital clínico para llamado por servicio y pantalla de sala en tiempo real',
+    'home-care':
+        'Tablero Kanban de atención domiciliaria vía chat, monitoreo NEWS2, diagnósticos CIE-11 y récipes',
+    telemedicine:
+        'Videoconsulta OpenVidu con panel clínico en tiempo real para historia, récipes, laboratorio y constancias',
+    'new-appointment':
+        'Asistente paso a paso para agendar una nueva cita por ambulatorio, especialidad, médico y exámenes previos',
+    'nursing-care':
+        'Panel de cuidados de enfermería, rondas, camas críticas, alertas, medicación e inventario concatenado a guardias',
+    'staff-shifts':
+        'Gestión de guardias del personal médico, de enfermería y asistencial con relevo SBAR y cobertura',
+    'appointment-organizer':
+        'Planificación dinámica de agendas médicas, descansos y cupos',
+    'consulting-rooms':
+        'Catálogo de consultorios físicos y disponibilidad para agendas médicas',
+    'health-centers':
+        'Gestión de centros de salud (hospitales, clínicas, redes) y sus sucursales hijas',
+    ambulatories:
+        'Gestión de sucursales, centro de salud padre, Google Maps y fotografía referencial',
+    'medical-records':
+        'Historia Clínica Electrónica (HCE) con MRN único, episodios, laboratorio y citas a especialistas',
     icd11: 'Buscador híbrido OMS CIE-11 (Docker local, API Cloud y catálogo offline) integrado a Historias Médicas',
-    'hospital-rooms': 'Control hospitalario de habitaciones por pisos, camas y bioseguridad',
+    'hospital-rooms':
+        'Control hospitalario de habitaciones por pisos, camas y bioseguridad',
 };
 
 const quickModules = computed(() =>
@@ -472,7 +498,7 @@ function actionBadgeClass(action: string): string {
                     </div>
                     <div class="mt-3 flex items-baseline gap-2">
                         <span
-                            class="text-3xl font-semibold tracking-tight tabular-nums text-foreground"
+                            class="text-3xl font-semibold tracking-tight text-foreground tabular-nums"
                         >
                             {{ metrics.totalUsers }}
                         </span>
@@ -493,7 +519,7 @@ function actionBadgeClass(action: string): string {
                     </div>
                     <div class="mt-3 flex items-baseline gap-2">
                         <span
-                            class="text-3xl font-semibold tracking-tight tabular-nums text-foreground"
+                            class="text-3xl font-semibold tracking-tight text-foreground tabular-nums"
                         >
                             {{ metrics.activeUsers }}
                         </span>
@@ -512,7 +538,7 @@ function actionBadgeClass(action: string): string {
                     </div>
                     <div class="mt-3 flex items-baseline gap-2">
                         <span
-                            class="text-3xl font-semibold tracking-tight tabular-nums text-foreground"
+                            class="text-3xl font-semibold tracking-tight text-foreground tabular-nums"
                         >
                             {{ metrics.totalRoles }}
                         </span>
@@ -533,7 +559,7 @@ function actionBadgeClass(action: string): string {
                     </div>
                     <div class="mt-3 flex items-baseline gap-2">
                         <span
-                            class="text-3xl font-semibold tracking-tight tabular-nums text-foreground"
+                            class="text-3xl font-semibold tracking-tight text-foreground tabular-nums"
                         >
                             {{ metrics.totalAuditLogs }}
                         </span>
@@ -704,7 +730,9 @@ function actionBadgeClass(action: string): string {
                     </section>
                 </div>
 
-                <section class="app-surface-card flex flex-col self-start lg:col-span-4">
+                <section
+                    class="app-surface-card flex flex-col self-start lg:col-span-4"
+                >
                     <div class="border-b border-border px-5 py-4">
                         <h2
                             class="text-base font-semibold tracking-tight text-foreground"
@@ -768,7 +796,7 @@ function actionBadgeClass(action: string): string {
                     </div>
                     <div class="mt-3 flex items-baseline gap-2">
                         <span
-                            class="text-3xl font-semibold tracking-tight tabular-nums text-foreground"
+                            class="text-3xl font-semibold tracking-tight text-foreground tabular-nums"
                         >
                             {{ clinicalMetrics.totalPatients }}
                         </span>
@@ -789,7 +817,7 @@ function actionBadgeClass(action: string): string {
                     </div>
                     <div class="mt-3 flex items-baseline gap-2">
                         <span
-                            class="text-3xl font-semibold tracking-tight tabular-nums text-foreground"
+                            class="text-3xl font-semibold tracking-tight text-foreground tabular-nums"
                         >
                             {{ clinicalMetrics.activePatients }}
                         </span>
@@ -808,7 +836,7 @@ function actionBadgeClass(action: string): string {
                     </div>
                     <div class="mt-3 flex items-baseline gap-2">
                         <span
-                            class="text-3xl font-semibold tracking-tight tabular-nums text-foreground"
+                            class="text-3xl font-semibold tracking-tight text-foreground tabular-nums"
                         >
                             {{ clinicalMetrics.profilesWithLocation }}
                         </span>
@@ -829,7 +857,7 @@ function actionBadgeClass(action: string): string {
                     </div>
                     <div class="mt-3 flex items-baseline gap-2">
                         <span
-                            class="text-3xl font-semibold tracking-tight tabular-nums text-foreground"
+                            class="text-3xl font-semibold tracking-tight text-foreground tabular-nums"
                         >
                             {{ clinicalMetrics.activeStates }}
                         </span>
@@ -895,9 +923,7 @@ function actionBadgeClass(action: string): string {
                                     <p
                                         class="truncate text-xs text-muted-foreground"
                                     >
-                                        {{
-                                            patient.location ?? patient.email
-                                        }}
+                                        {{ patient.location ?? patient.email }}
                                     </p>
                                 </div>
                             </div>
@@ -950,7 +976,9 @@ function actionBadgeClass(action: string): string {
                     </div>
                 </section>
 
-                <section class="app-surface-card flex flex-col self-start lg:col-span-4">
+                <section
+                    class="app-surface-card flex flex-col self-start lg:col-span-4"
+                >
                     <div class="border-b border-border px-5 py-4">
                         <h2
                             class="text-base font-semibold tracking-tight text-foreground"
@@ -1000,10 +1028,7 @@ function actionBadgeClass(action: string): string {
                             <span
                                 class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground transition-colors group-hover:bg-primary/10 group-hover:text-primary"
                             >
-                                <component
-                                    :is="shortcut.icon"
-                                    class="size-4"
-                                />
+                                <component :is="shortcut.icon" class="size-4" />
                             </span>
                             <div class="min-w-0 flex-1">
                                 <p
@@ -1061,7 +1086,7 @@ function actionBadgeClass(action: string): string {
                     </div>
                     <div class="mt-3 flex items-baseline gap-2">
                         <span
-                            class="text-3xl font-semibold tracking-tight tabular-nums text-foreground"
+                            class="text-3xl font-semibold tracking-tight text-foreground tabular-nums"
                         >
                             {{ patientSummary.profileCompletion }}%
                         </span>
@@ -1086,7 +1111,11 @@ function actionBadgeClass(action: string): string {
                         <span
                             class="text-3xl font-semibold tracking-tight text-foreground"
                         >
-                            {{ patientSummary.twoFactorEnabled ? '2FA' : 'Estándar' }}
+                            {{
+                                patientSummary.twoFactorEnabled
+                                    ? '2FA'
+                                    : 'Estándar'
+                            }}
                         </span>
                         <span
                             class="text-xs text-muted-foreground tabular-nums"
@@ -1177,10 +1206,10 @@ function actionBadgeClass(action: string): string {
                             </div>
                         </div>
 
-                        <dl
-                            class="grid gap-4 text-sm sm:grid-cols-2"
-                        >
-                            <div class="rounded-lg border border-border/70 p-3.5">
+                        <dl class="grid gap-4 text-sm sm:grid-cols-2">
+                            <div
+                                class="rounded-lg border border-border/70 p-3.5"
+                            >
                                 <dt class="text-xs text-muted-foreground">
                                     Nombre completo
                                 </dt>
@@ -1192,15 +1221,21 @@ function actionBadgeClass(action: string): string {
                                     }}
                                 </dd>
                             </div>
-                            <div class="rounded-lg border border-border/70 p-3.5">
+                            <div
+                                class="rounded-lg border border-border/70 p-3.5"
+                            >
                                 <dt class="text-xs text-muted-foreground">
                                     Correo electrónico
                                 </dt>
-                                <dd class="mt-1 truncate font-medium text-foreground">
+                                <dd
+                                    class="mt-1 truncate font-medium text-foreground"
+                                >
                                     {{ authUser?.email ?? '—' }}
                                 </dd>
                             </div>
-                            <div class="rounded-lg border border-border/70 p-3.5">
+                            <div
+                                class="rounded-lg border border-border/70 p-3.5"
+                            >
                                 <dt class="text-xs text-muted-foreground">
                                     Documento de identidad
                                 </dt>
@@ -1213,7 +1248,9 @@ function actionBadgeClass(action: string): string {
                                     }}
                                 </dd>
                             </div>
-                            <div class="rounded-lg border border-border/70 p-3.5">
+                            <div
+                                class="rounded-lg border border-border/70 p-3.5"
+                            >
                                 <dt class="text-xs text-muted-foreground">
                                     Teléfono móvil
                                 </dt>
@@ -1226,7 +1263,9 @@ function actionBadgeClass(action: string): string {
                                     }}
                                 </dd>
                             </div>
-                            <div class="rounded-lg border border-border/70 p-3.5">
+                            <div
+                                class="rounded-lg border border-border/70 p-3.5"
+                            >
                                 <dt class="text-xs text-muted-foreground">
                                     Fecha de nacimiento
                                 </dt>
@@ -1239,7 +1278,9 @@ function actionBadgeClass(action: string): string {
                                     }}
                                 </dd>
                             </div>
-                            <div class="rounded-lg border border-border/70 p-3.5">
+                            <div
+                                class="rounded-lg border border-border/70 p-3.5"
+                            >
                                 <dt class="text-xs text-muted-foreground">
                                     Dirección registrada
                                 </dt>
@@ -1255,7 +1296,9 @@ function actionBadgeClass(action: string): string {
                     </div>
                 </section>
 
-                <section class="app-surface-card flex flex-col self-start lg:col-span-4">
+                <section
+                    class="app-surface-card flex flex-col self-start lg:col-span-4"
+                >
                     <div class="border-b border-border px-5 py-4">
                         <h2
                             class="text-base font-semibold tracking-tight text-foreground"
@@ -1305,10 +1348,7 @@ function actionBadgeClass(action: string): string {
                             <span
                                 class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground transition-colors group-hover:bg-primary/10 group-hover:text-primary"
                             >
-                                <component
-                                    :is="shortcut.icon"
-                                    class="size-4"
-                                />
+                                <component :is="shortcut.icon" class="size-4" />
                             </span>
                             <div class="min-w-0 flex-1">
                                 <p
