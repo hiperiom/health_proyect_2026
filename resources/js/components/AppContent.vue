@@ -20,7 +20,7 @@ const className = computed(() => props.class);
     </SidebarInset>
     <main
         v-else
-        class="mx-auto flex h-full w-full max-w-7xl flex-1 flex-col gap-4 rounded-xl"
+        class="container-xxl d-flex flex-column flex-grow-1 gap-3 h-100 rounded-3"
         :class="className"
     >
         <slot />

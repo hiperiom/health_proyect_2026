@@ -31,7 +31,7 @@ const transitionKey = computed<string>(() => {
         :key="transitionKey"
         :class="
             fill
-                ? 'page-enter flex min-h-0 flex-1 flex-col'
+                ? 'page-enter d-flex flex-column flex-grow-1 min-h-0'
                 : 'page-enter'
         "
     >

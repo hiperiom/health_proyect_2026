@@ -19,24 +19,24 @@ const slots = useSlots();
     <header
         :class="
             variant === 'small'
-                ? 'space-y-0.5'
+                ? 'd-flex flex-column gap-1'
                 : variant === 'page'
-                  ? 'space-y-1'
-                  : 'mb-8 space-y-1'
+                  ? 'd-flex flex-column gap-1'
+                  : 'd-flex flex-column gap-1 mb-4'
         "
     >
         <div
             v-if="slots['title-aside']"
-            class="flex flex-wrap items-center gap-2"
+            class="d-flex flex-wrap align-items-center gap-2"
         >
             <component
                 :is="as ?? (variant === 'page' ? 'h1' : 'h2')"
                 :class="
                     variant === 'small'
-                        ? 'text-base font-semibold tracking-tight text-foreground'
+                        ? 'clinic-text-title fw-semibold mb-0 text-body'
                         : variant === 'page'
-                          ? 'text-2xl font-semibold tracking-tight text-foreground'
-                          : 'text-xl font-semibold tracking-tight text-foreground'
+                          ? 'clinic-text-page fw-semibold mb-0 text-body'
+                          : 'clinic-text-section fw-semibold mb-0 text-body'
                 "
             >
                 {{ title }}
@@ -48,15 +48,15 @@ const slots = useSlots();
             :is="as ?? (variant === 'page' ? 'h1' : 'h2')"
             :class="
                 variant === 'small'
-                    ? 'text-base font-semibold tracking-tight text-foreground'
+                    ? 'clinic-text-title fw-semibold mb-0 text-body'
                     : variant === 'page'
-                      ? 'text-2xl font-semibold tracking-tight text-foreground'
-                      : 'text-xl font-semibold tracking-tight text-foreground'
+                      ? 'clinic-text-page fw-semibold mb-0 text-body'
+                      : 'clinic-text-section fw-semibold mb-0 text-body'
             "
         >
             {{ title }}
         </component>
-        <p v-if="description" class="text-sm text-muted-foreground">
+        <p v-if="description" class="clinic-text-sm text-body-secondary mb-0">
             {{ description }}
         </p>
     </header>

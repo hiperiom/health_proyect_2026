@@ -21,17 +21,21 @@ const showAvatar = computed(
 </script>
 
 <template>
-    <Avatar class="h-8 w-8 overflow-hidden rounded-lg">
+    <Avatar class="rounded-3">
         <AvatarImage v-if="showAvatar" :src="user.avatar!" :alt="user.name" />
-        <AvatarFallback class="rounded-lg text-black dark:text-white">
+        <AvatarFallback class="rounded-3 text-body-emphasis">
             {{ getInitials(user.name) }}
         </AvatarFallback>
     </Avatar>
 
-    <div class="grid flex-1 text-left text-sm leading-tight">
-        <span class="truncate font-medium">{{ user.name }}</span>
-        <span v-if="showEmail" class="truncate text-xs text-muted-foreground">{{
-            user.email
+    <div class="d-grid flex-grow-1 text-start lh-sm min-w-0">
+        <span class="text-truncate fw-medium clinic-text-sm text-body">{{
+            user.name
         }}</span>
+        <span
+            v-if="showEmail"
+            class="text-truncate text-body-secondary clinic-text-xs"
+            >{{ user.email }}</span
+        >
     </div>
 </template>

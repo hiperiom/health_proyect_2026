@@ -72,19 +72,16 @@ function toggleAppearance(): void {
 
 <template>
     <header class="app-header-bar">
-        <div class="flex min-w-0 items-center gap-2">
-            <SidebarTrigger
-                class="-ml-1"
-                aria-label="Alternar barra lateral"
-            />
-            <Separator orientation="vertical" class="mr-1 h-4" />
+        <div class="d-flex align-items-center gap-2 min-w-0">
+            <SidebarTrigger aria-label="Alternar barra lateral" />
+            <Separator orientation="vertical" class="clinic-header-sep me-1" />
             <Breadcrumbs :breadcrumbs="resolvedBreadcrumbs" />
         </div>
 
-        <div class="flex items-center gap-2">
+        <div class="d-flex align-items-center gap-2">
             <span
                 v-if="activeRoleName"
-                class="hidden items-center rounded-full border border-border/80 bg-card px-2.5 py-0.5 text-xs font-medium text-muted-foreground sm:inline-flex"
+                class="d-none d-sm-inline-flex align-items-center rounded-pill border border-secondary-subtle bg-body-tertiary px-3 py-1 small fw-medium text-body-secondary"
             >
                 {{ activeRoleName }}
             </span>
@@ -93,7 +90,7 @@ function toggleAppearance(): void {
                 type="button"
                 variant="ghost"
                 size="icon"
-                class="size-9 rounded-full"
+                class="rounded-circle"
                 :aria-label="
                     resolvedAppearance === 'dark'
                         ? 'Cambiar a modo claro'
@@ -108,9 +105,16 @@ function toggleAppearance(): void {
             >
                 <Sun
                     v-if="resolvedAppearance === 'dark'"
-                    class="size-4 text-muted-foreground"
+                    :size="16"
+                    class="text-body-secondary"
+                    aria-hidden="true"
                 />
-                <Moon v-else class="size-4 text-muted-foreground" />
+                <Moon
+                    v-else
+                    :size="16"
+                    class="text-body-secondary"
+                    aria-hidden="true"
+                />
             </Button>
         </div>
     </header>

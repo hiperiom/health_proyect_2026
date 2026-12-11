@@ -66,34 +66,40 @@ function switchRole(roleId: number): void {
 </script>
 
 <template>
-    <div class="flex flex-col gap-1 px-1 py-1">
-        <div v-if="hasMultipleRoles" class="flex flex-col gap-1">
+    <div class="d-flex flex-column gap-1 px-1 py-1">
+        <div v-if="hasMultipleRoles" class="d-flex flex-column gap-1">
             <DropdownMenu>
                 <DropdownMenuTrigger as-child>
                     <Button
                         variant="ghost"
-                        class="flex w-full items-center justify-between px-2 py-1.5 text-sm font-medium"
+                        class="d-flex w-100 align-items-center justify-content-between px-2 py-1 small fw-medium"
                     >
-                        <span class="truncate">{{
+                        <span class="text-truncate">{{
                             activeRole?.name ?? 'Seleccionar rol'
                         }}</span>
                         <ChevronsUpDown
-                            class="ml-2 h-4 w-4 shrink-0 opacity-60"
+                            :size="16"
+                            class="ms-2 flex-shrink-0 opacity-75"
+                            aria-hidden="true"
                         />
                     </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent class="w-56" align="start">
+                <DropdownMenuContent style="min-width: 14rem" align="start">
                     <DropdownMenuItem
                         v-for="role in roles"
                         :key="role.id"
-                        :class="{ 'bg-accent': activeRole?.id === role.id }"
+                        :class="{
+                            'bg-body-secondary': activeRole?.id === role.id,
+                        }"
                         @click="switchRole(role.id)"
                     >
                         <Check
-                            class="mr-2 h-4 w-4"
+                            :size="16"
+                            class="me-2"
                             :class="{
                                 'opacity-0': activeRole?.id !== role.id,
                             }"
+                            aria-hidden="true"
                         />
                         <span>{{ role.name }}</span>
                     </DropdownMenuItem>
@@ -103,22 +109,30 @@ function switchRole(roleId: number): void {
 
         <div
             v-else-if="activeRole?.name"
-            class="flex items-center gap-2 px-2 py-1 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden"
+            class="clinic-sidebar-hide-collapsed d-flex align-items-center gap-2 px-2 py-1 small text-body-secondary"
         >
-            <Shield class="size-3.5 shrink-0 text-primary" />
-            <span class="truncate">Rol: {{ activeRole.name }}</span>
+            <Shield
+                :size="14"
+                class="flex-shrink-0 text-primary"
+                aria-hidden="true"
+            />
+            <span class="text-truncate">Rol: {{ activeRole.name }}</span>
         </div>
 
         <!-- Sede / Centro de Salud activo -->
         <Link
             v-if="hasFacilities"
             href="/facility-selection"
-            class="flex items-center gap-2 rounded-md px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground group-data-[collapsible=icon]:hidden"
+            class="clinic-sidebar-hide-collapsed clinic-facility-link"
             title="Cambiar centro de salud o sucursal"
         >
-            <Hospital class="size-3.5 shrink-0 text-primary" />
-            <div class="min-w-0 flex-1">
-                <p class="truncate font-medium text-foreground">
+            <Hospital
+                :size="14"
+                class="flex-shrink-0 text-primary"
+                aria-hidden="true"
+            />
+            <div class="min-w-0 flex-grow-1">
+                <p class="text-truncate fw-medium text-body mb-0">
                     {{
                         activeFacility?.branch?.name ??
                         activeFacility?.healthCenter.name ??
@@ -127,12 +141,16 @@ function switchRole(roleId: number): void {
                 </p>
                 <p
                     v-if="activeFacility?.branch"
-                    class="truncate text-[10px] text-muted-foreground"
+                    class="text-truncate text-body-secondary clinic-text-xs mb-0"
                 >
                     {{ activeFacility.healthCenter.name }}
                 </p>
             </div>
-            <ChevronsUpDown class="size-3.5 shrink-0 opacity-60" />
+            <ChevronsUpDown
+                :size="14"
+                class="flex-shrink-0 opacity-75"
+                aria-hidden="true"
+            />
         </Link>
     </div>
 </template>

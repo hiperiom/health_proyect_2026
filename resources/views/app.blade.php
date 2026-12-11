@@ -1,5 +1,9 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}"  @class(['dark' => ($appearance ?? 'system') == 'dark'])>
+<html
+    lang="{{ str_replace('_', '-', app()->getLocale()) }}"
+    data-bs-theme="{{ ($appearance ?? 'system') === 'dark' ? 'dark' : 'light' }}"
+    @class(['dark' => ($appearance ?? 'system') == 'dark'])
+>
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,22 +16,28 @@
 
                 if (appearance === 'system') {
                     const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+                    const theme = prefersDark ? 'dark' : 'light';
 
-                    if (prefersDark) {
-                        document.documentElement.classList.add('dark');
-                    }
+                    document.documentElement.setAttribute('data-bs-theme', theme);
+                    document.documentElement.classList.toggle('dark', prefersDark);
+                } else {
+                    const isDark = appearance === 'dark';
+
+                    document.documentElement.setAttribute('data-bs-theme', isDark ? 'dark' : 'light');
+                    document.documentElement.classList.toggle('dark', isDark);
                 }
             })();
         </script>
 
-        {{-- Inline style to set the HTML background color based on our theme in app.css --}}
+        {{-- Inline style to set the HTML background color based on our theme --}}
         <style>
             html {
-                background-color: hsl(210 33% 97%);
+                background-color: #f5f7fa;
             }
 
+            html[data-bs-theme="dark"],
             html.dark {
-                background-color: hsl(222 47% 11%);
+                background-color: #0f172a;
             }
         </style>
 
