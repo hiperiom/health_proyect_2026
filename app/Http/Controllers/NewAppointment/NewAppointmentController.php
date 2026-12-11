@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\NewAppointment;
 
 use App\Contracts\AppointmentBookingRegistrationServiceInterface;
+use App\Contracts\RoleRedirectResolverInterface;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\NewAppointment\StoreAppointmentBookingRequest;
 use App\Models\AppointmentBooking;
@@ -18,6 +19,7 @@ class NewAppointmentController extends Controller
 {
     public function __construct(
         protected AppointmentBookingRegistrationServiceInterface $registrationService,
+        protected RoleRedirectResolverInterface $roleRedirect,
     ) {}
 
     public function index(Request $request): Response
@@ -106,6 +108,12 @@ class NewAppointmentController extends Controller
             'message' => "Tu cita {$booking->code} fue agendada exitosamente.",
         ]);
 
-        return to_route('new-appointment.index');
+        return $this->roleRedirect->redirectAfterProcess(
+            user: $user,
+            defaultRoute: 'new-appointment.index',
+            roleOverrides: [
+                'paciente' => 'patient-dashboard.index',
+            ],
+        );
     }
 }

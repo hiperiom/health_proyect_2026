@@ -41,6 +41,15 @@ beforeEach(function () {
         ['slug' => 'doctor'],
         ['name' => 'Doctor', 'color_class' => null, 'text_class' => null, 'icon_svg' => null],
     );
+
+    // The roles administration is reserved to an active superusuario,
+    // so these tests act as one instead of as the doctor being edited.
+    $superRole = Role::query()->updateOrCreate(
+        ['slug' => Role::SUPERUSER_SLUG],
+        ['name' => 'Superusuario', 'color_class' => null, 'text_class' => null, 'icon_svg' => null],
+    );
+    $this->superuser = User::factory()->create(['active_role_id' => $superRole->id]);
+    $this->superuser->roles()->sync([$superRole->id]);
 });
 
 /**
@@ -67,7 +76,7 @@ test('a role can be assigned exactly one permission to a user', function () {
     [$user, $doctor] = attachDoctorToFreshUser();
     $permission = Permission::query()->where('slug', 'users.read')->first();
 
-    $response = $this->actingAs($user)
+    $response = $this->actingAs($this->superuser)
         ->post(route('roles.assignPermissions', $doctor), [
             'permission_ids' => [$permission->id],
         ]);
@@ -89,7 +98,7 @@ test('a role can be assigned multiple permissions to a user in a single request'
         ->pluck('id')
         ->all();
 
-    $response = $this->actingAs($user)
+    $response = $this->actingAs($this->superuser)
         ->post(route('roles.assignPermissions', $doctor), [
             'permission_ids' => $permissionIds,
         ]);
@@ -115,7 +124,7 @@ test('saving an empty array removes all permissions from a user', function () {
 
     expect(DB::table('users_permissions')->where('user_id', $user->id)->count())->toBe(2);
 
-    $response = $this->actingAs($user)
+    $response = $this->actingAs($this->superuser)
         ->post(route('roles.assignPermissions', $doctor), [
             'permission_ids' => [],
         ]);
@@ -130,13 +139,13 @@ test('a later assignment replaces the previous set of permissions', function () 
     $firstSet = Permission::query()->whereIn('slug', ['users.read', 'users.create'])->pluck('id')->all();
     $secondSet = Permission::query()->whereIn('slug', ['roles.read', 'roles.create'])->pluck('id')->all();
 
-    $this->actingAs($user)
+    $this->actingAs($this->superuser)
         ->post(route('roles.assignPermissions', $doctor), ['permission_ids' => $firstSet]);
 
     $firstAssigned = DB::table('users_permissions')->where('user_id', $user->id)->pluck('permission_id')->sort()->values()->all();
     expect($firstAssigned)->toBe(collect($firstSet)->sort()->values()->all());
 
-    $this->actingAs($user)
+    $this->actingAs($this->superuser)
         ->post(route('roles.assignPermissions', $doctor), ['permission_ids' => $secondSet]);
 
     $secondAssigned = DB::table('users_permissions')->where('user_id', $user->id)->pluck('permission_id')->sort()->values()->all();
@@ -148,7 +157,7 @@ test('a later assignment replaces the previous set of permissions', function () 
 test('a permission id that does not exist is rejected with a validation error', function () {
     [$user, $doctor] = attachDoctorToFreshUser();
 
-    $response = $this->actingAs($user)
+    $response = $this->actingAs($this->superuser)
         ->from(route('roles.edit', $doctor))
         ->post(route('roles.assignPermissions', $doctor), [
             'permission_ids' => [999999],
@@ -167,7 +176,7 @@ test('the doctor role can be reopened and its user pre-existing permissions are 
         'updated_at' => now(),
     ]);
 
-    $response = $this->actingAs($user)
+    $response = $this->actingAs($this->superuser)
         ->get(route('roles.edit', $doctor));
 
     $response->assertOk();

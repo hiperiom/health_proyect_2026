@@ -18,6 +18,7 @@ use App\Http\Controllers\FacilitySelectionController;
 use App\Http\Controllers\GeneralSearch\GeneralSearchController;
 use App\Http\Controllers\HealthCenters\HealthCentersController;
 use App\Http\Controllers\HomeCare\HomeCareController;
+use App\Http\Controllers\HomeCare\HomeCareConversationController;
 use App\Http\Controllers\HospitalRooms\HospitalRoomsController;
 use App\Http\Controllers\Icd11\Icd11Controller;
 use App\Http\Controllers\InteractiveAnatomy\InteractiveAnatomyController;
@@ -243,6 +244,9 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleA
     ->prefix('patient-dashboard')
     ->name('patient-dashboard.')
     ->group(function () {
+        Route::get('/home-care', [HomeCareConversationController::class, 'patientIndex'])->name('home-care.index');
+        Route::get('/home-care/{conversation}', [HomeCareConversationController::class, 'showForPatient'])->name('home-care.show');
+        Route::post('/home-care/{conversation}/messages', [HomeCareConversationController::class, 'storePatientMessage'])->name('home-care.messages.store');
         Route::get('/', [PatientDashboardController::class, 'index'])->name('index');
     });
 
@@ -313,6 +317,8 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleA
     ->prefix('home-care')
     ->name('home-care.')
     ->group(function () {
+        Route::get('/conversations/{conversation}', [HomeCareConversationController::class, 'showForDoctor'])->name('conversations.show');
+        Route::post('/conversations/{conversation}/messages', [HomeCareConversationController::class, 'storeDoctorMessage'])->name('conversations.messages.store');
         Route::get('/', [HomeCareController::class, 'index'])->name('index');
     });
 
@@ -471,7 +477,7 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleA
         Route::delete('/{item}', [HospitalRoomsController::class, 'destroy'])->name('destroy');
     });
 
-Route::middleware(['auth', 'verified'])->group(function () {
+Route::middleware(['auth', 'verified', EnsureModuleAccess::class])->group(function () {
     Route::get('states', [StatesController::class, 'index'])->name('states.index');
     Route::post('states', [StatesController::class, 'store'])->name('states.store');
     Route::get('states/{item}/edit', [StatesController::class, 'edit'])->name('states.edit');
@@ -480,7 +486,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::delete('states/{item}', [StatesController::class, 'destroy'])->name('states.destroy');
 });
 
-Route::middleware(['auth', 'verified'])->group(function () {
+Route::middleware(['auth', 'verified', EnsureModuleAccess::class])->group(function () {
     Route::get('municipalities', [MunicipalitiesController::class, 'index'])->name('municipalities.index');
     Route::post('municipalities', [MunicipalitiesController::class, 'store'])->name('municipalities.store');
     Route::get('municipalities/{item}/edit', [MunicipalitiesController::class, 'edit'])->name('municipalities.edit');
@@ -489,7 +495,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::delete('municipalities/{item}', [MunicipalitiesController::class, 'destroy'])->name('municipalities.destroy');
 });
 
-Route::middleware(['auth', 'verified', EnsureRoleSelection::class])->group(function () {
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])->group(function () {
     foreach (PlaceholderModuleController::MODULES as $slug => $meta) {
         Route::get('/'.$slug, PlaceholderModuleController::class)
             ->defaults('placeholderSlug', $slug)

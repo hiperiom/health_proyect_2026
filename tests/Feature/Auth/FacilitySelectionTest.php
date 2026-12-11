@@ -2,6 +2,7 @@
 
 use App\Models\Ambulatory;
 use App\Models\HealthCenter;
+use App\Models\Module;
 use App\Models\Role;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -45,6 +46,11 @@ it('allows entering a standalone health center without branches and requires a m
     $this->get('/facility-selection')->assertRedirect('/login');
 
     $adminRole = Role::query()->firstOrCreate(['slug' => 'administrador'], ['name' => 'Administrador']);
+    $adminDashboardModule = Module::query()->firstOrCreate(
+        ['name' => 'admin-dashboard'],
+        ['display_name' => 'Dashboard Administrador']
+    );
+    $adminRole->modules()->syncWithoutDetaching([$adminDashboardModule->id]);
     $user = User::factory()->create([
         'email_verified_at' => now(),
         'active_role_id' => $adminRole->id,
@@ -117,4 +123,27 @@ it('allows entering a standalone health center without branches and requires a m
             ->where('auth.activeFacility.healthCenter.id', $multiBranchCenter->id)
             ->where('auth.activeFacility.branch.id', $branchA->id)
         );
+});
+
+it('skips facility selection for the patient role and redirects straight to patient-dashboard', function (): void {
+    HealthCenter::factory()->create(['name' => 'Hospital Metropolitano', 'is_active' => true]);
+
+    $patientRole = Role::query()->firstOrCreate(['slug' => 'paciente'], ['name' => 'Paciente']);
+    $doctorRole = Role::query()->firstOrCreate(['slug' => 'doctor'], ['name' => 'Doctor']);
+
+    $user = User::factory()->create([
+        'email_verified_at' => now(),
+        'active_role_id' => null,
+    ]);
+    $user->roles()->sync([$patientRole->id, $doctorRole->id]);
+
+    // Selecting patient role redirects directly to patient-dashboard, skipping facility-selection
+    $this->actingAs($user)
+        ->post('/role-selection', ['role_id' => $patientRole->id])
+        ->assertRedirect(route('patient-dashboard.index'));
+
+    // Direct visit to /facility-selection as patient redirects straight to patient-dashboard
+    $this->actingAs($user->fresh())
+        ->get('/facility-selection')
+        ->assertRedirect(route('patient-dashboard.index'));
 });

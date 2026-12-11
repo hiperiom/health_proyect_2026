@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useSlots } from 'vue';
+
 type Props = {
     title: string;
     description?: string;
@@ -9,6 +11,8 @@ type Props = {
 withDefaults(defineProps<Props>(), {
     variant: 'default',
 });
+
+const slots = useSlots();
 </script>
 
 <template>
@@ -21,7 +25,26 @@ withDefaults(defineProps<Props>(), {
                   : 'mb-8 space-y-1'
         "
     >
+        <div
+            v-if="slots['title-aside']"
+            class="flex flex-wrap items-center gap-2"
+        >
+            <component
+                :is="as ?? (variant === 'page' ? 'h1' : 'h2')"
+                :class="
+                    variant === 'small'
+                        ? 'text-base font-semibold tracking-tight text-foreground'
+                        : variant === 'page'
+                          ? 'text-2xl font-semibold tracking-tight text-foreground'
+                          : 'text-xl font-semibold tracking-tight text-foreground'
+                "
+            >
+                {{ title }}
+            </component>
+            <slot name="title-aside" />
+        </div>
         <component
+            v-else
             :is="as ?? (variant === 'page' ? 'h1' : 'h2')"
             :class="
                 variant === 'small'

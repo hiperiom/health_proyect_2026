@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Module;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -124,6 +125,12 @@ test('users with multiple roles and an active role can access dashboard', functi
     ]);
     $user->roles()->attach([$doctorRole->id, $pacienteRole->id]);
     $user->update(['active_role_id' => $doctorRole->id]);
+
+    $doctorDashboardModule = Module::query()->firstOrCreate(
+        ['name' => 'doctor-dashboard'],
+        ['display_name' => 'Dashboard Doctores']
+    );
+    $doctorRole->modules()->syncWithoutDetaching([$doctorDashboardModule->id]);
 
     $response = $this->actingAs($user)->get(route('dashboard'));
 

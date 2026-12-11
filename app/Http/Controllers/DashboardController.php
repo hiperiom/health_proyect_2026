@@ -8,6 +8,7 @@ use App\Models\Module;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\UsersProfile;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -32,12 +33,53 @@ class DashboardController extends Controller
         'asistencial',
     ];
 
-    public function __invoke(Request $request): Response
+    /**
+     * Dashboard modules that unlock the executive summary (/dashboard)
+     * for the roles they are assigned to. An active superusuario
+     * bypasses this list. The `patient-dashboard` module is excluded:
+     * patients are redirected to their own dashboard instead.
+     *
+     * @var list<string>
+     */
+    private const DASHBOARD_MODULE_SLUGS = [
+        'admin-dashboard',
+        'doctor-dashboard',
+        'nurse-dashboard',
+        'assistance-dashboard',
+        'veterinary-dashboard',
+        'dental-dashboard',
+    ];
+
+    public function __invoke(Request $request): Response|RedirectResponse
     {
         /** @var User $user */
         $user = $request->user();
         $activeRole = $user->activeRole ?? $user->primaryRole();
         $roleSlug = $activeRole?->slug ?? 'paciente';
+
+        // Hard rule: the patient role's home is the patient dashboard
+        // module; the generic dashboard is never rendered for it.
+        if ($activeRole !== null && $roleSlug === 'paciente') {
+            return redirect()->route('patient-dashboard.index');
+        }
+
+        // The executive summary is governed by the roles module: only
+        // roles with an assigned dashboard module (or an active
+        // superusuario) may open it. Everyone else is sent to the
+        // first module they can actually access.
+        if ($roleSlug !== Role::SUPERUSER_SLUG) {
+            $accessibleModules = $activeRole?->modules()->pluck('name')->all() ?? [];
+
+            if (array_intersect($accessibleModules, self::DASHBOARD_MODULE_SLUGS) === []) {
+                $firstModule = $accessibleModules[0] ?? null;
+
+                if ($firstModule !== null) {
+                    return redirect('/'.$firstModule);
+                }
+
+                abort(403, 'No tienes acceso a este módulo.');
+            }
+        }
 
         $dashboardMode = $this->resolveDashboardMode($roleSlug);
 

@@ -55,7 +55,7 @@ it('forbids users whose active role lacks doctor-directory module access', funct
         ->assertForbidden();
 });
 
-it('allows a read-only patient role to browse the center directory but not admin doctors', function (): void {
+it('locks the patient role out of the center directory even when the module is assigned', function (): void {
     $module = Module::query()->firstOrCreate(
         ['name' => 'doctor-directory'],
         ['display_name' => 'Dashboard Directorio Red de Salud', 'type' => ModuleType::Directory->value]
@@ -87,14 +87,11 @@ it('allows a read-only patient role to browse the center directory but not admin
     $patient->roles()->sync([$patientRole->id]);
     HealthCenter::factory()->create(['name' => 'Centro de Salud Norte']);
 
+    // Hard lock: even with the doctor-directory module and permission
+    // assigned, the patient role only ever accesses its own dashboard.
     $this->actingAs($patient)
         ->get('/doctor-directory')
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
-            ->component('doctor_directory/Index')
-            ->where('directoryLevel', 'centers')
-            ->has('healthCenters')
-        );
+        ->assertForbidden();
 
     $this->actingAs($patient)
         ->get('/doctors')

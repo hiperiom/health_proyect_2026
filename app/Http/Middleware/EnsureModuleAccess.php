@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Http\Controllers\PlaceholderModuleController;
 use App\Models\Module;
 use App\Models\Role;
 use Closure;
@@ -19,6 +20,16 @@ use Symfony\Component\HttpFoundation\Response;
  * switched to it. This prevents a "superusuario + paciente" user
  * from accessing admin routes while acting as paciente.
  *
+ * Hard rules (enforced in code, regardless of module assignments):
+ *  - Placeholder (unimplemented) modules are only visible to an
+ *    active superusuario.
+ *  - The system administration modules (`roles`, `permissions`,
+ *    `modules`) are only accessible while active as superusuario.
+ *    Assigning them to another role does not grant access.
+ *  - All other modules (including those for `paciente`) are governed
+ *    strictly by the active role's assignments in `roles_modules`
+ *    (managed exclusively by superusuario in `/roles`).
+ *
  * Usage in routes/web.php:
  *   Route::middleware(['auth', EnsureModuleAccess::class])
  *       ->prefix('users')->name('users.')->group(...)
@@ -27,10 +38,18 @@ use Symfony\Component\HttpFoundation\Response;
  * normalises it (replacing `_` with `-` and lower-casing), and looks
  * it up in the `modules` table. If the route prefix does not match
  * any registered module (e.g. `/settings`, `/dashboard`), the request
- * is allowed through.
+ * is allowed through — unless one of the hard rules above applies.
  */
 class EnsureModuleAccess
 {
+    /**
+     * Modules reserved to users acting as superusuario. Assigning them
+     * to any other role through the roles module does not grant access.
+     *
+     * @var list<string>
+     */
+    private const SUPERUSER_ONLY_MODULES = ['roles', 'permissions', 'modules'];
+
     public function handle(Request $request, Closure $next): Response
     {
         $user = $request->user();
@@ -40,14 +59,37 @@ class EnsureModuleAccess
         }
 
         $activeRole = $user->activeRole ?? $user->primaryRole();
-
-        if ($activeRole?->slug === Role::SUPERUSER_SLUG) {
-            return $next($request);
-        }
+        $isSuperuser = $activeRole?->slug === Role::SUPERUSER_SLUG;
 
         $urlSegment = strtolower((string) $request->segment(1));
 
         if ($urlSegment === '') {
+            return $next($request);
+        }
+
+        $normalizedSegment = str_replace('_', '-', $urlSegment);
+
+        // Placeholder (unimplemented) modules are superusuario-only:
+        // they are not registered as assignable modules.
+        if (isset(PlaceholderModuleController::MODULES[$normalizedSegment])) {
+            if ($isSuperuser) {
+                return $next($request);
+            }
+
+            abort(403, 'No tienes acceso a este módulo.');
+        }
+
+        // System administration modules are superusuario-only,
+        // regardless of any module assignment made in the roles module.
+        if (in_array($normalizedSegment, self::SUPERUSER_ONLY_MODULES, true)) {
+            if ($isSuperuser) {
+                return $next($request);
+            }
+
+            abort(403, 'No tienes acceso a este módulo.');
+        }
+
+        if ($isSuperuser) {
             return $next($request);
         }
 
@@ -58,7 +100,7 @@ class EnsureModuleAccess
         // `/dashboard`, `/login`).
         $candidates = array_unique(array_filter([
             $urlSegment,
-            str_replace('_', '-', $urlSegment),
+            $normalizedSegment,
         ]));
 
         $matchedModuleName = null;

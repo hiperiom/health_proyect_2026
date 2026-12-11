@@ -112,6 +112,35 @@ export type HomeCareEpisode = {
     medicalHistory: HomeCareHistoryRecord[];
 };
 
+export type HomeCareConversationSummary = {
+    id: number;
+    patientName: string;
+    doctorName: string;
+    activatedAt: string | null;
+    latestMessage: {
+        body: string;
+        senderName: string;
+        createdAt: string | null;
+    } | null;
+};
+
+export type HomeCareConversationMessage = {
+    id: number;
+    senderUserId: number;
+    senderName: string;
+    body: string;
+    createdAt: string | null;
+};
+
+export type HomeCareConversationDetails = {
+    id: number;
+    status: 'active' | 'closed';
+    activatedAt: string | null;
+    patientName: string;
+    doctorName: string;
+    messages: HomeCareConversationMessage[];
+};
+
 export type HomeCareStageMeta = {
     key: HomeCareStage;
     title: string;

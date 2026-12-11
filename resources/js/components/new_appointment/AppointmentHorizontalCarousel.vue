@@ -16,6 +16,7 @@ const isDragging = ref(false);
 let dragStartX = 0;
 let dragStartScrollLeft = 0;
 let resizeObserver: ResizeObserver | null = null;
+let mutationObserver: MutationObserver | null = null;
 
 function updateScrollMetrics(): void {
     const el = scrollContainerRef.value;
@@ -100,10 +101,18 @@ onMounted(() => {
         });
         resizeObserver.observe(scrollContainerRef.value);
     }
+
+    if (scrollContainerRef.value && typeof MutationObserver !== 'undefined') {
+        mutationObserver = new MutationObserver(() => {
+            updateScrollMetrics();
+        });
+        mutationObserver.observe(scrollContainerRef.value, { childList: true });
+    }
 });
 
 onBeforeUnmount(() => {
     resizeObserver?.disconnect();
+    mutationObserver?.disconnect();
 });
 </script>
 

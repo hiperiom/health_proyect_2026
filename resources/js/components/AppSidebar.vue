@@ -94,6 +94,7 @@ type Auth = {
     } | null;
     hasMultipleRoles: boolean;
     isSuperuser: boolean;
+    homeUrl?: string;
     accessibleModules: string[];
     moduleDisplayNames: Record<string, string>;
 };
@@ -110,7 +111,6 @@ type SidebarEntryDefinition =
 type SidebarSectionDefinition = {
     title: string;
     icon: Component;
-    alwaysShow?: boolean;
     entries: SidebarEntryDefinition[];
 };
 
@@ -121,6 +121,39 @@ const dashboardUrl = computed(() => dashboard().url);
 const accessibleModules = computed<string[]>(
     () => page.props.auth.accessibleModules ?? [],
 );
+
+const isSuperuser = computed(() => page.props.auth.isSuperuser ?? false);
+
+const activeRoleSlug = computed(
+    () =>
+        page.props.auth.activeRole?.slug ??
+        page.props.auth.user?.role ??
+        null,
+);
+
+const isPatientRole = computed(
+    () => !isSuperuser.value && activeRoleSlug.value === 'paciente',
+);
+
+const homeUrl = computed(
+    () =>
+        page.props.auth.homeUrl ??
+        (isPatientRole.value ? '/patient-dashboard' : dashboardUrl.value),
+);
+
+/**
+ * Dashboard modules that unlock the "Resumen Ejecutivo" entry for the
+ * roles they are assigned to. The patient dashboard is excluded:
+ * patients only ever see their own dashboard module.
+ */
+const DASHBOARD_MODULES = [
+    'admin-dashboard',
+    'doctor-dashboard',
+    'nurse-dashboard',
+    'assistance-dashboard',
+    'veterinary-dashboard',
+    'dental-dashboard',
+];
 
 const moduleDisplayNames = computed<Record<string, string>>(
     () => page.props.auth.moduleDisplayNames ?? {},
@@ -136,6 +169,7 @@ const fallbackModuleTitle = (moduleName: string): string =>
 
 const moduleTitle = (moduleName: string): string => {
     const dbTitle = moduleDisplayNames.value[moduleName];
+
     if (dbTitle && dbTitle !== '') {
         return dbTitle;
     }
@@ -603,7 +637,6 @@ const MENU_SECTIONS: SidebarSectionDefinition[] = [
     {
         title: 'EXPERIMENTALES',
         icon: Beaker,
-        alwaysShow: true,
         entries: [
             { kind: 'module', module: 'interactive-anatomy' },
             { kind: 'module', module: 'patient-evolution' },
@@ -617,24 +650,43 @@ const mainNavItems = computed<NavItem[]>(() => {
     const items: NavItem[] = [];
 
     for (const section of MENU_SECTIONS) {
+        if (section.title === 'EXPERIMENTALES' && !isSuperuser.value) {
+            continue;
+        }
+
         const children: NavItem[] = [];
 
         for (const entry of section.entries) {
             if (entry.kind === 'dashboard-home') {
-                children.push({
-                    title: entry.title,
-                    href: dashboardUrl.value,
-                    icon: entry.icon,
-                });
+                // The executive summary is governed by the roles module:
+                // it only appears when the active role has a dashboard
+                // module assigned (or is an active superusuario).
+                if (
+                    isSuperuser.value ||
+                    DASHBOARD_MODULES.some((module) => visibleSet.has(module))
+                ) {
+                    children.push({
+                        title: entry.title,
+                        href: dashboardUrl.value,
+                        icon: entry.icon,
+                    });
+                }
+
                 continue;
             }
 
             if (entry.kind === 'stub') {
-                children.push({
-                    title: entry.title,
-                    href: `/${entry.slug}`,
-                    icon: entry.icon,
-                });
+                // Unimplemented placeholders are only visible to an
+                // active superusuario; their routes are protected
+                // server-side by EnsureModuleAccess as well.
+                if (isSuperuser.value) {
+                    children.push({
+                        title: entry.title,
+                        href: `/${entry.slug}`,
+                        icon: entry.icon,
+                    });
+                }
+
                 continue;
             }
 
@@ -643,6 +695,13 @@ const mainNavItems = computed<NavItem[]>(() => {
             }
 
             assignedModules.add(entry.module);
+
+            // For patients, "Nueva Cita" is launched from the "Agendar cita"
+            // button inside Dashboard Pacientes so the sidebar stays minimal.
+            if (isPatientRole.value && entry.module === 'new-appointment') {
+                continue;
+            }
+
             children.push({
                 title: moduleTitle(entry.module),
                 href: `/${entry.module}`,
@@ -650,7 +709,16 @@ const mainNavItems = computed<NavItem[]>(() => {
             });
         }
 
-        if (children.length === 0 && !section.alwaysShow) {
+        if (children.length === 0) {
+            continue;
+        }
+
+        if (
+            isPatientRole.value &&
+            section.title === 'Dashboard' &&
+            children.length === 1
+        ) {
+            items.push(children[0]);
             continue;
         }
 
@@ -663,6 +731,7 @@ const mainNavItems = computed<NavItem[]>(() => {
 
     // Respaldo: cualquier módulo futuro no mapeado aún se inserta antes de EXPERIMENTALES.
     const unmappedItems: NavItem[] = [];
+
     for (const moduleName of visibleModules.value) {
         if (assignedModules.has(moduleName)) {
             continue;
@@ -679,6 +748,7 @@ const mainNavItems = computed<NavItem[]>(() => {
         const experimentalIndex = items.findIndex(
             (item) => item.title === 'EXPERIMENTALES',
         );
+
         if (experimentalIndex >= 0) {
             items.splice(experimentalIndex, 0, ...unmappedItems);
         } else {
@@ -698,7 +768,7 @@ const footerNavItems: NavItem[] = [];
             <SidebarMenu>
                 <SidebarMenuItem>
                     <SidebarMenuButton size="lg" as-child>
-                        <Link :href="dashboardUrl">
+                        <Link :href="homeUrl">
                             <AppLogo />
                         </Link>
                     </SidebarMenuButton>

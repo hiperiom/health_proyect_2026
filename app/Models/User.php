@@ -291,6 +291,15 @@ class User extends Authenticatable implements PasskeyUser
 
         $combined = array_values(array_unique(array_merge($directSlugs, $rolePermissionSlugs)));
 
+        // Hard rule: system governance permissions (`roles.*`, `permissions.*`,
+        // `modules.*`) are strictly reserved to an active superusuario.
+        $combined = array_values(array_filter(
+            $combined,
+            static fn (string $slug): bool => ! str_starts_with($slug, 'roles.')
+                && ! str_starts_with($slug, 'permissions.')
+                && ! str_starts_with($slug, 'modules.'),
+        ));
+
         sort($combined);
 
         return $combined;

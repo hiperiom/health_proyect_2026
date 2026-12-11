@@ -34,6 +34,7 @@ use Illuminate\Support\Facades\Storage;
  * @property-read User|null $createdBy
  * @property-read Collection<int, MedicalSpecialty> $specialties
  * @property-read Collection<int, DoctorTitle> $titles
+ * @property-read Collection<int, HomeCareConversation> $homeCareConversations
  */
 #[Fillable([
     'user_id',
@@ -105,6 +106,14 @@ class Doctor extends Model
     public function appointmentSchedules(): HasMany
     {
         return $this->hasMany(AppointmentSchedule::class);
+    }
+
+    /**
+     * @return HasMany<HomeCareConversation, $this>
+     */
+    public function homeCareConversations(): HasMany
+    {
+        return $this->hasMany(HomeCareConversation::class);
     }
 
     /**

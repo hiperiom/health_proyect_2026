@@ -11,6 +11,13 @@ export function initializeFlashToast(): void {
             return;
         }
 
+        if (data.title) {
+            toast[data.type](data.title, {
+                description: data.message,
+            });
+            return;
+        }
+
         toast[data.type](data.message);
     });
 }

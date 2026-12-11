@@ -296,7 +296,7 @@ it('renders cascading health-center catalog without recentBookings and enforces 
 it('filters doctor availability excluding holidays, booked hours, breaks, private slots, and full days', function (): void {
     $chain = createAppointmentPlanningChain();
 
-    $patientRole = createRoleWithNewAppointmentPermissions('paciente', 'Paciente', ['new-appointment.read', 'new-appointment.create']);
+    $patientRole = createRoleWithNewAppointmentPermissions('asistencial', 'Personal Asistencial', ['new-appointment.read', 'new-appointment.create']);
     $patient = User::factory()->create(['active_role_id' => $patientRole->id]);
     $patient->roles()->sync([$patientRole->id]);
 
@@ -320,7 +320,7 @@ it('validates the full cascading chain, books an available slot, and prevents do
 
     $otherCenter = HealthCenter::factory()->create(['name' => 'Otro Centro', 'is_active' => true]);
 
-    $patientRole = createRoleWithNewAppointmentPermissions('paciente', 'Paciente', ['new-appointment.read', 'new-appointment.create']);
+    $patientRole = createRoleWithNewAppointmentPermissions('asistencial', 'Personal Asistencial', ['new-appointment.read', 'new-appointment.create']);
     $patient = User::factory()->create(['active_role_id' => $patientRole->id]);
     $patient->roles()->sync([$patientRole->id]);
 
@@ -391,4 +391,59 @@ it('validates the full cascading chain, books an available slot, and prevents do
             'consultation_reason' => 'Intento duplicado',
         ])
         ->assertSessionHasErrors(['appointment_time']);
+});
+
+it('redirects users acting as paciente back to patient-dashboard after creating an appointment', function (): void {
+    $chain = createAppointmentPlanningChain();
+
+    $patientRole = Role::query()->where('slug', 'paciente')->firstOrFail();
+
+    // 1. Standard patient user
+    $patient = User::factory()->create(['active_role_id' => $patientRole->id]);
+    $patient->roles()->sync([$patientRole->id]);
+
+    $this->actingAs($patient)
+        ->post('/new-appointment', [
+            'health_center_id' => $chain['center']->id,
+            'ambulatory_id' => $chain['branch']->id,
+            'medical_specialty_id' => $chain['specialty']->id,
+            'doctor_id' => $chain['doctor']->id,
+            'appointment_slot_id' => $chain['openSlot']->id,
+            'appointment_date' => $chain['openDate'],
+            'appointment_time' => '09:00',
+            'consultation_reason' => 'Control de presión arterial',
+        ])
+        ->assertRedirect(route('patient-dashboard.index'));
+
+    // 2. Superuser currently acting as paciente must also follow active role redirection
+    $extraSlot = AppointmentSlot::query()->create([
+        'appointment_schedule_id' => $chain['schedule']->id,
+        'medical_specialty_id' => $chain['specialty']->id,
+        'doctor_id' => $chain['doctor']->id,
+        'consulting_room' => 'Consultorio 204',
+        'slot_date' => $chain['openDate'],
+        'start_time' => '10:30',
+        'end_time' => '11:00',
+        'slot_type' => SlotType::Attention,
+        'visibility' => SlotVisibility::Public,
+        'capacity' => 1,
+        'status' => SlotStatus::Available,
+    ]);
+
+    $superuserActingAsPatient = User::factory()->superusuario()->create([
+        'active_role_id' => $patientRole->id,
+    ]);
+
+    $this->actingAs($superuserActingAsPatient)
+        ->post('/new-appointment', [
+            'health_center_id' => $chain['center']->id,
+            'ambulatory_id' => $chain['branch']->id,
+            'medical_specialty_id' => $chain['specialty']->id,
+            'doctor_id' => $chain['doctor']->id,
+            'appointment_slot_id' => $extraSlot->id,
+            'appointment_date' => $chain['openDate'],
+            'appointment_time' => '10:30',
+            'consultation_reason' => 'Chequeo preventivo anual',
+        ])
+        ->assertRedirect(route('patient-dashboard.index'));
 });

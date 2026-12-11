@@ -13,6 +13,7 @@ import { computed, onBeforeUnmount, ref } from 'vue';
 import Heading from '@/components/Heading.vue';
 import EpisodeWorkspaceSheet from '@/components/home_care/EpisodeWorkspaceSheet.vue';
 import HomeCareCard from '@/components/home_care/HomeCareCard.vue';
+import HomeCareConversationCard from '@/components/home_care/HomeCareConversationCard.vue';
 import NewHomeCareEpisodeDialog from '@/components/home_care/NewHomeCareEpisodeDialog.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -32,6 +33,7 @@ import { dashboard } from '@/routes';
 import { index as homeCareIndexRoute } from '@/routes/home-care';
 import type {
     HomeCareAcuity,
+    HomeCareConversationSummary,
     HomeCareDiagnosis,
     HomeCareEpisode,
     HomeCareMessageTag,
@@ -59,11 +61,15 @@ type AuthPageProps = {
             name?: string | null;
         } | null;
     };
+    activeConversations?: HomeCareConversationSummary[];
 };
 
 const page = usePage<AuthPageProps>();
 const clinicianName = computed(
     () => page.props.auth?.user?.name || 'Dr. Alejandro Vargas',
+);
+const activeConversations = computed(
+    () => page.props.activeConversations ?? [],
 );
 
 const episodes = ref<HomeCareEpisode[]>(
@@ -600,6 +606,40 @@ function handleCreateEpisode(payload: {
                 <span>Nuevo episodio</span>
             </Button>
         </div>
+
+        <section
+            aria-label="Chats domiciliarios activos"
+            class="space-y-3"
+        >
+            <div class="flex items-center justify-between gap-3">
+                <h2 class="text-sm font-semibold text-foreground">
+                    Chats domiciliarios activos
+                </h2>
+                <span
+                    class="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold tabular-nums text-muted-foreground"
+                >
+                    {{ activeConversations.length }}
+                </span>
+            </div>
+
+            <div
+                v-if="activeConversations.length > 0"
+                class="grid grid-cols-1 gap-3 xl:grid-cols-2"
+            >
+                <HomeCareConversationCard
+                    v-for="conversation in activeConversations"
+                    :key="conversation.id"
+                    :conversation="conversation"
+                    viewer-role="doctor"
+                />
+            </div>
+            <p
+                v-else
+                class="rounded-lg border border-dashed border-border bg-card/40 px-4 py-6 text-center text-sm text-muted-foreground"
+            >
+                No hay chats activados asignados a tu perfil médico.
+            </p>
+        </section>
 
         <!-- Franja compacta de pulso clínico (bordes limpios 2x2 móvil y 4 cols desktop) -->
         <section

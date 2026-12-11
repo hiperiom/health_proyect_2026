@@ -23,14 +23,17 @@ use App\Contracts\NurseServiceInterface;
 use App\Contracts\NursingCareServiceInterface;
 use App\Contracts\OpenViduServiceInterface;
 use App\Contracts\ParishServiceInterface;
+use App\Contracts\RoleRedirectResolverInterface;
 use App\Contracts\StaffShiftServiceInterface;
 use App\Contracts\TelemedicineServiceInterface;
 use App\Models\AppointmentBooking;
+use App\Models\HomeCareConversation;
 use App\Models\NursingCareRecord;
 use App\Models\StaffShift;
 use App\Models\TelemedicineSession;
 use App\Models\User;
 use App\Policies\AppointmentBookingPolicy;
+use App\Policies\HomeCareConversationPolicy;
 use App\Policies\NursingCarePolicy;
 use App\Policies\StaffShiftPolicy;
 use App\Policies\TelemedicineSessionPolicy;
@@ -48,6 +51,7 @@ use App\Services\HospitalRoom\HospitalRoomService;
 use App\Services\Icd11\Icd11SearchService;
 use App\Services\MedicalRecord\MedicalRecordService;
 use App\Services\MedicalSpecialty\MedicalSpecialtyService;
+use App\Services\Navigation\RoleRedirectResolver;
 use App\Services\NewAppointment\AppointmentBookingRegistrationService;
 use App\Services\Nurse\NurseService;
 use App\Services\NursingCare\NursingCareService;
@@ -71,6 +75,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(GeoCatalogCacheInterface::class, GeoCatalogCache::class);
+        $this->app->singleton(RoleRedirectResolverInterface::class, RoleRedirectResolver::class);
         $this->app->bind(AdminDashboardQueryServiceInterface::class, AdminDashboardQueryService::class);
         $this->app->bind(AmbulatoryServiceInterface::class, AmbulatoryService::class);
         $this->app->bind(AppointmentBookingRegistrationServiceInterface::class, AppointmentBookingRegistrationService::class);
@@ -125,6 +130,7 @@ class AppServiceProvider extends ServiceProvider
             || in_array('medical-records.create', $user->permissionSlugs(), true)
             || in_array('medical-records.update', $user->permissionSlugs(), true));
         Gate::policy(AppointmentBooking::class, AppointmentBookingPolicy::class);
+        Gate::policy(HomeCareConversation::class, HomeCareConversationPolicy::class);
         Gate::policy(NursingCareRecord::class, NursingCarePolicy::class);
         Gate::policy(StaffShift::class, StaffShiftPolicy::class);
         Gate::policy(TelemedicineSession::class, TelemedicineSessionPolicy::class);

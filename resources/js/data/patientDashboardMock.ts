@@ -63,8 +63,8 @@ export const PATIENT_QUICK_ACTIONS: PatientQuickAction[] = [
     {
         id: 'consult-doctor',
         icon: 'message',
-        label: 'Consultar médico',
-        description: 'Envía una duda rápida a tu médico tratante',
+        label: 'Atención Domiciliaria',
+        description: 'Abre tus conversaciones domiciliarias activas con el médico',
     },
     {
         id: 'my-medications',

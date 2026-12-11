@@ -91,11 +91,12 @@ it('registers telemedicine module and enforces strict participant and clinical p
         ->postJson("/telemedicine/{$session->id}/token")
         ->assertForbidden();
 
-    // Assigned patient CAN join and obtain token, but CANNOT mutate clinical notes or end call
+    // Hard lock: the patient role only ever accesses its own dashboard,
+    // so even the assigned patient is blocked from the standalone
+    // telemedicine routes (token, notes and end all stay forbidden).
     $this->actingAs($assignedPatient)
         ->postJson("/telemedicine/{$session->id}/token")
-        ->assertOk()
-        ->assertJsonPath('participant_role', 'patient');
+        ->assertForbidden();
 
     $this->actingAs($assignedPatient)
         ->patchJson("/telemedicine/{$session->id}/notes", [

@@ -25,6 +25,11 @@ import { computed, onBeforeUnmount, reactive, ref } from 'vue';
 import Heading from '@/components/Heading.vue';
 import PatientCalendarCard from '@/components/patient_dashboard/PatientCalendarCard.vue';
 import {
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
+import {
     PATIENT_CALENDAR_EVENT_DAYS,
     PATIENT_DASHBOARD_STATS,
     PATIENT_DASHBOARD_SUMMARY,
@@ -35,6 +40,7 @@ import {
 import { dashboard } from '@/routes';
 import { index as newAppointmentIndexRoute } from '@/routes/new-appointment';
 import { index as patientDashboardIndexRoute } from '@/routes/patient-dashboard';
+import { index as patientHomeCareIndexRoute } from '@/routes/patient-dashboard/home-care';
 import type {
     PatientAppointmentItem,
     PatientDashboardTab,
@@ -66,10 +72,15 @@ type AuthPageProps = {
         activeRole?: {
             name?: string | null;
         } | null;
+        accessibleModules?: string[];
     };
 };
 
 const page = usePage<AuthPageProps>();
+
+const canBookAppointment = computed(() =>
+    (page.props.auth?.accessibleModules ?? []).includes('new-appointment'),
+);
 
 const userName = computed(() => page.props.auth?.user?.name || 'Beas Wills');
 const userFirstName = computed(() => userName.value.split(' ')[0] || 'Paciente');
@@ -90,6 +101,7 @@ const userCode = computed(() => {
 });
 
 const activeTab = ref<PatientDashboardTab>('dashboard');
+const showWelcomeBanner = ref(false);
 const selectedDay = ref<number | null>(new Date().getDate());
 const activeAppointmentId = ref<string | null>(null);
 
@@ -246,7 +258,52 @@ function togglePreference(
                 variant="page"
                 title="Dashboard Pacientes"
                 description="Resumen integral de citas médicas, exámenes realizados, adherencia al tratamiento y calendario personal."
-            />
+            >
+                <template v-if="activeTab === 'dashboard'" #title-aside>
+                    <Tooltip>
+                        <TooltipTrigger as-child>
+                            <button
+                                type="button"
+                                :aria-expanded="showWelcomeBanner"
+                                aria-controls="patient-welcome-banner"
+                                :aria-label="
+                                    showWelcomeBanner
+                                        ? 'Ocultar resumen de bienvenida'
+                                        : 'Mostrar resumen de bienvenida'
+                                "
+                                class="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full border transition-[color,background-color,border-color,transform] duration-150 ease-out active:scale-95 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                                :class="
+                                    showWelcomeBanner
+                                        ? 'border-primary/40 bg-primary/10 text-primary'
+                                        : 'border-border/80 bg-card/80 text-muted-foreground hover:border-primary/35 hover:bg-primary/5 hover:text-primary'
+                                "
+                                @click="showWelcomeBanner = !showWelcomeBanner"
+                            >
+                                <svg
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="2"
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                    class="h-4 w-4"
+                                    aria-hidden="true"
+                                >
+                                    <path d="M12 7h.01" />
+                                    <path d="M12 11.5v5.5" />
+                                </svg>
+                            </button>
+                        </TooltipTrigger>
+                        <TooltipContent side="right">
+                            {{
+                                showWelcomeBanner
+                                    ? 'Ocultar información'
+                                    : 'Mostrar información'
+                            }}
+                        </TooltipContent>
+                    </Tooltip>
+                </template>
+            </Heading>
 
             <div
                 role="tablist"
@@ -304,30 +361,49 @@ function togglePreference(
         <!-- SECCIÓN 1: RESUMEN DEL DASHBOARD -->
         <div
             v-if="activeTab === 'dashboard'"
-            class="space-y-6 pb-6"
+            class="pb-6"
         >
             <!-- Banner de Bienvenida (sin formas decorativas, contraste AAA en modo claro y oscuro) -->
-            <section
-                class="clinical-banner-surface rounded-xl px-6 py-5 shadow-xs sm:px-7"
+            <div
+                id="patient-welcome-banner"
+                class="banner-collapse grid"
+                :class="showWelcomeBanner ? 'banner-collapse--open' : ''"
+                :aria-hidden="!showWelcomeBanner"
+                :inert="!showWelcomeBanner"
             >
-                <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div class="max-w-2xl">
-                        <h2 class="text-lg font-semibold tracking-tight sm:text-xl">
-                            {{ greeting }}, {{ userFirstName }}
-                        </h2>
-                        <p class="mt-1 text-sm leading-relaxed text-white/85">
-                            {{ PATIENT_DASHBOARD_SUMMARY }}
-                        </p>
-                    </div>
-                    <div
-                        class="inline-flex shrink-0 items-center gap-1.5 self-start rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-medium text-white/90 sm:self-center"
-                    >
-                        <Calendar class="h-3.5 w-3.5" />
-                        <span>{{ formattedToday }}</span>
+                <div class="min-h-0 overflow-hidden">
+                    <div class="pb-6">
+                        <section
+                            class="clinical-banner-surface rounded-xl px-6 py-5 shadow-xs sm:px-7"
+                        >
+                            <div
+                                class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+                            >
+                                <div class="max-w-2xl">
+                                    <h2
+                                        class="text-lg font-semibold tracking-tight sm:text-xl"
+                                    >
+                                        {{ greeting }}, {{ userFirstName }}
+                                    </h2>
+                                    <p
+                                        class="mt-1 text-sm leading-relaxed text-white/85"
+                                    >
+                                        {{ PATIENT_DASHBOARD_SUMMARY }}
+                                    </p>
+                                </div>
+                                <div
+                                    class="inline-flex shrink-0 items-center gap-1.5 self-start rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-medium text-white/90 sm:self-center"
+                                >
+                                    <Calendar class="h-3.5 w-3.5" />
+                                    <span>{{ formattedToday }}</span>
+                                </div>
+                            </div>
+                        </section>
                     </div>
                 </div>
-            </section>
+            </div>
 
+            <div class="space-y-6">
             <!-- Acciones Rápidas -->
             <section
                 aria-label="Acciones rápidas"
@@ -335,8 +411,29 @@ function togglePreference(
             >
                 <template v-for="action in PATIENT_QUICK_ACTIONS" :key="action.id">
                     <Link
-                        v-if="action.id === 'book-appointment'"
+                        v-if="
+                            action.id === 'book-appointment' &&
+                            canBookAppointment
+                        "
                         :href="newAppointmentIndexRoute().url"
+                        class="app-surface-card group flex flex-col items-center gap-2 px-4 py-4 text-center transition-colors hover:border-primary/50 hover:bg-primary/[0.03] active:scale-[0.98]"
+                    >
+                        <div
+                            class="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground"
+                        >
+                            <component
+                                :is="QUICK_ACTION_ICONS[action.icon]"
+                                class="h-4 w-4"
+                            />
+                        </div>
+                        <span class="text-xs font-semibold text-foreground">
+                            {{ action.label }}
+                        </span>
+                    </Link>
+
+                    <Link
+                        v-else-if="action.id === 'consult-doctor'"
+                        :href="patientHomeCareIndexRoute().url"
                         class="app-surface-card group flex flex-col items-center gap-2 px-4 py-4 text-center transition-colors hover:border-primary/50 hover:bg-primary/[0.03] active:scale-[0.98]"
                     >
                         <div
@@ -564,6 +661,7 @@ function togglePreference(
                     </button>
                 </div>
             </section>
+            </div>
         </div>
 
         <!-- SECCIÓN 2: MI PERFIL -->
@@ -992,6 +1090,24 @@ function togglePreference(
 </template>
 
 <style scoped>
+.banner-collapse {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transform: translateY(-4px);
+    pointer-events: none;
+    transition:
+        grid-template-rows 220ms cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 180ms ease-out,
+        transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.banner-collapse--open {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
+}
+
 .toast-pop-enter-active,
 .toast-pop-leave-active {
     transition:
@@ -1006,6 +1122,7 @@ function togglePreference(
 }
 
 @media (prefers-reduced-motion: reduce) {
+    .banner-collapse,
     .toast-pop-enter-active,
     .toast-pop-leave-active {
         transition: none;

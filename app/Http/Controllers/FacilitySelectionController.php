@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Contracts\RoleRedirectResolverInterface;
 use App\Models\Ambulatory;
 use App\Models\HealthCenter;
 use App\Models\User;
@@ -14,6 +15,10 @@ use Inertia\Response;
 
 class FacilitySelectionController extends Controller
 {
+    public function __construct(
+        protected RoleRedirectResolverInterface $roleRedirect,
+    ) {}
+
     public function index(Request $request): Response|RedirectResponse
     {
         /** @var User|null $user */
@@ -23,8 +28,12 @@ class FacilitySelectionController extends Controller
             return to_route('login');
         }
 
+        if ($this->roleRedirect->isActingAs($user, 'paciente')) {
+            return $this->roleRedirect->redirectToHome($user);
+        }
+
         if (! Schema::hasTable('health_centers')) {
-            return to_route('dashboard');
+            return $this->roleRedirect->redirectToHome($user);
         }
 
         $centers = HealthCenter::query()
@@ -39,7 +48,7 @@ class FacilitySelectionController extends Controller
             ->get();
 
         if ($centers->isEmpty()) {
-            return to_route('dashboard');
+            return $this->roleRedirect->redirectToHome($user);
         }
 
         $activeRole = $user->activeRole ?? $user->primaryRole();
@@ -130,6 +139,6 @@ class FacilitySelectionController extends Controller
             'message' => __('Ingresaste en :facility.', ['facility' => $label]),
         ]);
 
-        return to_route('dashboard');
+        return $this->roleRedirect->redirectToHome($user);
     }
 }

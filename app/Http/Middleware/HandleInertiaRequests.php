@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Contracts\RoleRedirectResolverInterface;
 use App\Models\HealthCenter;
 use App\Models\Module;
 use App\Models\Role;
@@ -16,6 +17,10 @@ use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
 {
+    public function __construct(
+        protected RoleRedirectResolverInterface $roleRedirect,
+    ) {}
+
     /**
      * The root template that's loaded on the first page visit.
      *
@@ -70,7 +75,10 @@ class HandleInertiaRequests extends Middleware
             return [];
         }
 
+        // System administration modules are strictly reserved to an active
+        // superusuario; strip them for every other role even if assigned in DB.
         return $activeRole->modules()
+            ->whereNotIn('name', ['roles', 'permissions', 'modules'])
             ->pluck('name')
             ->unique()
             ->values()
@@ -205,7 +213,11 @@ class HandleInertiaRequests extends Middleware
         $user = $request->user();
         $user?->loadMissing(['activeRole', 'roles', 'activeHealthCenter', 'activeAmbulatory']);
 
-        $hasFacilities = Schema::hasTable('health_centers')
+        $activeRole = $user ? ($user->activeRole ?? $user->primaryRole()) : null;
+        $isPatientRole = $activeRole?->slug === 'paciente';
+
+        $hasFacilities = ! $isPatientRole
+            && Schema::hasTable('health_centers')
             && HealthCenter::query()->where('is_active', true)->exists();
 
         $roles = $user?->selectableRoles()->map(fn (Role $role): array => [
@@ -242,7 +254,7 @@ class HandleInertiaRequests extends Middleware
                     'name' => $user->activeRole?->name,
                     'slug' => $user->activeRole?->slug,
                 ] : null,
-                'activeFacility' => $user && $user->activeHealthCenter ? [
+                'activeFacility' => ! $isPatientRole && $user && $user->activeHealthCenter ? [
                     'healthCenter' => [
                         'id' => $user->activeHealthCenter->id,
                         'name' => $user->activeHealthCenter->name,
@@ -256,6 +268,7 @@ class HandleInertiaRequests extends Middleware
                 'hasFacilities' => $hasFacilities,
                 'hasMultipleRoles' => (bool) (count($roles) > 1),
                 'isSuperuser' => $isSuperuser,
+                'homeUrl' => $user ? $this->roleRedirect->homeUrl($user) : route('dashboard'),
                 'accessibleModules' => $accessibleModules,
                 'moduleDisplayNames' => $moduleDisplayNames,
             ],

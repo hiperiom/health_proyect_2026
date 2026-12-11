@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Contracts\RoleRedirectResolverInterface;
 use App\Models\HealthCenter;
 use App\Models\Role;
 use Illuminate\Http\RedirectResponse;
@@ -12,6 +13,10 @@ use Inertia\Response;
 
 class RoleSelectionController extends Controller
 {
+    public function __construct(
+        protected RoleRedirectResolverInterface $roleRedirect,
+    ) {}
+
     /**
      * Canonical visual ordering for built-in clinical/admin roles.
      *
@@ -44,14 +49,20 @@ class RoleSelectionController extends Controller
 
         if ($roles->count() <= 1) {
             if ($roles->count() === 1) {
-                $user->update(['active_role_id' => $roles->first()->id]);
+                $onlyRole = $roles->first();
+                $user->update(['active_role_id' => $onlyRole->id]);
+                $user->refresh()->loadMissing(['roles', 'activeRole']);
+
+                if ($this->roleRedirect->isActingAs($user, 'paciente')) {
+                    return $this->roleRedirect->redirectToHome($user);
+                }
             }
 
             if ($this->hasActiveHealthCenters()) {
                 return to_route('facility.selection');
             }
 
-            return to_route('dashboard');
+            return $this->roleRedirect->redirectToHome($user);
         }
 
         return Inertia::render('auth/RoleSelect', [
@@ -91,17 +102,22 @@ class RoleSelectionController extends Controller
         }
 
         $user->update(['active_role_id' => $role->id]);
+        $user->refresh()->loadMissing(['roles', 'activeRole']);
 
         Inertia::flash('toast', [
             'type' => 'success',
             'message' => __('Rol activo cambiado a :role.', ['role' => $role->name]),
         ]);
 
+        if ($this->roleRedirect->isActingAs($user, 'paciente')) {
+            return $this->roleRedirect->redirectToHome($user);
+        }
+
         if ($this->hasActiveHealthCenters()) {
             return to_route('facility.selection');
         }
 
-        return to_route('dashboard');
+        return $this->roleRedirect->redirectToHome($user);
     }
 
     private function hasActiveHealthCenters(): bool

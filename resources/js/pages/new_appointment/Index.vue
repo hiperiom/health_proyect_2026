@@ -20,6 +20,7 @@ import {
     Sparkles,
     Stethoscope,
     Users,
+    X,
 } from '@lucide/vue';
 import type { Component } from 'vue';
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
@@ -128,6 +129,10 @@ const selectedDate = ref<string>('');
 const selectedSlot = ref<DoctorAvailableSlot | null>(null);
 
 const consultationReason = ref<string>('');
+const healthCenterSearch = ref<string>('');
+const branchSearch = ref<string>('');
+const specialtySearch = ref<string>('');
+const doctorSearch = ref<string>('');
 const failedImages = reactive<Record<string, boolean>>({});
 const validationErrors = ref<Record<string, string>>({});
 const summaryOpen = ref(false);
@@ -165,6 +170,27 @@ const SPECIALTY_TONE_CLASSES: Record<string, string> = {
         'bg-emerald-500/10 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400',
 };
 
+function normalizeSearch(value: string): string {
+    return value
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
+}
+
+const filteredHealthCenters = computed(() => {
+    const query = normalizeSearch(healthCenterSearch.value);
+    if (query === '') {
+        return props.healthCenters;
+    }
+
+    return props.healthCenters.filter((center) =>
+        normalizeSearch(`${center.name} ${center.subtitle ?? ''}`).includes(
+            query,
+        ),
+    );
+});
+
 const selectedHealthCenter = computed(
     () =>
         props.healthCenters.find(
@@ -182,6 +208,19 @@ const availableBranches = computed(() => {
     );
 });
 
+const filteredBranches = computed(() => {
+    const query = normalizeSearch(branchSearch.value);
+    if (query === '') {
+        return availableBranches.value;
+    }
+
+    return availableBranches.value.filter((branch) =>
+        normalizeSearch(`${branch.name} ${branch.subtitle ?? ''}`).includes(
+            query,
+        ),
+    );
+});
+
 const selectedBranch = computed(
     () =>
         availableBranches.value.find((b) => b.id === selectedBranchId.value) ??
@@ -195,6 +234,17 @@ const availableSpecialties = computed(() => {
 
     return props.specialties.filter((spec) =>
         spec.ambulatory_ids.includes(selectedBranchId.value!),
+    );
+});
+
+const filteredSpecialties = computed(() => {
+    const query = normalizeSearch(specialtySearch.value);
+    if (query === '') {
+        return availableSpecialties.value;
+    }
+
+    return availableSpecialties.value.filter((spec) =>
+        normalizeSearch(`${spec.name} ${spec.subtitle ?? ''}`).includes(query),
     );
 });
 
@@ -219,6 +269,19 @@ const availableDoctors = computed(() => {
             doc.health_center_ids.includes(selectedHealthCenterId.value!) &&
             doc.ambulatory_ids.includes(selectedBranchId.value!) &&
             doc.specialty_ids.includes(selectedSpecialtyId.value!),
+    );
+});
+
+const filteredDoctors = computed(() => {
+    const query = normalizeSearch(doctorSearch.value);
+    if (query === '') {
+        return availableDoctors.value;
+    }
+
+    return availableDoctors.value.filter((doc) =>
+        normalizeSearch(
+            `${doc.name} ${doc.subtitle ?? ''} ${doc.license_number ?? ''}`,
+        ).includes(query),
     );
 });
 
@@ -370,6 +433,9 @@ function selectHealthCenter(center: HealthCenterOption): void {
         selectedBranchId.value = null;
         selectedSpecialtyId.value = null;
         selectedDoctorId.value = null;
+        branchSearch.value = '';
+        specialtySearch.value = '';
+        doctorSearch.value = '';
         selectedDate.value = '';
         selectedSlot.value = null;
         availability.value = null;
@@ -382,6 +448,8 @@ function selectBranch(branch: BranchOption): void {
         selectedBranchId.value = branch.id;
         selectedSpecialtyId.value = null;
         selectedDoctorId.value = null;
+        specialtySearch.value = '';
+        doctorSearch.value = '';
         selectedDate.value = '';
         selectedSlot.value = null;
         availability.value = null;
@@ -393,6 +461,7 @@ function selectSpecialty(spec: AppointmentSpecialtyOption): void {
     if (selectedSpecialtyId.value !== spec.id) {
         selectedSpecialtyId.value = spec.id;
         selectedDoctorId.value = null;
+        doctorSearch.value = '';
         selectedDate.value = '';
         selectedSlot.value = null;
         availability.value = null;
@@ -561,6 +630,10 @@ function resetWizard(): void {
     selectedBranchId.value = null;
     selectedSpecialtyId.value = null;
     selectedDoctorId.value = null;
+    healthCenterSearch.value = '';
+    branchSearch.value = '';
+    specialtySearch.value = '';
+    doctorSearch.value = '';
     selectedDate.value = '';
     selectedSlot.value = null;
     availability.value = null;
@@ -595,7 +668,7 @@ function confirmAppointment(): void {
             consultation_reason: consultationReason.value.trim(),
         },
         {
-            preserveScroll: true,
+            preserveScroll: false,
             onSuccess: () => {
                 summaryOpen.value = false;
                 resetWizard();
@@ -701,12 +774,37 @@ function confirmAppointment(): void {
                         </span>
                     </div>
 
+                    <div class="relative">
+                        <Search
+                            class="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground"
+                        />
+                        <Input
+                            id="filter-health-center"
+                            v-model="healthCenterSearch"
+                            type="text"
+                            autocomplete="off"
+                            :disabled="healthCenters.length === 0"
+                            placeholder="Filtrar centro de salud..."
+                            aria-label="Filtrar centro de salud"
+                            class="h-9 bg-muted/40 pr-8 pl-8.5 text-xs focus:bg-background"
+                        />
+                        <button
+                            v-if="healthCenterSearch !== ''"
+                            type="button"
+                            aria-label="Limpiar filtro de centro de salud"
+                            class="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-sm p-0.5 text-muted-foreground transition-colors hover:text-foreground"
+                            @click="healthCenterSearch = ''"
+                        >
+                            <X class="size-3.5" />
+                        </button>
+                    </div>
+
                     <AppointmentHorizontalCarousel
-                        v-if="healthCenters.length > 0"
+                        v-if="filteredHealthCenters.length > 0"
                         label="Seleccionar centro de salud"
                     >
                         <button
-                            v-for="center in healthCenters"
+                            v-for="center in filteredHealthCenters"
                             :key="center.id"
                             type="button"
                             role="option"
@@ -770,6 +868,24 @@ function confirmAppointment(): void {
                     </AppointmentHorizontalCarousel>
 
                     <div
+                        v-else-if="healthCenters.length > 0"
+                        class="flex flex-col items-center gap-1.5 rounded-lg bg-muted/40 px-4 py-5 text-center text-xs text-muted-foreground"
+                    >
+                        <span>
+                            No se encontraron centros de salud para «{{
+                                healthCenterSearch
+                            }}».
+                        </span>
+                        <button
+                            type="button"
+                            class="font-medium text-primary hover:underline"
+                            @click="healthCenterSearch = ''"
+                        >
+                            Limpiar filtro
+                        </button>
+                    </div>
+
+                    <div
                         v-else
                         class="rounded-lg bg-muted/40 px-4 py-6 text-center text-xs text-muted-foreground"
                     >
@@ -827,6 +943,34 @@ function confirmAppointment(): void {
                         </span>
                     </div>
 
+                    <div class="relative">
+                        <Search
+                            class="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground"
+                        />
+                        <Input
+                            id="filter-branch"
+                            v-model="branchSearch"
+                            type="text"
+                            autocomplete="off"
+                            :disabled="
+                                selectedHealthCenterId === null ||
+                                availableBranches.length === 0
+                            "
+                            placeholder="Filtrar sucursal..."
+                            aria-label="Filtrar sucursal"
+                            class="h-9 bg-muted/40 pr-8 pl-8.5 text-xs focus:bg-background"
+                        />
+                        <button
+                            v-if="branchSearch !== ''"
+                            type="button"
+                            aria-label="Limpiar filtro de sucursal"
+                            class="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-sm p-0.5 text-muted-foreground transition-colors hover:text-foreground"
+                            @click="branchSearch = ''"
+                        >
+                            <X class="size-3.5" />
+                        </button>
+                    </div>
+
                     <div
                         v-if="selectedHealthCenterId === null"
                         class="rounded-lg bg-muted/40 px-4 py-6 text-center text-xs text-muted-foreground"
@@ -836,11 +980,11 @@ function confirmAppointment(): void {
                     </div>
 
                     <AppointmentHorizontalCarousel
-                        v-else-if="availableBranches.length > 0"
+                        v-else-if="filteredBranches.length > 0"
                         label="Seleccionar sucursal"
                     >
                         <button
-                            v-for="branch in availableBranches"
+                            v-for="branch in filteredBranches"
                             :key="branch.id"
                             type="button"
                             role="option"
@@ -902,6 +1046,24 @@ function confirmAppointment(): void {
                     </AppointmentHorizontalCarousel>
 
                     <div
+                        v-else-if="availableBranches.length > 0"
+                        class="flex flex-col items-center gap-1.5 rounded-lg bg-muted/40 px-4 py-5 text-center text-xs text-muted-foreground"
+                    >
+                        <span>
+                            No se encontraron sucursales para «{{
+                                branchSearch
+                            }}».
+                        </span>
+                        <button
+                            type="button"
+                            class="font-medium text-primary hover:underline"
+                            @click="branchSearch = ''"
+                        >
+                            Limpiar filtro
+                        </button>
+                    </div>
+
+                    <div
                         v-else
                         class="rounded-lg bg-muted/40 px-4 py-6 text-center text-xs text-muted-foreground"
                     >
@@ -959,6 +1121,34 @@ function confirmAppointment(): void {
                         </span>
                     </div>
 
+                    <div class="relative">
+                        <Search
+                            class="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground"
+                        />
+                        <Input
+                            id="filter-specialty"
+                            v-model="specialtySearch"
+                            type="text"
+                            autocomplete="off"
+                            :disabled="
+                                selectedBranchId === null ||
+                                availableSpecialties.length === 0
+                            "
+                            placeholder="Filtrar especialidad..."
+                            aria-label="Filtrar especialidad"
+                            class="h-9 bg-muted/40 pr-8 pl-8.5 text-xs focus:bg-background"
+                        />
+                        <button
+                            v-if="specialtySearch !== ''"
+                            type="button"
+                            aria-label="Limpiar filtro de especialidad"
+                            class="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-sm p-0.5 text-muted-foreground transition-colors hover:text-foreground"
+                            @click="specialtySearch = ''"
+                        >
+                            <X class="size-3.5" />
+                        </button>
+                    </div>
+
                     <div
                         v-if="selectedBranchId === null"
                         class="rounded-lg bg-muted/40 px-4 py-6 text-center text-xs text-muted-foreground"
@@ -968,11 +1158,11 @@ function confirmAppointment(): void {
                     </div>
 
                     <AppointmentHorizontalCarousel
-                        v-else-if="availableSpecialties.length > 0"
+                        v-else-if="filteredSpecialties.length > 0"
                         label="Seleccionar especialidad médica"
                     >
                         <button
-                            v-for="spec in availableSpecialties"
+                            v-for="spec in filteredSpecialties"
                             :key="spec.id"
                             type="button"
                             role="option"
@@ -1020,6 +1210,24 @@ function confirmAppointment(): void {
                             </div>
                         </button>
                     </AppointmentHorizontalCarousel>
+
+                    <div
+                        v-else-if="availableSpecialties.length > 0"
+                        class="flex flex-col items-center gap-1.5 rounded-lg bg-muted/40 px-4 py-5 text-center text-xs text-muted-foreground"
+                    >
+                        <span>
+                            No se encontraron especialidades para «{{
+                                specialtySearch
+                            }}».
+                        </span>
+                        <button
+                            type="button"
+                            class="font-medium text-primary hover:underline"
+                            @click="specialtySearch = ''"
+                        >
+                            Limpiar filtro
+                        </button>
+                    </div>
 
                     <div
                         v-else
@@ -1074,6 +1282,34 @@ function confirmAppointment(): void {
                         </span>
                     </div>
 
+                    <div class="relative">
+                        <Search
+                            class="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground"
+                        />
+                        <Input
+                            id="filter-doctor"
+                            v-model="doctorSearch"
+                            type="text"
+                            autocomplete="off"
+                            :disabled="
+                                selectedSpecialtyId === null ||
+                                availableDoctors.length === 0
+                            "
+                            placeholder="Filtrar médico por nombre o matrícula..."
+                            aria-label="Filtrar médico"
+                            class="h-9 bg-muted/40 pr-8 pl-8.5 text-xs focus:bg-background"
+                        />
+                        <button
+                            v-if="doctorSearch !== ''"
+                            type="button"
+                            aria-label="Limpiar filtro de médico"
+                            class="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-sm p-0.5 text-muted-foreground transition-colors hover:text-foreground"
+                            @click="doctorSearch = ''"
+                        >
+                            <X class="size-3.5" />
+                        </button>
+                    </div>
+
                     <div
                         v-if="selectedSpecialtyId === null"
                         class="rounded-lg bg-muted/40 px-4 py-6 text-center text-xs text-muted-foreground"
@@ -1083,13 +1319,13 @@ function confirmAppointment(): void {
                     </div>
 
                     <div
-                        v-else-if="availableDoctors.length > 0"
+                        v-else-if="filteredDoctors.length > 0"
                         role="listbox"
                         aria-label="Seleccionar médico"
                         class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4"
                     >
                         <button
-                            v-for="doc in availableDoctors"
+                            v-for="doc in filteredDoctors"
                             :key="doc.id"
                             type="button"
                             role="option"
@@ -1143,6 +1379,22 @@ function confirmAppointment(): void {
                                     {{ doc.license_number }}
                                 </p>
                             </div>
+                        </button>
+                    </div>
+
+                    <div
+                        v-else-if="availableDoctors.length > 0"
+                        class="flex flex-col items-center gap-1.5 rounded-lg bg-muted/40 px-4 py-5 text-center text-xs text-muted-foreground"
+                    >
+                        <span>
+                            No se encontraron médicos para «{{ doctorSearch }}».
+                        </span>
+                        <button
+                            type="button"
+                            class="font-medium text-primary hover:underline"
+                            @click="doctorSearch = ''"
+                        >
+                            Limpiar filtro
                         </button>
                     </div>
 
