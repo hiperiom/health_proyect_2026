@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\AppointmentModality;
 use App\Enums\SlotStatus;
 use App\Enums\SlotType;
 use App\Enums\SlotVisibility;
@@ -19,6 +20,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'start_time',
     'end_time',
     'slot_type',
+    'appointment_modality',
+    'queue_number',
     'visibility',
     'capacity',
     'status',
@@ -35,6 +38,8 @@ class AppointmentSlot extends Model
         return [
             'slot_date' => 'date',
             'slot_type' => SlotType::class,
+            'appointment_modality' => AppointmentModality::class,
+            'queue_number' => 'integer',
             'visibility' => SlotVisibility::class,
             'status' => SlotStatus::class,
             'capacity' => 'integer',

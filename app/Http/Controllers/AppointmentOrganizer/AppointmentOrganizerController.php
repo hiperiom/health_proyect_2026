@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\AppointmentOrganizer;
 
 use App\Contracts\AppointmentOrganizerServiceInterface;
+use App\Enums\AppointmentModality;
 use App\Enums\NonWorkingDayType;
 use App\Enums\SchedulePeriod;
 use App\Enums\ScheduleShiftPreset;
@@ -58,6 +59,7 @@ class AppointmentOrganizerController extends Controller
             'availablePeriods' => fn (): array => SchedulePeriod::options(),
             'availableShiftPresets' => fn (): array => ScheduleShiftPreset::options(),
             'availableVisibilities' => fn (): array => SlotVisibility::options(),
+            'availableModalities' => fn (): array => AppointmentModality::options(),
             'availableStatuses' => fn (): array => SlotStatus::options(),
             'availableNonWorkingTypes' => fn (): array => NonWorkingDayType::options(),
         ]);

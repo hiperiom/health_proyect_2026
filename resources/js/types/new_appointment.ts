@@ -1,3 +1,12 @@
+export type AppointmentModalityValue = 'in_person' | 'video' | 'laboratory';
+
+export interface AppointmentModalityOption {
+    value: AppointmentModalityValue;
+    label: string;
+    shortLabel: string;
+    description: string;
+}
+
 export interface HealthCenterOption {
     id: number;
     name: string;
@@ -25,6 +34,7 @@ export interface AppointmentSpecialtyOption {
     icon: string;
     tone: string;
     ambulatory_ids: number[];
+    consultation_reasons?: string[];
 }
 
 export interface AppointmentDoctorOption {
@@ -32,6 +42,8 @@ export interface AppointmentDoctorOption {
     name: string;
     subtitle: string;
     license_number: string | null;
+    rating?: number | null;
+    rating_count?: number | null;
     specialty_ids: number[];
     specialty_names: string[];
     ambulatory_ids: number[];
@@ -42,11 +54,26 @@ export interface AppointmentDoctorOption {
 
 export interface DoctorAvailableSlot {
     slot_id: number;
+    queue_number: number;
     value: string;
     label: string;
     end_time: string;
+    shift_label: string;
+    shift_window: string;
+    appointment_modality: AppointmentModalityValue;
+    appointment_modality_label: string;
     consulting_room: string | null;
     remaining_capacity: number;
+}
+
+export interface DoctorDayAvailabilitySummary {
+    date: string;
+    max_patients: number;
+    booked_count: number;
+    available_spots: number;
+    next_queue_number: number | null;
+    shift_label: string | null;
+    consulting_room: string | null;
 }
 
 export interface DoctorAvailabilityResponse {
@@ -54,9 +81,12 @@ export interface DoctorAvailabilityResponse {
     first_available_date: string | null;
     available_months: string[];
     days: Record<string, DoctorAvailableSlot[]>;
+    day_summaries?: Record<string, DoctorDayAvailabilitySummary>;
 }
 
 export interface AppointmentSummaryPayload {
+    appointmentModality: AppointmentModalityValue;
+    appointmentModalityLabel: string;
     healthCenter: HealthCenterOption | null;
     branch: BranchOption | null;
     specialty: AppointmentSpecialtyOption | null;

@@ -135,6 +135,7 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleA
         Route::post('/', [MedicalSpecialtiesController::class, 'store'])->name('store');
         Route::get('/{item}/edit', [MedicalSpecialtiesController::class, 'edit'])->name('edit');
         Route::patch('/{item}', [MedicalSpecialtiesController::class, 'update'])->name('update');
+        Route::patch('/{item}/toggle-active', [MedicalSpecialtiesController::class, 'toggleActive'])->name('toggleActive');
         Route::delete('/{item}', [MedicalSpecialtiesController::class, 'destroy'])->name('destroy');
     });
 

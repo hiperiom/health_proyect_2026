@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\AppointmentOrganizer;
 
+use App\Enums\AppointmentModality;
 use App\Enums\SlotStatus;
 use App\Enums\SlotType;
 use App\Enums\SlotVisibility;
@@ -42,6 +43,7 @@ class UpdateSlotRequest extends FormRequest
             'start_time' => ['sometimes', 'required', 'regex:/^([01]\d|2[0-3]):(00|30)$/'],
             'end_time' => ['sometimes', 'required', 'regex:/^([01]\d|2[0-3]):(00|30)$/'],
             'slot_type' => ['sometimes', 'required', 'string', Rule::in(array_map(fn (SlotType $t): string => $t->value, SlotType::cases()))],
+            'appointment_modality' => ['sometimes', 'string', Rule::in(AppointmentModality::values())],
             'visibility' => ['sometimes', 'required', 'string', Rule::in(array_map(fn (SlotVisibility $v): string => $v->value, SlotVisibility::cases()))],
             'status' => ['sometimes', 'required', 'string', Rule::in(array_map(fn (SlotStatus $s): string => $s->value, SlotStatus::cases()))],
             'doctor_id' => ['sometimes', 'nullable', 'integer', Rule::exists('doctors', 'id')->whereNull('deleted_at')],

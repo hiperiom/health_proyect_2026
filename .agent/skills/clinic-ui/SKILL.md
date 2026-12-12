@@ -93,6 +93,18 @@ Todo control o vista interactiva debe definir explícitamente los 6 estados:
   - `.clinic-text-page` (`21px` → `29px`): título principal de módulo (`<Heading variant="page">`).
   - `.clinic-text-hero` (`25px` → `38px`): saludo/cabecera hero de dashboards.
 
+### 3.5 Clinical Frosted Glassmorphism y Fondo SVG de Salud
+- **Fondo SVG clínico (`AppBackground.vue`):** montado a nivel de `AppShell` en `z-index: 0` (`pointer-events: none; aria-hidden="true"`), 100% vectorial (topografía clínica, onda ECG minimalista, cruz médica geométrica y nodos biomédicos) y controlado por variables CSS (`--clinic-bg-*`) para paridad automática entre `light` y `dark`.
+- **3 niveles de vidrio calibrado (garantizando WCAG AA ≥ 4.5:1 / AAA ≥ 7:1):**
+  - `.clinic-glass-shell`: navegación (`Sidebar`, `.app-header-bar`), opacidad `74%–76%`, `blur(16px)`.
+  - `.clinic-glass-surface` (aplicado por defecto a `.card`, `.app-surface-card`, `.crud-table-card`): superficies de lectura y datos, opacidad **`76%–78%`**, `blur(14px)`, borde especular superior `inset 0 1px 0`.
+  - `.clinic-glass-overlay`: paneles elevados (`Sheet`/`Offcanvas`, `Dialog`, `DropdownMenu`), opacidad **`90%`**, `blur(20px)`.
+  - `.clinic-glass-subtle`: sub-contenedores internos **sin segundo `backdrop-filter`** (prohibido anidar blur sobre blur para proteger rendimiento GPU).
+- **Contraste obligatorio sobre vidrio:**
+  - Texto secundario reforzado (`#475569` en claro / `#cbd5e1` en oscuro) para evitar textos lavados.
+  - Campos de formulario (`.form-control`, `.form-select`) con alta opacidad (`--clinic-input-bg`: `92%` claro / `78%` oscuro).
+  - Fallback sólido obligatorio para `@media (prefers-reduced-transparency: reduce)` y `@supports not (backdrop-filter: blur(1px))`.
+
 ---
 
 ## 4. Coreografía de Movimiento y Microinteracciones

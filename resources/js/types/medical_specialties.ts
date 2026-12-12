@@ -11,6 +11,8 @@ export type MedicalSpecialty = {
     image: string | null;
     imageUrl: string | null;
     parent_id: number | null;
+    is_active: boolean;
+    isActive: boolean;
     parent: {
         id: number;
         name: string;

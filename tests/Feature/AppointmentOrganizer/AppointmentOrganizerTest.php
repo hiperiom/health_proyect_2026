@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\AppointmentModality;
 use App\Enums\NonWorkingDayType;
 use App\Enums\SchedulePeriod;
 use App\Enums\ScheduleShiftPreset;
@@ -363,4 +364,95 @@ it('shows only available consulting rooms for the chosen days/times and blocks d
         ->getJson("/appointment-organizer/available-consulting-rooms?slot_date=2026-12-14&start_time=08:00&end_time=08:30&ignore_slot_id={$occupyingSlot->id}")
         ->assertOk();
     expect(collect($slotAvailWithIgnore->json('rooms'))->pluck('id')->all())->toContain($roomA->id);
+});
+
+it('assigns sequential queue numbers, supports mixed appointment modalities per turn, and prevents overlapping schedules for the same doctor', function (): void {
+    $admin = createOrganizerSuperuser();
+    $specialty = MedicalSpecialty::factory()->create(['name' => 'Medicina Interna']);
+    $doctor = Doctor::factory()->create();
+
+    // 1. Morning schedule (08:00-10:00, 2 patients/hour = 4 numbered turns) with custom modalities per turn number
+    $this->actingAs($admin)
+        ->post('/appointment-organizer/schedules', [
+            'name' => 'Agenda Mixta Mañana',
+            'medical_specialty_id' => $specialty->id,
+            'doctor_id' => $doctor->id,
+            'period_type' => SchedulePeriod::Daily->value,
+            'start_date' => '2026-12-15',
+            'shift_preset' => ScheduleShiftPreset::Morning->value,
+            'start_time' => '08:00',
+            'end_time' => '10:00',
+            'patients_per_hour' => 2,
+            'visibility' => SlotVisibility::Public->value,
+            'appointment_modality' => AppointmentModality::InPerson->value,
+            'modality_preset' => 'custom',
+            'slot_modalities' => [
+                '1' => AppointmentModality::InPerson->value,
+                '2' => AppointmentModality::Video->value,
+                '3' => AppointmentModality::Video->value,
+                '4' => AppointmentModality::Laboratory->value,
+            ],
+            'work_days' => [2],
+        ])
+        ->assertRedirect();
+
+    $slots = AppointmentSlot::query()
+        ->where('doctor_id', $doctor->id)
+        ->whereDate('slot_date', '2026-12-15')
+        ->orderBy('queue_number')
+        ->get();
+
+    expect($slots)->toHaveCount(4)
+        ->and($slots->pluck('queue_number')->all())->toBe([1, 2, 3, 4])
+        ->and($slots->map(fn (AppointmentSlot $s): string => $s->appointment_modality->value)->all())->toBe([
+            AppointmentModality::InPerson->value,
+            AppointmentModality::Video->value,
+            AppointmentModality::Video->value,
+            AppointmentModality::Laboratory->value,
+        ]);
+
+    // 2. Overlapping schedule for the SAME doctor on the SAME day (even with another modality) MUST fail
+    $this->actingAs($admin)
+        ->post('/appointment-organizer/schedules', [
+            'name' => 'Agenda en conflicto',
+            'medical_specialty_id' => $specialty->id,
+            'doctor_id' => $doctor->id,
+            'period_type' => SchedulePeriod::Daily->value,
+            'start_date' => '2026-12-15',
+            'shift_preset' => ScheduleShiftPreset::Morning->value,
+            'start_time' => '09:00',
+            'end_time' => '11:00',
+            'patients_per_hour' => 2,
+            'visibility' => SlotVisibility::Public->value,
+            'appointment_modality' => AppointmentModality::Video->value,
+            'work_days' => [2],
+        ])
+        ->assertSessionHasErrors('doctor_id');
+
+    // 3. Non-overlapping afternoon schedule for the SAME doctor on the SAME day MUST succeed
+    $this->actingAs($admin)
+        ->post('/appointment-organizer/schedules', [
+            'name' => 'Agenda Tarde 100% Video',
+            'medical_specialty_id' => $specialty->id,
+            'doctor_id' => $doctor->id,
+            'period_type' => SchedulePeriod::Daily->value,
+            'start_date' => '2026-12-15',
+            'shift_preset' => ScheduleShiftPreset::Afternoon->value,
+            'start_time' => '14:00',
+            'end_time' => '16:00',
+            'patients_per_hour' => 1,
+            'visibility' => SlotVisibility::Public->value,
+            'appointment_modality' => AppointmentModality::Video->value,
+            'modality_preset' => '100_percent',
+            'work_days' => [2],
+        ])
+        ->assertRedirect();
+
+    expect(
+        AppointmentSlot::query()
+            ->where('doctor_id', $doctor->id)
+            ->whereDate('slot_date', '2026-12-15')
+            ->where('appointment_modality', AppointmentModality::Video->value)
+            ->count()
+    )->toBe(4);
 });

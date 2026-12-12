@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\AppointmentOrganizer;
 
+use App\Enums\AppointmentModality;
 use App\Enums\SlotStatus;
 use App\Enums\SlotType;
 use App\Enums\SlotVisibility;
@@ -39,7 +40,7 @@ class StoreSlotRequest extends FormRequest
     {
         return [
             'appointment_schedule_id' => ['nullable', 'integer', Rule::exists('appointment_schedules', 'id')->whereNull('deleted_at')],
-            'medical_specialty_id' => ['required', 'integer', Rule::exists('medical_specialties', 'id')->whereNull('deleted_at')],
+            'medical_specialty_id' => ['required', 'integer', Rule::exists('medical_specialties', 'id')->whereNull('deleted_at')->where('is_active', true)],
             'doctor_id' => ['nullable', 'integer', Rule::exists('doctors', 'id')->whereNull('deleted_at')],
             'consulting_room_id' => ['nullable', 'integer', Rule::exists('consulting_rooms', 'id')->whereNull('deleted_at')->where('is_active', true)],
             'consulting_room' => ['nullable', 'string', 'max:100'],
@@ -47,6 +48,7 @@ class StoreSlotRequest extends FormRequest
             'start_time' => ['required', 'regex:/^([01]\d|2[0-3]):(00|30)$/'],
             'end_time' => ['required', 'regex:/^([01]\d|2[0-3]):(00|30)$/'],
             'slot_type' => ['required', 'string', Rule::in(array_map(fn (SlotType $t): string => $t->value, SlotType::cases()))],
+            'appointment_modality' => ['sometimes', 'string', Rule::in(AppointmentModality::values())],
             'visibility' => ['required', 'string', Rule::in(array_map(fn (SlotVisibility $v): string => $v->value, SlotVisibility::cases()))],
             'status' => ['sometimes', 'string', Rule::in(array_map(fn (SlotStatus $s): string => $s->value, SlotStatus::cases()))],
             'patient_name' => ['nullable', 'string', 'max:150'],

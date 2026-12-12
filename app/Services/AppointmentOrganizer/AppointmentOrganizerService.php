@@ -3,6 +3,7 @@
 namespace App\Services\AppointmentOrganizer;
 
 use App\Contracts\AppointmentOrganizerServiceInterface;
+use App\Enums\AppointmentModality;
 use App\Enums\SchedulePeriod;
 use App\Enums\ScheduleShiftPreset;
 use App\Enums\SlotStatus;
@@ -196,6 +197,7 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
     public function getSpecialtyOptions(): array
     {
         return MedicalSpecialty::query()
+            ->where('is_active', true)
             ->orderBy('name')
             ->get(['id', 'name', 'description', 'image', 'parent_id'])
             ->map(fn (MedicalSpecialty $specialty): array => [
@@ -366,6 +368,15 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
         $consultingRoomId = ! empty($data['consulting_room_id']) ? (int) $data['consulting_room_id'] : null;
         $consultingRoom = $data['consulting_room'] ?? null;
         $visibility = (string) $data['visibility'];
+        $baseModality = (string) ($data['appointment_modality'] ?? AppointmentModality::InPerson->value);
+        $modalityPreset = (string) ($data['modality_preset'] ?? '100_percent');
+        $secondaryModality = ! empty($data['secondary_modality'])
+            ? (string) $data['secondary_modality']
+            : ($baseModality === AppointmentModality::Video->value
+                ? AppointmentModality::InPerson->value
+                : AppointmentModality::Video->value);
+        /** @var array<int|string, string> $slotModalities */
+        $slotModalities = is_array($data['slot_modalities'] ?? null) ? $data['slot_modalities'] : [];
 
         $scheduleName = isset($data['name']) && trim((string) $data['name']) !== ''
             ? trim((string) $data['name'])
@@ -376,6 +387,25 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
             );
 
         $nonWorkingDays = $this->getNonWorkingDays();
+        $eligibleDates = $this->resolveEligibleScheduleDates(
+            startDate: $startDate,
+            endDate: $endDate,
+            workDays: $workDays,
+            specialtyId: $specialtyId,
+            doctorId: $doctorId,
+            nonWorkingDays: $nonWorkingDays,
+        );
+
+        if ($doctorId !== null && $eligibleDates !== []) {
+            $this->ensureDoctorScheduleHasNoOverlap(
+                doctorId: $doctorId,
+                eligibleDates: $eligibleDates,
+                startMin: $startMin,
+                endMin: $endMin,
+                breakStartMin: $breakStartMin,
+                breakEndMin: $breakEndMin,
+            );
+        }
 
         if ($consultingRoomId !== null) {
             $room = ConsultingRoom::query()
@@ -388,15 +418,6 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
                     'consulting_room_id' => 'El consultorio seleccionado no está disponible o fue desactivado.',
                 ]);
             }
-
-            $eligibleDates = $this->resolveEligibleScheduleDates(
-                startDate: $startDate,
-                endDate: $endDate,
-                workDays: $workDays,
-                specialtyId: $specialtyId,
-                doctorId: $doctorId,
-                nonWorkingDays: $nonWorkingDays,
-            );
 
             $occupiedIds = $this->findOccupiedConsultingRoomIds(
                 eligibleDates: $eligibleDates,
@@ -431,6 +452,10 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
             $consultingRoom,
             $scheduleName,
             $visibility,
+            $baseModality,
+            $modalityPreset,
+            $secondaryModality,
+            $slotModalities,
             $nonWorkingDays,
         ): array {
             $schedule = AppointmentSchedule::query()->create([
@@ -449,6 +474,13 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
                 'break_end_time' => $data['break_end_time'] ?? null,
                 'patients_per_hour' => $patientsPerHour,
                 'visibility' => $visibility,
+                'appointment_modality' => $baseModality,
+                'modality_distribution' => [
+                    'preset' => $modalityPreset,
+                    'base_modality' => $baseModality,
+                    'secondary_modality' => $secondaryModality,
+                    'slot_modalities' => $slotModalities,
+                ],
                 'work_days' => $workDays,
                 'is_active' => true,
                 'notes' => $data['notes'] ?? null,
@@ -485,6 +517,8 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
                         'start_time' => $this->fromMinutes($breakStartMin),
                         'end_time' => $this->fromMinutes($breakEndMin),
                         'slot_type' => SlotType::Break->value,
+                        'appointment_modality' => $baseModality,
+                        'queue_number' => null,
                         'visibility' => 'private',
                         'capacity' => 0,
                         'status' => SlotStatus::Blocked->value,
@@ -495,7 +529,8 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
                     ];
                 }
 
-                // Generate attention slots respecting the strict 1 or 2 patients/hour step
+                // Collect day's attention slots first so we can number them (#1..#N) and resolve modality distribution
+                $dayAttentionWindows = [];
                 $cursor = $startMin;
                 while ($cursor + $stepMinutes <= $endMin) {
                     $slotEnd = $cursor + $stepMinutes;
@@ -512,6 +547,28 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
                         continue;
                     }
 
+                    $dayAttentionWindows[] = [
+                        'start_min' => $cursor,
+                        'end_min' => $slotEnd,
+                    ];
+
+                    $cursor = $slotEnd;
+                }
+
+                $totalDailyTurns = count($dayAttentionWindows);
+
+                foreach ($dayAttentionWindows as $idx => $window) {
+                    $queueNumber = $idx + 1;
+                    $resolvedModality = $this->resolveSlotModality(
+                        queueNumber: $queueNumber,
+                        totalDailyTurns: $totalDailyTurns,
+                        startMin: $window['start_min'],
+                        baseModality: $baseModality,
+                        modalityPreset: $modalityPreset,
+                        secondaryModality: $secondaryModality,
+                        slotModalities: $slotModalities,
+                    );
+
                     $rowsToInsert[] = [
                         'appointment_schedule_id' => $schedule->id,
                         'medical_specialty_id' => $specialtyId,
@@ -519,9 +576,11 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
                         'consulting_room_id' => $consultingRoomId,
                         'consulting_room' => $consultingRoom,
                         'slot_date' => $dateStr,
-                        'start_time' => $this->fromMinutes($cursor),
-                        'end_time' => $this->fromMinutes($slotEnd),
+                        'start_time' => $this->fromMinutes($window['start_min']),
+                        'end_time' => $this->fromMinutes($window['end_min']),
                         'slot_type' => SlotType::Attention->value,
+                        'appointment_modality' => $resolvedModality,
+                        'queue_number' => $queueNumber,
                         'visibility' => $visibility,
                         'capacity' => 1,
                         'status' => SlotStatus::Available->value,
@@ -530,8 +589,6 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
                         'created_at' => $now,
                         'updated_at' => $now,
                     ];
-
-                    $cursor = $slotEnd;
                 }
             }
 
@@ -600,6 +657,18 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
         );
 
         $isBreak = $data['slot_type'] === SlotType::Break->value;
+        $nextQueueNumber = null;
+
+        if (! $isBreak) {
+            $maxQueue = (int) AppointmentSlot::query()
+                ->whereDate('slot_date', $date->toDateString())
+                ->where('slot_type', SlotType::Attention->value)
+                ->when($doctorId !== null, fn ($q) => $q->where('doctor_id', $doctorId))
+                ->when($doctorId === null, fn ($q) => $q->where('medical_specialty_id', $specialtyId))
+                ->max('queue_number');
+
+            $nextQueueNumber = $maxQueue + 1;
+        }
 
         return AppointmentSlot::query()->create([
             'appointment_schedule_id' => $data['appointment_schedule_id'] ?? null,
@@ -611,6 +680,8 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
             'start_time' => $data['start_time'],
             'end_time' => $data['end_time'],
             'slot_type' => $data['slot_type'],
+            'appointment_modality' => $data['appointment_modality'] ?? AppointmentModality::InPerson->value,
+            'queue_number' => $nextQueueNumber,
             'visibility' => $isBreak ? 'private' : $data['visibility'],
             'capacity' => $isBreak ? 0 : 1,
             'status' => $isBreak ? SlotStatus::Blocked->value : ($data['status'] ?? SlotStatus::Available->value),
@@ -692,6 +763,7 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
             'start_time' => $targetStart,
             'end_time' => $targetEnd,
             'slot_type' => $targetType,
+            'appointment_modality' => $data['appointment_modality'] ?? ($slot->appointment_modality?->value ?? AppointmentModality::InPerson->value),
             'doctor_id' => $targetDoctorId,
             'consulting_room_id' => $targetConsultingRoomId,
             'consulting_room' => $targetConsultingRoomName,
@@ -986,10 +1058,105 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
     }
 
     /**
+     * Prevent scheduling overlapping active slots for the same doctor on any eligible date,
+     * regardless of modality (presencial, videollamada, laboratorio).
+     *
+     * @param  list<string>  $eligibleDates
+     */
+    protected function ensureDoctorScheduleHasNoOverlap(
+        int $doctorId,
+        array $eligibleDates,
+        int $startMin,
+        int $endMin,
+        ?int $breakStartMin,
+        ?int $breakEndMin,
+    ): void {
+        $windows = [];
+
+        if ($breakStartMin !== null && $breakEndMin !== null && $breakEndMin > $breakStartMin) {
+            if ($breakStartMin > $startMin) {
+                $windows[] = [$this->fromMinutes($startMin), $this->fromMinutes($breakStartMin)];
+            }
+            if ($endMin > $breakEndMin) {
+                $windows[] = [$this->fromMinutes($breakEndMin), $this->fromMinutes($endMin)];
+            }
+        } else {
+            $windows[] = [$this->fromMinutes($startMin), $this->fromMinutes($endMin)];
+        }
+
+        if ($windows === []) {
+            return;
+        }
+
+        $conflict = AppointmentSlot::query()
+            ->where('doctor_id', $doctorId)
+            ->where('slot_type', SlotType::Attention->value)
+            ->whereIn('slot_date', $eligibleDates)
+            ->where(function ($query) use ($windows): void {
+                foreach ($windows as [$winStart, $winEnd]) {
+                    $query->orWhere(function ($q) use ($winStart, $winEnd): void {
+                        $q->where('start_time', '<', $winEnd)
+                            ->where('end_time', '>', $winStart);
+                    });
+                }
+            })
+            ->orderBy('slot_date')
+            ->orderBy('start_time')
+            ->first(['slot_date', 'start_time', 'end_time', 'appointment_modality']);
+
+        if ($conflict !== null) {
+            $dateFormatted = $conflict->slot_date->format('d/m/Y');
+            $modalityLabel = ($conflict->appointment_modality ?? AppointmentModality::InPerson)->shortLabel();
+
+            throw ValidationException::withMessages([
+                'doctor_id' => "El médico ya tiene cupos de {$modalityLabel} el {$dateFormatted} ({$conflict->start_time} – {$conflict->end_time}). Las agendas presenciales, videollamadas o de laboratorio no pueden chocar entre sí.",
+            ]);
+        }
+    }
+
+    /**
+     * Resolve the appointment modality for a specific turn number inside a schedule day.
+     *
+     * @param  array<int|string, string>  $slotModalities
+     */
+    protected function resolveSlotModality(
+        int $queueNumber,
+        int $totalDailyTurns,
+        int $startMin,
+        string $baseModality,
+        string $modalityPreset,
+        string $secondaryModality,
+        array $slotModalities,
+    ): string {
+        $explicit = $slotModalities[(string) $queueNumber] ?? $slotModalities[$queueNumber] ?? null;
+        if (is_string($explicit) && in_array($explicit, AppointmentModality::values(), true)) {
+            return $explicit;
+        }
+
+        if ($modalityPreset === 'split_50') {
+            $halfPoint = (int) ceil($totalDailyTurns / 2);
+
+            return $queueNumber <= $halfPoint ? $baseModality : $secondaryModality;
+        }
+
+        if ($modalityPreset === 'morning_video' || $modalityPreset === 'morning_only') {
+            return $startMin < 720 ? AppointmentModality::Video->value : $baseModality;
+        }
+
+        if ($modalityPreset === 'afternoon_video' || $modalityPreset === 'afternoon_only') {
+            return $startMin >= 720 ? AppointmentModality::Video->value : $baseModality;
+        }
+
+        return $baseModality;
+    }
+
+    /**
      * @return array<string, mixed>
      */
     protected function serializeSlot(AppointmentSlot $slot): array
     {
+        $modality = $slot->appointment_modality ?? AppointmentModality::InPerson;
+
         return [
             'id' => $slot->id,
             'scheduleId' => $slot->appointment_schedule_id,
@@ -1005,6 +1172,10 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
             'endTime' => $slot->end_time,
             'slotType' => $slot->slot_type->value,
             'slotTypeLabel' => $slot->slot_type->label(),
+            'appointmentModality' => $modality->value,
+            'appointmentModalityLabel' => $modality->label(),
+            'appointmentModalityShortLabel' => $modality->shortLabel(),
+            'queueNumber' => $slot->queue_number,
             'visibility' => $slot->visibility->value,
             'visibilityLabel' => $slot->visibility->label(),
             'capacity' => $slot->capacity,
@@ -1020,6 +1191,8 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
      */
     protected function serializeSchedule(AppointmentSchedule $schedule): array
     {
+        $modality = $schedule->appointment_modality ?? AppointmentModality::InPerson;
+
         return [
             'id' => $schedule->id,
             'name' => $schedule->name,
@@ -1042,6 +1215,9 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
             'patientsPerHour' => $schedule->patients_per_hour,
             'visibility' => $schedule->visibility->value,
             'visibilityLabel' => $schedule->visibility->label(),
+            'appointmentModality' => $modality->value,
+            'appointmentModalityLabel' => $modality->label(),
+            'modalityDistribution' => $schedule->modality_distribution,
             'workDays' => $schedule->work_days ?? [1, 2, 3, 4, 5],
             'isActive' => (bool) $schedule->is_active,
             'attentionSlotsCount' => (int) ($schedule->attention_slots_count ?? 0),

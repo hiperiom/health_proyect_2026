@@ -4,7 +4,9 @@ namespace App\Services\Doctor;
 
 use App\Contracts\DoctorServiceInterface;
 use App\Contracts\GeoCatalogCacheInterface;
+use App\Models\Ambulatory;
 use App\Models\Doctor;
+use App\Models\HealthCenter;
 use App\Models\MedicalSpecialty;
 use App\Models\Role;
 use App\Models\User;
@@ -269,6 +271,7 @@ class DoctorService implements DoctorServiceInterface
             }
 
             $doctor->specialties()->sync($this->normalizeIds($data['specialty_ids'] ?? []));
+            $this->syncFacilities($doctor, $user, $data, isCreate: true);
             $this->syncTitles($doctor, $data['titles'] ?? []);
 
             if ($temporaryPassword !== null) {
@@ -345,6 +348,7 @@ class DoctorService implements DoctorServiceInterface
             }
 
             $doctor->specialties()->sync($this->normalizeIds($data['specialty_ids'] ?? []));
+            $this->syncFacilities($doctor, $user, $data, isCreate: false);
             $this->syncTitles($doctor, $data['titles'] ?? []);
 
             return $doctor->refresh();
@@ -526,6 +530,85 @@ class DoctorService implements DoctorServiceInterface
 
         if ($rows !== []) {
             $doctor->titles()->createMany($rows);
+        }
+    }
+
+    /**
+     * Link the doctor to active branches and health centers and initialize active facility pointers on the user.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    protected function syncFacilities(Doctor $doctor, User $user, array $data, bool $isCreate): void
+    {
+        $branchIds = [];
+        if (array_key_exists('ambulatory_ids', $data) && is_array($data['ambulatory_ids'])) {
+            $branchIds = $this->normalizeIds($data['ambulatory_ids']);
+            $doctor->ambulatories()->sync($branchIds);
+        } elseif ($isCreate || $doctor->ambulatories()->doesntExist()) {
+            $branchIds = Ambulatory::query()
+                ->where('is_active', true)
+                ->orderBy('id')
+                ->pluck('id')
+                ->map(fn ($id): int => (int) $id)
+                ->all();
+
+            if ($branchIds !== []) {
+                $doctor->ambulatories()->syncWithoutDetaching($branchIds);
+            }
+        } else {
+            $branchIds = $doctor->ambulatories()
+                ->pluck('ambulatories.id')
+                ->map(fn ($id): int => (int) $id)
+                ->all();
+        }
+
+        $centerIds = [];
+        if (array_key_exists('health_center_ids', $data) && is_array($data['health_center_ids'])) {
+            $centerIds = $this->normalizeIds($data['health_center_ids']);
+            $doctor->healthCenters()->sync($centerIds);
+        } elseif ($isCreate || $doctor->healthCenters()->doesntExist()) {
+            $centerIds = HealthCenter::query()
+                ->where('is_active', true)
+                ->orderBy('id')
+                ->pluck('id')
+                ->map(fn ($id): int => (int) $id)
+                ->all();
+
+            if ($centerIds !== []) {
+                $doctor->healthCenters()->syncWithoutDetaching($centerIds);
+            }
+        } else {
+            $centerIds = $doctor->healthCenters()
+                ->pluck('health_centers.id')
+                ->map(fn ($id): int => (int) $id)
+                ->all();
+        }
+
+        $userUpdates = [];
+        if ($user->active_health_center_id === null) {
+            $resolvedCenterId = $centerIds[0] ?? HealthCenter::query()
+                ->where('is_active', true)
+                ->orderBy('id')
+                ->value('id');
+
+            if ($resolvedCenterId !== null) {
+                $userUpdates['active_health_center_id'] = (int) $resolvedCenterId;
+            }
+        }
+
+        if ($user->active_ambulatory_id === null) {
+            $resolvedBranchId = $branchIds[0] ?? Ambulatory::query()
+                ->where('is_active', true)
+                ->orderBy('id')
+                ->value('id');
+
+            if ($resolvedBranchId !== null) {
+                $userUpdates['active_ambulatory_id'] = (int) $resolvedBranchId;
+            }
+        }
+
+        if ($userUpdates !== []) {
+            $user->update($userUpdates);
         }
     }
 

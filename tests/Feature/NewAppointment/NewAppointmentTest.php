@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\AppointmentModality;
 use App\Enums\ModuleType;
 use App\Enums\NonWorkingDayType;
 use App\Enums\SchedulePeriod;
@@ -307,12 +308,17 @@ it('filters doctor availability excluding holidays, booked hours, breaks, privat
         ->assertOk();
 
     $days = $response->json('days');
+    $daySummaries = $response->json('day_summaries');
 
     // Only $openDate should be present; holidayDate and fullDate must be omitted completely
     expect(array_keys($days))->toBe([$chain['openDate']])
         ->and($days[$chain['openDate']])->toHaveCount(1)
         ->and($days[$chain['openDate']][0]['value'])->toBe('09:00')
-        ->and($days[$chain['openDate']][0]['slot_id'])->toBe($chain['openSlot']->id);
+        ->and($days[$chain['openDate']][0]['slot_id'])->toBe($chain['openSlot']->id)
+        ->and(array_keys($daySummaries))->toBe([$chain['openDate']])
+        ->and($daySummaries[$chain['openDate']]['max_patients'])->toBe(2)
+        ->and($daySummaries[$chain['openDate']]['booked_count'])->toBe(1)
+        ->and($daySummaries[$chain['openDate']]['available_spots'])->toBe(1);
 });
 
 it('validates the full cascading chain, books an available slot, and prevents double-booking or holiday bookings', function (): void {
@@ -446,4 +452,640 @@ it('redirects users acting as paciente back to patient-dashboard after creating 
             'consultation_reason' => 'Chequeo preventivo anual',
         ])
         ->assertRedirect(route('patient-dashboard.index'));
+});
+
+it('preselects appointment modality from query params, filters availability by modality, and books numbered arrival-order turns', function (): void {
+    $chain = createAppointmentPlanningChain();
+    $role = createRoleWithNewAppointmentPermissions('paciente-modalidad', 'Paciente Modalidad', ['new-appointment.read', 'new-appointment.create']);
+    $patient = User::factory()->create(['active_role_id' => $role->id]);
+    $patient->roles()->sync([$role->id]);
+
+    // Add a Video turn (#2) and a Laboratory turn (#3) on the openDate alongside the default InPerson openSlot (#1)
+    $chain['openSlot']->update([
+        'appointment_modality' => AppointmentModality::InPerson,
+        'queue_number' => 1,
+    ]);
+
+    $videoSlot = AppointmentSlot::query()->create([
+        'appointment_schedule_id' => $chain['schedule']->id,
+        'medical_specialty_id' => $chain['specialty']->id,
+        'doctor_id' => $chain['doctor']->id,
+        'consulting_room' => 'Sala Virtual 1',
+        'slot_date' => $chain['openDate'],
+        'start_time' => '11:00',
+        'end_time' => '11:30',
+        'slot_type' => SlotType::Attention,
+        'appointment_modality' => AppointmentModality::Video,
+        'queue_number' => 2,
+        'visibility' => SlotVisibility::Public,
+        'capacity' => 1,
+        'status' => SlotStatus::Available,
+    ]);
+
+    $labSlot = AppointmentSlot::query()->create([
+        'appointment_schedule_id' => $chain['schedule']->id,
+        'medical_specialty_id' => $chain['specialty']->id,
+        'doctor_id' => $chain['doctor']->id,
+        'consulting_room' => 'Lab Central',
+        'slot_date' => $chain['openDate'],
+        'start_time' => '11:30',
+        'end_time' => '12:00',
+        'slot_type' => SlotType::Attention,
+        'appointment_modality' => AppointmentModality::Laboratory,
+        'queue_number' => 3,
+        'visibility' => SlotVisibility::Public,
+        'capacity' => 1,
+        'status' => SlotStatus::Available,
+    ]);
+
+    // 1. Preselected appointment_type query param flows into initialSelection.appointment_modality
+    $this->actingAs($patient)
+        ->get('/new-appointment?appointment_type=video')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('new_appointment/Index')
+            ->where('initialSelection.appointment_modality', AppointmentModality::Video->value)
+            ->has('availableModalities', 3)
+        );
+
+    // 2. Availability endpoint filters strictly by modality and returns queue_number + shift_label
+    $videoAvail = $this->actingAs($patient)
+        ->getJson("/new-appointment/availability?doctor_id={$chain['doctor']->id}&medical_specialty_id={$chain['specialty']->id}&appointment_modality=video")
+        ->assertOk();
+
+    $videoDaySlots = $videoAvail->json("days.{$chain['openDate']}");
+    expect($videoDaySlots)->toHaveCount(1)
+        ->and($videoDaySlots[0]['slot_id'])->toBe($videoSlot->id)
+        ->and($videoDaySlots[0]['queue_number'])->toBe(2)
+        ->and($videoDaySlots[0]['label'])->toBe('Turno #2')
+        ->and($videoDaySlots[0]['appointment_modality'])->toBe(AppointmentModality::Video->value);
+
+    // 3. Attempting to book the video slot with laboratory modality is rejected
+    $this->actingAs($patient)
+        ->post('/new-appointment', [
+            'health_center_id' => $chain['center']->id,
+            'ambulatory_id' => $chain['branch']->id,
+            'medical_specialty_id' => $chain['specialty']->id,
+            'doctor_id' => $chain['doctor']->id,
+            'appointment_slot_id' => $videoSlot->id,
+            'appointment_modality' => AppointmentModality::Laboratory->value,
+            'appointment_date' => $chain['openDate'],
+            'appointment_time' => '11:00',
+            'consultation_reason' => 'Entrega de resultados',
+        ])
+        ->assertSessionHasErrors('appointment_time');
+
+    // 4. Booking the laboratory slot with matching modality stores appointment_modality and queue_number
+    $this->actingAs($patient)
+        ->post('/new-appointment', [
+            'health_center_id' => $chain['center']->id,
+            'ambulatory_id' => $chain['branch']->id,
+            'medical_specialty_id' => $chain['specialty']->id,
+            'doctor_id' => $chain['doctor']->id,
+            'appointment_slot_id' => $labSlot->id,
+            'appointment_modality' => AppointmentModality::Laboratory->value,
+            'appointment_date' => $chain['openDate'],
+            'appointment_time' => '11:30',
+            'consultation_reason' => 'Entrega de exámenes de sangre',
+        ])
+        ->assertRedirect();
+
+    $booking = AppointmentBooking::query()->where('appointment_slot_id', $labSlot->id)->firstOrFail();
+    expect($booking->appointment_modality)->toBe(AppointmentModality::Laboratory)
+        ->and($booking->queue_number)->toBe(3);
+});
+
+it('hides days once planned daily patient maximum is reached, supports date-only booking by arrival order, and blocks exceeding capacity', function (): void {
+    $center = HealthCenter::factory()->create(['name' => 'Centro Cupos', 'is_active' => true]);
+    $branch = Ambulatory::factory()->create([
+        'name' => 'Sucursal Cupos',
+        'health_center_id' => $center->id,
+        'is_active' => true,
+    ]);
+    $specialty = MedicalSpecialty::factory()->create(['name' => 'Medicina Interna Cupos']);
+    $branch->medicalSpecialties()->sync([$specialty->id]);
+
+    $doctorUser = User::factory()->create(['name' => 'Dra. Laura Cap']);
+    $doctor = Doctor::query()->create([
+        'user_id' => $doctorUser->id,
+        'license_number' => 'MPPS-888111',
+        'is_active' => true,
+    ]);
+    $doctor->specialties()->sync([$specialty->id]);
+    $doctor->ambulatories()->sync([$branch->id]);
+
+    $targetDate = now()->addDays(5)->toDateString();
+
+    $schedule = AppointmentSchedule::query()->create([
+        'name' => 'Agenda Tope 2 Pacientes',
+        'medical_specialty_id' => $specialty->id,
+        'doctor_id' => $doctor->id,
+        'consulting_room' => 'Consultorio 101',
+        'period_type' => SchedulePeriod::Weekly,
+        'start_date' => $targetDate,
+        'end_date' => $targetDate,
+        'shift_preset' => ScheduleShiftPreset::Morning,
+        'start_time' => '08:00',
+        'end_time' => '10:00',
+        'patients_per_hour' => 1,
+        'visibility' => SlotVisibility::Public,
+        'work_days' => [1, 2, 3, 4, 5, 6, 7],
+        'is_active' => true,
+    ]);
+
+    $slotOne = AppointmentSlot::query()->create([
+        'appointment_schedule_id' => $schedule->id,
+        'medical_specialty_id' => $specialty->id,
+        'doctor_id' => $doctor->id,
+        'consulting_room' => 'Consultorio 101',
+        'slot_date' => $targetDate,
+        'start_time' => '08:00',
+        'end_time' => '09:00',
+        'slot_type' => SlotType::Attention,
+        'appointment_modality' => AppointmentModality::InPerson,
+        'queue_number' => 1,
+        'visibility' => SlotVisibility::Public,
+        'capacity' => 1,
+        'status' => SlotStatus::Available,
+    ]);
+
+    $slotTwo = AppointmentSlot::query()->create([
+        'appointment_schedule_id' => $schedule->id,
+        'medical_specialty_id' => $specialty->id,
+        'doctor_id' => $doctor->id,
+        'consulting_room' => 'Consultorio 101',
+        'slot_date' => $targetDate,
+        'start_time' => '09:00',
+        'end_time' => '10:00',
+        'slot_type' => SlotType::Attention,
+        'appointment_modality' => AppointmentModality::InPerson,
+        'queue_number' => 2,
+        'visibility' => SlotVisibility::Public,
+        'capacity' => 1,
+        'status' => SlotStatus::Available,
+    ]);
+
+    $role = createRoleWithNewAppointmentPermissions('paciente-cupos', 'Paciente Cupos', ['new-appointment.read', 'new-appointment.create']);
+    $patientOne = User::factory()->create(['active_role_id' => $role->id]);
+    $patientOne->roles()->sync([$role->id]);
+    $patientTwo = User::factory()->create(['active_role_id' => $role->id]);
+    $patientTwo->roles()->sync([$role->id]);
+    $patientThree = User::factory()->create(['active_role_id' => $role->id]);
+    $patientThree->roles()->sync([$role->id]);
+
+    $month = substr($targetDate, 0, 7);
+
+    // Initially 2 of 2 spots are available
+    $initialAvail = $this->actingAs($patientOne)
+        ->getJson("/new-appointment/availability?doctor_id={$doctor->id}&medical_specialty_id={$specialty->id}&appointment_modality=in_person&month={$month}")
+        ->assertOk();
+
+    expect($initialAvail->json("day_summaries.{$targetDate}.max_patients"))->toBe(2)
+        ->and($initialAvail->json("day_summaries.{$targetDate}.booked_count"))->toBe(0)
+        ->and($initialAvail->json("day_summaries.{$targetDate}.available_spots"))->toBe(2);
+
+    // 1st booking by date only (no slot_id / time) auto-assigns Turno #1
+    $this->actingAs($patientOne)
+        ->post('/new-appointment', [
+            'health_center_id' => $center->id,
+            'ambulatory_id' => $branch->id,
+            'medical_specialty_id' => $specialty->id,
+            'doctor_id' => $doctor->id,
+            'appointment_modality' => AppointmentModality::InPerson->value,
+            'appointment_date' => $targetDate,
+            'consultation_reason' => 'Primer control',
+        ])
+        ->assertRedirect();
+
+    $firstBooking = AppointmentBooking::query()->where('patient_user_id', $patientOne->id)->firstOrFail();
+    expect($firstBooking->appointment_slot_id)->toBe($slotOne->id)
+        ->and($firstBooking->queue_number)->toBe(1);
+
+    // After 1st booking, 1 of 2 spots remains
+    $midAvail = $this->actingAs($patientTwo)
+        ->getJson("/new-appointment/availability?doctor_id={$doctor->id}&medical_specialty_id={$specialty->id}&appointment_modality=in_person&month={$month}")
+        ->assertOk();
+
+    expect($midAvail->json("day_summaries.{$targetDate}.max_patients"))->toBe(2)
+        ->and($midAvail->json("day_summaries.{$targetDate}.booked_count"))->toBe(1)
+        ->and($midAvail->json("day_summaries.{$targetDate}.available_spots"))->toBe(1);
+
+    // 2nd booking auto-assigns Turno #2
+    $this->actingAs($patientTwo)
+        ->post('/new-appointment', [
+            'health_center_id' => $center->id,
+            'ambulatory_id' => $branch->id,
+            'medical_specialty_id' => $specialty->id,
+            'doctor_id' => $doctor->id,
+            'appointment_modality' => AppointmentModality::InPerson->value,
+            'appointment_date' => $targetDate,
+            'consultation_reason' => 'Segundo control',
+        ])
+        ->assertRedirect();
+
+    $secondBooking = AppointmentBooking::query()->where('patient_user_id', $patientTwo->id)->firstOrFail();
+    expect($secondBooking->appointment_slot_id)->toBe($slotTwo->id)
+        ->and($secondBooking->queue_number)->toBe(2);
+
+    // Once planned daily maximum (2) is reached, the day disappears completely from days & day_summaries
+    $fullAvail = $this->actingAs($patientThree)
+        ->getJson("/new-appointment/availability?doctor_id={$doctor->id}&medical_specialty_id={$specialty->id}&appointment_modality=in_person&month={$month}")
+        ->assertOk();
+
+    expect($fullAvail->json("days.{$targetDate}"))->toBeNull()
+        ->and($fullAvail->json("day_summaries.{$targetDate}"))->toBeNull();
+
+    // Attempting a 3rd booking for that date must fail on appointment_date and never create a 3rd record
+    $this->actingAs($patientThree)
+        ->post('/new-appointment', [
+            'health_center_id' => $center->id,
+            'ambulatory_id' => $branch->id,
+            'medical_specialty_id' => $specialty->id,
+            'doctor_id' => $doctor->id,
+            'appointment_modality' => AppointmentModality::InPerson->value,
+            'appointment_date' => $targetDate,
+            'consultation_reason' => 'Intento excediendo máximo',
+        ])
+        ->assertSessionHasErrors('appointment_date');
+
+    expect(
+        AppointmentBooking::query()
+            ->where('doctor_id', $doctor->id)
+            ->whereDate('appointment_date', $targetDate)
+            ->count()
+    )->toBe(2);
+});
+
+it('returns distinct consultation reasons per medical specialty in the registration catalog', function (): void {
+    $center = HealthCenter::factory()->create(['name' => 'Centro Catálogo', 'is_active' => true]);
+    $branch = Ambulatory::factory()->create([
+        'name' => 'Sucursal Catálogo',
+        'health_center_id' => $center->id,
+        'is_active' => true,
+    ]);
+
+    $cardiology = MedicalSpecialty::factory()->create(['name' => 'Cardiología']);
+    $pediatrics = MedicalSpecialty::factory()->create(['name' => 'Pediatría']);
+    $dermatology = MedicalSpecialty::factory()->create(['name' => 'Dermatología']);
+    $branch->medicalSpecialties()->sync([$cardiology->id, $pediatrics->id, $dermatology->id]);
+
+    $openDate = now()->addDays(2)->toDateString();
+
+    foreach ([$cardiology, $pediatrics, $dermatology] as $idx => $spec) {
+        $docUser = User::factory()->create(['name' => "Dr. Catálogo {$idx}"]);
+        $doc = Doctor::factory()->create([
+            'user_id' => $docUser->id,
+            'is_active' => true,
+        ]);
+        $doc->specialties()->sync([$spec->id]);
+        $doc->ambulatories()->sync([$branch->id]);
+
+        $schedule = AppointmentSchedule::query()->create([
+            'name' => "Agenda {$spec->name}",
+            'medical_specialty_id' => $spec->id,
+            'doctor_id' => $doc->id,
+            'consulting_room' => 'Consultorio 10'.($idx + 1),
+            'period_type' => SchedulePeriod::Weekly,
+            'start_date' => $openDate,
+            'end_date' => $openDate,
+            'shift_preset' => ScheduleShiftPreset::FullDay,
+            'start_time' => '08:00',
+            'end_time' => '12:00',
+            'patients_per_hour' => 2,
+            'visibility' => SlotVisibility::Public,
+            'appointment_modality' => AppointmentModality::InPerson,
+            'work_days' => [1, 2, 3, 4, 5, 6, 7],
+            'is_active' => true,
+        ]);
+
+        AppointmentSlot::query()->create([
+            'appointment_schedule_id' => $schedule->id,
+            'medical_specialty_id' => $spec->id,
+            'doctor_id' => $doc->id,
+            'consulting_room' => 'Consultorio 10'.($idx + 1),
+            'slot_date' => $openDate,
+            'start_time' => '08:30',
+            'end_time' => '09:00',
+            'slot_type' => SlotType::Attention,
+            'appointment_modality' => AppointmentModality::InPerson,
+            'queue_number' => 1,
+            'visibility' => SlotVisibility::Public,
+            'capacity' => 1,
+            'status' => SlotStatus::Available,
+        ]);
+    }
+
+    $role = createRoleWithNewAppointmentPermissions('paciente-motivos', 'Paciente Motivos', ['new-appointment.read']);
+    $user = User::factory()->create(['active_role_id' => $role->id]);
+    $user->roles()->sync([$role->id]);
+
+    $this->actingAs($user)
+        ->get('/new-appointment')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('new_appointment/Index')
+            ->has('specialties')
+            ->where('specialties', function ($specialties) use ($cardiology, $pediatrics, $dermatology): bool {
+                $byId = collect($specialties)->keyBy('id');
+
+                $cardioReasons = $byId[$cardiology->id]['consultation_reasons'] ?? [];
+                $pedsReasons = $byId[$pediatrics->id]['consultation_reasons'] ?? [];
+                $dermReasons = $byId[$dermatology->id]['consultation_reasons'] ?? [];
+
+                return in_array('Dolor en el pecho o palpitaciones', $cardioReasons, true)
+                    && ! in_array('Control de niño sano y crecimiento', $cardioReasons, true)
+                    && in_array('Control de niño sano y crecimiento', $pedsReasons, true)
+                    && ! in_array('Dolor en el pecho o palpitaciones', $pedsReasons, true)
+                    && in_array('Acné o imperfecciones de la piel', $dermReasons, true)
+                    && $cardioReasons !== $pedsReasons
+                    && $pedsReasons !== $dermReasons;
+            })
+        );
+});
+
+it('exposes five-star rating metrics on doctors in the registration catalog', function (): void {
+    $chain = createAppointmentPlanningChain();
+    $chain['doctor']->update([
+        'rating_average' => 4.85,
+        'rating_count' => 31,
+    ]);
+
+    $role = createRoleWithNewAppointmentPermissions('paciente-rating', 'Paciente Rating', ['new-appointment.read']);
+    $user = User::factory()->create(['active_role_id' => $role->id]);
+    $user->roles()->sync([$role->id]);
+
+    $this->actingAs($user)
+        ->get('/new-appointment')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('new_appointment/Index')
+            ->has('doctors')
+            ->where('doctors', function ($doctors) use ($chain): bool {
+                $doc = collect($doctors)->firstWhere('id', $chain['doctor']->id);
+
+                return is_array($doc)
+                    && (float) ($doc['rating'] ?? 0) === 4.9
+                    && (int) ($doc['rating_count'] ?? 0) === 31;
+            })
+        );
+});
+
+it('hides specialties without available doctors and hides doctors without an active agenda with available days', function (): void {
+    $center = HealthCenter::factory()->create(['name' => 'Centro Filtro Agendas', 'is_active' => true]);
+    $branch = Ambulatory::factory()->create([
+        'name' => 'Sucursal Filtro Agendas',
+        'health_center_id' => $center->id,
+        'is_active' => true,
+    ]);
+
+    $openSpecialty = MedicalSpecialty::factory()->create(['name' => 'Cardiología Disponible']);
+    $unscheduledSpecialty = MedicalSpecialty::factory()->create(['name' => 'Neurología Sin Agenda']);
+    $emptySpecialty = MedicalSpecialty::factory()->create(['name' => 'Oftalmología Sin Médicos']);
+    $inactiveAgendaSpecialty = MedicalSpecialty::factory()->create(['name' => 'Dermatología Agenda Inactiva']);
+    $holidayOnlySpecialty = MedicalSpecialty::factory()->create(['name' => 'Pediatría Solo Feriado']);
+
+    $branch->medicalSpecialties()->sync([
+        $openSpecialty->id,
+        $unscheduledSpecialty->id,
+        $emptySpecialty->id,
+        $inactiveAgendaSpecialty->id,
+        $holidayOnlySpecialty->id,
+    ]);
+
+    $openDate = now()->addDays(2)->toDateString();
+    $holidayDate = now()->addDays(4)->toDateString();
+
+    NonWorkingDay::query()->create([
+        'date' => $holidayDate,
+        'title' => 'Feriado Nacional Test',
+        'type' => NonWorkingDayType::Holiday,
+        'is_recurring' => false,
+    ]);
+
+    // 1. Doctor with 2 specialties: only $openSpecialty has an active schedule with an open future day
+    $availableDoctor = Doctor::factory()->create([
+        'user_id' => User::factory()->create(['name' => 'Dr. Con Agenda Activa'])->id,
+        'is_active' => true,
+    ]);
+    $availableDoctor->specialties()->sync([$openSpecialty->id, $unscheduledSpecialty->id]);
+    $availableDoctor->ambulatories()->sync([$branch->id]);
+
+    $activeSchedule = AppointmentSchedule::query()->create([
+        'name' => 'Agenda Activa Cardiología',
+        'medical_specialty_id' => $openSpecialty->id,
+        'doctor_id' => $availableDoctor->id,
+        'consulting_room' => 'Consultorio 101',
+        'period_type' => SchedulePeriod::Weekly,
+        'start_date' => $openDate,
+        'end_date' => $openDate,
+        'shift_preset' => ScheduleShiftPreset::Morning,
+        'start_time' => '08:00',
+        'end_time' => '12:00',
+        'patients_per_hour' => 2,
+        'visibility' => SlotVisibility::Public,
+        'appointment_modality' => AppointmentModality::InPerson,
+        'work_days' => [1, 2, 3, 4, 5, 6, 7],
+        'is_active' => true,
+    ]);
+
+    AppointmentSlot::query()->create([
+        'appointment_schedule_id' => $activeSchedule->id,
+        'medical_specialty_id' => $openSpecialty->id,
+        'doctor_id' => $availableDoctor->id,
+        'consulting_room' => 'Consultorio 101',
+        'slot_date' => $openDate,
+        'start_time' => '09:00',
+        'end_time' => '09:30',
+        'slot_type' => SlotType::Attention,
+        'appointment_modality' => AppointmentModality::InPerson,
+        'queue_number' => 1,
+        'visibility' => SlotVisibility::Public,
+        'capacity' => 1,
+        'status' => SlotStatus::Available,
+    ]);
+
+    // 2. Doctor without any schedule
+    $doctorNoSchedule = Doctor::factory()->create([
+        'user_id' => User::factory()->create(['name' => 'Dr. Sin Agenda'])->id,
+        'is_active' => true,
+    ]);
+    $doctorNoSchedule->specialties()->sync([$unscheduledSpecialty->id]);
+    $doctorNoSchedule->ambulatories()->sync([$branch->id]);
+
+    // 3. Doctor with only an inactive schedule
+    $doctorInactiveSchedule = Doctor::factory()->create([
+        'user_id' => User::factory()->create(['name' => 'Dr. Agenda Inactiva'])->id,
+        'is_active' => true,
+    ]);
+    $doctorInactiveSchedule->specialties()->sync([$inactiveAgendaSpecialty->id]);
+    $doctorInactiveSchedule->ambulatories()->sync([$branch->id]);
+
+    $inactiveSchedule = AppointmentSchedule::query()->create([
+        'name' => 'Agenda Inactiva',
+        'medical_specialty_id' => $inactiveAgendaSpecialty->id,
+        'doctor_id' => $doctorInactiveSchedule->id,
+        'consulting_room' => 'Consultorio 102',
+        'period_type' => SchedulePeriod::Weekly,
+        'start_date' => $openDate,
+        'end_date' => $openDate,
+        'shift_preset' => ScheduleShiftPreset::Morning,
+        'start_time' => '08:00',
+        'end_time' => '12:00',
+        'patients_per_hour' => 2,
+        'visibility' => SlotVisibility::Public,
+        'appointment_modality' => AppointmentModality::InPerson,
+        'work_days' => [1, 2, 3, 4, 5, 6, 7],
+        'is_active' => false,
+    ]);
+
+    AppointmentSlot::query()->create([
+        'appointment_schedule_id' => $inactiveSchedule->id,
+        'medical_specialty_id' => $inactiveAgendaSpecialty->id,
+        'doctor_id' => $doctorInactiveSchedule->id,
+        'consulting_room' => 'Consultorio 102',
+        'slot_date' => $openDate,
+        'start_time' => '10:00',
+        'end_time' => '10:30',
+        'slot_type' => SlotType::Attention,
+        'appointment_modality' => AppointmentModality::InPerson,
+        'queue_number' => 1,
+        'visibility' => SlotVisibility::Public,
+        'capacity' => 1,
+        'status' => SlotStatus::Available,
+    ]);
+
+    // 4. Doctor whose only future slot falls on a NonWorkingDay (holiday)
+    $doctorHolidayOnly = Doctor::factory()->create([
+        'user_id' => User::factory()->create(['name' => 'Dr. Solo Feriado'])->id,
+        'is_active' => true,
+    ]);
+    $doctorHolidayOnly->specialties()->sync([$holidayOnlySpecialty->id]);
+    $doctorHolidayOnly->ambulatories()->sync([$branch->id]);
+
+    $holidaySchedule = AppointmentSchedule::query()->create([
+        'name' => 'Agenda Feriado',
+        'medical_specialty_id' => $holidayOnlySpecialty->id,
+        'doctor_id' => $doctorHolidayOnly->id,
+        'consulting_room' => 'Consultorio 103',
+        'period_type' => SchedulePeriod::Weekly,
+        'start_date' => $holidayDate,
+        'end_date' => $holidayDate,
+        'shift_preset' => ScheduleShiftPreset::Morning,
+        'start_time' => '08:00',
+        'end_time' => '12:00',
+        'patients_per_hour' => 2,
+        'visibility' => SlotVisibility::Public,
+        'appointment_modality' => AppointmentModality::InPerson,
+        'work_days' => [1, 2, 3, 4, 5, 6, 7],
+        'is_active' => true,
+    ]);
+
+    AppointmentSlot::query()->create([
+        'appointment_schedule_id' => $holidaySchedule->id,
+        'medical_specialty_id' => $holidayOnlySpecialty->id,
+        'doctor_id' => $doctorHolidayOnly->id,
+        'consulting_room' => 'Consultorio 103',
+        'slot_date' => $holidayDate,
+        'start_time' => '11:00',
+        'end_time' => '11:30',
+        'slot_type' => SlotType::Attention,
+        'appointment_modality' => AppointmentModality::InPerson,
+        'queue_number' => 1,
+        'visibility' => SlotVisibility::Public,
+        'capacity' => 1,
+        'status' => SlotStatus::Available,
+    ]);
+
+    $role = createRoleWithNewAppointmentPermissions('paciente-filtro', 'Paciente Filtro', ['new-appointment.read']);
+    $user = User::factory()->create(['active_role_id' => $role->id]);
+    $user->roles()->sync([$role->id]);
+
+    $this->actingAs($user)
+        ->get('/new-appointment?appointment_type=in_person')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('new_appointment/Index')
+            ->where('specialties', function ($specialties) use ($openSpecialty): bool {
+                $ids = collect($specialties)->pluck('id')->all();
+
+                return $ids === [$openSpecialty->id];
+            })
+            ->where('doctors', function ($doctors) use ($availableDoctor, $openSpecialty): bool {
+                $ids = collect($doctors)->pluck('id')->all();
+                $doc = collect($doctors)->firstWhere('id', $availableDoctor->id);
+
+                return $ids === [$availableDoctor->id]
+                    && is_array($doc)
+                    && ($doc['specialty_ids'] ?? []) === [$openSpecialty->id];
+            })
+        );
+
+    // Modality with no open agendas hides both doctors and specialties cleanly
+    $this->actingAs($user)
+        ->get('/new-appointment?appointment_type=video')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('new_appointment/Index')
+            ->where('specialties', [])
+            ->where('doctors', [])
+        );
+});
+
+it('excludes deactivated specialties from appointment catalog, availability, and booking creation', function (): void {
+    $chain = createAppointmentPlanningChain();
+    $center = $chain['center'];
+    $branch = $chain['branch'];
+    $specialty = $chain['specialty'];
+    $doctor = $chain['doctor'];
+    $targetDate = $chain['openDate'];
+    $month = substr($targetDate, 0, 7);
+
+    $specialty->update(['is_active' => false]);
+
+    $role = createRoleWithNewAppointmentPermissions('paciente-spec-inactiva', 'Paciente Inactiva', [
+        'new-appointment.read',
+        'new-appointment.create',
+    ]);
+    $patient = User::factory()->create(['active_role_id' => $role->id]);
+    $patient->roles()->sync([$role->id]);
+
+    $this->actingAs($patient)
+        ->get('/new-appointment?appointment_type=in_person')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('new_appointment/Index')
+            ->where('specialties', [])
+            ->where('doctors', [])
+            ->where('branches', function ($branches) use ($branch, $specialty): bool {
+                $targetBranch = collect($branches)->firstWhere('id', $branch->id);
+
+                return is_array($targetBranch)
+                    && ! in_array($specialty->id, $targetBranch['specialty_ids'] ?? [], true);
+            })
+        );
+
+    $availability = $this->actingAs($patient)
+        ->getJson("/new-appointment/availability?doctor_id={$doctor->id}&medical_specialty_id={$specialty->id}&appointment_modality=in_person&month={$month}")
+        ->assertOk();
+
+    expect($availability->json('first_available_date'))->toBeNull()
+        ->and($availability->json('days'))->toBe([]);
+
+    $this->actingAs($patient)
+        ->post('/new-appointment', [
+            'health_center_id' => $center->id,
+            'ambulatory_id' => $branch->id,
+            'medical_specialty_id' => $specialty->id,
+            'doctor_id' => $doctor->id,
+            'appointment_modality' => AppointmentModality::InPerson->value,
+            'appointment_date' => $targetDate,
+            'consultation_reason' => 'Intento con especialidad inactiva',
+        ])
+        ->assertSessionHasErrors('medical_specialty_id');
+
+    expect(
+        AppointmentBooking::query()
+            ->where('patient_user_id', $patient->id)
+            ->count()
+    )->toBe(0);
 });

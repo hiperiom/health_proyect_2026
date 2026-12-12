@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\AppointmentOrganizer;
 
+use App\Enums\AppointmentModality;
 use App\Enums\SchedulePeriod;
 use App\Enums\ScheduleShiftPreset;
 use App\Enums\SlotVisibility;
@@ -43,7 +44,7 @@ class StoreScheduleRequest extends FormRequest
     {
         return [
             'name' => ['nullable', 'string', 'max:150'],
-            'medical_specialty_id' => ['required', 'integer', Rule::exists('medical_specialties', 'id')->whereNull('deleted_at')],
+            'medical_specialty_id' => ['required', 'integer', Rule::exists('medical_specialties', 'id')->whereNull('deleted_at')->where('is_active', true)],
             'doctor_id' => ['nullable', 'integer', Rule::exists('doctors', 'id')->whereNull('deleted_at')],
             'consulting_room_id' => ['nullable', 'integer', Rule::exists('consulting_rooms', 'id')->whereNull('deleted_at')->where('is_active', true)],
             'consulting_room' => ['nullable', 'string', 'max:100'],
@@ -56,6 +57,11 @@ class StoreScheduleRequest extends FormRequest
             'break_end_time' => ['nullable', 'regex:/^([01]\d|2[0-3]):(00|30)$/', 'required_with:break_start_time'],
             'patients_per_hour' => ['required', 'integer', Rule::in([1, 2])],
             'visibility' => ['required', 'string', Rule::in(array_map(fn (SlotVisibility $v): string => $v->value, SlotVisibility::cases()))],
+            'appointment_modality' => ['sometimes', 'string', Rule::in(AppointmentModality::values())],
+            'modality_preset' => ['sometimes', 'string', Rule::in(['100_percent', 'split_50', 'morning_video', 'afternoon_video', 'morning_only', 'afternoon_only', 'custom'])],
+            'secondary_modality' => ['sometimes', 'nullable', 'string', Rule::in(AppointmentModality::values())],
+            'slot_modalities' => ['sometimes', 'nullable', 'array'],
+            'slot_modalities.*' => ['string', Rule::in(AppointmentModality::values())],
             'work_days' => ['required', 'array', 'min:1'],
             'work_days.*' => ['integer', 'between:1,7'],
             'notes' => ['nullable', 'string', 'max:500'],

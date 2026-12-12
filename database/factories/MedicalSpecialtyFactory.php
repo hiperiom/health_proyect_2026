@@ -22,6 +22,7 @@ class MedicalSpecialtyFactory extends Factory
             'description' => $this->faker->sentence(12),
             'image' => null,
             'parent_id' => null,
+            'is_active' => true,
         ];
     }
 
@@ -29,6 +30,13 @@ class MedicalSpecialtyFactory extends Factory
     {
         return $this->state(fn (): array => [
             'parent_id' => $parent->id,
+        ]);
+    }
+
+    public function inactive(): static
+    {
+        return $this->state(fn (): array => [
+            'is_active' => false,
         ]);
     }
 }

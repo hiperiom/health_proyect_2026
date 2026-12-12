@@ -50,15 +50,16 @@
     --bs-success-bg-subtle: #f0fdf4;
     --bs-success-border-subtle: #bbf7d0;
 
-    --bs-body-bg: #f5f7fa;
-    --bs-body-bg-rgb: 245, 247, 250;
+    --bs-body-bg: #f1f6fa;
+    --bs-body-bg-rgb: 241, 246, 250;
     --bs-body-color: #0f172a;
     --bs-body-color-rgb: 15, 23, 42;
 
-    --bs-secondary-color: #607086;
-    --bs-secondary-color-rgb: 96, 112, 134;
-    --bs-secondary-bg: #ecf0f5;
-    --bs-secondary-bg-rgb: 236, 240, 245;
+    /* Reinforced WCAG AA+ contrast for secondary text on frosted glass */
+    --bs-secondary-color: #475569;
+    --bs-secondary-color-rgb: 71, 85, 105;
+    --bs-secondary-bg: #e8eef5;
+    --bs-secondary-bg-rgb: 232, 238, 245;
 
     --bs-tertiary-color: #7c8ba1;
     --bs-tertiary-bg: #ffffff;
@@ -86,19 +87,52 @@
     /* MedicalApp custom semantic tokens (100% native CSS) */
     --clinic-surface: #ffffff;
     --clinic-surface-hover: #f1f5f9;
-    --clinic-input-border: #ccd6e2;
+    --clinic-input-bg: rgba(255, 255, 255, 0.92);
+    --clinic-input-border: rgba(15, 23, 42, 0.16);
     --clinic-sidebar-bg: #ffffff;
     --clinic-sidebar-fg: #0f172a;
     --clinic-sidebar-border: #dfe5ee;
-    --clinic-sidebar-active-bg: #e5f9f6;
-    --clinic-sidebar-active-fg: #1b6f65;
+    --clinic-sidebar-active-bg: rgba(41, 157, 143, 0.14);
+    --clinic-sidebar-active-fg: #145e55;
     --clinic-banner-start: #1b7369;
     --clinic-banner-end: #184b52;
     --clinic-shadow-2xs: 0 1px 2px rgba(15, 23, 42, 0.04);
     --clinic-shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.05);
-    --clinic-shadow-overlay: 0 10px 25px rgba(15, 23, 42, 0.09);
+    --clinic-shadow-glass:
+        0 8px 30px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+    --clinic-shadow-overlay: 0 12px 32px rgba(15, 23, 42, 0.12);
+
+    /* Clinical Frosted Glass tokens (Light mode — >= 78% opacity on reading cards) */
+    --clinic-glass-shell-bg: rgba(248, 251, 253, 0.74);
+    --clinic-glass-shell-border: rgba(15, 23, 42, 0.09);
+    --clinic-glass-surface-bg: rgba(255, 255, 255, 0.78);
+    --clinic-glass-surface-border: rgba(15, 23, 42, 0.09);
+    --clinic-glass-specular: rgba(255, 255, 255, 0.9);
+    --clinic-glass-subtle-bg: rgba(241, 246, 250, 0.64);
+    --clinic-glass-overlay-bg: rgba(255, 255, 255, 0.9);
+
+    /* Healthcare SVG Backdrop tokens (Light mode) */
+    --clinic-bg-base-start: #edf4f9;
+    --clinic-bg-base-mid: #f4f8fb;
+    --clinic-bg-base-end: #e9f2f7;
+    --clinic-bg-orb-teal: rgba(41, 157, 143, 0.2);
+    --clinic-bg-orb-sky: rgba(56, 132, 214, 0.16);
+    --clinic-bg-orb-mint: rgba(41, 157, 143, 0.14);
+    --clinic-bg-accent: #21857a;
+    --clinic-bg-line: #475569;
+    --clinic-bg-grid-opacity: 0.055;
+    --clinic-bg-motif-opacity: 0.2;
+    --clinic-bg-ecg-opacity: 0.24;
 
     --clinic-header-height: 3.5rem;
+    --clinic-form-progress-height: 0.25rem;
+    --clinic-form-progress-track: rgba(var(--bs-body-color-rgb), 0.08);
+    --clinic-form-progress-initial: var(--bs-warning);
+    --clinic-form-progress-initial-glow: rgba(var(--bs-warning-rgb), 0.26);
+    --clinic-form-progress-progress: var(--bs-primary);
+    --clinic-form-progress-progress-glow: rgba(var(--bs-primary-rgb), 0.26);
+    --clinic-form-progress-complete: var(--bs-success);
+    --clinic-form-progress-complete-glow: rgba(var(--bs-success-rgb), 0.3);
     --clinic-sidebar-width: 16rem;
     --clinic-sidebar-width-icon: 3.5rem;
     --clinic-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -136,15 +170,16 @@
     --bs-success-bg-subtle: rgba(20, 83, 45, 0.35);
     --bs-success-border-subtle: rgba(34, 197, 94, 0.38);
 
-    --bs-body-bg: #0f172a;
-    --bs-body-bg-rgb: 15, 23, 42;
+    --bs-body-bg: #0c1424;
+    --bs-body-bg-rgb: 12, 20, 36;
     --bs-body-color: #f8fafc;
     --bs-body-color-rgb: 248, 250, 252;
 
-    --bs-secondary-color: #9da8ba;
-    --bs-secondary-color-rgb: 157, 168, 186;
-    --bs-secondary-bg: #232f42;
-    --bs-secondary-bg-rgb: 35, 47, 66;
+    /* Reinforced WCAG AAA contrast for secondary text on dark frosted glass */
+    --bs-secondary-color: #cbd5e1;
+    --bs-secondary-color-rgb: 203, 213, 225;
+    --bs-secondary-bg: #1e2b42;
+    --bs-secondary-bg-rgb: 30, 43, 66;
 
     --bs-tertiary-color: #7c8ba1;
     --bs-tertiary-bg: #1b2536;
@@ -163,19 +198,50 @@
 
     --bs-focus-ring-color: rgba(var(--bs-primary-rgb), 0.42);
 
-    --clinic-surface: #1b2536;
-    --clinic-surface-hover: #243146;
-    --clinic-input-border: #36455d;
-    --clinic-sidebar-bg: #162032;
+    --clinic-surface: #182336;
+    --clinic-surface-hover: #223047;
+    --clinic-input-bg: rgba(15, 23, 42, 0.78);
+    --clinic-input-border: rgba(248, 250, 252, 0.18);
+    --clinic-sidebar-bg: #142034;
     --clinic-sidebar-fg: #f1f5f9;
     --clinic-sidebar-border: #263448;
-    --clinic-sidebar-active-bg: #1c443f;
-    --clinic-sidebar-active-fg: #8be6db;
+    --clinic-sidebar-active-bg: rgba(49, 196, 179, 0.2);
+    --clinic-sidebar-active-fg: #99efe4;
     --clinic-banner-start: #194043;
     --clinic-banner-end: #142733;
     --clinic-shadow-2xs: 0 1px 2px rgba(0, 0, 0, 0.2);
     --clinic-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.28);
-    --clinic-shadow-overlay: 0 12px 28px rgba(0, 0, 0, 0.45);
+    --clinic-shadow-glass:
+        0 10px 32px rgba(0, 0, 0, 0.34), 0 1px 2px rgba(0, 0, 0, 0.24);
+    --clinic-shadow-overlay: 0 14px 36px rgba(0, 0, 0, 0.5);
+
+    /* Clinical Frosted Glass tokens (Dark mode) */
+    --clinic-glass-shell-bg: rgba(16, 25, 42, 0.76);
+    --clinic-glass-shell-border: rgba(248, 250, 252, 0.11);
+    --clinic-glass-surface-bg: rgba(22, 33, 52, 0.76);
+    --clinic-glass-surface-border: rgba(248, 250, 252, 0.11);
+    --clinic-glass-specular: rgba(248, 250, 252, 0.09);
+    --clinic-glass-subtle-bg: rgba(29, 43, 66, 0.58);
+    --clinic-glass-overlay-bg: rgba(18, 28, 45, 0.9);
+
+    /* Healthcare SVG Backdrop tokens (Dark mode) */
+    --clinic-bg-base-start: #0b1322;
+    --clinic-bg-base-mid: #0f172a;
+    --clinic-bg-base-end: #0c1a28;
+    --clinic-bg-orb-teal: rgba(49, 196, 179, 0.18);
+    --clinic-bg-orb-sky: rgba(56, 140, 224, 0.16);
+    --clinic-bg-orb-mint: rgba(34, 166, 153, 0.14);
+    --clinic-bg-accent: #4ad6c6;
+    --clinic-bg-line: #94a3b8;
+    --clinic-bg-grid-opacity: 0.06;
+    --clinic-bg-motif-opacity: 0.18;
+    --clinic-bg-ecg-opacity: 0.24;
+
+    /* Form Progress Bar tokens (Dark mode) */
+    --clinic-form-progress-track: rgba(var(--bs-body-color-rgb), 0.14);
+    --clinic-form-progress-initial-glow: rgba(var(--bs-warning-rgb), 0.34);
+    --clinic-form-progress-progress-glow: rgba(var(--bs-primary-rgb), 0.34);
+    --clinic-form-progress-complete-glow: rgba(var(--bs-success-rgb), 0.36);
 }
 
 /* Base typography & link ergonomics */
@@ -368,11 +434,11 @@ h3 {
     pointer-events: none;
 }
 
-/* Form controls */
+/* Form controls (high opacity over glass for crisp legibility) */
 .form-control,
 .form-select {
     font-size: var(--clinic-text-base);
-    background-color: var(--clinic-surface);
+    background-color: var(--clinic-input-bg);
     border-color: var(--clinic-input-border);
     color: var(--bs-body-color);
     box-shadow: var(--clinic-shadow-xs);
@@ -406,12 +472,80 @@ h3 {
     box-shadow: 0 0 0 var(--bs-focus-ring-width) var(--bs-focus-ring-color);
 }
 
-/* Card surface parity */
+/* Card surface parity — Frosted Clinical Glass */
 .card {
-    --bs-card-bg: var(--clinic-surface);
-    --bs-card-border-color: var(--bs-border-color);
-    --bs-card-border-radius: var(--bs-border-radius-lg);
-    box-shadow: var(--clinic-shadow-2xs);
+    --bs-card-bg: var(--clinic-glass-surface-bg);
+    --bs-card-border-color: var(--clinic-glass-surface-border);
+    --bs-card-border-radius: var(--bs-border-radius-xl);
+    backdrop-filter: blur(14px) saturate(135%);
+    -webkit-backdrop-filter: blur(14px) saturate(135%);
+    box-shadow:
+        var(--clinic-shadow-glass),
+        inset 0 1px 0 var(--clinic-glass-specular);
+}
+
+/* =========================================================================
+ * Healthcare SVG Backdrop & 3-Tier Clinical Frosted Glass System
+ * ========================================================================= */
+.clinic-bg-canvas {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    overflow: hidden;
+    user-select: none;
+}
+
+.clinic-bg-svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+/* Shell wrapper sits transparently above the SVG backdrop */
+.clinic-shell-layer {
+    position: relative;
+    z-index: 1;
+    background-color: transparent !important;
+}
+
+/* Tier 1: Shell & Navigation Glass (Sidebar, Header) */
+.clinic-glass-shell {
+    background-color: var(--clinic-glass-shell-bg) !important;
+    border-color: var(--clinic-glass-shell-border) !important;
+    backdrop-filter: blur(16px) saturate(140%);
+    -webkit-backdrop-filter: blur(16px) saturate(140%);
+    box-shadow:
+        var(--clinic-shadow-glass),
+        inset 0 1px 0 var(--clinic-glass-specular);
+}
+
+/* Tier 2: Reading / Data Glass (Cards, Inspector Panels, Tables) */
+.clinic-glass-surface {
+    background-color: var(--clinic-glass-surface-bg);
+    border: 1px solid var(--clinic-glass-surface-border);
+    backdrop-filter: blur(14px) saturate(135%);
+    -webkit-backdrop-filter: blur(14px) saturate(135%);
+    box-shadow:
+        var(--clinic-shadow-glass),
+        inset 0 1px 0 var(--clinic-glass-specular);
+}
+
+/* Subtle secondary container (no nested backdrop-filter for GPU performance) */
+.clinic-glass-subtle {
+    background-color: var(--clinic-glass-subtle-bg);
+    border: 1px solid var(--clinic-glass-surface-border);
+}
+
+/* Tier 3: Elevated Overlay Glass (Sheet/Offcanvas, Dialog, Dropdown) */
+.clinic-glass-overlay {
+    background-color: var(--clinic-glass-overlay-bg);
+    border: 1px solid var(--clinic-glass-surface-border);
+    backdrop-filter: blur(20px) saturate(150%);
+    -webkit-backdrop-filter: blur(20px) saturate(150%);
+    box-shadow:
+        var(--clinic-shadow-overlay),
+        inset 0 1px 0 var(--clinic-glass-specular);
 }
 
 /* =========================================================================
@@ -543,6 +677,11 @@ h3 {
     color: #ffffff;
 }
 
+.clinic-overflow-x-clip {
+    min-width: 0;
+    overflow-x: clip;
+}
+
 .app-header-bar {
     position: sticky;
     top: 0;
@@ -554,10 +693,10 @@ h3 {
     height: var(--clinic-header-height);
     flex-shrink: 0;
     padding: 0 1rem;
-    border-bottom: 1px solid var(--bs-border-color);
-    background-color: rgba(var(--bs-body-bg-rgb), 0.88);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--clinic-glass-shell-border);
+    background-color: var(--clinic-glass-shell-bg);
+    backdrop-filter: blur(16px) saturate(140%);
+    -webkit-backdrop-filter: blur(16px) saturate(140%);
 }
 
 @media (min-width: 576px) {
@@ -566,12 +705,111 @@ h3 {
     }
 }
 
+.app-header-progress-track {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    height: var(--clinic-form-progress-height);
+    background-color: var(--clinic-form-progress-track);
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 1;
+}
+
+.app-header-progress-fill {
+    display: block;
+    width: 100%;
+    height: 100%;
+    transform-origin: left center;
+    will-change: transform;
+    transition:
+        transform 240ms var(--clinic-ease-out),
+        background-color 220ms var(--clinic-ease-out),
+        box-shadow 220ms var(--clinic-ease-out),
+        opacity 180ms var(--clinic-ease-out);
+}
+
+.app-header-progress-fill.is-empty {
+    background-color: transparent;
+    opacity: 0;
+}
+
+.app-header-progress-fill.is-initial {
+    background-color: var(--clinic-form-progress-initial);
+    box-shadow: 0 1px 6px var(--clinic-form-progress-initial-glow);
+}
+
+.app-header-progress-fill.is-progress {
+    background-color: var(--clinic-form-progress-progress);
+    box-shadow: 0 1px 6px var(--clinic-form-progress-progress-glow);
+}
+
+.app-header-progress-fill.is-complete {
+    background-color: var(--clinic-form-progress-complete);
+    box-shadow: 0 1px 8px var(--clinic-form-progress-complete-glow);
+}
+
+.app-header-progress-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.2rem 0.6rem;
+    border-radius: 9999px;
+    border: 1px solid var(--clinic-glass-surface-border);
+    background-color: var(--clinic-glass-subtle-bg);
+    color: var(--bs-secondary-color);
+    font-size: var(--clinic-text-xs);
+    line-height: 1.2;
+    white-space: nowrap;
+    transition:
+        background-color 180ms var(--clinic-ease-out),
+        border-color 180ms var(--clinic-ease-out),
+        color 180ms var(--clinic-ease-out);
+}
+
+.app-header-progress-pill.is-empty {
+    background-color: var(--clinic-glass-subtle-bg);
+    border-color: var(--clinic-glass-surface-border);
+    color: var(--bs-secondary-color);
+}
+
+.app-header-progress-pill.is-initial {
+    background-color: var(--bs-warning-bg-subtle);
+    border-color: var(--bs-warning-border-subtle);
+    color: var(--bs-warning-text-emphasis);
+}
+
+.app-header-progress-pill.is-progress {
+    background-color: var(--bs-primary-bg-subtle);
+    border-color: var(--bs-primary-border-subtle);
+    color: var(--bs-primary-text-emphasis);
+}
+
+.app-header-progress-pill.is-complete {
+    background-color: var(--bs-success-bg-subtle);
+    border-color: var(--bs-success-border-subtle);
+    color: var(--bs-success-text-emphasis);
+}
+
+.app-header-progress-dot {
+    width: 0.45rem;
+    height: 0.45rem;
+    border-radius: 9999px;
+    background-color: currentColor;
+    flex-shrink: 0;
+}
+
 .app-surface-card {
-    border-radius: var(--bs-border-radius-lg);
-    border: 1px solid var(--bs-border-color);
-    background-color: var(--clinic-surface);
+    border-radius: var(--bs-border-radius-xl);
+    border: 1px solid var(--clinic-glass-surface-border);
+    background-color: var(--clinic-glass-surface-bg);
     color: var(--bs-body-color);
-    box-shadow: var(--clinic-shadow-2xs);
+    backdrop-filter: blur(14px) saturate(135%);
+    -webkit-backdrop-filter: blur(14px) saturate(135%);
+    box-shadow:
+        var(--clinic-shadow-glass),
+        inset 0 1px 0 var(--clinic-glass-specular);
 }
 
 .crud-page {
@@ -630,10 +868,14 @@ h3 {
     min-height: 0;
     flex: 1 1 0%;
     overflow: auto;
-    border-radius: var(--bs-border-radius);
-    border: 1px solid var(--bs-border-color);
-    background-color: var(--clinic-surface);
-    box-shadow: var(--clinic-shadow-2xs);
+    border-radius: var(--bs-border-radius-lg);
+    border: 1px solid var(--clinic-glass-surface-border);
+    background-color: var(--clinic-glass-surface-bg);
+    backdrop-filter: blur(14px) saturate(135%);
+    -webkit-backdrop-filter: blur(14px) saturate(135%);
+    box-shadow:
+        var(--clinic-shadow-glass),
+        inset 0 1px 0 var(--clinic-glass-specular);
     transition: opacity var(--clinic-duration-fast) var(--clinic-ease-out);
 }
 
@@ -1067,9 +1309,13 @@ h3 {
     z-index: 1050;
     display: flex;
     flex-direction: column;
-    background-color: var(--clinic-surface);
+    background-color: var(--clinic-glass-overlay-bg);
     color: var(--bs-body-color);
-    box-shadow: var(--clinic-shadow-overlay);
+    backdrop-filter: blur(20px) saturate(150%);
+    -webkit-backdrop-filter: blur(20px) saturate(150%);
+    box-shadow:
+        var(--clinic-shadow-overlay),
+        inset 0 1px 0 var(--clinic-glass-specular);
     transition: transform var(--clinic-duration-panel) var(--clinic-ease-out);
 }
 
@@ -1114,22 +1360,30 @@ h3 {
     overflow-y: auto;
     transform: translate(-50%, -50%);
     padding: 1.5rem;
-    border-radius: var(--bs-border-radius-lg);
-    border: 1px solid var(--bs-border-color);
-    background-color: var(--clinic-surface);
+    border-radius: var(--bs-border-radius-xl);
+    border: 1px solid var(--clinic-glass-surface-border);
+    background-color: var(--clinic-glass-overlay-bg);
     color: var(--bs-body-color);
-    box-shadow: var(--clinic-shadow-overlay);
+    backdrop-filter: blur(20px) saturate(150%);
+    -webkit-backdrop-filter: blur(20px) saturate(150%);
+    box-shadow:
+        var(--clinic-shadow-overlay),
+        inset 0 1px 0 var(--clinic-glass-specular);
 }
 
 .clinic-dropdown-panel {
     z-index: 1060;
     min-width: 12rem;
     padding: 0.25rem;
-    border-radius: var(--bs-border-radius);
-    border: 1px solid var(--bs-border-color);
-    background-color: var(--clinic-surface);
+    border-radius: var(--bs-border-radius-lg);
+    border: 1px solid var(--clinic-glass-surface-border);
+    background-color: var(--clinic-glass-overlay-bg);
     color: var(--bs-body-color);
-    box-shadow: var(--clinic-shadow-overlay);
+    backdrop-filter: blur(18px) saturate(145%);
+    -webkit-backdrop-filter: blur(18px) saturate(145%);
+    box-shadow:
+        var(--clinic-shadow-overlay),
+        inset 0 1px 0 var(--clinic-glass-specular);
     outline: 0;
 }
 
@@ -1309,6 +1563,161 @@ h3 {
     box-shadow: var(--clinic-shadow-overlay);
 }
 
+.driver-popover.clinic-driver-popover {
+    font-family: var(--bs-body-font-family);
+    min-width: 17rem;
+    max-width: 22rem;
+    padding: 1rem 1.125rem;
+    border-radius: var(--bs-border-radius-lg);
+    border: 1px solid var(--clinic-glass-overlay-border);
+    background-color: var(--clinic-glass-overlay-bg);
+    backdrop-filter: blur(20px) saturate(150%);
+    -webkit-backdrop-filter: blur(20px) saturate(150%);
+    color: var(--bs-body-color);
+    box-shadow: var(--clinic-shadow-overlay);
+}
+
+.driver-popover.clinic-driver-popover .driver-popover-title {
+    font-size: var(--clinic-text-base);
+    font-weight: 600;
+    color: var(--bs-emphasis-color);
+    padding-right: 1.5rem;
+    line-height: 1.35;
+}
+
+.driver-popover.clinic-driver-popover .driver-popover-description {
+    margin-top: 0.4rem;
+    font-size: var(--clinic-text-sm);
+    color: var(--bs-secondary-color);
+    line-height: 1.5;
+}
+
+.driver-popover.clinic-driver-popover .driver-popover-progress-text {
+    font-size: var(--clinic-text-xs);
+    font-weight: 500;
+    color: var(--bs-secondary-color);
+    font-variant-numeric: tabular-nums;
+}
+
+.driver-popover.clinic-driver-popover .driver-popover-close-btn {
+    top: 0.5rem;
+    right: 0.5rem;
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: var(--bs-border-radius-sm);
+    color: var(--bs-secondary-color);
+    transition:
+        color var(--clinic-duration-fast, 150ms)
+            var(--clinic-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+        background-color var(--clinic-duration-fast, 150ms)
+            var(--clinic-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+        box-shadow var(--clinic-duration-fast, 150ms)
+            var(--clinic-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+.driver-popover.clinic-driver-popover .driver-popover-close-btn:hover {
+    color: var(--bs-emphasis-color);
+    background-color: var(--bs-tertiary-bg);
+}
+
+.driver-popover.clinic-driver-popover .driver-popover-close-btn:focus-visible {
+    outline: 0;
+    box-shadow: 0 0 0 var(--bs-focus-ring-width) var(--bs-focus-ring-color);
+}
+
+.driver-popover.clinic-driver-popover .driver-popover-footer {
+    margin-top: 1rem;
+    gap: 0.75rem;
+}
+
+.driver-popover.clinic-driver-popover .driver-popover-navigation-btns {
+    gap: 0.375rem;
+}
+
+.driver-popover.clinic-driver-popover .driver-popover-navigation-btns button + button {
+    margin-left: 0;
+}
+
+.driver-popover.clinic-driver-popover .driver-popover-prev-btn,
+.driver-popover.clinic-driver-popover .driver-popover-next-btn {
+    padding: 0.375rem 0.75rem;
+    border-radius: var(--bs-border-radius-sm);
+    font-size: var(--clinic-text-xs);
+    font-weight: 600;
+    text-shadow: none;
+    transition:
+        background-color var(--clinic-duration-fast, 150ms)
+            var(--clinic-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+        border-color var(--clinic-duration-fast, 150ms)
+            var(--clinic-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+        color var(--clinic-duration-fast, 150ms)
+            var(--clinic-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+        box-shadow var(--clinic-duration-fast, 150ms)
+            var(--clinic-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+        transform var(--clinic-duration-fast, 150ms)
+            var(--clinic-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+.driver-popover.clinic-driver-popover .driver-popover-prev-btn {
+    background-color: var(--bs-tertiary-bg);
+    border: 1px solid var(--bs-border-color);
+    color: var(--bs-body-color);
+}
+
+.driver-popover.clinic-driver-popover .driver-popover-prev-btn:hover {
+    background-color: var(--bs-secondary-bg);
+}
+
+.driver-popover.clinic-driver-popover .driver-popover-next-btn {
+    background-color: var(--bs-primary);
+    border: 1px solid var(--bs-primary);
+    color: var(--bs-white);
+}
+
+.driver-popover.clinic-driver-popover .driver-popover-next-btn:hover {
+    background-color: var(--bs-link-hover-color);
+    border-color: var(--bs-link-hover-color);
+}
+
+.driver-popover.clinic-driver-popover .driver-popover-prev-btn:focus-visible,
+.driver-popover.clinic-driver-popover .driver-popover-next-btn:focus-visible {
+    outline: 0;
+    box-shadow: 0 0 0 var(--bs-focus-ring-width) var(--bs-focus-ring-color);
+}
+
+.driver-popover.clinic-driver-popover .driver-popover-prev-btn:active,
+.driver-popover.clinic-driver-popover .driver-popover-next-btn:active {
+    transform: scale(0.98);
+}
+
+.driver-popover.clinic-driver-popover .driver-popover-arrow {
+    border-color: var(--clinic-surface);
+}
+
+.driver-popover.clinic-driver-popover .driver-popover-arrow-side-left {
+    border-top-color: transparent;
+    border-bottom-color: transparent;
+    border-right-color: transparent;
+}
+
+.driver-popover.clinic-driver-popover .driver-popover-arrow-side-right {
+    border-top-color: transparent;
+    border-bottom-color: transparent;
+    border-left-color: transparent;
+}
+
+.driver-popover.clinic-driver-popover .driver-popover-arrow-side-top {
+    border-bottom-color: transparent;
+    border-left-color: transparent;
+    border-right-color: transparent;
+}
+
+.driver-popover.clinic-driver-popover .driver-popover-arrow-side-bottom {
+    border-top-color: transparent;
+    border-left-color: transparent;
+    border-right-color: transparent;
+}
+
 /* Smooth GPU-composited page entrance transition */
 .page-enter {
     animation: page-enter 220ms var(--clinic-ease-page) backwards;
@@ -1325,6 +1734,49 @@ h3 {
     }
 }
 
+@media (prefers-reduced-transparency: reduce) {
+    .card,
+    .app-header-bar,
+    .app-surface-card,
+    .crud-table-card,
+    .clinic-glass-shell,
+    .clinic-glass-surface,
+    .clinic-glass-overlay,
+    .clinic-sheet-panel,
+    .clinic-dialog-panel,
+    .clinic-dropdown-panel,
+    .driver-popover.clinic-driver-popover {
+        background-color: var(--clinic-surface) !important;
+        border-color: var(--bs-border-color) !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+    }
+
+    .clinic-glass-subtle {
+        background-color: var(--bs-secondary-bg) !important;
+        border-color: var(--bs-border-color) !important;
+    }
+}
+
+@supports not (
+    (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
+) {
+    .card,
+    .app-header-bar,
+    .app-surface-card,
+    .crud-table-card,
+    .clinic-glass-shell,
+    .clinic-glass-surface,
+    .clinic-glass-overlay,
+    .clinic-sheet-panel,
+    .clinic-dialog-panel,
+    .clinic-dropdown-panel,
+    .driver-popover.clinic-driver-popover {
+        background-color: var(--clinic-surface);
+        border-color: var(--bs-border-color);
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     .btn,
     .form-control,
@@ -1337,17 +1789,24 @@ h3 {
     .clinic-sidebar-spacer,
     .clinic-sidebar-fixed,
     .clinic-sheet-panel,
+    .app-header-progress-fill,
+    .app-header-progress-pill,
     .offcanvas,
     .collapsing,
     .modal.fade .modal-dialog,
-    .page-enter {
+    .page-enter,
+    .driver-popover.clinic-driver-popover .driver-popover-close-btn,
+    .driver-popover.clinic-driver-popover .driver-popover-prev-btn,
+    .driver-popover.clinic-driver-popover .driver-popover-next-btn {
         transition: none !important;
         animation: none !important;
     }
 
     .btn:not(:disabled):not(.disabled):active,
     .clinic-interactive:active,
-    .clinic-icon-pill:active {
+    .clinic-icon-pill:active,
+    .driver-popover.clinic-driver-popover .driver-popover-prev-btn:active,
+    .driver-popover.clinic-driver-popover .driver-popover-next-btn:active {
         transform: none;
     }
 }

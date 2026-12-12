@@ -1,17 +1,17 @@
 <script setup lang="ts">
 import {
     Building2,
+    CalendarCheck2,
     CalendarDays,
     ChevronLeft,
     ChevronRight,
-    Clock,
-    Loader2,
+    Users,
 } from '@lucide/vue';
 import { computed } from 'vue';
-import { Button } from '@/components/ui/button';
 import type {
     DoctorAvailabilityResponse,
     DoctorAvailableSlot,
+    DoctorDayAvailabilitySummary,
 } from '@/types/new_appointment';
 
 const props = defineProps<{
@@ -19,14 +19,13 @@ const props = defineProps<{
     loading: boolean;
     activeMonth: string;
     selectedDate: string;
-    selectedSlotId: number | null;
+    selectedSlot: DoctorAvailableSlot | null;
     today: string;
 }>();
 
 const emit = defineEmits<{
     'change-month': [month: string];
     'select-date': [date: string];
-    'select-slot': [slot: DoctorAvailableSlot];
 }>();
 
 const WEEKDAYS = ['Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá', 'Do'];
@@ -35,7 +34,8 @@ interface CalendarCell {
     key: string;
     date: string | null;
     dayNumber: number | null;
-    slotsCount: number;
+    availableSpots: number;
+    maxPatients: number;
     isAvailable: boolean;
     isSelected: boolean;
     isToday: boolean;
@@ -43,10 +43,13 @@ interface CalendarCell {
 
 const currentMonthParts = computed(() => {
     const match = /^(\d{4})-(\d{2})$/.exec(props.activeMonth);
+
     if (!match) {
         const now = new Date();
+
         return { year: now.getFullYear(), monthIndex: now.getMonth() };
     }
+
     return {
         year: Number(match[1]),
         monthIndex: Number(match[2]) - 1,
@@ -76,6 +79,7 @@ const calendarCells = computed<CalendarCell[]>(() => {
     // ISO Monday-first offset (Mon=0 .. Sun=6)
     const startOffset = (firstDay.getDay() + 6) % 7;
     const daysMap = props.availability?.days ?? {};
+    const summariesMap = props.availability?.day_summaries ?? {};
 
     const cells: CalendarCell[] = [];
 
@@ -84,7 +88,8 @@ const calendarCells = computed<CalendarCell[]>(() => {
             key: `pad-start-${i}`,
             date: null,
             dayNumber: null,
-            slotsCount: 0,
+            availableSpots: 0,
+            maxPatients: 0,
             isAvailable: false,
             isSelected: false,
             isToday: false,
@@ -97,13 +102,18 @@ const calendarCells = computed<CalendarCell[]>(() => {
         const dd = String(day).padStart(2, '0');
         const dateStr = `${yyyy}-${mm}-${dd}`;
         const slots = daysMap[dateStr] ?? [];
+        const summary = summariesMap[dateStr];
+        const availableSpots = summary?.available_spots ?? slots.length;
+        const maxPatients = summary?.max_patients ?? slots.length;
+        const isAvailable = availableSpots > 0 && slots.length > 0;
 
         cells.push({
             key: dateStr,
             date: dateStr,
             dayNumber: day,
-            slotsCount: slots.length,
-            isAvailable: slots.length > 0,
+            availableSpots,
+            maxPatients,
+            isAvailable,
             isSelected: props.selectedDate === dateStr,
             isToday: props.today === dateStr,
         });
@@ -120,8 +130,61 @@ const slotsForSelectedDate = computed<DoctorAvailableSlot[]>(() => {
     return props.availability.days[props.selectedDate] ?? [];
 });
 
+const resolvedSlot = computed<DoctorAvailableSlot | null>(
+    () => props.selectedSlot ?? slotsForSelectedDate.value[0] ?? null,
+);
+
+const selectedDaySummary = computed<DoctorDayAvailabilitySummary | null>(() => {
+    if (!props.selectedDate || !props.availability) {
+        return null;
+    }
+
+    const fromBackend = props.availability.day_summaries?.[props.selectedDate];
+
+    if (fromBackend) {
+        return fromBackend;
+    }
+
+    const openSlots = slotsForSelectedDate.value;
+
+    if (openSlots.length === 0) {
+        return null;
+    }
+
+    return {
+        date: props.selectedDate,
+        max_patients: openSlots.length,
+        booked_count: 0,
+        available_spots: openSlots.length,
+        next_queue_number: openSlots[0].queue_number,
+        shift_label: openSlots[0].shift_label,
+        consulting_room: openSlots[0].consulting_room,
+    };
+});
+
+const occupancyPercent = computed(() => {
+    const summary = selectedDaySummary.value;
+
+    if (!summary || summary.max_patients <= 0) {
+        return 0;
+    }
+
+    return Math.min(
+        100,
+        Math.max(0, Math.round((summary.booked_count / summary.max_patients) * 100)),
+    );
+});
+
 const availableDaysInMonthCount = computed(
-    () => Object.keys(props.availability?.days ?? {}).length,
+    () =>
+        Object.keys(props.availability?.days ?? {}).filter((dateStr) => {
+            const slots = props.availability?.days[dateStr] ?? [];
+            const availableSpots =
+                props.availability?.day_summaries?.[dateStr]?.available_spots ??
+                slots.length;
+
+            return availableSpots > 0 && slots.length > 0;
+        }).length,
 );
 
 const formattedSelectedDate = computed(() => {
@@ -130,6 +193,7 @@ const formattedSelectedDate = computed(() => {
     }
 
     const parsed = new Date(`${props.selectedDate}T00:00:00`);
+
     if (Number.isNaN(parsed.getTime())) {
         return props.selectedDate;
     }
@@ -148,6 +212,7 @@ function shiftMonth(delta: number): void {
     const next = new Date(year, monthIndex + delta, 1);
     const yyyy = String(next.getFullYear());
     const mm = String(next.getMonth() + 1).padStart(2, '0');
+
     emit('change-month', `${yyyy}-${mm}`);
 }
 
@@ -155,217 +220,379 @@ function handleDayClick(cell: CalendarCell): void {
     if (!cell.isAvailable || !cell.date) {
         return;
     }
+
     emit('select-date', cell.date);
 }
 </script>
 
 <template>
-    <div class="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <!-- Panel izquierdo: Calendario mensual con días disponibles -->
-        <div class="space-y-3 rounded-xl bg-muted/30 p-4 lg:col-span-7">
-            <div class="flex items-center justify-between gap-2">
-                <Button
-                    type="button"
-                    variant="outline"
-                    size="icon"
-                    class="size-8 bg-card"
-                    :disabled="!canGoPrevMonth || loading"
-                    aria-label="Mes anterior"
-                    @click="shiftMonth(-1)"
-                >
-                    <ChevronLeft class="size-4" />
-                </Button>
-
-                <div class="text-center">
-                    <p class="text-sm font-semibold text-foreground">
-                        {{ monthTitle }}
-                    </p>
-                    <p
-                        v-if="!loading"
-                        class="text-[11px] text-muted-foreground tabular-nums"
+    <div class="row g-3">
+        <!-- Panel izquierdo: Calendario mensual solo con días que tienen cupos -->
+        <div class="col-12 col-lg-7">
+            <div class="clinic-glass-subtle rounded-4 p-3 h-100 d-flex flex-column gap-2">
+                <div class="d-flex align-items-center justify-content-between gap-2">
+                    <button
+                        type="button"
+                        class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center justify-content-center calendar-nav-btn"
+                        :disabled="!canGoPrevMonth || loading"
+                        :aria-disabled="!canGoPrevMonth || loading"
+                        aria-label="Mes anterior"
+                        @click="shiftMonth(-1)"
                     >
-                        {{ availableDaysInMonthCount }}
-                        {{
-                            availableDaysInMonthCount === 1
-                                ? 'día con cupos'
-                                : 'días con cupos'
-                        }}
-                    </p>
+                        <ChevronLeft :size="16" aria-hidden="true" />
+                    </button>
+
+                    <div class="text-center">
+                        <p class="clinic-text-base fw-semibold text-body mb-0">
+                            {{ monthTitle }}
+                        </p>
+                        <p
+                            v-if="!loading"
+                            class="clinic-text-xs text-body-secondary clinic-tabular mb-0"
+                        >
+                            {{ availableDaysInMonthCount }}
+                            {{
+                                availableDaysInMonthCount === 1
+                                    ? 'día con cupos disponibles'
+                                    : 'días con cupos disponibles'
+                            }}
+                        </p>
+                    </div>
+
+                    <button
+                        type="button"
+                        class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center justify-content-center calendar-nav-btn"
+                        :disabled="loading"
+                        :aria-disabled="loading"
+                        aria-label="Mes siguiente"
+                        @click="shiftMonth(1)"
+                    >
+                        <ChevronRight :size="16" aria-hidden="true" />
+                    </button>
                 </div>
 
-                <Button
-                    type="button"
-                    variant="outline"
-                    size="icon"
-                    class="size-8 bg-card"
-                    :disabled="loading"
-                    aria-label="Mes siguiente"
-                    @click="shiftMonth(1)"
-                >
-                    <ChevronRight class="size-4" />
-                </Button>
-            </div>
-
-            <!-- Cabecera días de la semana -->
-            <div class="grid grid-cols-7 gap-1 text-center">
-                <span
-                    v-for="weekday in WEEKDAYS"
-                    :key="weekday"
-                    class="py-1 text-[11px] font-semibold text-muted-foreground"
-                >
-                    {{ weekday }}
-                </span>
-            </div>
-
-            <!-- Grilla de días -->
-            <div v-if="loading" class="grid grid-cols-7 gap-1.5 py-2">
-                <div
-                    v-for="n in 35"
-                    :key="n"
-                    class="h-10 animate-pulse rounded-lg bg-muted"
-                />
-            </div>
-
-            <div v-else class="grid grid-cols-7 gap-1.5">
-                <template v-for="cell in calendarCells" :key="cell.key">
-                    <div v-if="cell.dayNumber === null" class="h-10" />
-                    <button
-                        v-else
-                        type="button"
-                        :disabled="!cell.isAvailable"
-                        :aria-pressed="cell.isSelected"
-                        :aria-label="
-                            cell.isAvailable
-                                ? `${cell.date} (${cell.slotsCount} horarios disponibles)`
-                                : `${cell.date} no disponible`
-                        "
-                        class="relative flex h-10 flex-col items-center justify-center rounded-lg text-xs font-medium tabular-nums transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                        :class="[
-                            cell.isSelected
-                                ? 'bg-primary font-semibold text-primary-foreground shadow-xs'
-                                : cell.isAvailable
-                                  ? 'cursor-pointer bg-card text-foreground ring-1 ring-border hover:bg-primary/10 hover:text-primary hover:ring-primary/40'
-                                  : 'cursor-not-allowed text-muted-foreground/40 line-through',
-                            cell.isToday && !cell.isSelected
-                                ? 'ring-1 ring-primary/60'
-                                : '',
-                        ]"
-                        @click="handleDayClick(cell)"
-                    >
-                        <span>{{ cell.dayNumber }}</span>
-                        <span
-                            v-if="cell.isAvailable"
-                            class="mt-0.5 size-1 rounded-full"
-                            :class="
-                                cell.isSelected
-                                    ? 'bg-primary-foreground'
-                                    : 'bg-primary'
-                            "
-                        />
-                    </button>
-                </template>
-            </div>
-
-            <!-- Leyenda compacta -->
-            <div
-                class="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border/70 pt-2.5 text-[11px] text-muted-foreground"
-            >
-                <span class="inline-flex items-center gap-1.5">
-                    <span class="size-2 rounded-full bg-primary" />
-                    Día disponible
-                </span>
-                <span class="inline-flex items-center gap-1.5">
+                <!-- Cabecera días de la semana -->
+                <div class="calendar-week-grid text-center">
                     <span
-                        class="size-2 rounded-full bg-muted-foreground/30"
+                        v-for="weekday in WEEKDAYS"
+                        :key="weekday"
+                        class="clinic-text-xs fw-semibold text-body-secondary py-1"
+                    >
+                        {{ weekday }}
+                    </span>
+                </div>
+
+                <!-- Skeleton nativo mientras carga -->
+                <div
+                    v-if="loading"
+                    class="calendar-week-grid placeholder-glow py-1"
+                    aria-label="Cargando calendario de disponibilidad"
+                >
+                    <span
+                        v-for="n in 35"
+                        :key="n"
+                        class="placeholder rounded-3 calendar-day-skeleton"
                     />
-                    Feriado, copado o sin agenda
-                </span>
+                </div>
+
+                <!-- Grilla de días -->
+                <div v-else class="calendar-week-grid">
+                    <template v-for="cell in calendarCells" :key="cell.key">
+                        <div v-if="cell.dayNumber === null" class="calendar-day-spacer" />
+                        <button
+                            v-else
+                            type="button"
+                            :disabled="!cell.isAvailable"
+                            :aria-disabled="!cell.isAvailable"
+                            :aria-pressed="cell.isSelected"
+                            :aria-label="
+                                cell.isAvailable
+                                    ? `${cell.date}: ${cell.availableSpots} de ${cell.maxPatients} cupos disponibles`
+                                    : `${cell.date} sin cupos disponibles`
+                            "
+                            class="calendar-day-btn rounded-3 clinic-tabular"
+                            :class="{
+                                'is-selected': cell.isSelected,
+                                'is-available': cell.isAvailable && !cell.isSelected,
+                                'is-today': cell.isToday && !cell.isSelected,
+                            }"
+                            @click="handleDayClick(cell)"
+                        >
+                            <span class="clinic-text-sm fw-semibold lh-1">
+                                {{ cell.dayNumber }}
+                            </span>
+                            <span
+                                v-if="cell.isAvailable"
+                                class="calendar-spots-tag lh-1"
+                            >
+                                {{ cell.availableSpots }}
+                            </span>
+                        </button>
+                    </template>
+                </div>
+
+                <!-- Leyenda compacta -->
+                <div
+                    class="d-flex flex-wrap align-items-center gap-3 pt-2 border-top border-secondary-subtle clinic-text-xs text-body-secondary mt-auto"
+                >
+                    <span class="d-inline-flex align-items-center gap-2">
+                        <span class="calendar-legend-dot is-available" aria-hidden="true" />
+                        <span>Día con cupos disponibles</span>
+                    </span>
+                    <span class="d-inline-flex align-items-center gap-2">
+                        <span class="calendar-legend-dot is-unavailable" aria-hidden="true" />
+                        <span>Sin cupos, feriado o sin agenda</span>
+                    </span>
+                </div>
             </div>
         </div>
 
-        <!-- Panel derecho: Horas disponibles del día seleccionado -->
-        <div
-            class="flex flex-col rounded-xl bg-muted/30 p-4 lg:col-span-5"
-        >
-            <div class="flex items-center gap-2 border-b border-border/70 pb-3">
-                <Clock class="size-4 shrink-0 text-primary" />
-                <div class="min-w-0">
-                    <p class="text-xs font-semibold text-foreground">
-                        Horarios disponibles
-                    </p>
-                    <p class="truncate text-[11px] text-muted-foreground">
-                        {{
-                            formattedSelectedDate ||
-                            'Selecciona un día disponible'
-                        }}
+        <!-- Panel derecho: Resumen de cupos y turno asignado del día -->
+        <div class="col-12 col-lg-5">
+            <div class="clinic-glass-subtle rounded-4 p-3 h-100 d-flex flex-column gap-2">
+                <div class="d-flex align-items-start gap-2 pb-2 border-bottom border-secondary-subtle">
+                    <CalendarCheck2
+                        :size="18"
+                        class="text-primary flex-shrink-0 mt-1"
+                        aria-hidden="true"
+                    />
+                    <div class="min-w-0">
+                        <p class="clinic-text-base fw-semibold text-body mb-0">
+                            Disponibilidad de la fecha
+                        </p>
+                        <p class="clinic-text-sm text-body-secondary text-truncate mb-0">
+                            {{
+                                formattedSelectedDate ||
+                                'Selecciona un día disponible'
+                            }}
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Skeleton nativo de carga -->
+                <div
+                    v-if="loading"
+                    class="d-flex flex-column gap-2 placeholder-glow my-auto py-2"
+                >
+                    <span class="placeholder col-7 rounded" />
+                    <span class="placeholder col-12 rounded py-3" />
+                    <span class="placeholder col-10 rounded py-3" />
+                </div>
+
+                <!-- Detalle del día seleccionado -->
+                <div
+                    v-else-if="selectedDate && selectedDaySummary && resolvedSlot"
+                    class="d-flex flex-column gap-2"
+                >
+                    <!-- Capacidad del día frente al máximo planificado -->
+                    <div class="rounded-3 border border-secondary-subtle bg-body-tertiary p-3 d-flex flex-column gap-2">
+                        <div class="d-flex align-items-center justify-content-between gap-2">
+                            <span class="d-inline-flex align-items-center gap-1 clinic-text-sm fw-semibold text-body">
+                                <Users :size="15" class="text-primary" aria-hidden="true" />
+                                <span>Cupos del día</span>
+                            </span>
+                            <span
+                                class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle clinic-tabular"
+                            >
+                                {{ selectedDaySummary.available_spots }} de
+                                {{ selectedDaySummary.max_patients }} cupos libres
+                            </span>
+                        </div>
+
+                        <div
+                            class="progress calendar-capacity-progress"
+                            role="progressbar"
+                            :aria-valuenow="occupancyPercent"
+                            aria-valuemin="0"
+                            aria-valuemax="100"
+                            :aria-label="`Ocupación del día: ${selectedDaySummary.booked_count} de ${selectedDaySummary.max_patients} citas solicitadas`"
+                        >
+                            <div
+                                class="progress-bar bg-primary"
+                                :style="{ width: `${occupancyPercent}%` }"
+                            />
+                        </div>
+
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 clinic-text-sm text-body-secondary clinic-tabular">
+                            <span>
+                                Citas solicitadas:
+                                <strong class="text-body">
+                                    {{ selectedDaySummary.booked_count }}
+                                </strong>
+                            </span>
+                            <span>
+                                Máximo planificado:
+                                <strong class="text-body">
+                                    {{ selectedDaySummary.max_patients }}
+                                </strong>
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Turno asignado automáticamente por orden de llegada -->
+                    <div class="rounded-3 border border-primary-subtle bg-primary-subtle p-3 d-flex flex-column gap-1">
+                        <span class="clinic-text-xs fw-semibold text-primary-emphasis">
+                            Turno asignado automáticamente
+                        </span>
+                        <span class="clinic-text-base fw-bold text-primary-emphasis clinic-tabular">
+                            Turno #{{ resolvedSlot.queue_number }} · Orden de llegada
+                        </span>
+                        <span class="clinic-text-sm text-primary-emphasis opacity-75">
+                            {{ resolvedSlot.shift_label }}
+                        </span>
+                        <span
+                            v-if="resolvedSlot.consulting_room"
+                            class="d-inline-flex align-items-center gap-1 clinic-text-xs text-primary-emphasis opacity-75 mt-1"
+                        >
+                            <Building2 :size="13" aria-hidden="true" />
+                            <span>{{ resolvedSlot.consulting_room }}</span>
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Estado vacío: sin días con cupos en el mes -->
+                <div
+                    v-else-if="availableDaysInMonthCount === 0"
+                    class="text-center py-3 text-body-secondary my-auto"
+                >
+                    <CalendarDays
+                        :size="24"
+                        class="opacity-50 mb-2"
+                        aria-hidden="true"
+                    />
+                    <p class="clinic-text-sm mb-0">
+                        Este médico ya alcanzó su máximo de pacientes o no tiene
+                        cupos disponibles en {{ monthTitle }}. Prueba cambiar
+                        de mes.
                     </p>
                 </div>
-            </div>
 
-            <div
-                v-if="loading"
-                class="flex flex-1 items-center justify-center gap-2 py-10 text-xs text-muted-foreground"
-            >
-                <Loader2 class="size-4 animate-spin text-primary" />
-                <span>Consultando agenda del médico...</span>
-            </div>
-
-            <div
-                v-else-if="selectedDate && slotsForSelectedDate.length > 0"
-                class="mt-3 grid grid-cols-2 gap-2"
-            >
-                <button
-                    v-for="slot in slotsForSelectedDate"
-                    :key="slot.slot_id"
-                    type="button"
-                    :aria-pressed="selectedSlotId === slot.slot_id"
-                    class="flex flex-col items-start rounded-lg px-3 py-2 text-left transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                    :class="
-                        selectedSlotId === slot.slot_id
-                            ? 'bg-primary text-primary-foreground shadow-xs'
-                            : 'bg-card text-foreground ring-1 ring-border hover:bg-primary/10 hover:text-primary hover:ring-primary/40'
-                    "
-                    @click="emit('select-slot', slot)"
+                <!-- Estado inicial: esperar selección de día -->
+                <div
+                    v-else
+                    class="text-center py-3 text-body-secondary my-auto"
                 >
-                    <span class="text-xs font-semibold tabular-nums">
-                        {{ slot.label }}
-                    </span>
-                    <span
-                        v-if="slot.consulting_room"
-                        class="mt-0.5 flex max-w-full items-center gap-1 truncate text-[10px]"
-                        :class="
-                            selectedSlotId === slot.slot_id
-                                ? 'text-primary-foreground/85'
-                                : 'text-muted-foreground'
-                        "
-                    >
-                        <Building2 class="size-2.5 shrink-0" />
-                        <span class="truncate">{{ slot.consulting_room }}</span>
-                    </span>
-                </button>
-            </div>
-
-            <div
-                v-else-if="availableDaysInMonthCount === 0"
-                class="flex flex-1 flex-col items-center justify-center gap-2 py-8 text-center text-xs text-muted-foreground"
-            >
-                <CalendarDays class="size-6 opacity-50" />
-                <p class="max-w-[220px]">
-                    Este médico no tiene cupos libres en {{ monthTitle }}.
-                    Prueba avanzar al mes siguiente.
-                </p>
-            </div>
-
-            <div
-                v-else
-                class="flex flex-1 flex-col items-center justify-center gap-2 py-8 text-center text-xs text-muted-foreground"
-            >
-                <CalendarDays class="size-6 opacity-50" />
-                <p class="max-w-[220px]">
-                    Haz clic en uno de los días habilitados del calendario para
-                    ver sus horas disponibles.
-                </p>
+                    <CalendarDays
+                        :size="24"
+                        class="opacity-50 mb-2"
+                        aria-hidden="true"
+                    />
+                    <p class="clinic-text-sm mb-0">
+                        Elige un día habilitado en el calendario para confirmar
+                        tu cupo disponible por orden de llegada.
+                    </p>
+                </div>
             </div>
         </div>
     </div>
 </template>
+
+<style scoped>
+.calendar-nav-btn {
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+}
+
+.calendar-week-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 0.375rem;
+}
+
+.calendar-day-skeleton,
+.calendar-day-spacer {
+    height: 2.75rem;
+}
+
+.calendar-day-btn {
+    height: 2.75rem;
+    padding: 0.25rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.15rem;
+    border: 1px solid transparent;
+    background-color: transparent;
+    color: var(--bs-secondary-color);
+    cursor: not-allowed;
+    transition:
+        background-color var(--clinic-duration-fast, 150ms)
+            var(--clinic-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+        border-color var(--clinic-duration-fast, 150ms)
+            var(--clinic-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+        color var(--clinic-duration-fast, 150ms)
+            var(--clinic-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+.calendar-day-btn:disabled {
+    opacity: 0.45;
+    text-decoration: line-through;
+}
+
+.calendar-day-btn.is-available {
+    cursor: pointer;
+    background-color: var(--bs-body-bg);
+    border-color: var(--bs-border-color);
+    color: var(--bs-body-color);
+}
+
+.calendar-day-btn.is-available:hover {
+    background-color: var(--bs-primary-bg-subtle);
+    border-color: rgba(var(--bs-primary-rgb), 0.45);
+    color: var(--bs-primary-text-emphasis);
+}
+
+.calendar-day-btn.is-today {
+    border-color: rgba(var(--bs-primary-rgb), 0.6);
+}
+
+.calendar-day-btn.is-selected {
+    cursor: pointer;
+    background-color: var(--bs-primary);
+    border-color: var(--bs-primary);
+    color: var(--bs-body-bg);
+}
+
+:global([data-bs-theme='light']) .calendar-day-btn.is-selected {
+    color: var(--bs-white);
+}
+
+.calendar-day-btn:focus-visible {
+    outline: 0;
+    box-shadow: 0 0 0 var(--bs-focus-ring-width) var(--bs-focus-ring-color);
+}
+
+.calendar-spots-tag {
+    font-size: 0.6875rem;
+    font-weight: 600;
+    opacity: 0.85;
+}
+
+.calendar-legend-dot {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 9999px;
+    display: inline-block;
+}
+
+.calendar-legend-dot.is-available {
+    background-color: var(--bs-primary);
+}
+
+.calendar-legend-dot.is-unavailable {
+    background-color: var(--bs-secondary-color);
+    opacity: 0.4;
+}
+
+.calendar-capacity-progress {
+    height: 0.4rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .calendar-day-btn {
+        transition: none;
+    }
+}
+</style>

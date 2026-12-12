@@ -3,6 +3,8 @@
 namespace App\Services\MedicalSpecialty;
 
 use App\Contracts\MedicalSpecialtyServiceInterface;
+use App\Models\Ambulatory;
+use App\Models\HealthCenter;
 use App\Models\MedicalSpecialty;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -43,12 +45,20 @@ class MedicalSpecialtyService implements MedicalSpecialtyServiceInterface
             }
         }
 
+        $status = (string) ($filters['status'] ?? 'all');
+        if ($status === 'active') {
+            $query->where('is_active', true);
+        } elseif ($status === 'inactive') {
+            $query->where('is_active', false);
+        }
+
         $perPage = (int) ($filters['per_page'] ?? 10);
         if (! in_array($perPage, [10, 25, 50, 100], true)) {
             $perPage = 10;
         }
 
         return $query
+            ->orderByDesc('is_active')
             ->orderBy('name')
             ->paginate($perPage)
             ->withQueryString();
@@ -115,12 +125,33 @@ class MedicalSpecialtyService implements MedicalSpecialtyServiceInterface
                 'name' => $data['name'],
                 'description' => $data['description'] ?? null,
                 'parent_id' => $data['parent_id'] ?? null,
+                'is_active' => (bool) ($data['is_active'] ?? true),
                 'image' => $image !== null
                     ? $image->store(self::IMAGE_DIRECTORY, 'public')
                     : null,
             ];
 
-            return MedicalSpecialty::query()->create($payload);
+            $specialty = MedicalSpecialty::query()->create($payload);
+
+            $activeBranchIds = Ambulatory::query()
+                ->where('is_active', true)
+                ->pluck('id')
+                ->all();
+
+            if ($activeBranchIds !== []) {
+                $specialty->ambulatories()->syncWithoutDetaching($activeBranchIds);
+            }
+
+            $activeCenterIds = HealthCenter::query()
+                ->where('is_active', true)
+                ->pluck('id')
+                ->all();
+
+            if ($activeCenterIds !== []) {
+                $specialty->healthCenters()->syncWithoutDetaching($activeCenterIds);
+            }
+
+            return $specialty;
         });
     }
 
@@ -147,12 +178,24 @@ class MedicalSpecialtyService implements MedicalSpecialtyServiceInterface
                 'name' => $data['name'],
                 'description' => $data['description'] ?? null,
                 'parent_id' => $data['parent_id'] ?? null,
+                'is_active' => (bool) ($data['is_active'] ?? $item->is_active),
                 'image' => $nextImage,
             ]);
 
             if ($previousImage !== null && $previousImage !== $nextImage && ! str_starts_with($previousImage, 'http')) {
                 Storage::disk('public')->delete($previousImage);
             }
+
+            return $item->refresh();
+        });
+    }
+
+    public function toggleActive(MedicalSpecialty $item): MedicalSpecialty
+    {
+        return DB::transaction(function () use ($item): MedicalSpecialty {
+            $item->update([
+                'is_active' => ! (bool) $item->is_active,
+            ]);
 
             return $item->refresh();
         });

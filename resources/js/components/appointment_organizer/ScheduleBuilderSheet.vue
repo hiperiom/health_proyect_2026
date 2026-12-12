@@ -9,6 +9,7 @@ import {
     Coffee,
     Ear,
     Eye,
+    FlaskConical,
     Globe,
     Heart,
     HeartHandshake,
@@ -23,6 +24,7 @@ import {
     Sparkles,
     Stethoscope,
     Users,
+    Video,
 } from '@lucide/vue';
 import type { Component } from 'vue';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
@@ -52,6 +54,7 @@ import {
 import { availableConsultingRooms as availableConsultingRoomsRoute } from '@/routes/appointment-organizer';
 import { store as storeScheduleRoute } from '@/routes/appointment-organizer/schedules';
 import type {
+    AppointmentModalityValue,
     AvailableConsultingRoomOption,
     AvailableConsultingRoomsResponse,
     OrganizerDoctorOption,
@@ -128,6 +131,15 @@ const form = useForm<{
     break_end_time: string;
     patients_per_hour: number;
     visibility: 'public' | 'private';
+    appointment_modality: AppointmentModalityValue;
+    modality_preset:
+        | '100_percent'
+        | 'split_50'
+        | 'morning_video'
+        | 'afternoon_video'
+        | 'custom';
+    secondary_modality: AppointmentModalityValue;
+    slot_modalities: Record<string, AppointmentModalityValue>;
     work_days: number[];
     notes: string;
 }>({
@@ -143,6 +155,10 @@ const form = useForm<{
     break_end_time: '13:00',
     patients_per_hour: 2,
     visibility: 'public',
+    appointment_modality: 'in_person',
+    modality_preset: '100_percent',
+    secondary_modality: 'video',
+    slot_modalities: {},
     work_days: [1, 2, 3, 4, 5],
     notes: '',
 });
@@ -469,31 +485,175 @@ function toMinutes(time: string): number {
     return h * 60 + m;
 }
 
-const slotsPerDayPreview = computed<number>(() => {
+type DailyTurnPreviewItem = {
+    queueNumber: number;
+    startMin: number;
+    shift: 'morning' | 'afternoon';
+    modality: AppointmentModalityValue;
+};
+
+const dailyTurnWindows = computed<
+    Array<{ queueNumber: number; startMin: number; shift: 'morning' | 'afternoon' }>
+>(() => {
     const start = toMinutes(form.start_time);
     const end = toMinutes(form.end_time);
-    if (end <= start) return 0;
+    if (end <= start) return [];
 
     const step = form.patients_per_hour === 2 ? 30 : 60;
     const brkStart = hasBreak.value ? toMinutes(form.break_start_time) : null;
     const brkEnd = hasBreak.value ? toMinutes(form.break_end_time) : null;
 
-    let count = 0;
+    const list: Array<{
+        queueNumber: number;
+        startMin: number;
+        shift: 'morning' | 'afternoon';
+    }> = [];
     let cursor = start;
     while (cursor + step <= end) {
         const next = cursor + step;
-        if (brkStart !== null && brkEnd !== null && brkEnd > brkStart && cursor < brkEnd && next > brkStart) {
+        if (
+            brkStart !== null &&
+            brkEnd !== null &&
+            brkEnd > brkStart &&
+            cursor < brkEnd &&
+            next > brkStart
+        ) {
             cursor = brkEnd;
             continue;
         }
-        count += 1;
+        list.push({
+            queueNumber: list.length + 1,
+            startMin: cursor,
+            shift: cursor < 720 ? 'morning' : 'afternoon',
+        });
         cursor = next;
     }
 
-    return count;
+    return list;
 });
 
+const slotsPerDayPreview = computed<number>(() => dailyTurnWindows.value.length);
+
+function resolveTurnModalityPreview(
+    queueNumber: number,
+    total: number,
+    startMin: number,
+): AppointmentModalityValue {
+    const explicit = form.slot_modalities[String(queueNumber)];
+    if (explicit) {
+        return explicit;
+    }
+
+    if (form.modality_preset === 'split_50') {
+        const half = Math.ceil(total / 2);
+
+        return queueNumber <= half
+            ? form.appointment_modality
+            : form.secondary_modality;
+    }
+
+    if (form.modality_preset === 'morning_video') {
+        return startMin < 720 ? 'video' : form.appointment_modality;
+    }
+
+    if (form.modality_preset === 'afternoon_video') {
+        return startMin >= 720 ? 'video' : form.appointment_modality;
+    }
+
+    return form.appointment_modality;
+}
+
+const dailyTurnsPreview = computed<DailyTurnPreviewItem[]>(() => {
+    const total = dailyTurnWindows.value.length;
+
+    return dailyTurnWindows.value.map((item) => ({
+        ...item,
+        modality: resolveTurnModalityPreview(
+            item.queueNumber,
+            total,
+            item.startMin,
+        ),
+    }));
+});
+
+const modalityCountsPreview = computed(() => {
+    const counts = { in_person: 0, video: 0, laboratory: 0 };
+    for (const turn of dailyTurnsPreview.value) {
+        counts[turn.modality] += 1;
+    }
+
+    return counts;
+});
+
+function applyModalityPreset(
+    preset:
+        | '100_in_person'
+        | '100_video'
+        | '100_laboratory'
+        | 'split_50'
+        | 'morning_video'
+        | 'afternoon_video',
+): void {
+    form.slot_modalities = {};
+
+    if (preset === '100_in_person') {
+        form.appointment_modality = 'in_person';
+        form.modality_preset = '100_percent';
+    } else if (preset === '100_video') {
+        form.appointment_modality = 'video';
+        form.modality_preset = '100_percent';
+    } else if (preset === '100_laboratory') {
+        form.appointment_modality = 'laboratory';
+        form.modality_preset = '100_percent';
+    } else if (preset === 'split_50') {
+        form.appointment_modality = 'in_person';
+        form.secondary_modality = 'video';
+        form.modality_preset = 'split_50';
+    } else if (preset === 'morning_video') {
+        form.appointment_modality = 'in_person';
+        form.secondary_modality = 'video';
+        form.modality_preset = 'morning_video';
+    } else if (preset === 'afternoon_video') {
+        form.appointment_modality = 'in_person';
+        form.secondary_modality = 'video';
+        form.modality_preset = 'afternoon_video';
+    }
+}
+
+function cycleTurnModality(turn: DailyTurnPreviewItem): void {
+    const order: AppointmentModalityValue[] = [
+        'in_person',
+        'video',
+        'laboratory',
+    ];
+    const nextIdx = (order.indexOf(turn.modality) + 1) % order.length;
+    const nextModality = order[nextIdx];
+
+    const updated: Record<string, AppointmentModalityValue> = {};
+    for (const item of dailyTurnsPreview.value) {
+        updated[String(item.queueNumber)] =
+            item.queueNumber === turn.queueNumber
+                ? nextModality
+                : item.modality;
+    }
+
+    form.modality_preset = 'custom';
+    form.slot_modalities = updated;
+}
+
+function modalityShortLabel(modality: AppointmentModalityValue): string {
+    if (modality === 'video') return 'Video';
+    if (modality === 'laboratory') return 'Lab';
+
+    return 'Presencial';
+}
+
 function submit(): void {
+    const computedMap: Record<string, AppointmentModalityValue> = {};
+    for (const turn of dailyTurnsPreview.value) {
+        computedMap[String(turn.queueNumber)] = turn.modality;
+    }
+
     form.transform((data) => ({
         ...data,
         doctor_id: data.doctor_id === NONE_VALUE ? '' : data.doctor_id,
@@ -503,10 +663,14 @@ function submit(): void {
                 : data.consulting_room_id,
         break_start_time: hasBreak.value ? data.break_start_time : '',
         break_end_time: hasBreak.value ? data.break_end_time : '',
+        slot_modalities: computedMap,
     })).post(storeScheduleRoute().url, {
         preserveScroll: true,
         onSuccess: () => {
             form.reset('notes');
+            form.slot_modalities = {};
+            form.modality_preset = '100_percent';
+            form.appointment_modality = 'in_person';
             form.consulting_room_id = NONE_VALUE;
             roomResetNotice.value = null;
             emit('success');
@@ -1053,13 +1217,177 @@ function submit(): void {
                         class="flex items-center justify-between rounded-lg border border-primary/30 bg-primary/5 px-3.5 py-2.5 text-xs"
                     >
                         <span class="text-muted-foreground">
-                            Vista previa por día hábil (omitiendo días no
-                            laborables automáticamente):
+                            Cupos por orden de llegada por día hábil (omitiendo
+                            días no laborables):
                         </span>
                         <strong class="font-semibold text-primary tabular-nums">
-                            {{ slotsPerDayPreview }} cupo(s) de atención / día
+                            {{ slotsPerDayPreview }} turno(s) numerado(s) (#1 –
+                            #{{ slotsPerDayPreview }})
                         </strong>
                     </div>
+                </div>
+
+                <!-- 5. Distribución por Tipo de Cita y Números de Turno (Bootstrap 5.3.8 + CSS nativo) -->
+                <div v-if="dailyTurnsPreview.length > 0" class="d-flex flex-column gap-3">
+                    <div
+                        class="d-flex flex-wrap align-items-center justify-content-between gap-2 border-bottom border-secondary-subtle pb-2"
+                    >
+                        <h3 class="clinic-text-sm fw-semibold text-body mb-0">
+                            5. Tipo de Cita por Número de Turno (Orden de llegada)
+                        </h3>
+                        <div class="d-flex flex-wrap gap-1 clinic-text-xs clinic-tabular">
+                            <span
+                                class="badge rounded-pill bg-body-secondary text-body-emphasis"
+                            >
+                                Presencial: {{ modalityCountsPreview.in_person }}
+                            </span>
+                            <span
+                                class="badge rounded-pill bg-primary-subtle text-primary-emphasis"
+                            >
+                                Videollamada: {{ modalityCountsPreview.video }}
+                            </span>
+                            <span
+                                class="badge rounded-pill bg-warning-subtle text-warning-emphasis"
+                            >
+                                Laboratorio: {{ modalityCountsPreview.laboratory }}
+                            </span>
+                        </div>
+                    </div>
+
+                    <p class="clinic-text-xs text-body-secondary mb-0">
+                        Usa un preset rápido (100%, 50%, solo mañana o solo tarde)
+                        o haz clic en cada número de turno para elegir qué cupos
+                        se atienden como <strong>Presencial</strong>,
+                        <strong>Videollamada</strong> o
+                        <strong>Entrega de Laboratorio</strong> sin choque entre
+                        ellos.
+                    </p>
+
+                    <!-- Presets rápidos de distribución -->
+                    <div class="d-flex flex-wrap gap-2">
+                        <button
+                            type="button"
+                            class="btn btn-sm rounded-pill"
+                            :class="
+                                form.modality_preset === '100_percent' &&
+                                form.appointment_modality === 'in_person'
+                                    ? 'btn-primary'
+                                    : 'btn-outline-secondary'
+                            "
+                            @click="applyModalityPreset('100_in_person')"
+                        >
+                            100% Presencial
+                        </button>
+                        <button
+                            type="button"
+                            class="btn btn-sm rounded-pill"
+                            :class="
+                                form.modality_preset === '100_percent' &&
+                                form.appointment_modality === 'video'
+                                    ? 'btn-primary'
+                                    : 'btn-outline-secondary'
+                            "
+                            @click="applyModalityPreset('100_video')"
+                        >
+                            100% Videollamada
+                        </button>
+                        <button
+                            type="button"
+                            class="btn btn-sm rounded-pill"
+                            :class="
+                                form.modality_preset === '100_percent' &&
+                                form.appointment_modality === 'laboratory'
+                                    ? 'btn-primary'
+                                    : 'btn-outline-secondary'
+                            "
+                            @click="applyModalityPreset('100_laboratory')"
+                        >
+                            100% Laboratorio
+                        </button>
+                        <button
+                            type="button"
+                            class="btn btn-sm rounded-pill"
+                            :class="
+                                form.modality_preset === 'split_50'
+                                    ? 'btn-primary'
+                                    : 'btn-outline-secondary'
+                            "
+                            @click="applyModalityPreset('split_50')"
+                        >
+                            50% Presencial / 50% Video
+                        </button>
+                        <button
+                            type="button"
+                            class="btn btn-sm rounded-pill"
+                            :class="
+                                form.modality_preset === 'morning_video'
+                                    ? 'btn-primary'
+                                    : 'btn-outline-secondary'
+                            "
+                            @click="applyModalityPreset('morning_video')"
+                        >
+                            Solo mañana Video
+                        </button>
+                        <button
+                            type="button"
+                            class="btn btn-sm rounded-pill"
+                            :class="
+                                form.modality_preset === 'afternoon_video'
+                                    ? 'btn-primary'
+                                    : 'btn-outline-secondary'
+                            "
+                            @click="applyModalityPreset('afternoon_video')"
+                        >
+                            Solo tarde Video
+                        </button>
+                    </div>
+
+                    <!-- Grilla interactiva de números de turno -->
+                    <div
+                        class="rounded-3 border border-secondary-subtle clinic-glass-subtle p-3"
+                    >
+                        <div class="d-flex flex-wrap gap-2">
+                            <button
+                                v-for="turn in dailyTurnsPreview"
+                                :key="turn.queueNumber"
+                                type="button"
+                                class="btn btn-sm d-inline-flex align-items-center gap-1 clinic-tabular"
+                                :class="
+                                    turn.modality === 'video'
+                                        ? 'btn-primary'
+                                        : turn.modality === 'laboratory'
+                                          ? 'btn-warning'
+                                          : 'btn-outline-secondary'
+                                "
+                                :title="`Turno #${turn.queueNumber} (${turn.shift === 'morning' ? 'Mañana' : 'Tarde'}) — Clic para cambiar tipo`"
+                                @click="cycleTurnModality(turn)"
+                            >
+                                <Video
+                                    v-if="turn.modality === 'video'"
+                                    :size="13"
+                                    aria-hidden="true"
+                                />
+                                <FlaskConical
+                                    v-else-if="turn.modality === 'laboratory'"
+                                    :size="13"
+                                    aria-hidden="true"
+                                />
+                                <Stethoscope
+                                    v-else
+                                    :size="13"
+                                    aria-hidden="true"
+                                />
+                                <span class="fw-semibold"
+                                    >#{{ turn.queueNumber }}</span
+                                >
+                                <span class="opacity-75">{{
+                                    modalityShortLabel(turn.modality)
+                                }}</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <InputError :message="form.errors.doctor_id" />
                 </div>
 
                 <SheetFooter class="crud-sheet-footer">

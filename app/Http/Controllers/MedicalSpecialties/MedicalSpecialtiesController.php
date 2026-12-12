@@ -30,7 +30,7 @@ class MedicalSpecialtiesController extends Controller
         return Inertia::render('medical_specialties/Index', [
             'items' => fn () => $items,
             'availableParents' => fn () => $this->service->getParentOptions(),
-            'filters' => $request->only(['search', 'parent_id', 'per_page']),
+            'filters' => $request->only(['search', 'parent_id', 'status', 'per_page']),
         ]);
     }
 
@@ -61,7 +61,7 @@ class MedicalSpecialtiesController extends Controller
         return Inertia::render('medical_specialties/Index', [
             'items' => fn () => $items,
             'availableParents' => fn () => $this->service->getParentOptions(),
-            'filters' => $request->only(['search', 'parent_id', 'per_page']),
+            'filters' => $request->only(['search', 'parent_id', 'status', 'per_page']),
             'item' => fn () => (new MedicalSpecialtyResource($item))->resolve(),
         ]);
     }
@@ -81,6 +81,25 @@ class MedicalSpecialtiesController extends Controller
         ]);
 
         return to_route('medical-specialties.index');
+    }
+
+    public function toggleActive(MedicalSpecialty $item): RedirectResponse
+    {
+        Gate::authorize('update', $item);
+
+        $updated = $this->service->toggleActive($item);
+        $message = $updated->is_active
+            ? __('Especialidad Médica activada exitosamente.')
+            : __('Especialidad Médica desactivada exitosamente.');
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => $message,
+        ]);
+
+        return str_contains(url()->previous(), '/edit')
+            ? to_route('medical-specialties.index')
+            : back(fallback: route('medical-specialties.index'));
     }
 
     public function destroy(MedicalSpecialty $item): RedirectResponse

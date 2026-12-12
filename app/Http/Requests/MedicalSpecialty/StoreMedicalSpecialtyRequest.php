@@ -39,6 +39,7 @@ class StoreMedicalSpecialtyRequest extends FormRequest
                 'integer',
                 Rule::exists('medical_specialties', 'id')->whereNull('deleted_at'),
             ],
+            'is_active' => ['sometimes', 'boolean'],
         ];
     }
 

@@ -54,7 +54,13 @@ import {
     SheetTitle,
 } from '@/components/ui/sheet';
 import { dashboard } from '@/routes';
-import { destroy, index, store, update } from '@/routes/medical-specialties';
+import {
+    destroy,
+    index,
+    store,
+    toggleActive as toggleActiveRoute,
+    update,
+} from '@/routes/medical-specialties';
 import type {
     MedicalSpecialty,
     MedicalSpecialtyParentOption,
@@ -88,6 +94,7 @@ type Props = {
     filters?: {
         search?: string;
         parent_id?: string;
+        status?: string;
         per_page?: number;
     };
 };
@@ -113,11 +120,13 @@ const editingItem = ref<MedicalSpecialty | null>(props.item ?? null);
 const deleteDialogOpen = ref(false);
 const itemToDelete = ref<MedicalSpecialty | null>(null);
 const isNavigating = ref(false);
+const togglingId = ref<number | null>(null);
 
 const skeletonColumns: TableSkeletonColumn[] = [
     { variant: 'media', widthClass: 'w-36' },
     { variant: 'badge', widthClass: 'w-24' },
     { variant: 'text' },
+    { variant: 'switch-label' },
     { variant: 'actions', align: 'right' },
 ];
 
@@ -125,6 +134,12 @@ const search = ref<string>(props.filters?.search ?? '');
 const parentFilter = ref<string>(
     props.filters?.parent_id && props.filters.parent_id !== ''
         ? String(props.filters.parent_id)
+        : 'all',
+);
+const statusFilter = ref<string>(
+    props.filters?.status &&
+        ['active', 'inactive'].includes(props.filters.status)
+        ? props.filters.status
         : 'all',
 );
 const perPage = ref<string>(
@@ -141,12 +156,14 @@ const form = useForm<{
     name: string;
     description: string;
     parent_id: string;
+    is_active: boolean;
     image: File | null;
     remove_image: boolean;
 }>({
     name: props.item?.name ?? '',
     description: props.item?.description ?? '',
     parent_id: props.item?.parent_id ? String(props.item.parent_id) : 'none',
+    is_active: props.item?.isActive ?? true,
     image: null,
     remove_image: false,
 });
@@ -188,6 +205,7 @@ const selectableParents = computed<MedicalSpecialtyParentOption[]>(() => {
 
     while (queue.length > 0) {
         const parentId = queue.shift();
+
         for (const candidate of props.availableParents) {
             if (candidate.parent_id === parentId && !excluded.has(candidate.id)) {
                 excluded.add(candidate.id);
@@ -214,6 +232,10 @@ function buildQuery(pageNumber: number): Record<string, string | number> {
 
     if (parentFilter.value !== 'all') {
         query.parent_id = parentFilter.value;
+    }
+
+    if (statusFilter.value !== 'all') {
+        query.status = statusFilter.value;
     }
 
     if (perPage.value !== '10') {
@@ -276,6 +298,7 @@ watch(search, () => {
 });
 
 watch(parentFilter, () => applyFilters());
+watch(statusFilter, () => applyFilters());
 watch(perPage, () => applyFilters());
 
 watch(open, (isOpen) => {
@@ -292,6 +315,7 @@ function populateForm(specialty: MedicalSpecialty | null): void {
     form.name = specialty?.name ?? '';
     form.description = specialty?.description ?? '';
     form.parent_id = specialty?.parent_id ? String(specialty.parent_id) : 'none';
+    form.is_active = specialty ? specialty.isActive : true;
     form.image = null;
     form.remove_image = false;
 
@@ -346,6 +370,7 @@ function submitForm(): void {
         form.transform((data) => ({
             ...data,
             parent_id: data.parent_id === 'none' ? null : data.parent_id,
+            is_active: data.is_active ? 1 : 0,
             _method: 'patch',
         })).post(update(editingItem.value.id).url, {
             forceFormData: true,
@@ -360,12 +385,30 @@ function submitForm(): void {
         name: data.name,
         description: data.description,
         parent_id: data.parent_id === 'none' ? null : data.parent_id,
+        is_active: data.is_active ? 1 : 0,
         image: data.image,
     })).post(store().url, {
         forceFormData: true,
         preserveScroll: true,
         onSuccess: () => closeSheet(),
     });
+}
+
+function toggleItemStatus(item: MedicalSpecialty): void {
+    router.patch(
+        toggleActiveRoute(item.id).url,
+        {},
+        {
+            preserveScroll: true,
+            preserveState: true,
+            onStart: () => {
+                togglingId.value = item.id;
+            },
+            onFinish: () => {
+                togglingId.value = null;
+            },
+        },
+    );
 }
 
 function confirmDelete(item: MedicalSpecialty): void {
@@ -540,6 +583,22 @@ const startTour = () => {
                         </SelectContent>
                     </Select>
 
+                    <Select v-model="statusFilter">
+                        <SelectTrigger
+                            class="w-36 bg-card"
+                            aria-label="Filtrar por estatus"
+                        >
+                            <SelectValue placeholder="Todos los estatus" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">
+                                Todos los estatus
+                            </SelectItem>
+                            <SelectItem value="active">Activas</SelectItem>
+                            <SelectItem value="inactive">Inactivas</SelectItem>
+                        </SelectContent>
+                    </Select>
+
                     <Button
                         type="button"
                         variant="outline"
@@ -555,6 +614,22 @@ const startTour = () => {
                             :class="{ 'animate-spin': isNavigating }"
                         />
                     </Button>
+
+                    <Select v-model="statusFilter">
+                        <SelectTrigger
+                            class="w-36 bg-card"
+                            aria-label="Filtrar por estatus"
+                        >
+                            <SelectValue placeholder="Todos los estatus" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">
+                                Todos los estatus
+                            </SelectItem>
+                            <SelectItem value="active">Activas</SelectItem>
+                            <SelectItem value="inactive">Inactivas</SelectItem>
+                        </SelectContent>
+                    </Select>
 
                     <Button
                         type="button"
@@ -727,6 +802,51 @@ const startTour = () => {
                             </div>
                             <InputError :message="form.errors.image" />
                         </div>
+
+                        <div
+                            class="d-flex align-items-center justify-content-between gap-3 rounded-3 border border-secondary-subtle bg-body-tertiary p-3"
+                        >
+                            <div class="min-w-0">
+                                <Label
+                                    for="specialty-is-active"
+                                    class="d-block mb-1"
+                                >
+                                    Disponible para citas
+                                </Label>
+                                <p class="clinic-text-xs text-body-secondary mb-0">
+                                    Las especialidades inactivas no estarán
+                                    disponibles al crear citas médicas.
+                                </p>
+                            </div>
+                            <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                                <button
+                                    id="specialty-is-active"
+                                    type="button"
+                                    role="switch"
+                                    :aria-checked="form.is_active"
+                                    :aria-label="
+                                        form.is_active
+                                            ? 'Desactivar especialidad para citas'
+                                            : 'Activar especialidad para citas'
+                                    "
+                                    class="status-switch"
+                                    :class="{ 'is-checked': form.is_active }"
+                                    @click="form.is_active = !form.is_active"
+                                >
+                                    <span class="status-switch-thumb" />
+                                </button>
+                                <span
+                                    class="clinic-text-xs fw-medium"
+                                    :class="
+                                        form.is_active
+                                            ? 'text-primary'
+                                            : 'text-body-secondary'
+                                    "
+                                >
+                                    {{ form.is_active ? 'Activa' : 'Inactiva' }}
+                                </span>
+                            </div>
+                        </div>
                     </div>
 
                     <SheetFooter
@@ -792,6 +912,7 @@ const startTour = () => {
                         <th class="crud-table-th">Especialidad</th>
                         <th class="crud-table-th">Especialidad padre</th>
                         <th class="crud-table-th">Descripción</th>
+                        <th class="crud-table-th">Estatus</th>
                         <th
                             class="crud-table-th text-right"
                             id="tour-actions"
@@ -865,6 +986,36 @@ const startTour = () => {
                                 {{ item.description || '—' }}
                             </p>
                         </td>
+                        <td class="crud-table-cell">
+                            <div class="d-flex align-items-center gap-2">
+                                <button
+                                    type="button"
+                                    role="switch"
+                                    :aria-checked="item.isActive"
+                                    :aria-label="
+                                        item.isActive
+                                            ? `Desactivar ${item.name}`
+                                            : `Activar ${item.name}`
+                                    "
+                                    :disabled="togglingId === item.id"
+                                    class="status-switch"
+                                    :class="{ 'is-checked': item.isActive }"
+                                    @click="toggleItemStatus(item)"
+                                >
+                                    <span class="status-switch-thumb" />
+                                </button>
+                                <span
+                                    class="clinic-text-xs fw-medium"
+                                    :class="
+                                        item.isActive
+                                            ? 'text-primary'
+                                            : 'text-body-secondary'
+                                    "
+                                >
+                                    {{ item.isActive ? 'Activa' : 'Inactiva' }}
+                                </span>
+                            </div>
+                        </td>
                         <td class="crud-table-cell text-right">
                             <div class="flex items-center justify-end">
                                 <DropdownMenu>
@@ -898,7 +1049,7 @@ const startTour = () => {
                         </td>
                     </tr>
                     <tr v-if="!(items?.data?.length)">
-                        <td colspan="4" class="crud-table-empty">
+                        <td colspan="5" class="crud-table-empty">
                             No se encontraron especialidades médicas.
                         </td>
                     </tr>

@@ -52,6 +52,7 @@ class UpdateMedicalSpecialtyRequest extends FormRequest
                 Rule::exists('medical_specialties', 'id')->whereNull('deleted_at'),
                 Rule::notIn($disallowedParentIds),
             ],
+            'is_active' => ['sometimes', 'boolean'],
         ];
     }
 

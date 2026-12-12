@@ -19,7 +19,7 @@ withDefaults(defineProps<Props>(), {
 <template>
     <AppShell variant="sidebar">
         <AppSidebar />
-        <AppContent variant="sidebar" class="overflow-x-hidden">
+        <AppContent variant="sidebar" class="clinic-overflow-x-clip">
             <AppSidebarHeader :breadcrumbs="breadcrumbs" />
             <PageTransition group-settings>
                 <slot />

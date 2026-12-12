@@ -8,6 +8,15 @@ export type CalendarViewMode =
     | 'semiannual'
     | 'annual';
 
+export type AppointmentModalityValue = 'in_person' | 'video' | 'laboratory';
+
+export type OrganizerModalityOption = {
+    value: AppointmentModalityValue;
+    label: string;
+    shortLabel: string;
+    description: string;
+};
+
 export type OrganizerOption = {
     value: string;
     label: string;
@@ -68,6 +77,10 @@ export type AppointmentSlotModel = {
     endTime: string;
     slotType: 'attention' | 'break';
     slotTypeLabel: string;
+    appointmentModality?: AppointmentModalityValue;
+    appointmentModalityLabel?: string;
+    appointmentModalityShortLabel?: string;
+    queueNumber?: number | null;
     visibility: 'public' | 'private';
     visibilityLabel: string;
     capacity: number;
@@ -99,6 +112,14 @@ export type AppointmentScheduleModel = {
     patientsPerHour: number;
     visibility: 'public' | 'private';
     visibilityLabel: string;
+    appointmentModality?: AppointmentModalityValue;
+    appointmentModalityLabel?: string;
+    modalityDistribution?: {
+        preset?: string;
+        base_modality?: AppointmentModalityValue;
+        secondary_modality?: AppointmentModalityValue;
+        slot_modalities?: Record<string, AppointmentModalityValue>;
+    } | null;
     workDays: number[];
     isActive: boolean;
     attentionSlotsCount: number;

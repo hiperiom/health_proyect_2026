@@ -23,6 +23,8 @@ class DoctorFactory extends Factory
             'license_number' => 'MPPS-'.$this->faker->unique()->numerify('######'),
             'hire_date' => $this->faker->date('Y-m-d', 'now'),
             'bio' => $this->faker->paragraph(2),
+            'rating_average' => $this->faker->randomFloat(1, 4.2, 5.0),
+            'rating_count' => $this->faker->numberBetween(8, 65),
             'signature_path' => null,
             'stamp_path' => null,
             'is_active' => true,

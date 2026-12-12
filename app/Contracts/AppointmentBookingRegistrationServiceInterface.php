@@ -21,12 +21,13 @@ interface AppointmentBookingRegistrationServiceInterface
      *     featuredReasons: list<string>
      * }
      */
-    public function getRegistrationCatalog(User $user): array;
+    public function getRegistrationCatalog(User $user, ?string $modality = null): array;
 
     /**
-     * Compute real-time available calendar dates and open time slots for a doctor
-     * (and optional specialty), strictly excluding holidays/non-working days,
-     * fully booked days, private/break blocks, and already booked hours.
+     * Compute real-time available calendar dates and open numbered turn slots
+     * (order of arrival) for a doctor (and optional specialty & modality),
+     * strictly excluding holidays/non-working days, fully booked days,
+     * private/break blocks, and already booked slots.
      *
      * @return array{
      *     month: string,
@@ -34,15 +35,34 @@ interface AppointmentBookingRegistrationServiceInterface
      *     available_months: list<string>,
      *     days: array<string, list<array{
      *         slot_id: int,
+     *         queue_number: int,
      *         value: string,
      *         label: string,
      *         end_time: string,
+     *         shift_label: string,
+     *         shift_window: string,
+     *         appointment_modality: string,
+     *         appointment_modality_label: string,
      *         consulting_room: string|null,
      *         remaining_capacity: int
-     *     }>>
+     *     }>>,
+     *     day_summaries: array<string, array{
+     *         date: string,
+     *         max_patients: int,
+     *         booked_count: int,
+     *         available_spots: int,
+     *         next_queue_number: int|null,
+     *         shift_label: string|null,
+     *         consulting_room: string|null
+     *     }>
      * }
      */
-    public function getDoctorAvailability(int $doctorId, ?int $specialtyId = null, ?string $month = null): array;
+    public function getDoctorAvailability(
+        int $doctorId,
+        ?int $specialtyId = null,
+        ?string $month = null,
+        ?string $modality = null,
+    ): array;
 
     /**
      * Register a new appointment booking enforcing the full relational chain

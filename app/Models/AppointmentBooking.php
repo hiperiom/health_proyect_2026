@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\AppointmentModality;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -25,6 +26,8 @@ class AppointmentBooking extends Model
         'specialty_name',
         'doctor_id',
         'appointment_slot_id',
+        'appointment_modality',
+        'queue_number',
         'doctor_name',
         'doctor_specialty_label',
         'appointment_date',
@@ -41,6 +44,8 @@ class AppointmentBooking extends Model
     {
         return [
             'appointment_date' => 'date',
+            'appointment_modality' => AppointmentModality::class,
+            'queue_number' => 'integer',
             'lab_exams' => 'array',
         ];
     }

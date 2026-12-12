@@ -21,6 +21,8 @@ use Illuminate\Support\Facades\Storage;
  * @property string|null $license_number
  * @property Carbon|null $hire_date
  * @property string|null $bio
+ * @property float $rating_average
+ * @property int $rating_count
  * @property string|null $signature_path
  * @property string|null $stamp_path
  * @property bool $is_active
@@ -33,6 +35,7 @@ use Illuminate\Support\Facades\Storage;
  * @property-read User $user
  * @property-read User|null $createdBy
  * @property-read Collection<int, MedicalSpecialty> $specialties
+ * @property-read Collection<int, HealthCenter> $healthCenters
  * @property-read Collection<int, DoctorTitle> $titles
  * @property-read Collection<int, HomeCareConversation> $homeCareConversations
  */
@@ -41,6 +44,8 @@ use Illuminate\Support\Facades\Storage;
     'license_number',
     'hire_date',
     'bio',
+    'rating_average',
+    'rating_count',
     'signature_path',
     'stamp_path',
     'is_active',
@@ -59,6 +64,8 @@ class Doctor extends Model
         return [
             'user_id' => 'integer',
             'hire_date' => 'date',
+            'rating_average' => 'float',
+            'rating_count' => 'integer',
             'is_active' => 'boolean',
             'created_by_user_id' => 'integer',
         ];
@@ -97,6 +104,17 @@ class Doctor extends Model
     public function ambulatories(): BelongsToMany
     {
         return $this->belongsToMany(Ambulatory::class, 'ambulatory_doctor')
+            ->withTimestamps();
+    }
+
+    /**
+     * Health Centers where this doctor practices.
+     *
+     * @return BelongsToMany<HealthCenter, $this>
+     */
+    public function healthCenters(): BelongsToMany
+    {
+        return $this->belongsToMany(HealthCenter::class, 'health_center_doctor')
             ->withTimestamps();
     }
 

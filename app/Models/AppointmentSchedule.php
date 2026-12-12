@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\AppointmentModality;
 use App\Enums\SchedulePeriod;
 use App\Enums\ScheduleShiftPreset;
 use App\Enums\SlotVisibility;
@@ -27,6 +28,8 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'break_end_time',
     'patients_per_hour',
     'visibility',
+    'appointment_modality',
+    'modality_distribution',
     'work_days',
     'is_active',
     'notes',
@@ -45,6 +48,8 @@ class AppointmentSchedule extends Model
             'period_type' => SchedulePeriod::class,
             'shift_preset' => ScheduleShiftPreset::class,
             'visibility' => SlotVisibility::class,
+            'appointment_modality' => AppointmentModality::class,
+            'modality_distribution' => 'array',
             'start_date' => 'date',
             'end_date' => 'date',
             'patients_per_hour' => 'integer',

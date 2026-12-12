@@ -41,5 +41,7 @@ interface MedicalSpecialtyServiceInterface
         bool $removeImage = false,
     ): MedicalSpecialty;
 
+    public function toggleActive(MedicalSpecialty $item): MedicalSpecialty;
+
     public function destroy(MedicalSpecialty $item): bool;
 }

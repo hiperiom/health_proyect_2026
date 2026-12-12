@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
@@ -30,6 +31,8 @@ use Illuminate\Support\Facades\Storage;
  * @property-read string|null $image_url
  * @property-read string $center_type_label
  * @property-read Collection<int, Ambulatory> $branches
+ * @property-read Collection<int, MedicalSpecialty> $medicalSpecialties
+ * @property-read Collection<int, Doctor> $doctors
  */
 #[Fillable([
     'name',
@@ -73,6 +76,28 @@ class HealthCenter extends Model
     public function branches(): HasMany
     {
         return $this->hasMany(Ambulatory::class, 'health_center_id')->orderBy('name');
+    }
+
+    /**
+     * Medical specialties directly associated with this Health Center.
+     *
+     * @return BelongsToMany<MedicalSpecialty, $this>
+     */
+    public function medicalSpecialties(): BelongsToMany
+    {
+        return $this->belongsToMany(MedicalSpecialty::class, 'health_center_medical_specialty')
+            ->withTimestamps();
+    }
+
+    /**
+     * Doctors directly associated with this Health Center.
+     *
+     * @return BelongsToMany<Doctor, $this>
+     */
+    public function doctors(): BelongsToMany
+    {
+        return $this->belongsToMany(Doctor::class, 'health_center_doctor')
+            ->withTimestamps();
     }
 
     /**

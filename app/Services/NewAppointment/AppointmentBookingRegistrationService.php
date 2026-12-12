@@ -3,6 +3,7 @@
 namespace App\Services\NewAppointment;
 
 use App\Contracts\AppointmentBookingRegistrationServiceInterface;
+use App\Enums\AppointmentModality;
 use App\Enums\SlotStatus;
 use App\Enums\SlotType;
 use App\Enums\SlotVisibility;
@@ -46,14 +47,202 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
     ];
 
     /**
+     * Curated clinical consultation reasons grouped by medical specialty.
+     *
+     * @var array<string, list<string>>
+     */
+    private const SPECIALTY_CONSULTATION_REASONS = [
+        'cardiología pediátrica' => [
+            'Evaluación de soplo cardíaco infantil',
+            'Control de cardiopatía congénita',
+            'Palpitaciones o fatiga al esfuerzo en niños',
+            'Revisión de ecocardiograma pediátrico',
+            'Evaluación cardiovascular escolar o deportiva',
+            'Seguimiento cardiológico pediátrico',
+        ],
+        'cardiología' => [
+            'Control de presión arterial / hipertensión',
+            'Dolor en el pecho o palpitaciones',
+            'Revisión de electrocardiograma o ecocardiograma',
+            'Evaluación preoperatoria cardiovascular',
+            'Control de arritmias o marcapasos',
+            'Falta de aire al esfuerzo o fatiga',
+            'Control de colesterol y riesgo cardiovascular',
+            'Seguimiento de tratamiento cardiológico',
+        ],
+        'medicina interna' => [
+            'Control médico general del adulto',
+            'Control de hipertensión arterial',
+            'Control de diabetes o glucosa',
+            'Revisión de resultados de laboratorio',
+            'Fatiga persistente o pérdida de peso',
+            'Chequeo preventivo anual',
+            'Seguimiento de enfermedades crónicas',
+            'Fiebre o malestar general prolongado',
+        ],
+        'medicina general' => [
+            'Control médico general',
+            'Fiebre, resfriado o malestar general',
+            'Revisión de resultados de laboratorio',
+            'Certificado o constancia médica',
+            'Dolor de garganta, oído o tos',
+            'Renovación de récipe o tratamiento',
+            'Chequeo preventivo básico',
+            'Molestias digestivas leves',
+        ],
+        'neonatología' => [
+            'Control del recién nacido sano',
+            'Seguimiento de peso y lactancia materna',
+            'Revisión de ictericia neonatal',
+            'Control de recién nacido prematuro',
+            'Cuidado del cordón umbilical y piel',
+            'Tamizaje y vacunación neonatal',
+        ],
+        'pediatría' => [
+            'Control de niño sano y crecimiento',
+            'Vacunación y esquema pediátrico',
+            'Fiebre, tos o congestión nasal',
+            'Dolor de oído o garganta en niños',
+            'Erupciones cutáneas o alergias infantiles',
+            'Malestar digestivo o diarrea infantil',
+            'Evaluación escolar o constancia pediátrica',
+            'Seguimiento de desarrollo infantil',
+        ],
+        'ginecología y obstetricia' => [
+            'Control ginecológico anual y citología',
+            'Control prenatal y seguimiento de embarazo',
+            'Alteraciones del ciclo menstrual',
+            'Planificación familiar y anticoncepción',
+            'Infección o molestia vaginal',
+            'Revisión de ecografía pélvica o mamaria',
+            'Evaluación de síntomas de menopausia',
+            'Dolor pélvico o dismenorrea',
+        ],
+        'ginecología' => [
+            'Control ginecológico anual y citología',
+            'Alteraciones del ciclo menstrual',
+            'Planificación familiar y anticoncepción',
+            'Infección o molestia vaginal',
+            'Revisión de ecografía pélvica o mamaria',
+            'Evaluación de síntomas de menopausia',
+            'Dolor pélvico o dismenorrea',
+        ],
+        'traumatología y ortopedia' => [
+            'Dolor lumbar, cervical o de espalda',
+            'Dolor de rodilla, hombro o articulaciones',
+            'Evaluación de esguince, caída o traumatismo',
+            'Control de fractura o retiro de yeso',
+            'Revisión de radiografía o resonancia',
+            'Lesión deportiva o sobrecarga muscular',
+            'Control postoperatorio traumatológico',
+            'Molestia al caminar o postura',
+        ],
+        'traumatología' => [
+            'Dolor lumbar, cervical o de espalda',
+            'Dolor de rodilla, hombro o articulaciones',
+            'Evaluación de esguince, caída o traumatismo',
+            'Control de fractura o retiro de yeso',
+            'Revisión de radiografía o resonancia',
+            'Lesión deportiva o sobrecarga muscular',
+            'Control postoperatorio traumatológico',
+            'Molestia al caminar o postura',
+        ],
+        'neurología' => [
+            'Dolor de cabeza frecuente o migraña',
+            'Mareos, vértigo o pérdida de equilibrio',
+            'Hormigueo o debilidad en extremidades',
+            'Trastornos del sueño o insomnio',
+            'Evaluación de memoria o concentración',
+            'Control de epilepsia o convulsiones',
+            'Revisión de resonancia o electroencefalograma',
+            'Seguimiento neurológico',
+        ],
+        'dermatología' => [
+            'Acné o imperfecciones de la piel',
+            'Erupción cutánea, picazón o alergia',
+            'Revisión de lunares o manchas',
+            'Caída de cabello o problemas del cuero cabelludo',
+            'Infección por hongos en piel o uñas',
+            'Dermatitis o piel seca/sensible',
+            'Revisión de cicatrices o lesiones',
+            'Seguimiento dermatológico',
+        ],
+        'oftalmología' => [
+            'Visión borrosa o cambio de fórmula de lentes',
+            'Control visual anual',
+            'Ojo rojo, irritación o sequedad ocular',
+            'Dolor ocular o sensibilidad a la luz',
+            'Revisión de presión ocular o glaucoma',
+            'Evaluación de cataratas o fondo de ojo',
+            'Seguimiento postoperatorio oftalmológico',
+        ],
+        'urología' => [
+            'Ardor o molestia al orinar',
+            'Control prostático preventivo',
+            'Evaluación de cálculos renales o cólico nefrítico',
+            'Infección urinaria recurrente',
+            'Revisión de ecografía renal o PSA',
+            'Control urológico de seguimiento',
+        ],
+        'endocrinología' => [
+            'Control de diabetes y glucosa',
+            'Evaluación de tiroides',
+            'Revisión de perfil hormonal y metabólico',
+            'Control de peso y síndrome metabólico',
+            'Alteraciones de colesterol o triglicéridos',
+            'Evaluación de osteoporosis o calcio',
+            'Seguimiento endocrinológico',
+        ],
+    ];
+
+    /**
      * {@inheritDoc}
      */
-    public function getRegistrationCatalog(User $user): array
+    public function getRegistrationCatalog(User $user, ?string $modality = null): array
     {
+        $validModality = ($modality !== null && in_array($modality, AppointmentModality::values(), true))
+            ? $modality
+            : null;
+
+        $availableSpecialtiesByDoctor = $this->resolveAvailableSpecialtiesByDoctor($validModality);
         $healthCenters = $this->resolveHealthCenters();
         $branches = $this->resolveBranches();
-        $specialties = $this->resolveSpecialties();
-        $doctors = $this->resolveDoctors();
+
+        $branchSpecialtyIds = [];
+        $branchCenterMap = [];
+        foreach ($branches as $branch) {
+            $branchId = (int) $branch['id'];
+            $branchCenterMap[$branchId] = (int) $branch['health_center_id'];
+            $branchSpecialtyIds[$branchId] = array_fill_keys(
+                array_map('intval', $branch['specialty_ids']),
+                true,
+            );
+        }
+
+        $doctors = $this->resolveDoctors($availableSpecialtiesByDoctor, $branchSpecialtyIds, $branchCenterMap);
+        $specialties = $this->resolveSpecialties($doctors, $branchSpecialtyIds, $branchCenterMap);
+
+        $availableSpecialtyLookup = array_fill_keys(
+            array_map(static fn (array $spec): int => (int) $spec['id'], $specialties),
+            true,
+        );
+        $availableDoctorLookup = array_fill_keys(
+            array_map(static fn (array $doc): int => (int) $doc['id'], $doctors),
+            true,
+        );
+
+        $branches = array_map(static function (array $branch) use ($availableSpecialtyLookup, $availableDoctorLookup): array {
+            $branch['specialty_ids'] = array_values(array_filter(
+                $branch['specialty_ids'],
+                static fn (int $id): bool => isset($availableSpecialtyLookup[$id]),
+            ));
+            $branch['doctor_ids'] = array_values(array_filter(
+                $branch['doctor_ids'],
+                static fn (int $id): bool => isset($availableDoctorLookup[$id]),
+            ));
+
+            return $branch;
+        }, $branches);
 
         return [
             'healthCenters' => $healthCenters,
@@ -68,14 +257,31 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
     /**
      * {@inheritDoc}
      */
-    public function getDoctorAvailability(int $doctorId, ?int $specialtyId = null, ?string $month = null): array
-    {
+    public function getDoctorAvailability(
+        int $doctorId,
+        ?int $specialtyId = null,
+        ?string $month = null,
+        ?string $modality = null,
+    ): array {
         $today = CarbonImmutable::today();
         $nowTime = CarbonImmutable::now()->format('H:i');
 
         $requestedMonth = $this->parseMonth($month) ?? $today->startOfMonth();
         if ($requestedMonth->lt($today->startOfMonth())) {
             $requestedMonth = $today->startOfMonth();
+        }
+
+        if (
+            $specialtyId !== null
+            && ! MedicalSpecialty::query()->whereKey($specialtyId)->where('is_active', true)->exists()
+        ) {
+            return [
+                'month' => $requestedMonth->format('Y-m'),
+                'first_available_date' => null,
+                'available_months' => [],
+                'days' => [],
+                'day_summaries' => [],
+            ];
         }
 
         // Scan up to 6 months ahead so we can report available months & first available date.
@@ -86,25 +292,36 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
             ->where('doctor_id', $doctorId)
             ->where('slot_type', SlotType::Attention->value)
             ->where('visibility', SlotVisibility::Public->value)
-            ->where('status', SlotStatus::Available->value)
+            ->whereIn('status', [SlotStatus::Available->value, SlotStatus::Booked->value])
             ->where('capacity', '>', 0)
             ->whereDate('slot_date', '>=', $scanStart->toDateString())
             ->whereDate('slot_date', '<=', $scanEnd->toDateString())
             ->whereHas('schedule', fn ($q) => $q->where('is_active', true))
+            ->whereHas('medicalSpecialty', fn ($q) => $q->where('is_active', true))
+            ->with('schedule:id,start_time,end_time,break_start_time,break_end_time')
             ->orderBy('slot_date')
+            ->orderBy('queue_number')
             ->orderBy('start_time');
 
         if ($specialtyId !== null) {
             $slotsQuery->where('medical_specialty_id', $specialtyId);
         }
 
+        $normalizedModality = ($modality !== null && in_array($modality, AppointmentModality::values(), true))
+            ? $modality
+            : null;
+
         $slots = $slotsQuery->get([
             'id',
+            'appointment_schedule_id',
             'slot_date',
             'start_time',
             'end_time',
+            'appointment_modality',
+            'queue_number',
             'consulting_room',
             'capacity',
+            'status',
         ]);
 
         if ($slots->isEmpty()) {
@@ -113,6 +330,7 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
                 'first_available_date' => null,
                 'available_months' => [],
                 'days' => [],
+                'day_summaries' => [],
             ];
         }
 
@@ -151,10 +369,12 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
             ->where('status', '!=', 'cancelled')
             ->whereDate('appointment_date', '>=', $scanStart->toDateString())
             ->whereDate('appointment_date', '<=', $scanEnd->toDateString())
-            ->get(['appointment_slot_id', 'appointment_date', 'appointment_time']);
+            ->get(['appointment_slot_id', 'appointment_date', 'appointment_time', 'appointment_modality']);
 
         $bookingsBySlotId = [];
         $bookingsByDateTime = [];
+        $bookingsByDate = [];
+        $bookingsByDateModality = [];
 
         foreach ($existingBookings as $booking) {
             if ($booking->appointment_slot_id !== null) {
@@ -162,15 +382,19 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
             }
 
             if ($booking->appointment_date !== null) {
-                $dtKey = $booking->appointment_date->toDateString().'|'.$this->normalizeTime((string) $booking->appointment_time);
+                $bookingDateStr = $booking->appointment_date->toDateString();
+                $dtKey = $bookingDateStr.'|'.$this->normalizeTime((string) $booking->appointment_time);
                 $bookingsByDateTime[$dtKey] = ($bookingsByDateTime[$dtKey] ?? 0) + 1;
+                $bookingsByDate[$bookingDateStr] = ($bookingsByDate[$bookingDateStr] ?? 0) + 1;
+
+                $bookingModality = $booking->appointment_modality instanceof AppointmentModality
+                    ? $booking->appointment_modality->value
+                    : (is_string($booking->appointment_modality) ? $booking->appointment_modality : AppointmentModality::InPerson->value);
+                $bookingsByDateModality[$bookingDateStr][$bookingModality] = ($bookingsByDateModality[$bookingDateStr][$bookingModality] ?? 0) + 1;
             }
         }
 
-        $allAvailableDays = [];
-        $availableMonthsSet = [];
-        $firstAvailableDate = null;
-
+        $slotsByDate = [];
         foreach ($slots as $slot) {
             if (! $slot->slot_date) {
                 continue;
@@ -184,37 +408,142 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
                 continue;
             }
 
-            $startTime = $this->normalizeTime((string) $slot->start_time);
+            $slotsByDate[$dateStr][] = $slot;
+        }
 
-            // Exclude past times on today's date.
-            if ($dateStr === $today->toDateString() && $startTime <= $nowTime) {
+        $allAvailableDays = [];
+        $allDaySummaries = [];
+        $availableMonthsSet = [];
+        $firstAvailableDate = null;
+
+        foreach ($slotsByDate as $dateStr => $daySlots) {
+            $totalPlannedMax = 0;
+            $totalSlotOccupied = 0;
+
+            foreach ($daySlots as $slot) {
+                $totalPlannedMax += (int) $slot->capacity;
+                $startTime = $this->normalizeTime((string) $slot->start_time);
+                $dtKey = $dateStr.'|'.$startTime;
+                $slotBookings = max(
+                    $bookingsBySlotId[$slot->id] ?? 0,
+                    $bookingsByDateTime[$dtKey] ?? 0,
+                );
+
+                if ($slot->status === SlotStatus::Booked) {
+                    $totalSlotOccupied += max((int) $slot->capacity, $slotBookings);
+                } else {
+                    $totalSlotOccupied += min((int) $slot->capacity, $slotBookings);
+                }
+            }
+
+            $totalDailyBooked = max($totalSlotOccupied, $bookingsByDate[$dateStr] ?? 0);
+            $doctorRemainingSpots = max(0, $totalPlannedMax - $totalDailyBooked);
+
+            $modalitySlots = $normalizedModality !== null
+                ? array_values(array_filter(
+                    $daySlots,
+                    static fn (AppointmentSlot $slot): bool => ($slot->appointment_modality ?? AppointmentModality::InPerson)->value === $normalizedModality,
+                ))
+                : $daySlots;
+
+            if ($modalitySlots === []) {
                 continue;
             }
 
-            $dtKey = $dateStr.'|'.$startTime;
-            $occupiedCount = max(
-                $bookingsBySlotId[$slot->id] ?? 0,
-                $bookingsByDateTime[$dtKey] ?? 0,
+            $modalityMaxPatients = 0;
+            $modalitySlotOccupied = 0;
+            $openSlots = [];
+            $seenTimes = [];
+            $fallbackCounter = 0;
+
+            foreach ($modalitySlots as $slot) {
+                $modalityMaxPatients += (int) $slot->capacity;
+                $startTime = $this->normalizeTime((string) $slot->start_time);
+                $dtKey = $dateStr.'|'.$startTime;
+                $slotBookings = max(
+                    $bookingsBySlotId[$slot->id] ?? 0,
+                    $bookingsByDateTime[$dtKey] ?? 0,
+                );
+
+                if ($slot->status === SlotStatus::Booked) {
+                    $modalitySlotOccupied += max((int) $slot->capacity, $slotBookings);
+
+                    continue;
+                }
+
+                $modalitySlotOccupied += min((int) $slot->capacity, $slotBookings);
+
+                // Exclude past times on today's date.
+                if ($dateStr === $today->toDateString() && $startTime <= $nowTime) {
+                    continue;
+                }
+
+                $remainingCapacity = (int) $slot->capacity - $slotBookings;
+                if ($remainingCapacity <= 0) {
+                    continue;
+                }
+
+                // Avoid duplicate time entries for the same date.
+                if (isset($seenTimes[$startTime])) {
+                    continue;
+                }
+                $seenTimes[$startTime] = true;
+
+                $fallbackCounter += 1;
+                $queueNumber = $slot->queue_number ?? $fallbackCounter;
+                $slotModality = $slot->appointment_modality ?? AppointmentModality::InPerson;
+
+                $hourInt = (int) substr($startTime, 0, 2);
+                $isMorning = $hourInt < 12;
+                $shiftLabel = $isMorning ? 'Turno Mañana' : 'Turno Tarde';
+                $shiftWindow = $this->resolveShiftWindow($slot, $isMorning);
+
+                $openSlots[] = [
+                    'slot_id' => $slot->id,
+                    'queue_number' => $queueNumber,
+                    'value' => $startTime,
+                    'label' => "Turno #{$queueNumber}",
+                    'end_time' => $this->normalizeTime((string) $slot->end_time),
+                    'shift_label' => $shiftLabel,
+                    'shift_window' => $shiftWindow,
+                    'appointment_modality' => $slotModality->value,
+                    'appointment_modality_label' => $slotModality->shortLabel(),
+                    'consulting_room' => $slot->consulting_room,
+                    'remaining_capacity' => $remainingCapacity,
+                ];
+            }
+
+            $modalityDirectBooked = $normalizedModality !== null
+                ? ($bookingsByDateModality[$dateStr][$normalizedModality] ?? 0)
+                : ($bookingsByDate[$dateStr] ?? 0);
+            $modalityBookedCount = max($modalitySlotOccupied, $modalityDirectBooked);
+            $modalityRemainingSpots = max(0, $modalityMaxPatients - $modalityBookedCount);
+            $openSlotsCapacity = array_sum(array_column($openSlots, 'remaining_capacity'));
+
+            $availableSpots = min($openSlotsCapacity, $modalityRemainingSpots, $doctorRemainingSpots);
+
+            if ($availableSpots <= 0 || $openSlots === []) {
+                continue;
+            }
+
+            usort(
+                $openSlots,
+                static fn (array $a, array $b): int => [$a['queue_number'], $a['value']] <=> [$b['queue_number'], $b['value']],
             );
-            $remainingCapacity = $slot->capacity - $occupiedCount;
 
-            // Exclude fully booked slots completely.
-            if ($remainingCapacity <= 0) {
-                continue;
+            if (count($openSlots) > $availableSpots) {
+                $openSlots = array_slice($openSlots, 0, $availableSpots);
             }
 
-            // Avoid duplicate time entries for the same date.
-            if (isset($allAvailableDays[$dateStr][$startTime])) {
-                continue;
-            }
-
-            $allAvailableDays[$dateStr][$startTime] = [
-                'slot_id' => $slot->id,
-                'value' => $startTime,
-                'label' => $this->formatTime12h($startTime),
-                'end_time' => $this->normalizeTime((string) $slot->end_time),
-                'consulting_room' => $slot->consulting_room,
-                'remaining_capacity' => $remainingCapacity,
+            $allAvailableDays[$dateStr] = $openSlots;
+            $allDaySummaries[$dateStr] = [
+                'date' => $dateStr,
+                'max_patients' => $modalityMaxPatients,
+                'booked_count' => min($modalityMaxPatients, max(0, $modalityMaxPatients - $availableSpots)),
+                'available_spots' => $availableSpots,
+                'next_queue_number' => $openSlots[0]['queue_number'] ?? null,
+                'shift_label' => $openSlots[0]['shift_label'] ?? null,
+                'consulting_room' => $openSlots[0]['consulting_room'] ?? null,
             ];
 
             $monthKey = substr($dateStr, 0, 7);
@@ -234,24 +563,29 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
             $activeMonthKey = substr($firstAvailableDate, 0, 7);
         }
 
-        // Return days belonging to the active month (only days with >= 1 open slot).
+        // Return days belonging to the active month (only days with >= 1 open spot).
         $monthDays = [];
-        foreach ($allAvailableDays as $dateStr => $timeMap) {
+        $monthDaySummaries = [];
+        foreach ($allAvailableDays as $dateStr => $dayOpenSlots) {
             if (! str_starts_with($dateStr, $activeMonthKey.'-')) {
                 continue;
             }
 
-            ksort($timeMap);
-            $monthDays[$dateStr] = array_values($timeMap);
+            $monthDays[$dateStr] = $dayOpenSlots;
+            if (isset($allDaySummaries[$dateStr])) {
+                $monthDaySummaries[$dateStr] = $allDaySummaries[$dateStr];
+            }
         }
 
         ksort($monthDays);
+        ksort($monthDaySummaries);
 
         return [
             'month' => $activeMonthKey,
             'first_available_date' => $firstAvailableDate,
             'available_months' => $availableMonths,
             'days' => $monthDays,
+            'day_summaries' => $monthDaySummaries,
         ];
     }
 
@@ -285,11 +619,12 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
             $specialtyId = (int) $payload['medical_specialty_id'];
             $specialty = $branch->medicalSpecialties()
                 ->where('medical_specialties.id', $specialtyId)
+                ->where('medical_specialties.is_active', true)
                 ->first();
 
             if ($specialty === null) {
                 throw ValidationException::withMessages([
-                    'medical_specialty_id' => 'La especialidad seleccionada no está habilitada para esta sucursal.',
+                    'medical_specialty_id' => 'La especialidad seleccionada no está habilitada para esta sucursal o se encuentra inactiva.',
                 ]);
             }
 
@@ -309,7 +644,10 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
 
             $appointmentDate = CarbonImmutable::parse((string) $payload['appointment_date']);
             $dateStr = $appointmentDate->toDateString();
-            $timeStr = $this->normalizeTime((string) $payload['appointment_time']);
+            $timeStr = ! empty($payload['appointment_time'])
+                ? $this->normalizeTime((string) $payload['appointment_time'])
+                : null;
+            $hasExplicitSlotOrTime = ! empty($payload['appointment_slot_id']) || $timeStr !== null;
 
             // Reject holidays / non-working days.
             $isBlockedDay = NonWorkingDay::query()
@@ -334,55 +672,211 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
                 ]);
             }
 
-            // Lock the matching physician slot to prevent concurrent double-booking.
-            $slotQuery = AppointmentSlot::query()
+            $requestedModality = ! empty($payload['appointment_modality'])
+                ? (string) $payload['appointment_modality']
+                : null;
+            $validModality = ($requestedModality !== null && in_array($requestedModality, AppointmentModality::values(), true))
+                ? $requestedModality
+                : null;
+
+            // Lock all public attention slots for this doctor/specialty/date to enforce planned daily maximums safely.
+            $dayAttentionSlots = AppointmentSlot::query()
                 ->where('doctor_id', $doctor->id)
                 ->where('medical_specialty_id', $specialty->id)
                 ->whereDate('slot_date', $dateStr)
                 ->where('slot_type', SlotType::Attention->value)
                 ->where('visibility', SlotVisibility::Public->value)
-                ->where('status', SlotStatus::Available->value)
-                ->whereHas('schedule', fn ($q) => $q->where('is_active', true));
+                ->whereIn('status', [SlotStatus::Available->value, SlotStatus::Booked->value])
+                ->where('capacity', '>', 0)
+                ->whereHas('schedule', fn ($q) => $q->where('is_active', true))
+                ->orderBy('queue_number')
+                ->orderBy('start_time')
+                ->lockForUpdate()
+                ->get();
 
-            if (! empty($payload['appointment_slot_id'])) {
-                $slotQuery->where('id', (int) $payload['appointment_slot_id']);
-            } else {
-                $slotQuery->where('start_time', $timeStr);
+            $dayBookings = AppointmentBooking::query()
+                ->where('doctor_id', $doctor->id)
+                ->whereDate('appointment_date', $dateStr)
+                ->where('status', '!=', 'cancelled')
+                ->get(['appointment_slot_id', 'appointment_time', 'appointment_modality']);
+
+            $slotBookingCounts = [];
+            $timeBookingCounts = [];
+            $modalityDirectBooked = 0;
+
+            foreach ($dayBookings as $existing) {
+                if ($existing->appointment_slot_id !== null) {
+                    $slotBookingCounts[$existing->appointment_slot_id] = ($slotBookingCounts[$existing->appointment_slot_id] ?? 0) + 1;
+                }
+
+                $existingTime = $this->normalizeTime((string) $existing->appointment_time);
+                $timeBookingCounts[$existingTime] = ($timeBookingCounts[$existingTime] ?? 0) + 1;
+
+                if ($validModality !== null) {
+                    $existingModality = $existing->appointment_modality instanceof AppointmentModality
+                        ? $existing->appointment_modality->value
+                        : (is_string($existing->appointment_modality) ? $existing->appointment_modality : AppointmentModality::InPerson->value);
+
+                    if ($existingModality === $validModality) {
+                        $modalityDirectBooked += 1;
+                    }
+                }
             }
+
+            $dailyMaxPatients = 0;
+            $dailySlotOccupied = 0;
+            $modalityMaxPatients = 0;
+            $modalitySlotOccupied = 0;
+
+            foreach ($dayAttentionSlots as $daySlot) {
+                $slotCap = (int) $daySlot->capacity;
+                $slotStart = $this->normalizeTime((string) $daySlot->start_time);
+                $slotOccupied = max(
+                    $slotBookingCounts[$daySlot->id] ?? 0,
+                    $timeBookingCounts[$slotStart] ?? 0,
+                );
+                $effectiveSlotOccupied = $daySlot->status === SlotStatus::Booked
+                    ? max($slotCap, $slotOccupied)
+                    : min($slotCap, $slotOccupied);
+
+                $dailyMaxPatients += $slotCap;
+                $dailySlotOccupied += $effectiveSlotOccupied;
+
+                $daySlotModality = ($daySlot->appointment_modality ?? AppointmentModality::InPerson)->value;
+                if ($validModality !== null && $daySlotModality === $validModality) {
+                    $modalityMaxPatients += $slotCap;
+                    $modalitySlotOccupied += $effectiveSlotOccupied;
+                }
+            }
+
+            $effectiveDailyBooked = max($dailySlotOccupied, $dayBookings->count());
+            $effectiveModalityBooked = $validModality !== null
+                ? max($modalitySlotOccupied, $modalityDirectBooked)
+                : $effectiveDailyBooked;
+
+            $todayStr = CarbonImmutable::today()->toDateString();
+            $nowTimeStr = CarbonImmutable::now()->format('H:i');
 
             /** @var AppointmentSlot|null $slot */
-            $slot = $slotQuery->lockForUpdate()->first();
+            $slot = null;
+            $alreadyBooked = 0;
 
-            if ($slot === null) {
-                throw ValidationException::withMessages([
-                    'appointment_time' => 'El horario seleccionado no pertenece a la planificación disponible del médico o ya fue ocupado.',
-                ]);
-            }
+            if ($hasExplicitSlotOrTime) {
+                $slot = $dayAttentionSlots->first(function (AppointmentSlot $candidate) use ($payload, $timeStr, $validModality): bool {
+                    if ($candidate->status !== SlotStatus::Available) {
+                        return false;
+                    }
 
-            $normalizedSlotTime = $this->normalizeTime((string) $slot->start_time);
+                    if (! empty($payload['appointment_slot_id'])) {
+                        if ($candidate->id !== (int) $payload['appointment_slot_id']) {
+                            return false;
+                        }
+                    } elseif ($this->normalizeTime((string) $candidate->start_time) !== $timeStr) {
+                        return false;
+                    }
 
-            if ($dateStr === CarbonImmutable::today()->toDateString() && $normalizedSlotTime <= CarbonImmutable::now()->format('H:i')) {
-                throw ValidationException::withMessages([
-                    'appointment_time' => 'La hora seleccionada ya transcurrió. Elige otro horario disponible.',
-                ]);
-            }
+                    if ($validModality !== null) {
+                        $candidateModality = ($candidate->appointment_modality ?? AppointmentModality::InPerson)->value;
+                        if ($candidateModality !== $validModality) {
+                            return false;
+                        }
+                    }
 
-            $alreadyBooked = AppointmentBooking::query()
-                ->where('doctor_id', $doctor->id)
-                ->where('status', '!=', 'cancelled')
-                ->where(function ($q) use ($slot, $dateStr, $normalizedSlotTime): void {
-                    $q->where('appointment_slot_id', $slot->id)
-                        ->orWhere(function ($byTime) use ($dateStr, $normalizedSlotTime): void {
-                            $byTime->whereDate('appointment_date', $dateStr)
-                                ->where('appointment_time', $normalizedSlotTime);
-                        });
-                })
-                ->count();
+                    return true;
+                });
 
-            if ($alreadyBooked >= $slot->capacity) {
-                throw ValidationException::withMessages([
-                    'appointment_time' => 'Los cupos para esta hora ya están copados. Selecciona otro horario disponible.',
-                ]);
+                if ($slot === null) {
+                    throw ValidationException::withMessages([
+                        'appointment_time' => 'El turno seleccionado no pertenece a la agenda disponible para este tipo de cita o ya fue ocupado.',
+                    ]);
+                }
+
+                $normalizedSlotTime = $this->normalizeTime((string) $slot->start_time);
+
+                if ($dateStr === $todayStr && $normalizedSlotTime <= $nowTimeStr) {
+                    throw ValidationException::withMessages([
+                        'appointment_time' => 'La hora seleccionada ya transcurrió. Elige otro horario disponible.',
+                    ]);
+                }
+
+                $alreadyBooked = max(
+                    $slotBookingCounts[$slot->id] ?? 0,
+                    $timeBookingCounts[$normalizedSlotTime] ?? 0,
+                );
+
+                if ($alreadyBooked >= $slot->capacity) {
+                    throw ValidationException::withMessages([
+                        'appointment_time' => 'Los cupos para esta hora ya están copados. Selecciona otro horario disponible.',
+                    ]);
+                }
+
+                if ($dailyMaxPatients <= 0 || $effectiveDailyBooked >= $dailyMaxPatients) {
+                    throw ValidationException::withMessages([
+                        'appointment_date' => 'Este día ya alcanzó el máximo de pacientes planificado por el médico. Selecciona otra fecha con cupos disponibles.',
+                    ]);
+                }
+
+                if ($validModality !== null && ($modalityMaxPatients <= 0 || $effectiveModalityBooked >= $modalityMaxPatients)) {
+                    throw ValidationException::withMessages([
+                        'appointment_date' => 'No quedan cupos disponibles para este tipo de cita en la fecha seleccionada.',
+                    ]);
+                }
+            } else {
+                if ($dailyMaxPatients <= 0 || $effectiveDailyBooked >= $dailyMaxPatients) {
+                    throw ValidationException::withMessages([
+                        'appointment_date' => 'Este día ya alcanzó el máximo de pacientes planificado por el médico. Selecciona otra fecha con cupos disponibles.',
+                    ]);
+                }
+
+                if ($validModality !== null && ($modalityMaxPatients <= 0 || $effectiveModalityBooked >= $modalityMaxPatients)) {
+                    throw ValidationException::withMessages([
+                        'appointment_date' => 'No quedan cupos disponibles para este tipo de cita en la fecha seleccionada.',
+                    ]);
+                }
+
+                $slot = $dayAttentionSlots->first(function (AppointmentSlot $candidate) use (
+                    $validModality,
+                    $dateStr,
+                    $todayStr,
+                    $nowTimeStr,
+                    $slotBookingCounts,
+                    $timeBookingCounts,
+                ): bool {
+                    if ($candidate->status !== SlotStatus::Available) {
+                        return false;
+                    }
+
+                    if ($validModality !== null) {
+                        $candidateModality = ($candidate->appointment_modality ?? AppointmentModality::InPerson)->value;
+                        if ($candidateModality !== $validModality) {
+                            return false;
+                        }
+                    }
+
+                    $candidateTime = $this->normalizeTime((string) $candidate->start_time);
+                    if ($dateStr === $todayStr && $candidateTime <= $nowTimeStr) {
+                        return false;
+                    }
+
+                    $occupied = max(
+                        $slotBookingCounts[$candidate->id] ?? 0,
+                        $timeBookingCounts[$candidateTime] ?? 0,
+                    );
+
+                    return $occupied < (int) $candidate->capacity;
+                });
+
+                if ($slot === null) {
+                    throw ValidationException::withMessages([
+                        'appointment_date' => 'No quedan cupos disponibles para la fecha seleccionada. Elige otro día.',
+                    ]);
+                }
+
+                $normalizedSlotTime = $this->normalizeTime((string) $slot->start_time);
+                $alreadyBooked = max(
+                    $slotBookingCounts[$slot->id] ?? 0,
+                    $timeBookingCounts[$normalizedSlotTime] ?? 0,
+                );
             }
 
             $storedExams = $this->storeOptionalExams($payload['exams'] ?? null, $examFiles);
@@ -393,6 +887,13 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
             while (AppointmentBooking::withTrashed()->where('code', $code)->exists()) {
                 $code = 'CIT-'.now()->format('Y').'-'.strtoupper(Str::random(4));
             }
+
+            $resolvedModality = ($slot->appointment_modality ?? AppointmentModality::InPerson)->value;
+            $resolvedQueueNumber = $slot->queue_number ?? ((int) AppointmentBooking::query()
+                ->where('doctor_id', $doctor->id)
+                ->whereDate('appointment_date', $dateStr)
+                ->where('status', '!=', 'cancelled')
+                ->count() + 1);
 
             $booking = AppointmentBooking::query()->create([
                 'code' => $code,
@@ -405,6 +906,8 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
                 'specialty_name' => $specialty->name,
                 'doctor_id' => $doctor->id,
                 'appointment_slot_id' => $slot->id,
+                'appointment_modality' => $resolvedModality,
+                'queue_number' => $resolvedQueueNumber,
                 'doctor_name' => $doctor->user?->name ?? 'Médico especialista',
                 'doctor_specialty_label' => $specialty->name,
                 'appointment_date' => $dateStr,
@@ -449,6 +952,60 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
     }
 
     /**
+     * Pre-filter and validate (doctor_id, medical_specialty_id) pairs that have
+     * at least one open upcoming day in an active public agenda.
+     *
+     * @return array<int, list<int>>
+     */
+    protected function resolveAvailableSpecialtiesByDoctor(?string $modality): array
+    {
+        $today = CarbonImmutable::today();
+        $scanEnd = $today->addMonths(6)->endOfMonth();
+
+        $candidates = AppointmentSlot::query()
+            ->select(['doctor_id', 'medical_specialty_id'])
+            ->distinct()
+            ->whereNotNull('doctor_id')
+            ->whereNotNull('medical_specialty_id')
+            ->where('slot_type', SlotType::Attention->value)
+            ->where('visibility', SlotVisibility::Public->value)
+            ->where('status', SlotStatus::Available->value)
+            ->where('capacity', '>', 0)
+            ->whereDate('slot_date', '>=', $today->toDateString())
+            ->whereDate('slot_date', '<=', $scanEnd->toDateString())
+            ->when(
+                $modality !== null,
+                fn ($q) => $q->where('appointment_modality', $modality),
+            )
+            ->whereHas('schedule', fn ($q) => $q->where('is_active', true))
+            ->whereHas('medicalSpecialty', fn ($q) => $q->where('is_active', true))
+            ->get();
+
+        $availableByDoctor = [];
+
+        foreach ($candidates as $candidate) {
+            $doctorId = (int) $candidate->doctor_id;
+            $specialtyId = (int) $candidate->medical_specialty_id;
+
+            $availability = $this->getDoctorAvailability(
+                doctorId: $doctorId,
+                specialtyId: $specialtyId,
+                modality: $modality,
+            );
+
+            if ($availability['first_available_date'] !== null) {
+                $availableByDoctor[$doctorId][] = $specialtyId;
+            }
+        }
+
+        foreach ($availableByDoctor as $doctorId => $specIds) {
+            $availableByDoctor[$doctorId] = array_values(array_unique($specIds));
+        }
+
+        return $availableByDoctor;
+    }
+
+    /**
      * @return list<array<string, mixed>>
      */
     protected function resolveBranches(): array
@@ -456,9 +1013,10 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
         return Ambulatory::query()
             ->where('is_active', true)
             ->whereNotNull('health_center_id')
+            ->whereHas('healthCenter', fn ($q) => $q->where('is_active', true))
             ->with([
                 'healthCenter:id,name',
-                'medicalSpecialties:id',
+                'medicalSpecialties' => fn ($q) => $q->where('medical_specialties.is_active', true)->select('medical_specialties.id'),
                 'doctors' => fn ($q) => $q->where('is_active', true)->select('doctors.id'),
             ])
             ->orderBy('name')
@@ -488,15 +1046,48 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
     }
 
     /**
+     * @param  list<array<string, mixed>>  $doctors
+     * @param  array<int, array<int, true>>  $branchSpecialtyIds
+     * @param  array<int, int>  $branchCenterMap
      * @return list<array<string, mixed>>
      */
-    protected function resolveSpecialties(): array
+    protected function resolveSpecialties(array $doctors, array $branchSpecialtyIds, array $branchCenterMap): array
     {
+        $availableBranchesBySpecialty = [];
+        $availableCentersBySpecialty = [];
+
+        foreach ($doctors as $doctor) {
+            foreach ($doctor['ambulatory_ids'] as $branchId) {
+                $branchId = (int) $branchId;
+
+                foreach ($doctor['specialty_ids'] as $specId) {
+                    $specId = (int) $specId;
+
+                    if (! isset($branchSpecialtyIds[$branchId][$specId])) {
+                        continue;
+                    }
+
+                    $availableBranchesBySpecialty[$specId][$branchId] = $branchId;
+
+                    if (isset($branchCenterMap[$branchId])) {
+                        $centerId = $branchCenterMap[$branchId];
+                        $availableCentersBySpecialty[$specId][$centerId] = $centerId;
+                    }
+                }
+            }
+        }
+
+        if ($availableBranchesBySpecialty === []) {
+            return [];
+        }
+
         return MedicalSpecialty::query()
-            ->with(['ambulatories' => fn ($q) => $q->where('is_active', true)->select('ambulatories.id')])
+            ->where('is_active', true)
+            ->whereIn('id', array_keys($availableBranchesBySpecialty))
+            ->with(['parent:id,name'])
             ->orderBy('name')
-            ->get(['id', 'name', 'description'])
-            ->map(function (MedicalSpecialty $spec): array {
+            ->get(['id', 'name', 'description', 'parent_id'])
+            ->map(function (MedicalSpecialty $spec) use ($availableBranchesBySpecialty, $availableCentersBySpecialty): array {
                 $meta = self::SPECIALTY_META[mb_strtolower(trim($spec->name))] ?? [
                     'icon' => 'stethoscope',
                     'tone' => 'teal',
@@ -509,11 +1100,9 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
                     'subtitle' => $meta['subtitle'],
                     'icon' => $meta['icon'],
                     'tone' => $meta['tone'],
-                    'ambulatory_ids' => $spec->ambulatories
-                        ->pluck('id')
-                        ->map(fn ($id): int => (int) $id)
-                        ->values()
-                        ->all(),
+                    'ambulatory_ids' => array_values($availableBranchesBySpecialty[$spec->id] ?? []),
+                    'health_center_ids' => array_values($availableCentersBySpecialty[$spec->id] ?? []),
+                    'consultation_reasons' => $this->resolveConsultationReasonsForSpecialty($spec),
                 ];
             })
             ->values()
@@ -521,38 +1110,92 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
     }
 
     /**
+     * @param  array<int, list<int>>  $availableSpecialtiesByDoctor
+     * @param  array<int, array<int, true>>  $branchSpecialtyIds
+     * @param  array<int, int>  $branchCenterMap
      * @return list<array<string, mixed>>
      */
-    protected function resolveDoctors(): array
-    {
+    protected function resolveDoctors(
+        array $availableSpecialtiesByDoctor,
+        array $branchSpecialtyIds,
+        array $branchCenterMap,
+    ): array {
+        if ($availableSpecialtiesByDoctor === []) {
+            return [];
+        }
+
         return Doctor::query()
             ->where('is_active', true)
+            ->whereIn('id', array_keys($availableSpecialtiesByDoctor))
             ->with([
                 'user:id,name',
-                'specialties:id,name',
+                'specialties' => fn ($q) => $q->where('medical_specialties.is_active', true)->select(['medical_specialties.id', 'medical_specialties.name']),
+                'healthCenters' => fn ($q) => $q->where('is_active', true)->select('health_centers.id'),
                 'ambulatories' => fn ($q) => $q->where('is_active', true)->select(['ambulatories.id', 'ambulatories.health_center_id']),
             ])
             ->orderBy('id')
             ->get()
             ->filter(fn (Doctor $doc): bool => $doc->user !== null)
-            ->map(function (Doctor $doctor): array {
-                $name = (string) $doctor->user->name;
-                $specialtyIds = $doctor->specialties->pluck('id')->map(fn ($id): int => (int) $id)->values()->all();
-                $specialtyNames = $doctor->specialties->pluck('name')->values()->all();
-                $ambulatoryIds = $doctor->ambulatories->pluck('id')->map(fn ($id): int => (int) $id)->values()->all();
-                $healthCenterIds = $doctor->ambulatories
-                    ->pluck('health_center_id')
-                    ->filter()
+            ->map(function (Doctor $doctor) use ($availableSpecialtiesByDoctor, $branchSpecialtyIds, $branchCenterMap): ?array {
+                $ambulatoryIds = $doctor->ambulatories
+                    ->pluck('id')
                     ->map(fn ($id): int => (int) $id)
-                    ->unique()
+                    ->filter(static fn (int $branchId): bool => isset($branchSpecialtyIds[$branchId]))
                     ->values()
                     ->all();
+
+                if ($ambulatoryIds === []) {
+                    return null;
+                }
+
+                $branchOfferedSpecialtyIds = [];
+                $survivingCenterIds = [];
+
+                foreach ($ambulatoryIds as $branchId) {
+                    foreach (array_keys($branchSpecialtyIds[$branchId] ?? []) as $specId) {
+                        $branchOfferedSpecialtyIds[$specId] = true;
+                    }
+
+                    if (isset($branchCenterMap[$branchId])) {
+                        $survivingCenterIds[$branchCenterMap[$branchId]] = true;
+                    }
+                }
+
+                $availableForDoctor = array_fill_keys($availableSpecialtiesByDoctor[$doctor->id] ?? [], true);
+
+                $matchingSpecialties = $doctor->specialties
+                    ->filter(static fn (MedicalSpecialty $spec): bool => isset($availableForDoctor[$spec->id]) && isset($branchOfferedSpecialtyIds[$spec->id]))
+                    ->values();
+
+                if ($matchingSpecialties->isEmpty()) {
+                    return null;
+                }
+
+                $directCenterIds = array_fill_keys(
+                    $doctor->healthCenters->pluck('id')->map(fn ($id): int => (int) $id)->all(),
+                    true,
+                );
+
+                $healthCenterIds = array_values(array_map(
+                    'intval',
+                    array_keys($survivingCenterIds + array_intersect_key($directCenterIds, $survivingCenterIds)),
+                ));
+
+                if ($healthCenterIds === []) {
+                    return null;
+                }
+
+                $name = (string) $doctor->user->name;
+                $specialtyIds = $matchingSpecialties->pluck('id')->map(fn ($id): int => (int) $id)->values()->all();
+                $specialtyNames = $matchingSpecialties->pluck('name')->values()->all();
 
                 return [
                     'id' => $doctor->id,
                     'name' => $name,
                     'subtitle' => $specialtyNames[0] ?? 'Medicina General',
                     'license_number' => $doctor->license_number,
+                    'rating' => round((float) ($doctor->rating_average ?? 0), 1),
+                    'rating_count' => (int) ($doctor->rating_count ?? 0),
                     'specialty_ids' => $specialtyIds,
                     'specialty_names' => $specialtyNames,
                     'ambulatory_ids' => $ambulatoryIds,
@@ -561,6 +1204,7 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
                     'initials' => $this->extractInitials($name),
                 ];
             })
+            ->filter()
             ->values()
             ->all();
     }
@@ -613,6 +1257,55 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
         }
 
         return $storedExams;
+    }
+
+    /**
+     * Resolve specific consultation reasons for a given specialty (matching exact name,
+     * longest keyword match, or parent specialty name before falling back to general reasons).
+     *
+     * @return list<string>
+     */
+    protected function resolveConsultationReasonsForSpecialty(MedicalSpecialty $specialty): array
+    {
+        $matched = $this->matchReasonsBySpecialtyName((string) $specialty->name);
+        if ($matched !== null) {
+            return $matched;
+        }
+
+        if ($specialty->parent !== null) {
+            $parentMatched = $this->matchReasonsBySpecialtyName((string) $specialty->parent->name);
+            if ($parentMatched !== null) {
+                return $parentMatched;
+            }
+        }
+
+        return $this->consultationReasons();
+    }
+
+    /**
+     * @return list<string>|null
+     */
+    private function matchReasonsBySpecialtyName(string $name): ?array
+    {
+        $normalized = mb_strtolower(trim(preg_replace('/\s+/', ' ', $name) ?? $name));
+        if ($normalized === '') {
+            return null;
+        }
+
+        if (isset(self::SPECIALTY_CONSULTATION_REASONS[$normalized])) {
+            return self::SPECIALTY_CONSULTATION_REASONS[$normalized];
+        }
+
+        $keys = array_keys(self::SPECIALTY_CONSULTATION_REASONS);
+        usort($keys, static fn (string $a, string $b): int => mb_strlen($b) <=> mb_strlen($a));
+
+        foreach ($keys as $key) {
+            if (str_contains($normalized, $key)) {
+                return self::SPECIALTY_CONSULTATION_REASONS[$key];
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -669,6 +1362,29 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
         } catch (\Throwable) {
             return $hhmm;
         }
+    }
+
+    protected function resolveShiftWindow(AppointmentSlot $slot, bool $isMorning): string
+    {
+        $schedule = $slot->schedule;
+        if ($schedule === null) {
+            return $isMorning ? '08:00 AM – 12:00 PM' : '01:00 PM – 05:00 PM';
+        }
+
+        $start = $this->normalizeTime((string) $schedule->start_time);
+        $end = $this->normalizeTime((string) $schedule->end_time);
+        $breakStart = $schedule->break_start_time ? $this->normalizeTime((string) $schedule->break_start_time) : null;
+        $breakEnd = $schedule->break_end_time ? $this->normalizeTime((string) $schedule->break_end_time) : null;
+
+        if ($isMorning) {
+            $windowEnd = $breakStart !== null && $breakStart > $start ? $breakStart : ($end <= '12:30' ? $end : '12:00');
+
+            return $this->formatTime12h($start).' – '.$this->formatTime12h($windowEnd);
+        }
+
+        $windowStart = $breakEnd !== null && $breakEnd < $end ? $breakEnd : ($start >= '12:00' ? $start : '13:00');
+
+        return $this->formatTime12h($windowStart).' – '.$this->formatTime12h($end);
     }
 
     protected function extractInitials(string $name): string

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\NewAppointment;
 
 use App\Contracts\AppointmentBookingRegistrationServiceInterface;
 use App\Contracts\RoleRedirectResolverInterface;
+use App\Enums\AppointmentModality;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\NewAppointment\StoreAppointmentBookingRequest;
 use App\Models\AppointmentBooking;
@@ -12,6 +13,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -31,14 +33,20 @@ class NewAppointmentController extends Controller
             'ambulatory_id' => ['nullable', 'integer', 'min:1'],
             'medical_specialty_id' => ['nullable', 'integer', 'min:1'],
             'doctor_id' => ['nullable', 'integer', 'min:1'],
+            'appointment_type' => ['nullable', 'string', Rule::in(AppointmentModality::values())],
+            'appointment_modality' => ['nullable', 'string', Rule::in(AppointmentModality::values())],
         ]);
 
         /** @var User $user */
         $user = $request->user();
-        $catalog = $this->registrationService->getRegistrationCatalog($user);
+        $initialModality = $selection['appointment_modality']
+            ?? $selection['appointment_type']
+            ?? AppointmentModality::InPerson->value;
+        $catalog = $this->registrationService->getRegistrationCatalog($user, (string) $initialModality);
 
         return Inertia::render('new_appointment/Index', [
             ...$catalog,
+            'availableModalities' => AppointmentModality::options(),
             'today' => now()->toDateString(),
             'canCreate' => $user->can('create', AppointmentBooking::class),
             'initialSelection' => [
@@ -54,6 +62,7 @@ class NewAppointmentController extends Controller
                 'doctor_id' => isset($selection['doctor_id'])
                     ? (int) $selection['doctor_id']
                     : null,
+                'appointment_modality' => (string) $initialModality,
             ],
         ]);
     }
@@ -66,6 +75,7 @@ class NewAppointmentController extends Controller
             'doctor_id' => ['required', 'integer', 'exists:doctors,id'],
             'medical_specialty_id' => ['nullable', 'integer', 'exists:medical_specialties,id'],
             'month' => ['nullable', 'string', 'regex:/^\d{4}-\d{2}$/'],
+            'appointment_modality' => ['nullable', 'string', Rule::in(AppointmentModality::values())],
         ]);
 
         return response()->json(
@@ -75,6 +85,9 @@ class NewAppointmentController extends Controller
                     ? (int) $validated['medical_specialty_id']
                     : null,
                 month: isset($validated['month']) ? (string) $validated['month'] : null,
+                modality: isset($validated['appointment_modality'])
+                    ? (string) $validated['appointment_modality']
+                    : null,
             )
         );
     }
@@ -102,10 +115,14 @@ class NewAppointmentController extends Controller
             $examFiles,
         );
 
+        $turnText = $booking->queue_number !== null
+            ? " · Turno #{$booking->queue_number} (orden de llegada)"
+            : '';
+
         Inertia::flash('toast', [
             'type' => 'success',
             'title' => '¡Cita confirmada!',
-            'message' => "Tu cita {$booking->code} fue agendada exitosamente.",
+            'message' => "Tu cita {$booking->code}{$turnText} fue agendada exitosamente.",
         ]);
 
         return $this->roleRedirect->redirectAfterProcess(

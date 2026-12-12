@@ -95,6 +95,10 @@ it('enforces granular policy permissions for roles with read-only access', funct
         ->assertForbidden();
 
     $this->actingAs($doctor)
+        ->patch("/medical-specialties/{$existing->id}/toggle-active")
+        ->assertForbidden();
+
+    $this->actingAs($doctor)
         ->delete("/medical-specialties/{$existing->id}")
         ->assertForbidden();
 });
@@ -233,4 +237,45 @@ it('soft-deletes specialty, detaches children, and allows reusing the name', fun
 
     expect(MedicalSpecialty::query()->where('name', 'Cirugía General')->count())->toBe(1)
         ->and(MedicalSpecialty::withTrashed()->where('name', 'Cirugía General')->count())->toBe(2);
+});
+
+it('toggles specialty active status and filters by status', function (): void {
+    $user = createMedicalSpecialtySuperuser();
+
+    $active = MedicalSpecialty::factory()->create(['name' => 'Cardiología Activa', 'is_active' => true]);
+    $inactive = MedicalSpecialty::factory()->inactive()->create(['name' => 'Pediatría Inactiva']);
+
+    $this->actingAs($user)
+        ->get('/medical-specialties?status=active')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('medical_specialties/Index')
+            ->has('items.data', 1)
+            ->where('items.data.0.id', $active->id)
+            ->where('items.data.0.isActive', true)
+        );
+
+    $this->actingAs($user)
+        ->get('/medical-specialties?status=inactive')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('medical_specialties/Index')
+            ->has('items.data', 1)
+            ->where('items.data.0.id', $inactive->id)
+            ->where('items.data.0.isActive', false)
+        );
+
+    $this->actingAs($user)
+        ->from('/medical-specialties')
+        ->patch("/medical-specialties/{$active->id}/toggle-active")
+        ->assertRedirect('/medical-specialties');
+
+    expect($active->fresh()->is_active)->toBeFalse();
+
+    $this->actingAs($user)
+        ->from('/medical-specialties')
+        ->patch("/medical-specialties/{$active->id}/toggle-active")
+        ->assertRedirect('/medical-specialties');
+
+    expect($active->fresh()->is_active)->toBeTrue();
 });

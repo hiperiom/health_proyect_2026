@@ -23,6 +23,8 @@ class MedicalSpecialtyResource extends JsonResource
             'image' => $this->image,
             'imageUrl' => $this->image_url,
             'parent_id' => $this->parent_id,
+            'is_active' => (bool) $this->is_active,
+            'isActive' => (bool) $this->is_active,
             'parent' => $this->relationLoaded('parent') && $this->parent !== null ? [
                 'id' => $this->parent->id,
                 'name' => $this->parent->name,

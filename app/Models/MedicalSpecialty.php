@@ -20,13 +20,14 @@ use Illuminate\Support\Facades\Storage;
  * @property string|null $description
  * @property string|null $image
  * @property int|null $parent_id
+ * @property bool $is_active
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property Carbon|null $deleted_at
  * @property-read string|null $image_url
  * @property-read MedicalSpecialty|null $parent
  */
-#[Fillable(['name', 'description', 'image', 'parent_id'])]
+#[Fillable(['name', 'description', 'image', 'parent_id', 'is_active'])]
 class MedicalSpecialty extends Model
 {
     /** @use HasFactory<MedicalSpecialtyFactory> */
@@ -39,6 +40,7 @@ class MedicalSpecialty extends Model
     {
         return [
             'parent_id' => 'integer',
+            'is_active' => 'boolean',
         ];
     }
 
@@ -75,6 +77,17 @@ class MedicalSpecialty extends Model
     public function ambulatories(): BelongsToMany
     {
         return $this->belongsToMany(Ambulatory::class, 'ambulatory_medical_specialty')
+            ->withTimestamps();
+    }
+
+    /**
+     * Health Centers directly associated with this specialty.
+     *
+     * @return BelongsToMany<HealthCenter, $this>
+     */
+    public function healthCenters(): BelongsToMany
+    {
+        return $this->belongsToMany(HealthCenter::class, 'health_center_medical_specialty')
             ->withTimestamps();
     }
 
