@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Link, usePage } from '@inertiajs/vue3';
+import { Link, router, usePage } from '@inertiajs/vue3';
 import {
     Activity,
     Banknote,
@@ -57,7 +57,7 @@ import {
     Wrench,
 } from '@lucide/vue';
 import type { Component } from 'vue';
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import AppLogo from '@/components/AppLogo.vue';
 import NavFooter from '@/components/NavFooter.vue';
 import NavMain from '@/components/NavMain.vue';
@@ -72,7 +72,14 @@ import {
     SidebarMenuButton,
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
+import {
+    filterVisibleNavItems,
+    toggleChildVisibility,
+    toggleItemVisibility,
+    toSidebarSectionKey,
+} from '@/lib/sidebarVisibility';
 import { dashboard } from '@/routes';
+import { update as updateSidebarVisibility } from '@/routes/sidebar-visibility';
 import type { NavItem, RoleModel } from '@/types';
 
 type AuthUser = {
@@ -101,6 +108,7 @@ type Auth = {
 
 type PageProps = {
     auth: Auth;
+    sidebarHiddenItems?: string[];
 };
 
 type SidebarEntryDefinition =
@@ -126,9 +134,7 @@ const isSuperuser = computed(() => page.props.auth.isSuperuser ?? false);
 
 const activeRoleSlug = computed(
     () =>
-        page.props.auth.activeRole?.slug ??
-        page.props.auth.user?.role ??
-        null,
+        page.props.auth.activeRole?.slug ?? page.props.auth.user?.role ?? null,
 );
 
 const isPatientRole = computed(
@@ -287,8 +293,6 @@ const MENU_SECTIONS: SidebarSectionDefinition[] = [
                 title: 'Registro de Pacientes',
                 icon: Users,
             },
-            { kind: 'module', module: 'patient-tracking' },
-            { kind: 'module', module: 'general-search' },
             {
                 kind: 'stub',
                 slug: 'budgets',
@@ -307,7 +311,6 @@ const MENU_SECTIONS: SidebarSectionDefinition[] = [
         title: 'Área Clínica (Asistencial)',
         icon: Stethoscope,
         entries: [
-            { kind: 'module', module: 'medical-consultation' },
             { kind: 'module', module: 'preconsultation-triage' },
             { kind: 'module', module: 'nursing-care' },
             {
@@ -640,6 +643,9 @@ const MENU_SECTIONS: SidebarSectionDefinition[] = [
         entries: [
             { kind: 'module', module: 'interactive-anatomy' },
             { kind: 'module', module: 'patient-evolution' },
+            { kind: 'module', module: 'patient-tracking' },
+            { kind: 'module', module: 'general-search' },
+            { kind: 'module', module: 'medical-consultation' },
         ],
     },
 ];
@@ -651,6 +657,12 @@ const mainNavItems = computed<NavItem[]>(() => {
 
     for (const section of MENU_SECTIONS) {
         if (section.title === 'EXPERIMENTALES' && !isSuperuser.value) {
+            for (const entry of section.entries) {
+                if (entry.kind === 'module') {
+                    assignedModules.add(entry.module);
+                }
+            }
+
             continue;
         }
 
@@ -669,6 +681,7 @@ const mainNavItems = computed<NavItem[]>(() => {
                         title: entry.title,
                         href: dashboardUrl.value,
                         icon: entry.icon,
+                        visibilityKey: 'item:dashboard-home',
                     });
                 }
 
@@ -684,6 +697,7 @@ const mainNavItems = computed<NavItem[]>(() => {
                         title: entry.title,
                         href: `/${entry.slug}`,
                         icon: entry.icon,
+                        visibilityKey: `stub:${entry.slug}`,
                     });
                 }
 
@@ -706,6 +720,7 @@ const mainNavItems = computed<NavItem[]>(() => {
                 title: moduleTitle(entry.module),
                 href: `/${entry.module}`,
                 icon: moduleIcon(entry.module),
+                visibilityKey: `module:${entry.module}`,
             });
         }
 
@@ -725,6 +740,7 @@ const mainNavItems = computed<NavItem[]>(() => {
         items.push({
             title: section.title,
             icon: section.icon,
+            visibilityKey: toSidebarSectionKey(section.title),
             items: children,
         });
     }
@@ -741,6 +757,7 @@ const mainNavItems = computed<NavItem[]>(() => {
             title: moduleTitle(moduleName),
             href: `/${moduleName}`,
             icon: moduleIcon(moduleName),
+            visibilityKey: `module:${moduleName}`,
         });
     }
 
@@ -758,6 +775,118 @@ const mainNavItems = computed<NavItem[]>(() => {
 
     return items;
 });
+
+const isEditingVisibility = ref(false);
+const isSavingVisibility = ref(false);
+const localHiddenKeys = ref<string[]>([
+    ...(page.props.sidebarHiddenItems ?? []),
+]);
+let persistTimer: ReturnType<typeof setTimeout> | null = null;
+let hasPendingPersist = false;
+
+watch(
+    () => page.props.sidebarHiddenItems,
+    (next) => {
+        if (!isSavingVisibility.value && !hasPendingPersist) {
+            localHiddenKeys.value = [...(next ?? [])];
+        }
+    },
+);
+
+function flushPersistHiddenKeys(keysToSave = localHiddenKeys.value): void {
+    if (persistTimer) {
+        clearTimeout(persistTimer);
+        persistTimer = null;
+    }
+
+    hasPendingPersist = false;
+
+    if (!isSuperuser.value) {
+        return;
+    }
+
+    router.patch(
+        updateSidebarVisibility().url,
+        { hidden_items: keysToSave },
+        {
+            preserveScroll: true,
+            preserveState: true,
+            only: ['sidebarHiddenItems'],
+            onStart: () => {
+                isSavingVisibility.value = true;
+            },
+            onError: () => {
+                localHiddenKeys.value = [
+                    ...(page.props.sidebarHiddenItems ?? []),
+                ];
+            },
+            onFinish: () => {
+                isSavingVisibility.value = false;
+            },
+        },
+    );
+}
+
+function schedulePersistHiddenKeys(nextKeys: string[]): void {
+    if (persistTimer) {
+        clearTimeout(persistTimer);
+    }
+
+    hasPendingPersist = true;
+    persistTimer = setTimeout(() => {
+        flushPersistHiddenKeys(nextKeys);
+    }, 220);
+}
+
+onBeforeUnmount(() => {
+    if (persistTimer) {
+        clearTimeout(persistTimer);
+        persistTimer = null;
+    }
+});
+
+function handleToggleEditVisibility(): void {
+    if (!isSuperuser.value) {
+        return;
+    }
+
+    if (isEditingVisibility.value) {
+        isEditingVisibility.value = false;
+
+        if (hasPendingPersist) {
+            flushPersistHiddenKeys(localHiddenKeys.value);
+        }
+
+        return;
+    }
+
+    isEditingVisibility.value = true;
+}
+
+function handleToggleItemVisibility(item: NavItem): void {
+    const next = toggleItemVisibility(item, localHiddenKeys.value);
+    localHiddenKeys.value = next;
+    schedulePersistHiddenKeys(next);
+}
+
+function handleToggleChildVisibility(parent: NavItem, child: NavItem): void {
+    const next = toggleChildVisibility(parent, child, localHiddenKeys.value);
+    localHiddenKeys.value = next;
+    schedulePersistHiddenKeys(next);
+}
+
+function handleShowAllVisibility(): void {
+    localHiddenKeys.value = [];
+    flushPersistHiddenKeys([]);
+}
+
+const displayedNavItems = computed<NavItem[]>(() =>
+    filterVisibleNavItems(
+        mainNavItems.value,
+        localHiddenKeys.value,
+        isEditingVisibility.value,
+    ),
+);
 
 const footerNavItems: NavItem[] = [];
 </script>
@@ -777,12 +906,25 @@ const footerNavItems: NavItem[] = [];
         </SidebarHeader>
 
         <SidebarContent>
-            <NavMain :items="mainNavItems" />
+            <NavMain
+                :items="displayedNavItems"
+                :can-edit-visibility="isSuperuser"
+                :is-editing-visibility="isEditingVisibility"
+                :hidden-keys="localHiddenKeys"
+                :is-saving-visibility="isSavingVisibility"
+                @toggle-edit-visibility="handleToggleEditVisibility"
+                @toggle-item-visibility="handleToggleItemVisibility"
+                @toggle-child-visibility="handleToggleChildVisibility"
+                @show-all-visibility="handleShowAllVisibility"
+            />
         </SidebarContent>
 
         <SidebarFooter>
             <RoleSwitcher />
-            <NavFooter v-if="footerNavItems.length > 0" :items="footerNavItems" />
+            <NavFooter
+                v-if="footerNavItems.length > 0"
+                :items="footerNavItems"
+            />
             <NavUser />
         </SidebarFooter>
     </Sidebar>

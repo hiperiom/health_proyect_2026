@@ -20,5 +20,6 @@ export interface NavItem {
     icon?: any;
     isActive?: boolean;
     unavailable?: boolean;
+    visibilityKey?: string;
     items?: NavItem[];
 }

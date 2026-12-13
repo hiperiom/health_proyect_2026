@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
-import { ChevronRight } from '@lucide/vue';
+import { Check, ChevronRight, SlidersHorizontal } from '@lucide/vue';
 import { computed } from 'vue';
 import {
     Collapsible,
@@ -17,10 +17,36 @@ import {
     SidebarMenuSubButton,
     SidebarMenuSubItem,
 } from '@/components/ui/sidebar';
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
+import { getGroupVisibilityState } from '@/lib/sidebarVisibility';
 import type { NavItem } from '@/types';
 
-defineProps<{
-    items: NavItem[];
+const props = withDefaults(
+    defineProps<{
+        items: NavItem[];
+        canEditVisibility?: boolean;
+        isEditingVisibility?: boolean;
+        hiddenKeys?: string[];
+        isSavingVisibility?: boolean;
+    }>(),
+    {
+        canEditVisibility: false,
+        isEditingVisibility: false,
+        hiddenKeys: () => [],
+        isSavingVisibility: false,
+    },
+);
+
+const emit = defineEmits<{
+    (e: 'toggle-edit-visibility'): void;
+    (e: 'toggle-item-visibility', item: NavItem): void;
+    (e: 'toggle-child-visibility', parent: NavItem, child: NavItem): void;
+    (e: 'show-all-visibility'): void;
 }>();
 
 const page = usePage();
@@ -32,9 +58,11 @@ const page = usePage();
  */
 const currentUrl = computed<string>(() => {
     const url = (page.url as string | undefined) ?? '';
+
     if (url) {
         return url;
     }
+
     return typeof window !== 'undefined' ? window.location.pathname + window.location.search : '';
 });
 
@@ -50,9 +78,11 @@ const normalizeHref = (href?: string | null): string => {
     }
 
     let path = href.split('?')[0] ?? '';
+
     if (path !== '/' && path.endsWith('/')) {
         path = path.slice(0, -1);
     }
+
     if (!path.startsWith('/')) {
         path = '/' + path;
     }
@@ -63,9 +93,11 @@ const normalizeHref = (href?: string | null): string => {
 const currentPath = computed<string>(() => {
     const url = currentUrl.value;
     const path = url.split('?')[0] ?? '';
+
     if (path !== '/' && path.endsWith('/')) {
         return path.slice(0, -1);
     }
+
     return path;
 });
 
@@ -75,6 +107,7 @@ const currentPath = computed<string>(() => {
  */
 const isItemActive = (item: NavItem): boolean => {
     const href = normalizeHref(item.href);
+
     if (!href) {
         return false;
     }
@@ -88,6 +121,7 @@ const isItemActive = (item: NavItem): boolean => {
  */
 const isSubItemActive = (subHref?: string | null): boolean => {
     const href = normalizeHref(subHref);
+
     if (!href) {
         return false;
     }
@@ -103,6 +137,7 @@ const hasActiveSubItem = (item: NavItem): boolean => {
     if (!item.items || item.items.length === 0) {
         return false;
     }
+
     return item.items.some((sub) => isSubItemActive(sub.href));
 };
 
@@ -114,13 +149,101 @@ const handleUnavailableClick = (): void => {
         window.alert('No disponible');
     }
 };
+
+const hiddenCount = computed(() => props.hiddenKeys.length);
+
+const isKeyHidden = (key?: string): boolean => {
+    if (!key) {
+        return false;
+    }
+
+    return props.hiddenKeys.includes(key);
+};
+
+const isGroupChecked = (item: NavItem): boolean =>
+    getGroupVisibilityState(item, props.hiddenKeys) === 'checked';
+
+const isGroupUnchecked = (item: NavItem): boolean =>
+    getGroupVisibilityState(item, props.hiddenKeys) === 'unchecked';
+
+const isGroupIndeterminate = (item: NavItem): boolean =>
+    getGroupVisibilityState(item, props.hiddenKeys) === 'indeterminate';
 </script>
 
 <template>
     <SidebarGroup>
-        <SidebarGroupLabel>Plataforma</SidebarGroupLabel>
+        <div class="clinic-sidebar-group-header">
+            <SidebarGroupLabel>Plataforma</SidebarGroupLabel>
+
+            <TooltipProvider v-if="canEditVisibility" :delay-duration="150">
+                <Tooltip>
+                    <TooltipTrigger as-child>
+                        <button
+                            id="sidebar-visibility-toggle-btn"
+                            type="button"
+                            class="clinic-sidebar-vis-btn group-data-[collapsible=icon]:hidden"
+                            :class="{ 'is-editing': isEditingVisibility }"
+                            :aria-pressed="isEditingVisibility"
+                            :aria-label="
+                                isEditingVisibility
+                                    ? 'Finalizar edición del menú'
+                                    : 'Configurar visibilidad del menú'
+                            "
+                            :disabled="isSavingVisibility"
+                            @click="emit('toggle-edit-visibility')"
+                        >
+                            <Check
+                                v-if="isEditingVisibility"
+                                :size="13"
+                                aria-hidden="true"
+                            />
+                            <SlidersHorizontal
+                                v-else
+                                :size="13"
+                                aria-hidden="true"
+                            />
+                            <span v-if="isEditingVisibility">Listo</span>
+                            <span
+                                v-else-if="hiddenCount > 0"
+                                class="clinic-sidebar-vis-count"
+                            >
+                                {{ hiddenCount }}
+                            </span>
+                        </button>
+                    </TooltipTrigger>
+                    <TooltipContent side="right">
+                        {{
+                            isEditingVisibility
+                                ? 'Finalizar edición del menú'
+                                : 'Configurar visibilidad del menú'
+                        }}
+                    </TooltipContent>
+                </Tooltip>
+            </TooltipProvider>
+        </div>
+
+        <div
+            v-if="isEditingVisibility"
+            id="sidebar-visibility-banner"
+            class="clinic-sidebar-vis-banner group-data-[collapsible=icon]:hidden"
+        >
+            <span>Marca qué opciones mostrar</span>
+            <button
+                v-if="hiddenCount > 0"
+                type="button"
+                class="clinic-sidebar-vis-reset"
+                :disabled="isSavingVisibility"
+                @click="emit('show-all-visibility')"
+            >
+                Mostrar todo
+            </button>
+        </div>
+
         <SidebarMenu>
-            <template v-for="item in items" :key="item.title">
+            <template
+                v-for="item in items"
+                :key="item.visibilityKey ?? item.title"
+            >
                 <!-- Si el elemento tiene subítems (incluso vacío si es grupo padre), renderizamos un Collapsible -->
                 <Collapsible
                     v-if="Array.isArray(item.items)"
@@ -129,52 +252,117 @@ const handleUnavailableClick = (): void => {
                     class="group/collapsible"
                 >
                     <SidebarMenuItem>
-                        <CollapsibleTrigger as-child>
-                            <SidebarMenuButton
-                                :tooltip="item.title"
-                                :is-active="isParentActive(item)"
-                            >
-                                <component :is="item.icon" v-if="item.icon" />
-                                <span>{{ item.title }}</span>
-                                <ChevronRight
-                                    class="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90"
-                                />
-                            </SidebarMenuButton>
-                        </CollapsibleTrigger>
+                        <div
+                            class="clinic-sidebar-vis-row"
+                            :class="{
+                                'is-hidden-preview':
+                                    isEditingVisibility &&
+                                    isGroupUnchecked(item),
+                            }"
+                        >
+                            <input
+                                v-if="isEditingVisibility"
+                                type="checkbox"
+                                class="form-check-input clinic-sidebar-vis-check"
+                                :checked="isGroupChecked(item)"
+                                :indeterminate.prop="isGroupIndeterminate(item)"
+                                :disabled="isSavingVisibility"
+                                :aria-label="`Mostrar sección ${item.title}`"
+                                @click.stop
+                                @change="emit('toggle-item-visibility', item)"
+                            />
+                            <CollapsibleTrigger as-child>
+                                <SidebarMenuButton
+                                    :tooltip="item.title"
+                                    :is-active="isParentActive(item)"
+                                >
+                                    <component :is="item.icon" v-if="item.icon" />
+                                    <span :title="item.title">{{
+                                        item.title
+                                    }}</span>
+                                    <ChevronRight
+                                        class="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90"
+                                    />
+                                </SidebarMenuButton>
+                            </CollapsibleTrigger>
+                        </div>
                         <CollapsibleContent>
                             <SidebarMenuSub>
                                 <SidebarMenuSubItem
                                     v-for="subItem in item.items"
-                                    :key="subItem.title"
+                                    :key="subItem.visibilityKey ?? subItem.title"
                                 >
-                                    <SidebarMenuSubButton
-                                        v-if="subItem.unavailable || !subItem.href"
-                                        as-child
-                                        :is-active="false"
+                                    <div
+                                        class="clinic-sidebar-vis-row"
+                                        :class="{
+                                            'is-hidden-preview':
+                                                isEditingVisibility &&
+                                                isKeyHidden(
+                                                    subItem.visibilityKey,
+                                                ),
+                                        }"
                                     >
-                                        <button
-                                            type="button"
-                                            class="w-full cursor-pointer text-left text-muted-foreground hover:text-foreground"
-                                            @click="handleUnavailableClick"
+                                        <input
+                                            v-if="isEditingVisibility"
+                                            type="checkbox"
+                                            class="form-check-input clinic-sidebar-vis-check"
+                                            :checked="
+                                                !isKeyHidden(
+                                                    subItem.visibilityKey,
+                                                )
+                                            "
+                                            :disabled="isSavingVisibility"
+                                            :aria-label="`Mostrar ${subItem.title}`"
+                                            @click.stop
+                                            @change="
+                                                emit(
+                                                    'toggle-child-visibility',
+                                                    item,
+                                                    subItem,
+                                                )
+                                            "
+                                        />
+                                        <SidebarMenuSubButton
+                                            v-if="
+                                                subItem.unavailable ||
+                                                !subItem.href
+                                            "
+                                            as-child
+                                            :is-active="false"
                                         >
-                                            <component
-                                                :is="subItem.icon"
-                                                v-if="subItem.icon"
-                                                class="opacity-70"
-                                            />
-                                            <span>{{ subItem.title }}</span>
-                                        </button>
-                                    </SidebarMenuSubButton>
-                                    <SidebarMenuSubButton
-                                        v-else
-                                        as-child
-                                        :is-active="isSubItemActive(subItem.href)"
-                                    >
-                                        <Link :href="subItem.href">
-                                            <component :is="subItem.icon" v-if="subItem.icon" />
-                                            <span>{{ subItem.title }}</span>
-                                        </Link>
-                                    </SidebarMenuSubButton>
+                                            <button
+                                                type="button"
+                                                class="w-full cursor-pointer text-left text-muted-foreground hover:text-foreground"
+                                                @click="handleUnavailableClick"
+                                            >
+                                                <component
+                                                    :is="subItem.icon"
+                                                    v-if="subItem.icon"
+                                                    class="opacity-70"
+                                                />
+                                                <span :title="subItem.title">{{
+                                                    subItem.title
+                                                }}</span>
+                                            </button>
+                                        </SidebarMenuSubButton>
+                                        <SidebarMenuSubButton
+                                            v-else
+                                            as-child
+                                            :is-active="
+                                                isSubItemActive(subItem.href)
+                                            "
+                                        >
+                                            <Link :href="subItem.href">
+                                                <component
+                                                    :is="subItem.icon"
+                                                    v-if="subItem.icon"
+                                                />
+                                                <span :title="subItem.title">{{
+                                                    subItem.title
+                                                }}</span>
+                                            </Link>
+                                        </SidebarMenuSubButton>
+                                    </div>
                                 </SidebarMenuSubItem>
                                 <SidebarMenuSubItem v-if="item.items.length === 0">
                                     <span
@@ -190,16 +378,37 @@ const handleUnavailableClick = (): void => {
 
                 <!-- Si es un elemento sencillo de nivel superior -->
                 <SidebarMenuItem v-else>
-                    <SidebarMenuButton
-                        as-child
-                        :tooltip="item.title"
-                        :is-active="isItemActive(item)"
+                    <div
+                        class="clinic-sidebar-vis-row"
+                        :class="{
+                            'is-hidden-preview':
+                                isEditingVisibility &&
+                                isKeyHidden(item.visibilityKey),
+                        }"
                     >
-                        <Link :href="item.href!">
-                            <component :is="item.icon" v-if="item.icon" />
-                            <span>{{ item.title }}</span>
-                        </Link>
-                    </SidebarMenuButton>
+                        <input
+                            v-if="isEditingVisibility"
+                            type="checkbox"
+                            class="form-check-input clinic-sidebar-vis-check"
+                            :checked="!isKeyHidden(item.visibilityKey)"
+                            :disabled="isSavingVisibility"
+                            :aria-label="`Mostrar ${item.title}`"
+                            @click.stop
+                            @change="emit('toggle-item-visibility', item)"
+                        />
+                        <SidebarMenuButton
+                            as-child
+                            :tooltip="item.title"
+                            :is-active="isItemActive(item)"
+                        >
+                            <Link :href="item.href!">
+                                <component :is="item.icon" v-if="item.icon" />
+                                <span :title="item.title">{{
+                                    item.title
+                                }}</span>
+                            </Link>
+                        </SidebarMenuButton>
+                    </div>
                 </SidebarMenuItem>
             </template>
         </SidebarMenu>

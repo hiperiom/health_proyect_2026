@@ -41,6 +41,7 @@ use App\Http\Controllers\PlaceholderModuleController;
 use App\Http\Controllers\PreconsultationTriage\PreconsultationTriageController;
 use App\Http\Controllers\Roles\RoleController;
 use App\Http\Controllers\RoleSelectionController;
+use App\Http\Controllers\Sidebar\SidebarVisibilityController;
 use App\Http\Controllers\StaffShifts\StaffShiftController;
 use App\Http\Controllers\States\StatesController;
 use App\Http\Controllers\SwitchRoleController;
@@ -77,6 +78,7 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class])->group(funct
     Route::get('facility-selection', [FacilitySelectionController::class, 'index'])->name('facility.selection');
     Route::post('facility-selection', [FacilitySelectionController::class, 'store'])->name('facility.selection.store');
     Route::post('switch-role', SwitchRoleController::class)->name('switch-role');
+    Route::patch('/sidebar-visibility', [SidebarVisibilityController::class, 'update'])->name('sidebar-visibility.update');
 });
 
 require __DIR__.'/settings.php';

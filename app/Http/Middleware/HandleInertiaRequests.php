@@ -7,6 +7,7 @@ use App\Models\HealthCenter;
 use App\Models\Module;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Sidebar\SidebarVisibilityService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Cache;
@@ -19,6 +20,7 @@ class HandleInertiaRequests extends Middleware
 {
     public function __construct(
         protected RoleRedirectResolverInterface $roleRedirect,
+        protected SidebarVisibilityService $sidebarVisibility,
     ) {}
 
     /**
@@ -273,6 +275,7 @@ class HandleInertiaRequests extends Middleware
                 'moduleDisplayNames' => $moduleDisplayNames,
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
+            'sidebarHiddenItems' => fn (): array => $this->sidebarVisibility->getHiddenKeys(),
         ];
     }
 }
