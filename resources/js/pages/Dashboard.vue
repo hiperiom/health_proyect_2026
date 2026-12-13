@@ -9,6 +9,7 @@ import {
     Building2,
     CalendarClock,
     CalendarDays,
+    CalendarOff,
     CalendarPlus,
     ClipboardCheck,
     ClipboardList,
@@ -32,6 +33,7 @@ import {
     Search,
     Shield,
     ShieldCheck,
+    SlidersHorizontal,
     Smile,
     Stethoscope,
     Ticket,
@@ -45,6 +47,7 @@ import { computed } from 'vue';
 import Heading from '@/components/Heading.vue';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
+import { useAppName } from '@/composables/useAppName';
 import { getInitials } from '@/composables/useInitials';
 import { resolveRoleBadgeClasses } from '@/lib/roleBadge';
 import { dashboard } from '@/routes';
@@ -185,6 +188,7 @@ const props = withDefaults(
 );
 
 const page = usePage();
+const { appName } = useAppName();
 
 const authUser = computed(
     () =>
@@ -258,6 +262,8 @@ const MODULE_ICONS: Record<string, Component> = {
     'medical-records': FileHeart,
     icd11: BookOpenText,
     'hospital-rooms': BedDouble,
+    'non-working-days': CalendarOff,
+    'system-parameters': SlidersHorizontal,
 };
 
 const MODULE_DESCRIPTIONS: Record<string, string> = {
@@ -331,6 +337,10 @@ const MODULE_DESCRIPTIONS: Record<string, string> = {
     icd11: 'Buscador híbrido OMS CIE-11 (Docker local, API Cloud y catálogo offline) integrado a Historias Médicas',
     'hospital-rooms':
         'Control hospitalario de habitaciones por pisos, camas y bioseguridad',
+    'system-parameters':
+        'Configuración general del sistema, identidad y nombre de la aplicación',
+    'non-working-days':
+        'Calendario de días festivos, vacaciones médicas y bloqueos administrativos',
 };
 
 const quickModules = computed(() =>
@@ -1164,7 +1174,7 @@ function actionBadgeClass(action: string): string {
                                 Resumen de tu perfil personal
                             </h2>
                             <p class="text-xs text-muted-foreground">
-                                Información vinculada a tu cuenta en MedicalApp
+                                Información vinculada a tu cuenta en {{ appName }}
                             </p>
                         </div>
                         <Button variant="ghost" size="sm" as-child>

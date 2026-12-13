@@ -1,6 +1,10 @@
 <?php
 
+use App\Enums\ModuleType;
+use App\Models\Ambulatory;
 use App\Models\Doctor;
+use App\Models\DoctorBranchSpecialty;
+use App\Models\HealthCenter;
 use App\Models\MedicalSpecialty;
 use App\Models\Module;
 use App\Models\Municipality;
@@ -96,11 +100,23 @@ it('enforces granular policy permissions for read-only roles on doctors', functi
     $this->actingAs($user)->delete("/doctors/{$doctor->id}")->assertForbidden();
 });
 
+function createTestFacility(): array
+{
+    $center = HealthCenter::factory()->create(['is_active' => true]);
+    $branch = Ambulatory::factory()->create([
+        'health_center_id' => $center->id,
+        'is_active' => true,
+    ]);
+
+    return [$center, $branch];
+}
+
 it('creates a new doctor account with photo, signature, location, specialties, and structured titles', function (): void {
     Storage::fake('public');
     Notification::fake();
 
     $admin = createDoctorSuperuser();
+    [$center, $branch] = createTestFacility();
 
     $state = State::factory()->create(['name' => 'Miranda', 'is_active' => true]);
     $municipality = Municipality::factory()->create(['name' => 'Chacao', 'state_id' => $state->id, 'is_active' => true]);
@@ -133,6 +149,11 @@ it('creates a new doctor account with photo, signature, location, specialties, a
             'bio' => 'Cardióloga clínica con 12 años de experiencia en cuidados coronarios.',
             'is_active' => true,
             'specialty_ids' => [$cardiology->id, $internal->id],
+            'health_center_ids' => [$center->id],
+            'ambulatory_ids' => [$branch->id],
+            'branch_specialties' => [
+                $branch->id => [$cardiology->id, $internal->id],
+            ],
             'titles' => [
                 [
                     'title' => 'Médico Cirujano',
@@ -215,6 +236,7 @@ it('links an existing user to a doctor profile, filters, edits, updates, toggles
 
     $pediatrics = MedicalSpecialty::factory()->create(['name' => 'Pediatría']);
     $neurology = MedicalSpecialty::factory()->create(['name' => 'Neurología']);
+    [$center, $branch] = createTestFacility();
 
     $this->actingAs($admin)
         ->post('/doctors', [
@@ -232,6 +254,8 @@ it('links an existing user to a doctor profile, filters, edits, updates, toggles
             'hire_date' => '2020-01-10',
             'bio' => 'Pediatra general.',
             'specialty_ids' => json_encode([$pediatrics->id]),
+            'health_center_ids' => json_encode([$center->id]),
+            'ambulatory_ids' => json_encode([$branch->id]),
             'titles' => json_encode([
                 ['title' => 'Médico Cirujano', 'institution' => 'ULA', 'year' => 2008, 'is_verified' => true],
             ]),
@@ -260,6 +284,8 @@ it('links an existing user to a doctor profile, filters, edits, updates, toggles
             'gender' => 'M',
             'phone_mobile' => '04125556677',
             'specialty_ids' => [$pediatrics->id],
+            'health_center_ids' => [$center->id],
+            'ambulatory_ids' => [$branch->id],
         ])
         ->assertSessionHasErrors('existing_user_id');
 
@@ -307,6 +333,11 @@ it('links an existing user to a doctor profile, filters, edits, updates, toggles
             'bio' => 'Pediatra y neurólogo infantil.',
             'is_active' => true,
             'specialty_ids' => [$pediatrics->id, $neurology->id],
+            'health_center_ids' => [$center->id],
+            'ambulatory_ids' => [$branch->id],
+            'branch_specialties' => [
+                $branch->id => [$pediatrics->id, $neurology->id],
+            ],
             'titles' => [
                 ['title' => 'Médico Cirujano', 'institution' => 'ULA', 'year' => 2008, 'is_verified' => true],
                 ['title' => 'Neurología Pediátrica', 'institution' => 'UCV', 'year' => 2014, 'is_verified' => true],
@@ -429,6 +460,7 @@ it('requires doctor stamp to be a PNG with transparent background and supports s
 
     $admin = createDoctorSuperuser();
     $specialty = MedicalSpecialty::factory()->create(['name' => 'Dermatología']);
+    [$center, $branch] = createTestFacility();
 
     $basePayload = [
         'email' => 'dr.sello@medicalapp.com',
@@ -442,6 +474,8 @@ it('requires doctor stamp to be a PNG with transparent background and supports s
         'phone_mobile' => '04141112233',
         'license_number' => 'MPPS-554433',
         'specialty_ids' => [$specialty->id],
+        'health_center_ids' => [$center->id],
+        'ambulatory_ids' => [$branch->id],
     ];
 
     // 1. Rejects non-PNG (JPG)
@@ -491,6 +525,7 @@ it('supports selecting one of the 10 doctor SVG avatar presets instead of upload
 
     $admin = createDoctorSuperuser();
     $specialty = MedicalSpecialty::factory()->create(['name' => 'Cardiología']);
+    [$center, $branch] = createTestFacility();
 
     $this->actingAs($admin)
         ->get('/doctors')
@@ -498,6 +533,7 @@ it('supports selecting one of the 10 doctor SVG avatar presets instead of upload
         ->assertInertia(fn (Assert $page) => $page
             ->component('doctors/Index')
             ->has('availableAvatars', 10)
+            ->has('availableHealthCenters', HealthCenter::query()->where('is_active', true)->count())
         );
 
     foreach (AvatarCatalog::optionsFor('doctor') as $preset) {
@@ -516,6 +552,8 @@ it('supports selecting one of the 10 doctor SVG avatar presets instead of upload
         'phone_mobile' => '04143334455',
         'license_number' => 'MPPS-882211',
         'specialty_ids' => [$specialty->id],
+        'health_center_ids' => [$center->id],
+        'ambulatory_ids' => [$branch->id],
     ];
 
     // Rejects nurse preset on doctor endpoint
@@ -562,4 +600,153 @@ it('supports selecting one of the 10 doctor SVG avatar presets instead of upload
 
     expect($profile->fresh()->photo_path)->toBeNull()
         ->and(file_exists(public_path('avatars/doctors/doctor-09.svg')))->toBeTrue();
+});
+
+it('requires health centers, branches, and valid per-branch specialties and derives branch and center specialties from active doctors', function (): void {
+    Notification::fake();
+
+    $admin = createDoctorSuperuser();
+
+    $centerA = HealthCenter::factory()->create(['name' => 'Centro Norte', 'is_active' => true]);
+    $centerB = HealthCenter::factory()->create(['name' => 'Centro Sur', 'is_active' => true]);
+    $branchA1 = Ambulatory::factory()->create(['name' => 'Sede Norte 1', 'health_center_id' => $centerA->id, 'is_active' => true]);
+    $branchB1 = Ambulatory::factory()->create(['name' => 'Sede Sur 1', 'health_center_id' => $centerB->id, 'is_active' => true]);
+
+    $cardio = MedicalSpecialty::factory()->create(['name' => 'Cardiología', 'is_active' => true]);
+    $internal = MedicalSpecialty::factory()->create(['name' => 'Medicina Interna', 'is_active' => true]);
+    $pediatrics = MedicalSpecialty::factory()->create(['name' => 'Pediatría', 'is_active' => true]);
+
+    $basePayload = [
+        'email' => 'dr.sedes@medicalapp.com',
+        'status' => 'active',
+        'first_name' => 'Lucía',
+        'last_name' => 'Ramírez',
+        'nacionality' => 'V',
+        'dni' => '22334455',
+        'birth_date' => '1987-05-12',
+        'gender' => 'F',
+        'phone_mobile' => '04149998877',
+        'license_number' => 'MPPS-445566',
+        'specialty_ids' => [$cardio->id, $internal->id],
+    ];
+
+    // 1. Missing health_center_ids and ambulatory_ids fail
+    $this->actingAs($admin)
+        ->post('/doctors', $basePayload)
+        ->assertSessionHasErrors(['health_center_ids', 'ambulatory_ids']);
+
+    // 2. Branch belonging to an unselected center fails
+    $this->actingAs($admin)
+        ->post('/doctors', [
+            ...$basePayload,
+            'health_center_ids' => [$centerA->id],
+            'ambulatory_ids' => [$branchB1->id],
+            'branch_specialties' => [$branchB1->id => [$cardio->id]],
+        ])
+        ->assertSessionHasErrors('ambulatory_ids');
+
+    // 3. Multi-specialty doctor without per-branch specialty assignment fails
+    $this->actingAs($admin)
+        ->post('/doctors', [
+            ...$basePayload,
+            'health_center_ids' => [$centerA->id, $centerB->id],
+            'ambulatory_ids' => [$branchA1->id, $branchB1->id],
+            'branch_specialties' => [$branchA1->id => [$cardio->id]],
+        ])
+        ->assertSessionHasErrors('branch_specialties');
+
+    // 4. Branch specialty outside the doctor's master specialties fails
+    $this->actingAs($admin)
+        ->post('/doctors', [
+            ...$basePayload,
+            'health_center_ids' => [$centerA->id],
+            'ambulatory_ids' => [$branchA1->id],
+            'branch_specialties' => [$branchA1->id => [$pediatrics->id]],
+        ])
+        ->assertSessionHasErrors('branch_specialties');
+
+    // 5. Valid multi-center, multi-branch, distinct per-branch specialties derives exact branch & center offerings
+    $this->actingAs($admin)
+        ->post('/doctors', [
+            ...$basePayload,
+            'health_center_ids' => [$centerA->id, $centerB->id],
+            'ambulatory_ids' => [$branchA1->id, $branchB1->id],
+            'branch_specialties' => [
+                $branchA1->id => [$cardio->id],
+                $branchB1->id => [$internal->id],
+            ],
+        ])
+        ->assertRedirect('/doctors');
+
+    $doctor = Doctor::query()->where('license_number', 'MPPS-445566')->firstOrFail();
+
+    expect($branchA1->fresh()->medicalSpecialties()->pluck('medical_specialties.id')->all())
+        ->toEqualCanonicalizing([$cardio->id])
+        ->and($branchB1->fresh()->medicalSpecialties()->pluck('medical_specialties.id')->all())
+        ->toEqualCanonicalizing([$internal->id])
+        ->and($centerA->fresh()->medicalSpecialties()->pluck('medical_specialties.id')->all())
+        ->toEqualCanonicalizing([$cardio->id])
+        ->and($centerB->fresh()->medicalSpecialties()->pluck('medical_specialties.id')->all())
+        ->toEqualCanonicalizing([$internal->id])
+        ->and(DoctorBranchSpecialty::query()->where('doctor_id', $doctor->id)->count())->toBe(2);
+
+    // 6. Toggling doctor inactive removes their derived specialties; re-activating restores them
+    $this->actingAs($admin)
+        ->patch("/doctors/{$doctor->id}/toggle-active")
+        ->assertRedirect();
+
+    expect($branchA1->fresh()->medicalSpecialties()->count())->toBe(0)
+        ->and($centerA->fresh()->medicalSpecialties()->count())->toBe(0);
+
+    $this->actingAs($admin)
+        ->patch("/doctors/{$doctor->id}/toggle-active")
+        ->assertRedirect();
+
+    expect($branchA1->fresh()->medicalSpecialties()->pluck('medical_specialties.id')->all())
+        ->toEqualCanonicalizing([$cardio->id])
+        ->and($centerA->fresh()->medicalSpecialties()->pluck('medical_specialties.id')->all())
+        ->toEqualCanonicalizing([$cardio->id]);
+
+    // 7. Updating assignments recalculates old and new branches/centers, and deleting clears them
+    $this->actingAs($admin)
+        ->patch("/doctors/{$doctor->id}", [
+            ...$basePayload,
+            'health_center_ids' => [$centerA->id],
+            'ambulatory_ids' => [$branchA1->id],
+            'branch_specialties' => [
+                $branchA1->id => [$cardio->id, $internal->id],
+            ],
+        ])
+        ->assertRedirect('/doctors');
+
+    expect($branchA1->fresh()->medicalSpecialties()->pluck('medical_specialties.id')->all())
+        ->toEqualCanonicalizing([$cardio->id, $internal->id])
+        ->and($centerA->fresh()->medicalSpecialties()->pluck('medical_specialties.id')->all())
+        ->toEqualCanonicalizing([$cardio->id, $internal->id])
+        ->and($branchB1->fresh()->medicalSpecialties()->count())->toBe(0)
+        ->and($centerB->fresh()->medicalSpecialties()->count())->toBe(0);
+
+    $this->actingAs($admin)
+        ->delete("/doctors/{$doctor->id}")
+        ->assertRedirect('/doctors');
+
+    expect($branchA1->fresh()->medicalSpecialties()->count())->toBe(0)
+        ->and($centerA->fresh()->medicalSpecialties()->count())->toBe(0);
+});
+
+it('exposes appointment-organizer access in /doctors so authorized users can open a doctor personal agenda', function (): void {
+    Module::query()->firstOrCreate(
+        ['name' => 'appointment-organizer'],
+        ['display_name' => 'Organizador de Citas', 'type' => ModuleType::Crud->value]
+    );
+
+    $admin = createDoctorSuperuser();
+
+    $this->actingAs($admin)
+        ->get('/doctors')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('doctors/Index')
+            ->where('auth.accessibleModules', fn ($modules): bool => collect($modules)->contains('appointment-organizer'))
+        );
 });

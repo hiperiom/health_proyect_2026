@@ -46,6 +46,7 @@ export interface AppointmentDoctorOption {
     rating_count?: number | null;
     specialty_ids: number[];
     specialty_names: string[];
+    branch_specialties?: Record<number, number[]>;
     ambulatory_ids: number[];
     health_center_ids: number[];
     avatar: string | null;
@@ -84,6 +85,15 @@ export interface DoctorAvailabilityResponse {
     day_summaries?: Record<string, DoctorDayAvailabilitySummary>;
 }
 
+export interface AppointmentDocumentDraft {
+    id: string;
+    file: File | null;
+    fileName: string;
+    fileSize: number;
+    description: string;
+    documentDate: string;
+}
+
 export interface AppointmentSummaryPayload {
     appointmentModality: AppointmentModalityValue;
     appointmentModalityLabel: string;
@@ -94,4 +104,5 @@ export interface AppointmentSummaryPayload {
     appointmentDate: string;
     slot: DoctorAvailableSlot | null;
     consultationReason: string;
+    documents?: AppointmentDocumentDraft[];
 }

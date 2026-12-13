@@ -1,22 +1,31 @@
 <?php
 
-namespace App\Http\Requests\AppointmentOrganizer;
+namespace App\Http\Requests\NonWorkingDays;
 
 use App\Enums\NonWorkingDayType;
-use App\Models\AppointmentSchedule;
+use App\Models\NonWorkingDay;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
-class StoreNonWorkingDayRequest extends FormRequest
+class UpdateNonWorkingDayRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->can('create', AppointmentSchedule::class) ?? false;
+        $nonWorkingDay = $this->route('nonWorkingDay');
+
+        return $nonWorkingDay instanceof NonWorkingDay
+            && ($this->user()?->can('update', $nonWorkingDay) ?? false);
     }
 
     protected function prepareForValidation(): void
     {
         $merge = [];
+
+        foreach (['title', 'notes'] as $textField) {
+            if ($this->has($textField) && is_string($this->input($textField))) {
+                $merge[$textField] = trim($this->input($textField));
+            }
+        }
 
         foreach (['medical_specialty_id', 'doctor_id', 'notes'] as $nullable) {
             if ($this->has($nullable) && trim((string) $this->input($nullable)) === '') {

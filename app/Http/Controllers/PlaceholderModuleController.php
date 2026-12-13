@@ -217,10 +217,6 @@ class PlaceholderModuleController extends Controller
             'component' => 'services_tariffs/Index',
             'title' => 'Catálogo de Servicios y Baremos',
         ],
-        'system-parameters' => [
-            'component' => 'system_parameters/Index',
-            'title' => 'Parámetros del Sistema',
-        ],
     ];
 
     public function __invoke(Request $request): Response

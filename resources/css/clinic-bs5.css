@@ -32,6 +32,13 @@
     --bs-primary-bg-subtle: #e5f9f6;
     --bs-primary-border-subtle: #a7e4dc;
 
+    --color-primary: #299d8f;
+    --color-secondary: #e8eef5;
+    --color-background: #f1f6fa;
+    --color-surface: #ffffff;
+    --color-text: #0f172a;
+    --clinic-primary-fg: #ffffff;
+
     --bs-danger: #e52e2e;
     --bs-danger-rgb: 229, 46, 46;
     --bs-danger-text-emphasis: #991b1b;
@@ -152,6 +159,13 @@
     --bs-primary-bg-subtle: #1c443f;
     --bs-primary-border-subtle: #28625b;
 
+    --color-primary: #31c4b3;
+    --color-secondary: #1e2b42;
+    --color-background: #0c1424;
+    --color-surface: #182336;
+    --color-text: #f8fafc;
+    --clinic-primary-fg: #0f172a;
+
     --bs-danger: #ef4444;
     --bs-danger-rgb: 239, 68, 68;
     --bs-danger-text-emphasis: #fca5a5;
@@ -242,6 +256,339 @@
     --clinic-form-progress-initial-glow: rgba(var(--bs-warning-rgb), 0.34);
     --clinic-form-progress-progress-glow: rgba(var(--bs-primary-rgb), 0.34);
     --clinic-form-progress-complete-glow: rgba(var(--bs-success-rgb), 0.36);
+}
+
+/* Predefined Clinical Palettes */
+html[data-clinic-theme='surgical-emerald'] {
+    color-scheme: light;
+
+    --color-primary: #0f766e;
+    --color-secondary: #e4f2ef;
+    --color-background: #f1f7f5;
+    --color-surface: #ffffff;
+    --color-text: #0f1f1c;
+    --clinic-primary-fg: #ffffff;
+
+    --bs-primary: #0f766e;
+    --bs-primary-rgb: 15, 118, 110;
+    --bs-primary-text-emphasis: #0a524c;
+    --bs-primary-bg-subtle: #e2f5f2;
+    --bs-primary-border-subtle: #99ded6;
+    --bs-link-color: #0f766e;
+    --bs-link-color-rgb: 15, 118, 110;
+    --bs-link-hover-color: #0b5a54;
+    --bs-link-hover-color-rgb: 11, 90, 84;
+
+    --bs-body-bg: #f1f7f5;
+    --bs-body-bg-rgb: 241, 247, 245;
+    --bs-body-color: #0f1f1c;
+    --bs-body-color-rgb: 15, 31, 28;
+    --bs-secondary-bg: #e4f2ef;
+    --bs-secondary-bg-rgb: 228, 242, 239;
+    --bs-secondary-color: #3f5752;
+    --bs-secondary-color-rgb: 63, 87, 82;
+    --bs-tertiary-bg: #ffffff;
+    --bs-tertiary-bg-rgb: 255, 255, 255;
+    --bs-emphasis-color: #0f1f1c;
+    --bs-emphasis-color-rgb: 15, 31, 28;
+    --bs-border-color: #d1e3de;
+
+    --clinic-surface: #ffffff;
+    --clinic-surface-hover: #edf5f3;
+    --clinic-input-bg: rgba(255, 255, 255, 0.92);
+    --clinic-input-border: rgba(15, 31, 28, 0.16);
+    --clinic-sidebar-bg: #ffffff;
+    --clinic-sidebar-fg: #0f1f1c;
+    --clinic-sidebar-border: #d4e4df;
+    --clinic-sidebar-active-bg: rgba(15, 118, 110, 0.14);
+    --clinic-sidebar-active-fg: #0a524c;
+    --clinic-banner-start: #0d5c56;
+    --clinic-banner-end: #0d3e42;
+    --clinic-glass-shell-bg: rgba(246, 251, 249, 0.76);
+    --clinic-glass-surface-bg: rgba(255, 255, 255, 0.78);
+    --clinic-glass-subtle-bg: rgba(228, 242, 239, 0.62);
+    --clinic-glass-overlay-bg: rgba(255, 255, 255, 0.92);
+
+    --clinic-bg-base-start: #eaf4f1;
+    --clinic-bg-base-mid: #f1f7f5;
+    --clinic-bg-base-end: #e5f1ed;
+    --clinic-bg-orb-teal: rgba(15, 118, 110, 0.18);
+    --clinic-bg-orb-sky: rgba(20, 148, 138, 0.14);
+    --clinic-bg-orb-mint: rgba(15, 118, 110, 0.12);
+    --clinic-bg-accent: #0f766e;
+
+    --primary: #0f766e;
+    --primary-foreground: #ffffff;
+    --ring: #0f766e;
+    --background: #f1f7f5;
+    --foreground: #0f1f1c;
+    --card: #ffffff;
+    --card-foreground: #0f1f1c;
+    --popover: #ffffff;
+    --popover-foreground: #0f1f1c;
+    --secondary: #e4f2ef;
+    --secondary-foreground: #0f1f1c;
+    --muted: #e4f2ef;
+    --accent: #e4f2ef;
+    --border: #d1e3de;
+    --sidebar: #ffffff;
+    --sidebar-background: #ffffff;
+    --sidebar-foreground: #0f1f1c;
+    --sidebar-primary: #0f766e;
+    --sidebar-primary-foreground: #ffffff;
+    --sidebar-accent: #e2f5f2;
+    --sidebar-accent-foreground: #0a524c;
+    --sidebar-border: #d4e4df;
+    --sidebar-ring: #0f766e;
+}
+
+html[data-clinic-theme='serene-hospital-blue'] {
+    color-scheme: light;
+
+    --color-primary: #0369a1;
+    --color-secondary: #e6f0fa;
+    --color-background: #f3f7fc;
+    --color-surface: #ffffff;
+    --color-text: #0c1b2e;
+    --clinic-primary-fg: #ffffff;
+
+    --bs-primary: #0369a1;
+    --bs-primary-rgb: 3, 105, 161;
+    --bs-primary-text-emphasis: #07476e;
+    --bs-primary-bg-subtle: #e0f2fe;
+    --bs-primary-border-subtle: #bae6fd;
+    --bs-link-color: #0369a1;
+    --bs-link-color-rgb: 3, 105, 161;
+    --bs-link-hover-color: #025280;
+    --bs-link-hover-color-rgb: 2, 82, 128;
+
+    --bs-body-bg: #f3f7fc;
+    --bs-body-bg-rgb: 243, 247, 252;
+    --bs-body-color: #0c1b2e;
+    --bs-body-color-rgb: 12, 27, 46;
+    --bs-secondary-bg: #e6f0fa;
+    --bs-secondary-bg-rgb: 230, 240, 250;
+    --bs-secondary-color: #41556e;
+    --bs-secondary-color-rgb: 65, 85, 110;
+    --bs-tertiary-bg: #ffffff;
+    --bs-tertiary-bg-rgb: 255, 255, 255;
+    --bs-emphasis-color: #0c1b2e;
+    --bs-emphasis-color-rgb: 12, 27, 46;
+    --bs-border-color: #d4e2f1;
+
+    --clinic-surface: #ffffff;
+    --clinic-surface-hover: #edf4fb;
+    --clinic-input-bg: rgba(255, 255, 255, 0.92);
+    --clinic-input-border: rgba(12, 27, 46, 0.16);
+    --clinic-sidebar-bg: #ffffff;
+    --clinic-sidebar-fg: #0c1b2e;
+    --clinic-sidebar-border: #d7e3f0;
+    --clinic-sidebar-active-bg: rgba(3, 105, 161, 0.14);
+    --clinic-sidebar-active-fg: #07476e;
+    --clinic-banner-start: #075985;
+    --clinic-banner-end: #0c3b5e;
+    --clinic-glass-shell-bg: rgba(247, 250, 254, 0.76);
+    --clinic-glass-surface-bg: rgba(255, 255, 255, 0.78);
+    --clinic-glass-subtle-bg: rgba(230, 240, 250, 0.62);
+    --clinic-glass-overlay-bg: rgba(255, 255, 255, 0.92);
+
+    --clinic-bg-base-start: #ebf2fa;
+    --clinic-bg-base-mid: #f3f7fc;
+    --clinic-bg-base-end: #e7eff9;
+    --clinic-bg-orb-teal: rgba(3, 105, 161, 0.18);
+    --clinic-bg-orb-sky: rgba(56, 132, 214, 0.18);
+    --clinic-bg-orb-mint: rgba(14, 165, 233, 0.12);
+    --clinic-bg-accent: #0369a1;
+
+    --primary: #0369a1;
+    --primary-foreground: #ffffff;
+    --ring: #0369a1;
+    --background: #f3f7fc;
+    --foreground: #0c1b2e;
+    --card: #ffffff;
+    --card-foreground: #0c1b2e;
+    --popover: #ffffff;
+    --popover-foreground: #0c1b2e;
+    --secondary: #e6f0fa;
+    --secondary-foreground: #0c1b2e;
+    --muted: #e6f0fa;
+    --accent: #e6f0fa;
+    --border: #d4e2f1;
+    --sidebar: #ffffff;
+    --sidebar-background: #ffffff;
+    --sidebar-foreground: #0c1b2e;
+    --sidebar-primary: #0369a1;
+    --sidebar-primary-foreground: #ffffff;
+    --sidebar-accent: #e0f2fe;
+    --sidebar-accent-foreground: #07476e;
+    --sidebar-border: #d7e3f0;
+    --sidebar-ring: #0369a1;
+}
+
+html[data-clinic-theme='pediatric-mint'] {
+    color-scheme: light;
+
+    --color-primary: #15803d;
+    --color-secondary: #e9f5ed;
+    --color-background: #f6faf7;
+    --color-surface: #ffffff;
+    --color-text: #13261b;
+    --clinic-primary-fg: #ffffff;
+
+    --bs-primary: #15803d;
+    --bs-primary-rgb: 21, 128, 61;
+    --bs-primary-text-emphasis: #14532d;
+    --bs-primary-bg-subtle: #dcfce7;
+    --bs-primary-border-subtle: #bbf7d0;
+    --bs-link-color: #15803d;
+    --bs-link-color-rgb: 21, 128, 61;
+    --bs-link-hover-color: #166534;
+    --bs-link-hover-color-rgb: 22, 101, 52;
+
+    --bs-body-bg: #f6faf7;
+    --bs-body-bg-rgb: 246, 250, 247;
+    --bs-body-color: #13261b;
+    --bs-body-color-rgb: 19, 38, 27;
+    --bs-secondary-bg: #e9f5ed;
+    --bs-secondary-bg-rgb: 233, 245, 237;
+    --bs-secondary-color: #425c4c;
+    --bs-secondary-color-rgb: 66, 92, 76;
+    --bs-tertiary-bg: #ffffff;
+    --bs-tertiary-bg-rgb: 255, 255, 255;
+    --bs-emphasis-color: #13261b;
+    --bs-emphasis-color-rgb: 19, 38, 27;
+    --bs-border-color: #d6e8dc;
+
+    --clinic-surface: #ffffff;
+    --clinic-surface-hover: #eff7f1;
+    --clinic-input-bg: rgba(255, 255, 255, 0.92);
+    --clinic-input-border: rgba(19, 38, 27, 0.16);
+    --clinic-sidebar-bg: #ffffff;
+    --clinic-sidebar-fg: #13261b;
+    --clinic-sidebar-border: #d8e7dd;
+    --clinic-sidebar-active-bg: rgba(21, 128, 61, 0.14);
+    --clinic-sidebar-active-fg: #14532d;
+    --clinic-banner-start: #166534;
+    --clinic-banner-end: #13462c;
+    --clinic-glass-shell-bg: rgba(248, 252, 249, 0.76);
+    --clinic-glass-surface-bg: rgba(255, 255, 255, 0.78);
+    --clinic-glass-subtle-bg: rgba(233, 245, 237, 0.62);
+    --clinic-glass-overlay-bg: rgba(255, 255, 255, 0.92);
+
+    --clinic-bg-base-start: #eef7f1;
+    --clinic-bg-base-mid: #f6faf7;
+    --clinic-bg-base-end: #eaf4ed;
+    --clinic-bg-orb-teal: rgba(21, 128, 61, 0.16);
+    --clinic-bg-orb-sky: rgba(34, 197, 94, 0.13);
+    --clinic-bg-orb-mint: rgba(16, 185, 129, 0.14);
+    --clinic-bg-accent: #15803d;
+
+    --primary: #15803d;
+    --primary-foreground: #ffffff;
+    --ring: #15803d;
+    --background: #f6faf7;
+    --foreground: #13261b;
+    --card: #ffffff;
+    --card-foreground: #13261b;
+    --popover: #ffffff;
+    --popover-foreground: #13261b;
+    --secondary: #e9f5ed;
+    --secondary-foreground: #13261b;
+    --muted: #e9f5ed;
+    --accent: #e9f5ed;
+    --border: #d6e8dc;
+    --sidebar: #ffffff;
+    --sidebar-background: #ffffff;
+    --sidebar-foreground: #13261b;
+    --sidebar-primary: #15803d;
+    --sidebar-primary-foreground: #ffffff;
+    --sidebar-accent: #dcfce7;
+    --sidebar-accent-foreground: #14532d;
+    --sidebar-border: #d8e7dd;
+    --sidebar-ring: #15803d;
+}
+
+html[data-clinic-theme='night-guard-dark'] {
+    color-scheme: dark;
+
+    --color-primary: #38bdf8;
+    --color-secondary: #1b2940;
+    --color-background: #0b1220;
+    --color-surface: #131e31;
+    --color-text: #f1f5f9;
+    --clinic-primary-fg: #0b1220;
+
+    --bs-primary: #38bdf8;
+    --bs-primary-rgb: 56, 189, 248;
+    --bs-primary-text-emphasis: #bae6fd;
+    --bs-primary-bg-subtle: #14364f;
+    --bs-primary-border-subtle: #1f5378;
+    --bs-link-color: #38bdf8;
+    --bs-link-color-rgb: 56, 189, 248;
+    --bs-link-hover-color: #7dd3fc;
+    --bs-link-hover-color-rgb: 125, 211, 252;
+
+    --bs-body-bg: #0b1220;
+    --bs-body-bg-rgb: 11, 18, 32;
+    --bs-body-color: #f1f5f9;
+    --bs-body-color-rgb: 241, 245, 249;
+    --bs-secondary-bg: #1b2940;
+    --bs-secondary-bg-rgb: 27, 41, 64;
+    --bs-secondary-color: #cbd5e1;
+    --bs-secondary-color-rgb: 203, 213, 225;
+    --bs-tertiary-bg: #131e31;
+    --bs-tertiary-bg-rgb: 19, 30, 49;
+    --bs-emphasis-color: #f1f5f9;
+    --bs-emphasis-color-rgb: 241, 245, 249;
+    --bs-border-color: #283852;
+
+    --clinic-surface: #131e31;
+    --clinic-surface-hover: #1d2b44;
+    --clinic-input-bg: rgba(11, 18, 32, 0.8);
+    --clinic-input-border: rgba(241, 245, 249, 0.18);
+    --clinic-sidebar-bg: #10192b;
+    --clinic-sidebar-fg: #f1f5f9;
+    --clinic-sidebar-border: #24334b;
+    --clinic-sidebar-active-bg: rgba(56, 189, 248, 0.18);
+    --clinic-sidebar-active-fg: #bae6fd;
+    --clinic-banner-start: #14334a;
+    --clinic-banner-end: #0f2033;
+    --clinic-glass-shell-bg: rgba(13, 21, 36, 0.78);
+    --clinic-glass-surface-bg: rgba(19, 30, 49, 0.78);
+    --clinic-glass-subtle-bg: rgba(27, 41, 64, 0.6);
+    --clinic-glass-overlay-bg: rgba(15, 24, 40, 0.92);
+
+    --clinic-bg-base-start: #09101d;
+    --clinic-bg-base-mid: #0b1220;
+    --clinic-bg-base-end: #0c1729;
+    --clinic-bg-orb-teal: rgba(56, 189, 248, 0.16);
+    --clinic-bg-orb-sky: rgba(14, 165, 233, 0.15);
+    --clinic-bg-orb-mint: rgba(49, 196, 179, 0.12);
+    --clinic-bg-accent: #38bdf8;
+
+    --primary: #38bdf8;
+    --primary-foreground: #0b1220;
+    --ring: #38bdf8;
+    --background: #0b1220;
+    --foreground: #f1f5f9;
+    --card: #131e31;
+    --card-foreground: #f1f5f9;
+    --popover: #131e31;
+    --popover-foreground: #f1f5f9;
+    --secondary: #1b2940;
+    --secondary-foreground: #f1f5f9;
+    --muted: #1b2940;
+    --accent: #1b2940;
+    --border: #283852;
+    --sidebar: #10192b;
+    --sidebar-background: #10192b;
+    --sidebar-foreground: #f1f5f9;
+    --sidebar-primary: #38bdf8;
+    --sidebar-primary-foreground: #0b1220;
+    --sidebar-accent: #14364f;
+    --sidebar-accent-foreground: #bae6fd;
+    --sidebar-border: #24334b;
+    --sidebar-ring: #38bdf8;
 }
 
 /* Base typography & link ergonomics */
@@ -339,31 +686,35 @@ h3 {
 }
 
 .btn-primary {
-    --bs-btn-color: #ffffff;
+    --bs-btn-color: var(--clinic-primary-fg, #ffffff);
     --bs-btn-bg: var(--bs-primary);
     --bs-btn-border-color: var(--bs-primary);
-    --bs-btn-hover-color: #ffffff;
+    --bs-btn-hover-color: var(--clinic-primary-fg, #ffffff);
     --bs-btn-hover-bg: color-mix(in srgb, var(--bs-primary) 90%, #000000);
     --bs-btn-hover-border-color: color-mix(
         in srgb,
         var(--bs-primary) 88%,
         #000000
     );
-    --bs-btn-active-color: #ffffff;
+    --bs-btn-active-color: var(--clinic-primary-fg, #ffffff);
     --bs-btn-active-bg: color-mix(in srgb, var(--bs-primary) 82%, #000000);
     --bs-btn-active-border-color: color-mix(
         in srgb,
         var(--bs-primary) 80%,
         #000000
     );
+    --bs-btn-disabled-bg: var(--bs-secondary-bg);
+    --bs-btn-disabled-border-color: var(--bs-border-color);
+    --bs-btn-disabled-color: var(--bs-secondary-color);
+    --bs-btn-disabled-opacity: 1;
     --bs-btn-focus-shadow-rgb: var(--bs-primary-rgb);
 }
 
 [data-bs-theme='dark'] .btn-primary,
 .dark .btn-primary {
-    --bs-btn-color: #0f172a;
-    --bs-btn-hover-color: #0f172a;
-    --bs-btn-active-color: #0f172a;
+    --bs-btn-color: var(--clinic-primary-fg, #0f172a);
+    --bs-btn-hover-color: var(--clinic-primary-fg, #0f172a);
+    --bs-btn-active-color: var(--clinic-primary-fg, #0f172a);
 }
 
 .btn-outline-primary {
@@ -458,7 +809,11 @@ h3 {
 }
 
 .form-check-input {
-    border-color: color-mix(in srgb, var(--bs-secondary-color) 55%, transparent);
+    border-color: color-mix(
+        in srgb,
+        var(--bs-secondary-color) 55%,
+        transparent
+    );
     background-color: var(--clinic-surface);
 }
 
@@ -579,6 +934,7 @@ h3 {
 }
 
 .offcanvas {
+    --bs-offcanvas-width: min(100vw, 37.5rem);
     transition: transform var(--clinic-duration-panel) var(--clinic-ease-out);
 }
 
@@ -1251,6 +1607,18 @@ h3 {
     display: none !important;
 }
 
+ul[data-slot='sidebar-menu'] {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+ul[data-slot='sidebar-menu-sub'] {
+    list-style: none;
+    margin-top: 0;
+    margin-bottom: 0;
+}
+
 /* Sidebar visibility editor */
 .clinic-sidebar-group-header {
     display: flex;
@@ -1393,7 +1761,6 @@ h3 {
     border-color: var(--bs-primary);
 }
 
-
 .clinic-header-sep {
     height: 1rem;
 }
@@ -1406,6 +1773,8 @@ h3 {
     border-radius: var(--bs-border-radius-sm);
     font-size: var(--clinic-text-xs);
     color: var(--bs-secondary-color);
+    text-align: left;
+    text-decoration: none;
     transition:
         color var(--clinic-duration-fast) var(--clinic-ease-out),
         background-color var(--clinic-duration-fast) var(--clinic-ease-out);
@@ -1466,7 +1835,8 @@ h3 {
     top: 0;
     bottom: 0;
     right: 0;
-    width: min(100vw, 28rem);
+    width: min(100vw, 42rem);
+    max-width: 100vw;
     border-left: 1px solid var(--bs-border-color);
 }
 
@@ -1474,8 +1844,13 @@ h3 {
     top: 0;
     bottom: 0;
     left: 0;
-    width: min(100vw, 18rem);
+    width: min(100vw, 27rem);
+    max-width: 100vw;
     border-right: 1px solid var(--bs-border-color);
+}
+
+.clinic-sheet-panel[data-side='left'][data-mobile='true'] {
+    width: min(100vw, 18rem);
 }
 
 .clinic-sheet-panel[data-side='top'] {
@@ -1602,7 +1977,8 @@ h3 {
     flex-shrink: 0;
     padding: 0;
     border-radius: 0.25rem;
-    border: 1px solid color-mix(in srgb, var(--bs-secondary-color) 55%, transparent);
+    border: 1px solid
+        color-mix(in srgb, var(--bs-secondary-color) 55%, transparent);
     background-color: var(--clinic-surface);
     color: #ffffff;
     box-shadow: var(--clinic-shadow-xs);
@@ -1777,7 +2153,10 @@ h3 {
     gap: 0.375rem;
 }
 
-.driver-popover.clinic-driver-popover .driver-popover-navigation-btns button + button {
+.driver-popover.clinic-driver-popover
+    .driver-popover-navigation-btns
+    button
+    + button {
     margin-left: 0;
 }
 
@@ -1920,6 +2299,301 @@ h3 {
     }
 }
 
+/* Clinical Theme Customizer Sheet & Sidebar Swatch */
+.clinic-theme-swatch-dot {
+    display: inline-block;
+    width: 0.65rem;
+    height: 0.65rem;
+    flex-shrink: 0;
+    border-radius: 999px;
+    border: 1px solid var(--bs-border-color);
+    transition:
+        background-color var(--clinic-duration-fast) var(--clinic-ease-out),
+        transform var(--clinic-duration-fast) var(--clinic-ease-out);
+}
+
+.clinic-theme-sheet {
+    width: min(100vw, 48rem) !important;
+    max-width: 100vw !important;
+    padding: 0 !important;
+}
+
+.clinic-theme-sheet-header {
+    padding: 1.25rem 3rem 0.95rem 1.25rem;
+    border-bottom: 1px solid var(--bs-border-color);
+}
+
+.clinic-theme-sheet-body {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: 1.15rem 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.15rem;
+}
+
+.clinic-theme-sheet-footer {
+    padding: 0.95rem 1.25rem;
+    border-top: 1px solid var(--bs-border-color);
+    background-color: var(--clinic-glass-subtle-bg);
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.625rem;
+}
+
+.clinic-theme-preview-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.6rem 0.85rem;
+    border-radius: var(--bs-border-radius);
+    border: 1px solid var(--bs-primary-border-subtle);
+    background-color: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
+    font-size: var(--clinic-text-sm);
+}
+
+.clinic-theme-grid {
+    display: grid;
+    grid-template-columns: repeat(1, minmax(0, 1fr));
+    gap: 0.75rem;
+}
+
+@media (min-width: 576px) {
+    .clinic-theme-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.clinic-theme-card {
+    appearance: none;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.65rem;
+    width: 100%;
+    text-align: left;
+    padding: 0.75rem;
+    border-radius: var(--bs-border-radius-lg);
+    border: 1px solid var(--bs-border-color);
+    background-color: var(--clinic-surface);
+    color: var(--bs-body-color);
+    cursor: pointer;
+    transition:
+        border-color var(--clinic-duration-fast) var(--clinic-ease-out),
+        background-color var(--clinic-duration-fast) var(--clinic-ease-out),
+        box-shadow var(--clinic-duration-fast) var(--clinic-ease-out),
+        transform var(--clinic-duration-fast) var(--clinic-ease-out);
+}
+
+.clinic-theme-card:hover {
+    border-color: var(--bs-primary);
+    background-color: var(--clinic-surface-hover);
+}
+
+.clinic-theme-card:focus-visible {
+    outline: 0;
+    border-color: var(--bs-primary);
+    box-shadow: 0 0 0 var(--bs-focus-ring-width) var(--bs-focus-ring-color);
+}
+
+.clinic-theme-card:active {
+    transform: scale(0.98);
+}
+
+.clinic-theme-card.is-selected {
+    border-color: var(--bs-primary);
+    box-shadow: 0 0 0 2px rgba(var(--bs-primary-rgb), 0.22);
+}
+
+.clinic-theme-mini-preview {
+    display: grid;
+    grid-template-columns: 1.55rem 1fr;
+    gap: 0.45rem;
+    padding: 0.45rem;
+    border-radius: var(--bs-border-radius-sm);
+    background-color: var(--preview-bg);
+    border: 1px solid var(--bs-border-color);
+    min-height: 3.5rem;
+}
+
+.clinic-theme-mini-sidebar {
+    border-radius: 0.25rem;
+    background-color: var(--preview-surface);
+    border: 1px solid rgba(var(--bs-body-color-rgb), 0.08);
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    padding: 0.22rem;
+}
+
+.clinic-theme-mini-bar {
+    height: 0.25rem;
+    border-radius: 999px;
+    background-color: var(--preview-primary);
+}
+
+.clinic-theme-mini-main {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+}
+
+.clinic-theme-mini-card {
+    flex: 1 1 auto;
+    border-radius: 0.25rem;
+    background-color: var(--preview-surface);
+    padding: 0.28rem 0.35rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 0.22rem;
+}
+
+.clinic-theme-mini-line {
+    height: 0.28rem;
+    width: 72%;
+    border-radius: 999px;
+    background-color: var(--preview-text);
+    opacity: 0.85;
+}
+
+.clinic-theme-mini-line-muted {
+    height: 0.22rem;
+    width: 48%;
+    border-radius: 999px;
+    background-color: var(--preview-text);
+    opacity: 0.35;
+}
+
+.clinic-theme-mini-cta {
+    align-self: flex-end;
+    height: 0.38rem;
+    width: 1.4rem;
+    border-radius: 999px;
+    background-color: var(--preview-primary);
+}
+
+.clinic-theme-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.clinic-theme-dot {
+    width: 0.7rem;
+    height: 0.7rem;
+    border-radius: 999px;
+    border: 1px solid rgba(var(--bs-body-color-rgb), 0.16);
+}
+
+.clinic-theme-custom-box {
+    border-radius: var(--bs-border-radius-lg);
+    border: 1px solid var(--bs-border-color);
+    background-color: var(--clinic-glass-subtle-bg);
+    padding: 0.9rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+}
+
+.clinic-theme-custom-box.is-selected {
+    border-color: var(--bs-primary);
+    box-shadow: 0 0 0 2px rgba(var(--bs-primary-rgb), 0.22);
+}
+
+.clinic-theme-color-grid {
+    display: grid;
+    grid-template-columns: repeat(1, minmax(0, 1fr));
+    gap: 0.75rem;
+}
+
+@media (min-width: 576px) {
+    .clinic-theme-color-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.clinic-theme-color-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+}
+
+.clinic-theme-color-control {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.clinic-theme-color-picker {
+    width: 2.35rem;
+    height: 2.15rem;
+    padding: 0.15rem;
+    border-radius: var(--bs-border-radius-sm);
+    border: 1px solid var(--clinic-input-border);
+    background-color: var(--clinic-input-bg);
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.clinic-theme-color-picker:focus-visible {
+    outline: 0;
+    border-color: var(--bs-primary);
+    box-shadow: 0 0 0 var(--bs-focus-ring-width) var(--bs-focus-ring-color);
+}
+
+.clinic-theme-contrast-panel {
+    border-radius: var(--bs-border-radius);
+    border: 1px solid var(--bs-border-color);
+    background-color: var(--clinic-surface);
+    padding: 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+}
+
+.clinic-theme-contrast-panel.has-warning {
+    border: 2px dashed var(--bs-warning);
+    background-color: var(--bs-warning-bg-subtle);
+    color: var(--bs-warning-text-emphasis);
+}
+
+.clinic-theme-recovery-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    align-self: flex-start;
+    padding: 0.32rem 0.75rem;
+    border-radius: 999px;
+    border: 1px solid var(--bs-warning-border-subtle);
+    background-color: var(--clinic-surface);
+    color: var(--bs-warning-text-emphasis);
+    font-size: var(--clinic-text-xs);
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+        background-color var(--clinic-duration-fast) var(--clinic-ease-out),
+        border-color var(--clinic-duration-fast) var(--clinic-ease-out),
+        transform var(--clinic-duration-fast) var(--clinic-ease-out);
+}
+
+.clinic-theme-recovery-chip:hover {
+    border-color: var(--bs-warning);
+    background-color: var(--clinic-surface-hover);
+}
+
+.clinic-theme-recovery-chip:focus-visible {
+    outline: 0;
+    box-shadow: 0 0 0 var(--bs-focus-ring-width) var(--bs-focus-ring-color);
+}
+
+.clinic-theme-recovery-chip:active {
+    transform: scale(0.98);
+}
+
 @media (prefers-reduced-motion: reduce) {
     .btn,
     .form-control,
@@ -1942,7 +2616,10 @@ h3 {
     .driver-popover.clinic-driver-popover .driver-popover-prev-btn,
     .driver-popover.clinic-driver-popover .driver-popover-next-btn,
     .clinic-sidebar-vis-btn,
-    .clinic-sidebar-vis-row {
+    .clinic-sidebar-vis-row,
+    .clinic-theme-swatch-dot,
+    .clinic-theme-card,
+    .clinic-theme-recovery-chip {
         transition: none !important;
         animation: none !important;
     }
@@ -1951,6 +2628,8 @@ h3 {
     .clinic-interactive:active,
     .clinic-icon-pill:active,
     .clinic-sidebar-vis-btn:active:not(:disabled),
+    .clinic-theme-card:active,
+    .clinic-theme-recovery-chip:active,
     .driver-popover.clinic-driver-popover .driver-popover-prev-btn:active,
     .driver-popover.clinic-driver-popover .driver-popover-next-btn:active {
         transform: none;

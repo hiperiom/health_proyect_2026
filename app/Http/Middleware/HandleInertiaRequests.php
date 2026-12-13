@@ -3,6 +3,8 @@
 namespace App\Http\Middleware;
 
 use App\Contracts\RoleRedirectResolverInterface;
+use App\Contracts\SystemParameterServiceInterface;
+use App\Enums\ClinicalThemePreset;
 use App\Models\HealthCenter;
 use App\Models\Module;
 use App\Models\Role;
@@ -21,6 +23,7 @@ class HandleInertiaRequests extends Middleware
     public function __construct(
         protected RoleRedirectResolverInterface $roleRedirect,
         protected SidebarVisibilityService $sidebarVisibility,
+        protected SystemParameterServiceInterface $systemParameters,
     ) {}
 
     /**
@@ -238,7 +241,7 @@ class HandleInertiaRequests extends Middleware
 
         return [
             ...parent::share($request),
-            'name' => config('app.name'),
+            'name' => $this->systemParameters->syncRuntimeAppName(),
             'locale' => $locale,
             'translations' => Inertia::once(fn (): array => $this->loadTranslations()),
             'auth' => [
@@ -276,6 +279,9 @@ class HandleInertiaRequests extends Middleware
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
             'sidebarHiddenItems' => fn (): array => $this->sidebarVisibility->getHiddenKeys(),
+            'themeSettings' => $user
+                ? ClinicalThemePreset::normalize($user->theme_settings)
+                : ClinicalThemePreset::defaultPayload(),
         ];
     }
 }

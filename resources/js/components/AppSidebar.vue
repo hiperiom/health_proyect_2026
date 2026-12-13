@@ -15,6 +15,7 @@ import {
     Calculator,
     CalendarClock,
     CalendarDays,
+    CalendarOff,
     CalendarPlus,
     ClipboardCheck,
     ClipboardList,
@@ -37,6 +38,7 @@ import {
     Microscope,
     Monitor,
     Package,
+    Palette,
     PawPrint,
     Pill,
     Receipt,
@@ -63,6 +65,7 @@ import NavFooter from '@/components/NavFooter.vue';
 import NavMain from '@/components/NavMain.vue';
 import NavUser from '@/components/NavUser.vue';
 import RoleSwitcher from '@/components/RoleSwitcher.vue';
+import ThemeCustomizerSheet from '@/components/ThemeCustomizerSheet.vue';
 import {
     Sidebar,
     SidebarContent,
@@ -72,6 +75,7 @@ import {
     SidebarMenuButton,
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
+import { useClinicalTheme } from '@/composables/useClinicalTheme';
 import {
     filterVisibleNavItems,
     toggleChildVisibility,
@@ -237,6 +241,8 @@ const MODULE_ICON_MAP: Record<string, Component> = {
     'medical-records': FileHeart,
     icd11: BookOpenText,
     'hospital-rooms': BedDouble,
+    'non-working-days': CalendarOff,
+    'system-parameters': SlidersHorizontal,
 };
 
 const moduleIcon = (moduleName: string): Component =>
@@ -629,12 +635,8 @@ const MENU_SECTIONS: SidebarSectionDefinition[] = [
             { kind: 'module', module: 'states' },
             { kind: 'module', module: 'municipalities' },
             { kind: 'module', module: 'parishes' },
-            {
-                kind: 'stub',
-                slug: 'system-parameters',
-                title: 'Parámetros del Sistema',
-                icon: SlidersHorizontal,
-            },
+            { kind: 'module', module: 'non-working-days' },
+            { kind: 'module', module: 'system-parameters' },
         ],
     },
     {
@@ -889,6 +891,9 @@ const displayedNavItems = computed<NavItem[]>(() =>
 );
 
 const footerNavItems: NavItem[] = [];
+
+const { activePrimaryHex, activeThemeName, openCustomizer } =
+    useClinicalTheme();
 </script>
 
 <template>
@@ -921,6 +926,24 @@ const footerNavItems: NavItem[] = [];
 
         <SidebarFooter>
             <RoleSwitcher />
+            <SidebarMenu v-if="isSuperuser">
+                <SidebarMenuItem>
+                    <SidebarMenuButton
+                        id="sidebar-theme-customizer-btn"
+                        type="button"
+                        :tooltip="`Tema clínico: ${activeThemeName}`"
+                        @click="openCustomizer"
+                    >
+                        <Palette aria-hidden="true" />
+                        <span>Tema clínico</span>
+                        <span
+                            class="clinic-theme-swatch-dot ms-auto"
+                            :style="{ backgroundColor: activePrimaryHex }"
+                            aria-hidden="true"
+                        />
+                    </SidebarMenuButton>
+                </SidebarMenuItem>
+            </SidebarMenu>
             <NavFooter
                 v-if="footerNavItems.length > 0"
                 :items="footerNavItems"
@@ -928,5 +951,6 @@ const footerNavItems: NavItem[] = [];
             <NavUser />
         </SidebarFooter>
     </Sidebar>
+    <ThemeCustomizerSheet v-if="isSuperuser" />
     <slot />
 </template>

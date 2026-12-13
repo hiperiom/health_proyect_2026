@@ -5,14 +5,18 @@ namespace App\Http\Requests\Doctor;
 use App\Enums\Gender;
 use App\Enums\Nacionality;
 use App\Enums\UserStatus;
+use App\Http\Requests\Doctor\Concerns\ValidatesDoctorFacilities;
 use App\Models\Doctor;
 use App\Rules\TransparentPng;
 use App\Support\AvatarCatalog;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class StoreDoctorRequest extends FormRequest
 {
+    use ValidatesDoctorFacilities;
+
     public function authorize(): bool
     {
         return $this->user()?->can('create', Doctor::class) ?? false;
@@ -44,6 +48,8 @@ class StoreDoctorRequest extends FormRequest
             $decoded = json_decode($this->input('specialty_ids'), true);
             $merge['specialty_ids'] = is_array($decoded) ? $decoded : [];
         }
+
+        $merge = array_merge($merge, $this->prepareFacilityInputs());
 
         if ($merge !== []) {
             $this->merge($merge);
@@ -99,6 +105,7 @@ class StoreDoctorRequest extends FormRequest
             'is_active' => ['sometimes', 'boolean'],
             'specialty_ids' => ['required', 'array', 'min:1'],
             'specialty_ids.*' => ['integer', Rule::exists('medical_specialties', 'id')->whereNull('deleted_at')],
+            ...$this->facilityRules(),
             'titles' => ['nullable', 'array'],
             'titles.*.title' => ['required', 'string', 'max:255'],
             'titles.*.institution' => ['nullable', 'string', 'max:255'],
@@ -111,6 +118,13 @@ class StoreDoctorRequest extends FormRequest
         ];
     }
 
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $validator): void {
+            $this->validateFacilityAssignments($validator);
+        });
+    }
+
     /**
      * @return array<string, string>
      */
@@ -120,6 +134,7 @@ class StoreDoctorRequest extends FormRequest
             'existing_user_id.unique' => 'El usuario seleccionado ya se encuentra registrado como doctor.',
             'specialty_ids.required' => 'Debes seleccionar al menos una especialidad médica.',
             'specialty_ids.min' => 'Debes seleccionar al menos una especialidad médica.',
+            ...$this->facilityMessages(),
             'dni.regex' => 'El número de documento debe contener solo dígitos.',
             'license_number.unique' => 'Este número de matrícula / MPPS ya está registrado.',
             'titles.*.title.required' => 'Cada título profesional debe tener un nombre.',

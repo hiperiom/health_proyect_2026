@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
     Award,
+    CalendarDays,
     Eye,
     MoreVertical,
     Pencil,
@@ -37,17 +38,24 @@ type DoctorPagination = {
     to: number | null;
 };
 
-defineProps<{
-    items: DoctorPagination;
-    perPage: string;
-    loading?: boolean;
-}>();
+withDefaults(
+    defineProps<{
+        items: DoctorPagination;
+        perPage: string;
+        loading?: boolean;
+        canManageAgenda?: boolean;
+    }>(),
+    {
+        canManageAgenda: false,
+    },
+);
 
 const emit = defineEmits<{
     'update:perPage': [value: string];
     navigate: [page: number];
     view: [item: DoctorModel];
     edit: [item: DoctorModel];
+    manageAgenda: [item: DoctorModel];
     toggleActive: [item: DoctorModel];
     delete: [item: DoctorModel];
 }>();
@@ -304,6 +312,19 @@ function formatDate(isoDate: string | null): string {
                                         >
                                             <Pencil class="mr-2 size-4" />
                                             Editar
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem
+                                            v-if="canManageAgenda"
+                                            @click="emit('manageAgenda', item)"
+                                        >
+                                            <CalendarDays
+                                                class="me-2"
+                                                style="
+                                                    width: 1rem;
+                                                    height: 1rem;
+                                                "
+                                            />
+                                            Gestionar agenda
                                         </DropdownMenuItem>
                                         <DropdownMenuItem
                                             class="text-destructive focus:text-destructive"

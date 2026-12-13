@@ -31,12 +31,35 @@ export type ShiftPresetOption = {
     breakEndTime: string | null;
 };
 
+export type OrganizerHealthCenterOption = {
+    id: number;
+    name: string;
+    centerTypeLabel: string;
+    description: string | null;
+    imageUrl: string | null;
+    branchesCount: number;
+    specialtyIds: number[];
+};
+
+export type OrganizerBranchOption = {
+    id: number;
+    healthCenterId: number;
+    healthCenterName: string;
+    name: string;
+    description: string | null;
+    imageUrl: string | null;
+    specialtyIds: number[];
+    doctorIds: number[];
+};
+
 export type OrganizerSpecialtyOption = {
     id: number;
     name: string;
     description: string | null;
     imageUrl: string | null;
     parent_id: number | null;
+    healthCenterIds: number[];
+    ambulatoryIds: number[];
 };
 
 export type OrganizerDoctorOption = {
@@ -44,8 +67,28 @@ export type OrganizerDoctorOption = {
     name: string;
     specialtyIds: number[];
     specialtyNames: string[];
+    specialtiesByBranch?: Record<number, number[]>;
+    healthCenterIds: number[];
+    ambulatoryIds: number[];
     licenseNumber: string | null;
     photoUrl: string | null;
+};
+
+export type OrganizerFocusedDoctor = {
+    id: number;
+    name: string;
+    email: string | null;
+    licenseNumber: string | null;
+    photoUrl: string | null;
+    isActive: boolean;
+    hasOperationalFacility: boolean;
+    specialtyIds: number[];
+    specialtyNames: string[];
+    healthCenterIds: number[];
+    healthCenters: Array<{ id: number; name: string }>;
+    ambulatoryIds: number[];
+    branches: Array<{ id: number; name: string; healthCenterId: number | null }>;
+    specialtiesByBranch: Record<number, number[]>;
 };
 
 export type AvailableConsultingRoomOption = {
@@ -66,6 +109,10 @@ export type AppointmentSlotModel = {
     id: number;
     scheduleId: number | null;
     scheduleName: string | null;
+    healthCenterId: number | null;
+    healthCenterName: string | null;
+    ambulatoryId: number | null;
+    ambulatoryName: string | null;
     medicalSpecialtyId: number;
     medicalSpecialtyName: string;
     doctorId: number | null;
@@ -93,6 +140,10 @@ export type AppointmentSlotModel = {
 export type AppointmentScheduleModel = {
     id: number;
     name: string;
+    healthCenterId: number | null;
+    healthCenterName: string | null;
+    ambulatoryId: number | null;
+    ambulatoryName: string | null;
     medicalSpecialtyId: number;
     medicalSpecialtyName: string;
     doctorId: number | null;

@@ -6,10 +6,13 @@ use App\Enums\SchedulePeriod;
 use App\Enums\ScheduleShiftPreset;
 use App\Enums\SlotType;
 use App\Enums\SlotVisibility;
+use App\Models\Ambulatory;
 use App\Models\AppointmentSchedule;
 use App\Models\AppointmentSlot;
 use App\Models\ConsultingRoom;
 use App\Models\Doctor;
+use App\Models\DoctorBranchSpecialty;
+use App\Models\HealthCenter;
 use App\Models\MedicalSpecialty;
 use App\Models\Module;
 use App\Models\NonWorkingDay;
@@ -30,6 +33,46 @@ function createOrganizerSuperuser(): User
     return $user;
 }
 
+/**
+ * @return array{
+ *     healthCenter: HealthCenter,
+ *     branch: Ambulatory,
+ *     specialty: MedicalSpecialty,
+ *     doctor: Doctor
+ * }
+ */
+function createScheduleHierarchy(?string $specialtyName = 'Cardiología'): array
+{
+    $healthCenter = HealthCenter::factory()->create(['is_active' => true]);
+    $branch = Ambulatory::factory()->create([
+        'health_center_id' => $healthCenter->id,
+        'is_active' => true,
+    ]);
+    $specialty = MedicalSpecialty::factory()->create([
+        'name' => $specialtyName ?? 'Cardiología',
+        'is_active' => true,
+    ]);
+    $doctor = Doctor::factory()->create(['is_active' => true]);
+
+    $healthCenter->medicalSpecialties()->sync([$specialty->id]);
+    $branch->medicalSpecialties()->sync([$specialty->id]);
+    $healthCenter->doctors()->sync([$doctor->id]);
+    $branch->doctors()->sync([$doctor->id]);
+    $doctor->specialties()->sync([$specialty->id]);
+    DoctorBranchSpecialty::query()->firstOrCreate([
+        'doctor_id' => $doctor->id,
+        'ambulatory_id' => $branch->id,
+        'medical_specialty_id' => $specialty->id,
+    ]);
+
+    return [
+        'healthCenter' => $healthCenter,
+        'branch' => $branch,
+        'specialty' => $specialty,
+        'doctor' => $doctor,
+    ];
+}
+
 it('redirects guests and forbids roles without appointment-organizer module access', function (): void {
     $this->get('/appointment-organizer')->assertRedirect('/login');
 
@@ -47,14 +90,14 @@ it('redirects guests and forbids roles without appointment-organizer module acce
         ->assertForbidden();
 });
 
-it('enforces mandatory medical specialty and strict maximum of 2 patients per hour', function (): void {
+it('enforces mandatory health center, branch, medical specialty, doctor, and strict maximum of 2 patients per hour', function (): void {
     $admin = createOrganizerSuperuser();
-    $specialty = MedicalSpecialty::factory()->create(['name' => 'Cardiología']);
+    $hierarchy = createScheduleHierarchy('Cardiología');
 
-    // Missing specialty fails
+    // Missing health_center_id, ambulatory_id, medical_specialty_id, and doctor_id fail
     $this->actingAs($admin)
         ->post('/appointment-organizer/schedules', [
-            'name' => 'Sin especialidad',
+            'name' => 'Sin jerarquía',
             'period_type' => SchedulePeriod::Weekly->value,
             'start_date' => '2026-12-14',
             'shift_preset' => ScheduleShiftPreset::FullDay->value,
@@ -66,13 +109,21 @@ it('enforces mandatory medical specialty and strict maximum of 2 patients per ho
             'visibility' => SlotVisibility::Public->value,
             'work_days' => [1, 2, 3, 4, 5],
         ])
-        ->assertSessionHasErrors('medical_specialty_id');
+        ->assertSessionHasErrors([
+            'health_center_id',
+            'ambulatory_id',
+            'medical_specialty_id',
+            'doctor_id',
+        ]);
 
     // More than 2 patients per hour fails strictly
     $this->actingAs($admin)
         ->post('/appointment-organizer/schedules', [
             'name' => 'Sobrecarga',
-            'medical_specialty_id' => $specialty->id,
+            'health_center_id' => $hierarchy['healthCenter']->id,
+            'ambulatory_id' => $hierarchy['branch']->id,
+            'medical_specialty_id' => $hierarchy['specialty']->id,
+            'doctor_id' => $hierarchy['doctor']->id,
             'period_type' => SchedulePeriod::Daily->value,
             'start_date' => '2026-12-14',
             'shift_preset' => ScheduleShiftPreset::FullDay->value,
@@ -85,14 +136,137 @@ it('enforces mandatory medical specialty and strict maximum of 2 patients per ho
         ->assertSessionHasErrors('patients_per_hour');
 });
 
+it('validates hierarchical relationships between health center, branch, specialty, and doctor and returns options in Inertia payload', function (): void {
+    $admin = createOrganizerSuperuser();
+    $hierarchyA = createScheduleHierarchy('Cardiología');
+    $hierarchyB = createScheduleHierarchy('Pediatría');
+    $expectedCenterCount = HealthCenter::query()->where('is_active', true)->count();
+    $expectedBranchCount = Ambulatory::query()->where('is_active', true)->whereNotNull('health_center_id')->count();
+
+    // Inertia payload includes availableHealthCenters and availableBranches with relational IDs
+    $this->actingAs($admin)
+        ->get('/appointment-organizer?view=weekly&date=2026-12-14')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('appointment_organizer/Index')
+            ->has('availableHealthCenters', $expectedCenterCount)
+            ->has('availableBranches', $expectedBranchCount)
+            ->where('availableHealthCenters', fn ($centers): bool => collect($centers)->pluck('id')->contains($hierarchyA['healthCenter']->id))
+            ->where('availableBranches', fn ($branches): bool => collect($branches)->contains(
+                fn (array $branch): bool => $branch['id'] === $hierarchyA['branch']->id
+                    && $branch['healthCenterId'] === $hierarchyA['healthCenter']->id
+            ))
+        );
+
+    // Branch belonging to a different health center fails
+    $this->actingAs($admin)
+        ->post('/appointment-organizer/schedules', [
+            'health_center_id' => $hierarchyA['healthCenter']->id,
+            'ambulatory_id' => $hierarchyB['branch']->id,
+            'medical_specialty_id' => $hierarchyA['specialty']->id,
+            'doctor_id' => $hierarchyA['doctor']->id,
+            'period_type' => SchedulePeriod::Daily->value,
+            'start_date' => '2026-12-14',
+            'shift_preset' => ScheduleShiftPreset::Morning->value,
+            'start_time' => '08:00',
+            'end_time' => '12:00',
+            'patients_per_hour' => 2,
+            'visibility' => SlotVisibility::Public->value,
+            'work_days' => [1],
+        ])
+        ->assertSessionHasErrors('ambulatory_id');
+
+    // Specialty not enabled for the selected branch fails
+    $this->actingAs($admin)
+        ->post('/appointment-organizer/schedules', [
+            'health_center_id' => $hierarchyA['healthCenter']->id,
+            'ambulatory_id' => $hierarchyA['branch']->id,
+            'medical_specialty_id' => $hierarchyB['specialty']->id,
+            'doctor_id' => $hierarchyA['doctor']->id,
+            'period_type' => SchedulePeriod::Daily->value,
+            'start_date' => '2026-12-14',
+            'shift_preset' => ScheduleShiftPreset::Morning->value,
+            'start_time' => '08:00',
+            'end_time' => '12:00',
+            'patients_per_hour' => 2,
+            'visibility' => SlotVisibility::Public->value,
+            'work_days' => [1],
+        ])
+        ->assertSessionHasErrors('medical_specialty_id');
+
+    // Doctor not assigned to the selected specialty or branch fails
+    $this->actingAs($admin)
+        ->post('/appointment-organizer/schedules', [
+            'health_center_id' => $hierarchyA['healthCenter']->id,
+            'ambulatory_id' => $hierarchyA['branch']->id,
+            'medical_specialty_id' => $hierarchyA['specialty']->id,
+            'doctor_id' => $hierarchyB['doctor']->id,
+            'period_type' => SchedulePeriod::Daily->value,
+            'start_date' => '2026-12-14',
+            'shift_preset' => ScheduleShiftPreset::Morning->value,
+            'start_time' => '08:00',
+            'end_time' => '12:00',
+            'patients_per_hour' => 2,
+            'visibility' => SlotVisibility::Public->value,
+            'work_days' => [1],
+        ])
+        ->assertSessionHasErrors('doctor_id');
+
+    // Doctor with no assigned health center or branch cannot create a schedule
+    $unassignedDoctor = Doctor::factory()->create(['is_active' => true]);
+    $unassignedDoctor->specialties()->sync([$hierarchyA['specialty']->id]);
+
+    $this->actingAs($admin)
+        ->post('/appointment-organizer/schedules', [
+            'health_center_id' => $hierarchyA['healthCenter']->id,
+            'ambulatory_id' => $hierarchyA['branch']->id,
+            'medical_specialty_id' => $hierarchyA['specialty']->id,
+            'doctor_id' => $unassignedDoctor->id,
+            'period_type' => SchedulePeriod::Daily->value,
+            'start_date' => '2026-12-14',
+            'shift_preset' => ScheduleShiftPreset::Morning->value,
+            'start_time' => '08:00',
+            'end_time' => '12:00',
+            'patients_per_hour' => 2,
+            'visibility' => SlotVisibility::Public->value,
+            'work_days' => [1],
+        ])
+        ->assertSessionHasErrors('doctor_id');
+
+    // Multi-specialty doctor assigned to branch for only one specialty cannot schedule the other specialty there
+    $secondSpecialty = MedicalSpecialty::factory()->create(['name' => 'Endocrinología', 'is_active' => true]);
+    $hierarchyA['doctor']->specialties()->syncWithoutDetaching([$secondSpecialty->id]);
+    $hierarchyA['branch']->medicalSpecialties()->syncWithoutDetaching([$secondSpecialty->id]);
+
+    $this->actingAs($admin)
+        ->post('/appointment-organizer/schedules', [
+            'health_center_id' => $hierarchyA['healthCenter']->id,
+            'ambulatory_id' => $hierarchyA['branch']->id,
+            'medical_specialty_id' => $secondSpecialty->id,
+            'doctor_id' => $hierarchyA['doctor']->id,
+            'period_type' => SchedulePeriod::Daily->value,
+            'start_date' => '2026-12-14',
+            'shift_preset' => ScheduleShiftPreset::Morning->value,
+            'start_time' => '08:00',
+            'end_time' => '12:00',
+            'patients_per_hour' => 2,
+            'visibility' => SlotVisibility::Public->value,
+            'work_days' => [1],
+        ])
+        ->assertSessionHasErrors('doctor_id');
+});
+
 it('generates weekly Mon-Fri slots with default 8am-4pm schedule, 12pm-1pm break, and skips non-working days', function (): void {
     $admin = createOrganizerSuperuser();
-    $specialty = MedicalSpecialty::factory()->create(['name' => 'Cardiología']);
-    $doctor = Doctor::factory()->create();
+    $hierarchy = createScheduleHierarchy('Cardiología');
+    $healthCenter = $hierarchy['healthCenter'];
+    $branch = $hierarchy['branch'];
+    $specialty = $hierarchy['specialty'];
+    $doctor = $hierarchy['doctor'];
 
-    // Register Wednesday 2026-12-16 as a holiday (non-working day)
+    // Register Wednesday 2026-12-16 as a holiday (non-working day) via the dedicated module
     $this->actingAs($admin)
-        ->post('/appointment-organizer/non-working-days', [
+        ->post('/non-working-days', [
             'date' => '2026-12-16',
             'title' => 'Feriado Clínico',
             'type' => NonWorkingDayType::Holiday->value,
@@ -105,6 +279,8 @@ it('generates weekly Mon-Fri slots with default 8am-4pm schedule, 12pm-1pm break
     $this->actingAs($admin)
         ->post('/appointment-organizer/schedules', [
             'name' => 'Cardiología Semanal',
+            'health_center_id' => $healthCenter->id,
+            'ambulatory_id' => $branch->id,
             'medical_specialty_id' => $specialty->id,
             'doctor_id' => $doctor->id,
             'consulting_room' => 'Consultorio 1',
@@ -123,7 +299,10 @@ it('generates weekly Mon-Fri slots with default 8am-4pm schedule, 12pm-1pm break
 
     $schedule = AppointmentSchedule::query()->where('name', 'Cardiología Semanal')->firstOrFail();
 
-    expect($schedule->slots()->where('slot_type', SlotType::Attention->value)->count())->toBe(56)
+    expect($schedule->health_center_id)->toBe($healthCenter->id)
+        ->and($schedule->ambulatory_id)->toBe($branch->id)
+        ->and($schedule->slots()->where('health_center_id', $healthCenter->id)->where('ambulatory_id', $branch->id)->count())->toBe(60)
+        ->and($schedule->slots()->where('slot_type', SlotType::Attention->value)->count())->toBe(56)
         ->and($schedule->slots()->where('slot_type', SlotType::Break->value)->count())->toBe(4)
         ->and($schedule->slots()->whereDate('slot_date', '2026-12-16')->count())->toBe(0)
         ->and($schedule->slots()->whereDate('slot_date', '2026-12-19')->count())->toBe(0);
@@ -180,13 +359,16 @@ it('generates weekly Mon-Fri slots with default 8am-4pm schedule, 12pm-1pm break
 
 it('renders weekly, monthly, and annual views with all 8 period options and supports enabling weekends manually', function (): void {
     $admin = createOrganizerSuperuser();
-    $specialty = MedicalSpecialty::factory()->create(['name' => 'Pediatría']);
+    $hierarchy = createScheduleHierarchy('Pediatría');
 
     // Create a Saturday-only 1-patient/hour schedule (60-min slots)
     $this->actingAs($admin)
         ->post('/appointment-organizer/schedules', [
             'name' => 'Guardia Sabatina',
-            'medical_specialty_id' => $specialty->id,
+            'health_center_id' => $hierarchy['healthCenter']->id,
+            'ambulatory_id' => $hierarchy['branch']->id,
+            'medical_specialty_id' => $hierarchy['specialty']->id,
+            'doctor_id' => $hierarchy['doctor']->id,
             'period_type' => SchedulePeriod::Daily->value,
             'start_date' => '2026-12-19', // Saturday
             'shift_preset' => ScheduleShiftPreset::Morning->value,
@@ -218,9 +400,9 @@ it('renders weekly, monthly, and annual views with all 8 period options and supp
             ->where('calendar.dailySummary.2026-12-19.privateCount', 4)
         );
 
-    // Clearing slots when registering a non-working day removes available slots
+    // Clearing slots when registering a non-working day via the dedicated module removes available slots
     $this->actingAs($admin)
-        ->post('/appointment-organizer/non-working-days', [
+        ->post('/non-working-days', [
             'date' => '2026-12-19',
             'title' => 'Mantenimiento Eléctrico',
             'type' => NonWorkingDayType::AdministrativeBlock->value,
@@ -232,15 +414,45 @@ it('renders weekly, monthly, and annual views with all 8 period options and supp
 
     $nwd = NonWorkingDay::query()->where('title', 'Mantenimiento Eléctrico')->firstOrFail();
     $this->actingAs($admin)
-        ->delete("/appointment-organizer/non-working-days/{$nwd->id}")
+        ->delete("/non-working-days/{$nwd->id}")
         ->assertRedirect();
 
     $this->assertDatabaseMissing('non_working_days', ['id' => $nwd->id]);
 });
 
+it('only allows consulting non-working days from appointment-organizer and rejects legacy mutation endpoints', function (): void {
+    $admin = createOrganizerSuperuser();
+    $nwd = NonWorkingDay::query()->create([
+        'date' => '2026-12-24',
+        'title' => 'Víspera de Navidad',
+        'type' => NonWorkingDayType::Holiday->value,
+    ]);
+
+    $this->actingAs($admin)
+        ->get('/appointment-organizer?view=weekly&date=2026-12-21')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('appointment_organizer/Index')
+            ->where('calendar.nonWorkingDays', fn ($days): bool => collect($days)->pluck('id')->contains($nwd->id))
+        );
+
+    $this->actingAs($admin)
+        ->post('/appointment-organizer/non-working-days', [
+            'date' => '2026-12-25',
+            'title' => 'Navidad',
+            'type' => NonWorkingDayType::Holiday->value,
+        ])
+        ->assertNotFound();
+
+    $this->actingAs($admin)
+        ->delete("/appointment-organizer/non-working-days/{$nwd->id}")
+        ->assertNotFound();
+});
+
 it('shows only available consulting rooms for the chosen days/times and blocks double-booking server-side', function (): void {
     $admin = createOrganizerSuperuser();
-    $specialty = MedicalSpecialty::factory()->create(['name' => 'Cardiología']);
+    $hierarchy = createScheduleHierarchy('Cardiología');
+    $specialty = $hierarchy['specialty'];
 
     $roomA = ConsultingRoom::query()->orderBy('code')->firstOrFail();
     $roomB = ConsultingRoom::query()->orderBy('code')->skip(1)->firstOrFail();
@@ -257,7 +469,10 @@ it('shows only available consulting rooms for the chosen days/times and blocks d
     $this->actingAs($admin)
         ->post('/appointment-organizer/schedules', [
             'name' => 'Cardiología Mañana',
+            'health_center_id' => $hierarchy['healthCenter']->id,
+            'ambulatory_id' => $hierarchy['branch']->id,
             'medical_specialty_id' => $specialty->id,
+            'doctor_id' => $hierarchy['doctor']->id,
             'consulting_room_id' => $roomA->id,
             'period_type' => SchedulePeriod::Weekly->value,
             'start_date' => '2026-12-14',
@@ -304,11 +519,19 @@ it('shows only available consulting rooms for the chosen days/times and blocks d
 
     expect(collect($saturdayResponse->json('rooms'))->pluck('id')->all())->toContain($roomA->id);
 
-    // 6. Server-side validation rejects creating another schedule with roomA on an overlapping window
+    // 6. Server-side validation rejects creating another schedule with roomA on an overlapping window (with a different doctor)
+    $otherDoctor = Doctor::factory()->create(['is_active' => true]);
+    $hierarchy['healthCenter']->doctors()->attach($otherDoctor->id);
+    $hierarchy['branch']->doctors()->attach($otherDoctor->id);
+    $otherDoctor->specialties()->sync([$specialty->id]);
+
     $this->actingAs($admin)
         ->post('/appointment-organizer/schedules', [
             'name' => 'Choque Consultorio',
+            'health_center_id' => $hierarchy['healthCenter']->id,
+            'ambulatory_id' => $hierarchy['branch']->id,
             'medical_specialty_id' => $specialty->id,
+            'doctor_id' => $otherDoctor->id,
             'consulting_room_id' => $roomA->id,
             'period_type' => SchedulePeriod::Daily->value,
             'start_date' => '2026-12-15',
@@ -368,13 +591,18 @@ it('shows only available consulting rooms for the chosen days/times and blocks d
 
 it('assigns sequential queue numbers, supports mixed appointment modalities per turn, and prevents overlapping schedules for the same doctor', function (): void {
     $admin = createOrganizerSuperuser();
-    $specialty = MedicalSpecialty::factory()->create(['name' => 'Medicina Interna']);
-    $doctor = Doctor::factory()->create();
+    $hierarchy = createScheduleHierarchy('Medicina Interna');
+    $healthCenter = $hierarchy['healthCenter'];
+    $branch = $hierarchy['branch'];
+    $specialty = $hierarchy['specialty'];
+    $doctor = $hierarchy['doctor'];
 
     // 1. Morning schedule (08:00-10:00, 2 patients/hour = 4 numbered turns) with custom modalities per turn number
     $this->actingAs($admin)
         ->post('/appointment-organizer/schedules', [
             'name' => 'Agenda Mixta Mañana',
+            'health_center_id' => $healthCenter->id,
+            'ambulatory_id' => $branch->id,
             'medical_specialty_id' => $specialty->id,
             'doctor_id' => $doctor->id,
             'period_type' => SchedulePeriod::Daily->value,
@@ -415,6 +643,8 @@ it('assigns sequential queue numbers, supports mixed appointment modalities per 
     $this->actingAs($admin)
         ->post('/appointment-organizer/schedules', [
             'name' => 'Agenda en conflicto',
+            'health_center_id' => $healthCenter->id,
+            'ambulatory_id' => $branch->id,
             'medical_specialty_id' => $specialty->id,
             'doctor_id' => $doctor->id,
             'period_type' => SchedulePeriod::Daily->value,
@@ -433,6 +663,8 @@ it('assigns sequential queue numbers, supports mixed appointment modalities per 
     $this->actingAs($admin)
         ->post('/appointment-organizer/schedules', [
             'name' => 'Agenda Tarde 100% Video',
+            'health_center_id' => $healthCenter->id,
+            'ambulatory_id' => $branch->id,
             'medical_specialty_id' => $specialty->id,
             'doctor_id' => $doctor->id,
             'period_type' => SchedulePeriod::Daily->value,
@@ -455,4 +687,99 @@ it('assigns sequential queue numbers, supports mixed appointment modalities per 
             ->where('appointment_modality', AppointmentModality::Video->value)
             ->count()
     )->toBe(4);
+});
+
+it('loads personal organizer mode scoped to a focused doctor and isolates their schedules and slots', function (): void {
+    $admin = createOrganizerSuperuser();
+    $hierarchyA = createScheduleHierarchy('Cardiología Personal');
+    $hierarchyB = createScheduleHierarchy('Pediatría Global');
+
+    $this->actingAs($admin)
+        ->post('/appointment-organizer/schedules', [
+            'name' => 'Agenda Personal Dr. A',
+            'health_center_id' => $hierarchyA['healthCenter']->id,
+            'ambulatory_id' => $hierarchyA['branch']->id,
+            'medical_specialty_id' => $hierarchyA['specialty']->id,
+            'doctor_id' => $hierarchyA['doctor']->id,
+            'period_type' => SchedulePeriod::Daily->value,
+            'start_date' => '2026-12-15',
+            'shift_preset' => ScheduleShiftPreset::Morning->value,
+            'start_time' => '08:00',
+            'end_time' => '09:00',
+            'patients_per_hour' => 1,
+            'visibility' => SlotVisibility::Public->value,
+            'work_days' => [2],
+        ])
+        ->assertRedirect();
+
+    $this->actingAs($admin)
+        ->post('/appointment-organizer/schedules', [
+            'name' => 'Agenda Otro Dr. B',
+            'health_center_id' => $hierarchyB['healthCenter']->id,
+            'ambulatory_id' => $hierarchyB['branch']->id,
+            'medical_specialty_id' => $hierarchyB['specialty']->id,
+            'doctor_id' => $hierarchyB['doctor']->id,
+            'period_type' => SchedulePeriod::Daily->value,
+            'start_date' => '2026-12-15',
+            'shift_preset' => ScheduleShiftPreset::Morning->value,
+            'start_time' => '08:00',
+            'end_time' => '09:00',
+            'patients_per_hour' => 1,
+            'visibility' => SlotVisibility::Public->value,
+            'work_days' => [2],
+        ])
+        ->assertRedirect();
+
+    $this->actingAs($admin)
+        ->get("/appointment-organizer?doctor_id={$hierarchyA['doctor']->id}&personal=1&view=weekly&date=2026-12-15")
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('appointment_organizer/Index')
+            ->where('filters.personal', true)
+            ->where('filters.doctor_id', (string) $hierarchyA['doctor']->id)
+            ->where('focusedDoctor.id', $hierarchyA['doctor']->id)
+            ->where('focusedDoctor.isActive', true)
+            ->where('focusedDoctor.hasOperationalFacility', true)
+            ->where('focusedDoctor.specialtyIds', [$hierarchyA['specialty']->id])
+            ->where('focusedDoctor.healthCenterIds', [$hierarchyA['healthCenter']->id])
+            ->where('focusedDoctor.ambulatoryIds', [$hierarchyA['branch']->id])
+            ->where("focusedDoctor.specialtiesByBranch.{$hierarchyA['branch']->id}", [$hierarchyA['specialty']->id])
+            ->has('focusedDoctor.healthCenters', 1)
+            ->has('focusedDoctor.branches', 1)
+            ->has('calendar.schedules', 1)
+            ->where('calendar.schedules.0.doctorId', $hierarchyA['doctor']->id)
+            ->has('calendar.slots', 1)
+            ->where('calendar.slots.0.doctorId', $hierarchyA['doctor']->id)
+        );
+});
+
+it('surfaces missing operational facility state for unassigned doctors in personal organizer mode', function (): void {
+    $admin = createOrganizerSuperuser();
+    $unassignedDoctor = Doctor::factory()->create([
+        'user_id' => User::factory()->create(['name' => 'Dr. Sin Sede Personal'])->id,
+        'is_active' => true,
+    ]);
+
+    $this->actingAs($admin)
+        ->get("/appointment-organizer?doctor_id={$unassignedDoctor->id}&personal=1")
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('appointment_organizer/Index')
+            ->where('filters.personal', true)
+            ->where('focusedDoctor.id', $unassignedDoctor->id)
+            ->where('focusedDoctor.hasOperationalFacility', false)
+        );
+});
+
+it('falls back gracefully when personal organizer mode references a non-existent doctor', function (): void {
+    $admin = createOrganizerSuperuser();
+
+    $this->actingAs($admin)
+        ->get('/appointment-organizer?doctor_id=999999&personal=1')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('appointment_organizer/Index')
+            ->where('filters.personal', false)
+            ->where('focusedDoctor', null)
+        );
 });

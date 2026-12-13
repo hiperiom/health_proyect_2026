@@ -26,14 +26,46 @@ interface AppointmentOrganizerServiceInterface
     public function getCalendarData(array $filters): array;
 
     /**
-     * @return list<array{id: int, name: string, description: string|null, imageUrl: string|null, parent_id: int|null}>
+     * @return list<array{id: int, name: string, centerTypeLabel: string, description: string|null, imageUrl: string|null, branchesCount: int, specialtyIds: list<int>}>
+     */
+    public function getHealthCenterOptions(): array;
+
+    /**
+     * @return list<array{id: int, healthCenterId: int, healthCenterName: string, name: string, description: string|null, imageUrl: string|null, specialtyIds: list<int>, doctorIds: list<int>}>
+     */
+    public function getBranchOptions(): array;
+
+    /**
+     * @return list<array{id: int, name: string, description: string|null, imageUrl: string|null, parent_id: int|null, healthCenterIds: list<int>, ambulatoryIds: list<int>}>
      */
     public function getSpecialtyOptions(): array;
 
     /**
-     * @return list<array{id: int, name: string, specialtyIds: list<int>, specialtyNames: list<string>, licenseNumber: string|null, photoUrl: string|null}>
+     * @return list<array{id: int, name: string, specialtyIds: list<int>, specialtyNames: list<string>, healthCenterIds: list<int>, ambulatoryIds: list<int>, licenseNumber: string|null, photoUrl: string|null}>
      */
     public function getDoctorOptions(): array;
+
+    /**
+     * Resolve a focused doctor profile for personal organizer mode.
+     *
+     * @return array{
+     *     id: int,
+     *     name: string,
+     *     email: string|null,
+     *     licenseNumber: string|null,
+     *     photoUrl: string|null,
+     *     isActive: bool,
+     *     hasOperationalFacility: bool,
+     *     specialtyIds: list<int>,
+     *     specialtyNames: list<string>,
+     *     healthCenterIds: list<int>,
+     *     healthCenters: list<array{id: int, name: string}>,
+     *     ambulatoryIds: list<int>,
+     *     branches: list<array{id: int, name: string, healthCenterId: int|null}>,
+     *     specialtiesByBranch: array<int, list<int>>,
+     * }|null
+     */
+    public function getFocusedDoctor(int $doctorId): ?array;
 
     /**
      * Return ONLY active consulting rooms that are NOT committed to any other schedule/slot
@@ -73,16 +105,6 @@ interface AppointmentOrganizerServiceInterface
     public function updateSlot(AppointmentSlot $slot, array $data): AppointmentSlot;
 
     public function deleteSlot(AppointmentSlot $slot): bool;
-
-    /**
-     * Register a non-working day (holiday, medical vacation, or block) and optionally remove conflicting available slots.
-     *
-     * @param  array<string, mixed>  $data
-     * @return array{nonWorkingDay: NonWorkingDay, removedSlots: int}
-     */
-    public function createNonWorkingDay(array $data): array;
-
-    public function deleteNonWorkingDay(NonWorkingDay $nonWorkingDay): bool;
 
     /**
      * @return Collection<int, NonWorkingDay>

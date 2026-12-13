@@ -14,7 +14,10 @@ import {
 import type { Component } from 'vue';
 import { computed, ref } from 'vue';
 import { Spinner } from '@/components/ui/spinner';
+import { useAppName } from '@/composables/useAppName';
 import { logout } from '@/routes';
+
+const { appName } = useAppName();
 
 defineOptions({
     layout: {
@@ -73,6 +76,7 @@ const props = defineProps<{
     active_ambulatory_id?: number | null;
     active_role_name?: string | null;
     can_change_role?: boolean;
+    missing_doctor_facility_assignment?: boolean;
 }>();
 
 const initialCenter = props.healthCenters.find(
@@ -281,7 +285,7 @@ function handleBack(): void {
                     </svg>
                 </span>
                 <span class="text-lg font-bold tracking-tight text-[#1e293b]">
-                    MedicalApp
+                    {{ appName }}
                 </span>
             </div>
 
@@ -361,8 +365,26 @@ function handleBack(): void {
                 </div>
             </nav>
 
+            <!-- Blocking notice when a Doctor account lacks assigned active center & branch -->
+            <div
+                v-if="missing_doctor_facility_assignment || healthCenters.length === 0"
+                role="alert"
+                class="w-full max-w-xl rounded-2xl border-2 border-dashed border-amber-400 bg-amber-50/90 p-6 text-center shadow-sm"
+            >
+                <p class="text-base font-bold text-amber-950">
+                    Sin centro de salud ni sucursal asignados
+                </p>
+                <p class="mt-2 text-sm leading-relaxed text-amber-900">
+                    Tu perfil médico debe estar asociado al menos a un centro de
+                    salud y a una sucursal activos para poder acceder a tu
+                    agenda y operar en el sistema. Solicita a un administrador
+                    que complete esta asignación en el módulo de Doctores.
+                </p>
+            </div>
+
             <!-- Health Center Cards Grid -->
             <div
+                v-else
                 role="radiogroup"
                 aria-label="Centros de salud disponibles"
                 class="grid w-full grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3"

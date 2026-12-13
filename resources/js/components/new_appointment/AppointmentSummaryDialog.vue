@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CalendarDays, Check, Loader2 } from '@lucide/vue';
+import { CalendarDays, Check, FileText, Loader2 } from '@lucide/vue';
 import { computed } from 'vue';
 import {
     Dialog,
@@ -182,6 +182,11 @@ const formattedDate = computed(() => {
 
                     <div
                         class="summary-row d-flex flex-column flex-sm-row justify-content-between gap-1 pt-2"
+                        :class="{
+                            'pb-2 border-bottom border-secondary-subtle':
+                                summary.documents &&
+                                summary.documents.length > 0,
+                        }"
                     >
                         <dt class="fw-medium text-body-secondary">
                             Motivo de consulta
@@ -190,6 +195,43 @@ const formattedDate = computed(() => {
                             class="fw-semibold text-body text-sm-end mb-0 summary-reason-value"
                         >
                             {{ summary.consultationReason || '--' }}
+                        </dd>
+                    </div>
+
+                    <div
+                        v-if="summary.documents && summary.documents.length > 0"
+                        class="summary-row d-flex flex-column flex-sm-row justify-content-between gap-2 pt-2"
+                    >
+                        <dt class="fw-medium text-body-secondary">
+                            Informes PDF adjuntos
+                        </dt>
+                        <dd class="text-sm-end mb-0 summary-reason-value">
+                            <ul
+                                class="list-unstyled d-flex flex-column gap-1 mb-0"
+                            >
+                                <li
+                                    v-for="doc in summary.documents"
+                                    :key="doc.id"
+                                    class="d-flex flex-column align-items-sm-end"
+                                >
+                                    <span
+                                        class="fw-semibold text-body d-inline-flex align-items-center gap-1"
+                                    >
+                                        <FileText
+                                            :size="13"
+                                            class="text-danger flex-shrink-0"
+                                            aria-hidden="true"
+                                        />
+                                        <span>{{ doc.description }}</span>
+                                    </span>
+                                    <span
+                                        class="clinic-text-xs text-body-secondary clinic-tabular"
+                                    >
+                                        {{ doc.documentDate }} ·
+                                        {{ doc.fileName }}
+                                    </span>
+                                </li>
+                            </ul>
                         </dd>
                     </div>
                 </dl>

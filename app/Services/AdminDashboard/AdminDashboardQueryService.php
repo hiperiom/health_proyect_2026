@@ -77,7 +77,7 @@ class AdminDashboardQueryService implements AdminDashboardQueryServiceInterface
         ],
         'appointment-organizer' => [
             'title' => 'Organizador de Citas',
-            'description' => 'Planificación de bloques, cupos y días no laborables',
+            'description' => 'Planificación de bloques, cupos y consulta de días no laborables',
             'category' => 'Operación Clínica',
         ],
         'staff-shifts' => [

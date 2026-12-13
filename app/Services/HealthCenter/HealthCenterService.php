@@ -5,6 +5,7 @@ namespace App\Services\HealthCenter;
 use App\Contracts\HealthCenterServiceInterface;
 use App\Models\Ambulatory;
 use App\Models\HealthCenter;
+use App\Services\Doctor\FacilitySpecialtySyncService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -13,6 +14,10 @@ use Illuminate\Support\Facades\Storage;
 class HealthCenterService implements HealthCenterServiceInterface
 {
     private const IMAGE_DIRECTORY = 'health-centers';
+
+    public function __construct(
+        protected FacilitySpecialtySyncService $facilitySpecialtySync,
+    ) {}
 
     /**
      * @param  array<string, mixed>  $filters
@@ -145,9 +150,18 @@ class HealthCenterService implements HealthCenterServiceInterface
                 'image' => $nextImage,
             ]);
 
+            $previousBranchIds = $item->branches()->pluck('id')->all();
+
             if (array_key_exists('branch_ids', $data) && is_array($data['branch_ids'])) {
                 $this->syncBranches($item, $data['branch_ids']);
             }
+
+            $currentBranchIds = $item->branches()->pluck('id')->all();
+
+            $this->facilitySpecialtySync->syncForFacilities(
+                array_values(array_unique(array_merge($previousBranchIds, $currentBranchIds))),
+                [$item->id],
+            );
 
             if ($previousImage !== null && $previousImage !== $nextImage && ! str_starts_with($previousImage, 'http')) {
                 Storage::disk('public')->delete($previousImage);
@@ -164,6 +178,11 @@ class HealthCenterService implements HealthCenterServiceInterface
                 'is_active' => ! $item->is_active,
             ]);
 
+            $this->facilitySpecialtySync->syncForFacilities(
+                $item->branches()->pluck('id')->all(),
+                [$item->id],
+            );
+
             return $item->refresh();
         });
     }
@@ -171,12 +190,18 @@ class HealthCenterService implements HealthCenterServiceInterface
     public function destroy(HealthCenter $item): bool
     {
         return DB::transaction(function () use ($item): bool {
+            $branchIds = $item->branches()->pluck('id')->all();
+
             // Detach any child branches cleanly so they become standalone branches
             Ambulatory::query()
                 ->where('health_center_id', $item->id)
                 ->update(['health_center_id' => null]);
 
-            return (bool) $item->delete();
+            $deleted = (bool) $item->delete();
+
+            $this->facilitySpecialtySync->syncForFacilities($branchIds, [$item->id]);
+
+            return $deleted;
         });
     }
 

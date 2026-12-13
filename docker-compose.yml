@@ -78,6 +78,50 @@ services:
     networks:
       - medicalapp_net
 
+  vite:
+    image: medicalapp-php:8.3
+    container_name: medicalapp_vite
+    restart: unless-stopped
+    working_dir: /var/www/html
+    ports:
+      - "${VITE_PORT:-5173}:5173"
+    command: >
+      sh -c "if [ ! -x node_modules/.bin/vite ] || [ ! -d node_modules/@rollup/rollup-linux-x64-gnu ] || [ ! -d node_modules/@tailwindcss/oxide-linux-x64-gnu ]; then
+        npm ci --no-audit --no-fund || npm install --no-package-lock --no-audit --no-fund;
+      fi && exec npm run dev -- --host 0.0.0.0 --port 5173"
+    volumes:
+      - ./:/var/www/html
+      - vendor_data:/var/www/html/vendor
+      - node_modules_data:/var/www/html/node_modules
+      - storage_views_data:/var/www/html/storage/framework/views
+      - bootstrap_cache_data:/var/www/html/bootstrap/cache
+      - ./docker/php/php.ini:/usr/local/etc/php/conf.d/99-medicalapp.ini:ro
+    environment:
+      APP_ENV: ${DOCKER_APP_ENV:-local}
+      APP_URL: ${DOCKER_APP_URL:-http://localhost:8080}
+      DB_CONNECTION: pgsql
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_DATABASE: ${DOCKER_DB_DATABASE:-medicalapp}
+      DB_USERNAME: ${DOCKER_DB_USERNAME:-medicalapp}
+      DB_PASSWORD: ${DOCKER_DB_PASSWORD:-secret}
+      CACHE_STORE: ${DOCKER_CACHE_STORE:-redis}
+      SESSION_DRIVER: ${DOCKER_SESSION_DRIVER:-redis}
+      REDIS_CLIENT: phpredis
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      ICD11_DRIVER: ${ICD11_DRIVER:-auto}
+      ICD11_DOCKER_URL: ${ICD11_DOCKER_URL:-http://icd11-api}
+      ICD11_RELEASE: ${ICD11_RELEASE:-2025-01}
+      CHOKIDAR_USEPOLLING: "true"
+      VITE_HOST: "0.0.0.0"
+      VITE_HMR_HOST: ${VITE_HMR_HOST:-localhost}
+      VITE_PORT: ${VITE_PORT:-5173}
+    depends_on:
+      - app
+    networks:
+      - medicalapp_net
+
   nginx:
     image: nginx:1.27-alpine
     container_name: medicalapp_nginx
@@ -169,6 +213,7 @@ volumes:
   pgadmin_data:
   redis_data:
   vendor_data:
+  node_modules_data:
   storage_views_data:
   bootstrap_cache_data:
 

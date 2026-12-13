@@ -71,6 +71,9 @@ class DoctorsController extends Controller
             'user.usersProfile.municipality:id,name',
             'user.usersProfile.parish:id,name',
             'specialties:id,name,parent_id',
+            'healthCenters:id,name',
+            'ambulatories' => fn ($q) => $q->select(['ambulatories.id', 'ambulatories.name', 'ambulatories.health_center_id'])->with('healthCenter:id,name'),
+            'branchSpecialtyAssignments:id,doctor_id,ambulatory_id,medical_specialty_id',
             'titles',
         ]);
 
@@ -229,6 +232,7 @@ class DoctorsController extends Controller
                 ])
                 ->all(),
             'availableSpecialties' => fn (): array => $this->service->getSpecialtyOptions(),
+            'availableHealthCenters' => fn (): array => $this->service->getHealthCenterOptions(),
             'availableStates' => fn (): array => $this->service->getStateOptions(),
             'availableMunicipalities' => fn (): array => $this->service->getMunicipalityOptions(),
             'availableParishes' => fn (): array => $this->service->getParishOptions(),

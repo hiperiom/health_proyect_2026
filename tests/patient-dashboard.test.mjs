@@ -41,10 +41,13 @@ async function renderDashboard(auth, extraProps = {}) {
 }
 
 test('patient dashboard renders booking hero, filter dropdown, completed button, and hides rating on active appointments', async () => {
-    const html = await renderDashboard({
-        user: { name: 'Ana Test', email: 'ana@example.test' },
-        accessibleModules: ['new-appointment'],
-    });
+    const html = await renderDashboard(
+        {
+            user: { name: 'Ana Test', email: 'ana@example.test' },
+            accessibleModules: ['new-appointment'],
+        },
+        { documentsCount: 4 },
+    );
 
     assert.match(html, /¡Hola, Ana! ¿Qué tipo de cita necesitas hoy\?/);
     assert.match(html, /Agendar Nueva Cita/);
@@ -67,17 +70,22 @@ test('patient dashboard renders booking hero, filter dropdown, completed button,
     assert.doesNotMatch(html, /Calificar atención médica/);
     assert.doesNotMatch(html, /Calificar servicio de laboratorio/);
 
-    // Filters grouped into "Filtrar por" dropdown + completed consultations button right next to it
+    // Filters grouped into "Filtrar por" dropdown + completed consultations button + Mis documentos link
     assert.match(html, /id="patient-filter-dropdown-btn"/);
     assert.match(html, /Filtrar por/);
     assert.match(html, /id="patient-completed-consultations-btn"/);
     assert.match(html, /Consultas finalizadas/);
+    assert.match(html, /id="patient-documents-link-btn"/);
+    assert.match(html, /Mis documentos/);
+    assert.match(html, /href="\/patient-dashboard\/documents"/);
+    assert.match(html, />\s*4\s*</);
 
     const filterPos = html.indexOf('id="patient-filter-dropdown-btn"');
     const completedPos = html.indexOf(
         'id="patient-completed-consultations-btn"',
     );
-    assert.ok(filterPos >= 0 && completedPos > filterPos);
+    const docsPos = html.indexOf('id="patient-documents-link-btn"');
+    assert.ok(filterPos >= 0 && completedPos > filterPos && docsPos > completedPos);
 });
 
 test('patient dashboard displays service rating only in completed consultations view', async () => {

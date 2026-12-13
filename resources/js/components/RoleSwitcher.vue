@@ -66,13 +66,13 @@ function switchRole(roleId: number): void {
 </script>
 
 <template>
-    <div class="d-flex flex-column gap-1 px-1 py-1">
+    <div class="d-flex flex-column gap-1">
         <div v-if="hasMultipleRoles" class="d-flex flex-column gap-1">
             <DropdownMenu>
                 <DropdownMenuTrigger as-child>
                     <Button
                         variant="ghost"
-                        class="d-flex w-100 align-items-center justify-content-between px-2 py-1 small fw-medium"
+                        class="d-flex w-100 align-items-center justify-content-between border-0 px-2 py-1 small fw-medium text-start"
                     >
                         <span class="text-truncate">{{
                             activeRole?.name ?? 'Seleccionar rol'

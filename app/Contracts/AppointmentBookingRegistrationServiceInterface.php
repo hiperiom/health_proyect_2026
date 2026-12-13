@@ -70,6 +70,7 @@ interface AppointmentBookingRegistrationServiceInterface
      *
      * @param  array<string, mixed>  $payload
      * @param  array<int, UploadedFile|null>  $examFiles
+     * @param  array<int, UploadedFile|null>  $documentFiles
      */
-    public function registerBooking(User $user, array $payload, array $examFiles = []): AppointmentBooking;
+    public function registerBooking(User $user, array $payload, array $examFiles = [], array $documentFiles = []): AppointmentBooking;
 }

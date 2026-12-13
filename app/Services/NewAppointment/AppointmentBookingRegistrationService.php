@@ -3,6 +3,7 @@
 namespace App\Services\NewAppointment;
 
 use App\Contracts\AppointmentBookingRegistrationServiceInterface;
+use App\Contracts\PatientDocumentServiceInterface;
 use App\Enums\AppointmentModality;
 use App\Enums\SlotStatus;
 use App\Enums\SlotType;
@@ -24,6 +25,10 @@ use Illuminate\Validation\ValidationException;
 
 class AppointmentBookingRegistrationService implements AppointmentBookingRegistrationServiceInterface
 {
+    public function __construct(
+        protected PatientDocumentServiceInterface $patientDocuments,
+    ) {}
+
     /**
      * Visual icon and tonal mapping for known medical specialties.
      *
@@ -592,9 +597,9 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
     /**
      * {@inheritDoc}
      */
-    public function registerBooking(User $user, array $payload, array $examFiles = []): AppointmentBooking
+    public function registerBooking(User $user, array $payload, array $examFiles = [], array $documentFiles = []): AppointmentBooking
     {
-        return DB::transaction(function () use ($user, $payload, $examFiles): AppointmentBooking {
+        return DB::transaction(function () use ($user, $payload, $examFiles, $documentFiles): AppointmentBooking {
             $healthCenter = HealthCenter::query()
                 ->where('is_active', true)
                 ->find((int) $payload['health_center_id']);
@@ -631,14 +636,16 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
             $doctorId = (int) $payload['doctor_id'];
             $doctor = Doctor::query()
                 ->where('is_active', true)
-                ->whereHas('ambulatories', fn ($q) => $q->where('ambulatories.id', $branch->id))
-                ->whereHas('specialties', fn ($q) => $q->where('medical_specialties.id', $specialty->id))
                 ->with('user:id,name')
                 ->find($doctorId);
 
-            if ($doctor === null) {
+            if (
+                $doctor === null
+                || ! $doctor->isAssignedToFacility($healthCenter->id, $branch->id)
+                || ! $doctor->offersSpecialtyAtBranch($branch->id, $specialty->id)
+            ) {
                 throw ValidationException::withMessages([
-                    'doctor_id' => 'El médico seleccionado no está asociado a esta especialidad y sucursal.',
+                    'doctor_id' => 'El médico seleccionado no está asociado a esta especialidad, centro de salud y sucursal.',
                 ]);
             }
 
@@ -925,6 +932,16 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
                 ]);
             }
 
+            if (is_array($payload['documents'] ?? null) && $payload['documents'] !== []) {
+                $this->patientDocuments->storeManyForBooking(
+                    patient: $user,
+                    booking: $booking,
+                    documents: $payload['documents'],
+                    files: $documentFiles,
+                    actor: $user,
+                );
+            }
+
             return $booking;
         });
     }
@@ -1059,8 +1076,9 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
         foreach ($doctors as $doctor) {
             foreach ($doctor['ambulatory_ids'] as $branchId) {
                 $branchId = (int) $branchId;
+                $doctorBranchSpecIds = $doctor['branch_specialties'][$branchId] ?? $doctor['specialty_ids'];
 
-                foreach ($doctor['specialty_ids'] as $specId) {
+                foreach ($doctorBranchSpecIds as $specId) {
                     $specId = (int) $specId;
 
                     if (! isset($branchSpecialtyIds[$branchId][$specId])) {
@@ -1132,12 +1150,23 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
                 'specialties' => fn ($q) => $q->where('medical_specialties.is_active', true)->select(['medical_specialties.id', 'medical_specialties.name']),
                 'healthCenters' => fn ($q) => $q->where('is_active', true)->select('health_centers.id'),
                 'ambulatories' => fn ($q) => $q->where('is_active', true)->select(['ambulatories.id', 'ambulatories.health_center_id']),
+                'branchSpecialtyAssignments:id,doctor_id,ambulatory_id,medical_specialty_id',
             ])
             ->orderBy('id')
             ->get()
             ->filter(fn (Doctor $doc): bool => $doc->user !== null)
             ->map(function (Doctor $doctor) use ($availableSpecialtiesByDoctor, $branchSpecialtyIds, $branchCenterMap): ?array {
+                $directCenterIds = array_fill_keys(
+                    $doctor->healthCenters->pluck('id')->map(fn ($id): int => (int) $id)->all(),
+                    true,
+                );
+
+                if ($directCenterIds === []) {
+                    return null;
+                }
+
                 $ambulatoryIds = $doctor->ambulatories
+                    ->filter(static fn (Ambulatory $branch): bool => $branch->health_center_id !== null && isset($directCenterIds[(int) $branch->health_center_id]))
                     ->pluck('id')
                     ->map(fn ($id): int => (int) $id)
                     ->filter(static fn (int $branchId): bool => isset($branchSpecialtyIds[$branchId]))
@@ -1148,12 +1177,26 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
                     return null;
                 }
 
-                $branchOfferedSpecialtyIds = [];
+                $availableForDoctor = array_fill_keys($availableSpecialtiesByDoctor[$doctor->id] ?? [], true);
+                $rawBranchSpecialties = $doctor->specialtyIdsByBranch();
+                $filteredBranchSpecialties = [];
+                $doctorSpecIdsAtBranches = [];
                 $survivingCenterIds = [];
 
                 foreach ($ambulatoryIds as $branchId) {
-                    foreach (array_keys($branchSpecialtyIds[$branchId] ?? []) as $specId) {
-                        $branchOfferedSpecialtyIds[$specId] = true;
+                    $branchSpecs = array_values(array_filter(
+                        $rawBranchSpecialties[$branchId] ?? [],
+                        static fn (int $specId): bool => isset($availableForDoctor[$specId]) && isset($branchSpecialtyIds[$branchId][$specId]),
+                    ));
+
+                    if ($branchSpecs === []) {
+                        continue;
+                    }
+
+                    $filteredBranchSpecialties[$branchId] = $branchSpecs;
+
+                    foreach ($branchSpecs as $specId) {
+                        $doctorSpecIdsAtBranches[$specId] = true;
                     }
 
                     if (isset($branchCenterMap[$branchId])) {
@@ -1161,29 +1204,21 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
                     }
                 }
 
-                $availableForDoctor = array_fill_keys($availableSpecialtiesByDoctor[$doctor->id] ?? [], true);
+                $ambulatoryIds = array_keys($filteredBranchSpecialties);
+
+                if ($ambulatoryIds === [] || $survivingCenterIds === []) {
+                    return null;
+                }
 
                 $matchingSpecialties = $doctor->specialties
-                    ->filter(static fn (MedicalSpecialty $spec): bool => isset($availableForDoctor[$spec->id]) && isset($branchOfferedSpecialtyIds[$spec->id]))
+                    ->filter(static fn (MedicalSpecialty $spec): bool => isset($doctorSpecIdsAtBranches[$spec->id]))
                     ->values();
 
                 if ($matchingSpecialties->isEmpty()) {
                     return null;
                 }
 
-                $directCenterIds = array_fill_keys(
-                    $doctor->healthCenters->pluck('id')->map(fn ($id): int => (int) $id)->all(),
-                    true,
-                );
-
-                $healthCenterIds = array_values(array_map(
-                    'intval',
-                    array_keys($survivingCenterIds + array_intersect_key($directCenterIds, $survivingCenterIds)),
-                ));
-
-                if ($healthCenterIds === []) {
-                    return null;
-                }
+                $healthCenterIds = array_values(array_map('intval', array_keys($survivingCenterIds)));
 
                 $name = (string) $doctor->user->name;
                 $specialtyIds = $matchingSpecialties->pluck('id')->map(fn ($id): int => (int) $id)->values()->all();
@@ -1198,6 +1233,7 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
                     'rating_count' => (int) ($doctor->rating_count ?? 0),
                     'specialty_ids' => $specialtyIds,
                     'specialty_names' => $specialtyNames,
+                    'branch_specialties' => $filteredBranchSpecialties,
                     'ambulatory_ids' => $ambulatoryIds,
                     'health_center_ids' => $healthCenterIds,
                     'avatar' => null,

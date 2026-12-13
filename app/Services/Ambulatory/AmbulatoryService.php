@@ -4,6 +4,7 @@ namespace App\Services\Ambulatory;
 
 use App\Contracts\AmbulatoryServiceInterface;
 use App\Models\Ambulatory;
+use App\Services\Doctor\FacilitySpecialtySyncService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -12,6 +13,10 @@ use Illuminate\Support\Facades\Storage;
 class AmbulatoryService implements AmbulatoryServiceInterface
 {
     private const IMAGE_DIRECTORY = 'ambulatories';
+
+    public function __construct(
+        protected FacilitySpecialtySyncService $facilitySpecialtySync,
+    ) {}
 
     /**
      * @param  array<string, mixed>  $filters
@@ -87,6 +92,7 @@ class AmbulatoryService implements AmbulatoryServiceInterface
         bool $removeImage = false,
     ): Ambulatory {
         return DB::transaction(function () use ($item, $data, $image, $removeImage): Ambulatory {
+            $previousCenterId = $item->health_center_id;
             $previousImage = $item->image;
             $nextImage = $previousImage;
 
@@ -111,6 +117,11 @@ class AmbulatoryService implements AmbulatoryServiceInterface
                 Storage::disk('public')->delete($previousImage);
             }
 
+            $this->facilitySpecialtySync->syncForFacilities(
+                [$item->id],
+                array_filter([$previousCenterId, $item->health_center_id]),
+            );
+
             return $item->refresh();
         });
     }
@@ -122,12 +133,27 @@ class AmbulatoryService implements AmbulatoryServiceInterface
                 'is_active' => ! $item->is_active,
             ]);
 
+            $this->facilitySpecialtySync->syncForFacilities(
+                [$item->id],
+                array_filter([$item->health_center_id]),
+            );
+
             return $item->refresh();
         });
     }
 
     public function destroy(Ambulatory $item): bool
     {
-        return DB::transaction(fn (): bool => (bool) $item->delete());
+        return DB::transaction(function () use ($item): bool {
+            $centerId = $item->health_center_id;
+            $deleted = (bool) $item->delete();
+
+            $this->facilitySpecialtySync->syncForFacilities(
+                [$item->id],
+                array_filter([$centerId]),
+            );
+
+            return $deleted;
+        });
     }
 }

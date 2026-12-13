@@ -10,11 +10,25 @@ export type DoctorSpecialtyItem = {
     parent_id: number | null;
 };
 
+export type DoctorBranchOption = {
+    id: number;
+    name: string;
+    health_center_id: number;
+};
+
+export type DoctorHealthCenterOption = {
+    id: number;
+    name: string;
+    centerTypeLabel: string;
+    branches: DoctorBranchOption[];
+};
+
 export type DoctorPracticeLocation = {
     id: number;
     name: string;
     healthCenterId: number | null;
     healthCenterName: string | null;
+    specialtyIds?: number[];
 };
 
 export type DoctorDirectoryCenterOption = {
@@ -77,6 +91,10 @@ export type DoctorModel = {
     address: string | null;
     specialtyIds: number[];
     specialties: DoctorSpecialtyItem[];
+    healthCenterIds?: number[];
+    healthCenters?: Array<{ id: number; name: string }>;
+    ambulatoryIds?: number[];
+    branchSpecialties?: Record<number, number[]>;
     practiceLocations: DoctorPracticeLocation[];
     attentionDays: number[];
     hasAgenda: boolean;

@@ -36,6 +36,8 @@ use Illuminate\Support\Facades\Storage;
  * @property-read User|null $createdBy
  * @property-read Collection<int, MedicalSpecialty> $specialties
  * @property-read Collection<int, HealthCenter> $healthCenters
+ * @property-read Collection<int, Ambulatory> $ambulatories
+ * @property-read Collection<int, DoctorBranchSpecialty> $branchSpecialtyAssignments
  * @property-read Collection<int, DoctorTitle> $titles
  * @property-read Collection<int, HomeCareConversation> $homeCareConversations
  */
@@ -132,6 +134,145 @@ class Doctor extends Model
     public function homeCareConversations(): HasMany
     {
         return $this->hasMany(HomeCareConversation::class);
+    }
+
+    /**
+     * @return HasMany<DoctorBranchSpecialty, $this>
+     */
+    public function branchSpecialtyAssignments(): HasMany
+    {
+        return $this->hasMany(DoctorBranchSpecialty::class);
+    }
+
+    /**
+     * Determine whether this doctor is actively assigned to at least one active
+     * health center and at least one active branch belonging to those centers.
+     */
+    public function hasOperationalFacility(): bool
+    {
+        $activeCenterIds = $this->healthCenters()
+            ->where('health_centers.is_active', true)
+            ->pluck('health_centers.id')
+            ->map(static fn ($id): int => (int) $id)
+            ->all();
+
+        if ($activeCenterIds === []) {
+            return false;
+        }
+
+        return $this->ambulatories()
+            ->where('ambulatories.is_active', true)
+            ->whereIn('ambulatories.health_center_id', $activeCenterIds)
+            ->exists();
+    }
+
+    /**
+     * Determine whether this doctor is assigned to both the given active health center
+     * and the given active branch belonging to that center.
+     */
+    public function isAssignedToFacility(int $healthCenterId, int $ambulatoryId): bool
+    {
+        $hasCenter = $this->healthCenters()
+            ->where('health_centers.id', $healthCenterId)
+            ->where('health_centers.is_active', true)
+            ->exists();
+
+        if (! $hasCenter) {
+            return false;
+        }
+
+        return $this->ambulatories()
+            ->where('ambulatories.id', $ambulatoryId)
+            ->where('ambulatories.health_center_id', $healthCenterId)
+            ->where('ambulatories.is_active', true)
+            ->exists();
+    }
+
+    /**
+     * Determine whether this doctor offers the given specialty at the specified branch.
+     */
+    public function offersSpecialtyAtBranch(int $ambulatoryId, int $specialtyId): bool
+    {
+        $hasBranch = $this->ambulatories()
+            ->where('ambulatories.id', $ambulatoryId)
+            ->where('ambulatories.is_active', true)
+            ->exists();
+
+        if (! $hasBranch) {
+            return false;
+        }
+
+        $hasSpecialty = $this->specialties()
+            ->where('medical_specialties.id', $specialtyId)
+            ->where('medical_specialties.is_active', true)
+            ->exists();
+
+        if (! $hasSpecialty) {
+            return false;
+        }
+
+        $branchAssignmentsExist = $this->branchSpecialtyAssignments()
+            ->where('ambulatory_id', $ambulatoryId)
+            ->exists();
+
+        if (! $branchAssignmentsExist) {
+            return true;
+        }
+
+        return $this->branchSpecialtyAssignments()
+            ->where('ambulatory_id', $ambulatoryId)
+            ->where('medical_specialty_id', $specialtyId)
+            ->exists();
+    }
+
+    /**
+     * Map branch IDs to the list of specialty IDs offered by this doctor at each branch.
+     *
+     * @return array<int, list<int>>
+     */
+    public function specialtyIdsByBranch(): array
+    {
+        $assignments = $this->relationLoaded('branchSpecialtyAssignments')
+            ? $this->branchSpecialtyAssignments
+            : $this->branchSpecialtyAssignments()->get();
+
+        $masterSpecialtyIds = ($this->relationLoaded('specialties')
+            ? $this->specialties
+            : $this->specialties()->get(['medical_specialties.id']))
+            ->pluck('id')
+            ->map(static fn ($id): int => (int) $id)
+            ->values()
+            ->all();
+
+        $masterLookup = array_fill_keys($masterSpecialtyIds, true);
+        $grouped = [];
+
+        foreach ($assignments as $assignment) {
+            $branchId = (int) $assignment->ambulatory_id;
+            $specId = (int) $assignment->medical_specialty_id;
+
+            if (! isset($masterLookup[$specId])) {
+                continue;
+            }
+
+            $grouped[$branchId][] = $specId;
+        }
+
+        $branches = $this->relationLoaded('ambulatories')
+            ? $this->ambulatories
+            : $this->ambulatories()->get(['ambulatories.id']);
+
+        foreach ($branches as $branch) {
+            $branchId = (int) $branch->id;
+
+            if (! isset($grouped[$branchId])) {
+                $grouped[$branchId] = $masterSpecialtyIds;
+            } else {
+                $grouped[$branchId] = array_values(array_unique($grouped[$branchId]));
+            }
+        }
+
+        return $grouped;
     }
 
     /**

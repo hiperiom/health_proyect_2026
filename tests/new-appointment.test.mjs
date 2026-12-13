@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { createInertiaApp } from '@inertiajs/vue3';
@@ -733,6 +734,7 @@ test('buildNewAppointmentTourSteps builds full, conditional, and modality-specif
             '#step-medico',
             '#step-horario',
             '#step-motivo',
+            '#step-documentos',
             '#tour-confirm-btn',
         ],
     );
@@ -765,6 +767,7 @@ test('buildNewAppointmentTourSteps builds full, conditional, and modality-specif
             '#step-medico',
             '#step-horario',
             '#step-motivo',
+            '#step-documentos',
             '#tour-reset-btn',
             '#tour-confirm-btn',
         ],
@@ -830,9 +833,27 @@ test('buildNewAppointmentTourSteps builds full, conditional, and modality-specif
             '#tour-modality-card',
             '#step-horario',
             '#step-motivo',
+            '#step-documentos',
             '#tour-confirm-btn',
         ],
     );
+});
+
+test('new appointment renders optional pdf documents upload section after consultation reason', async () => {
+    const html = await renderNewAppointment('in_person');
+    const renderedStart = html.indexOf('<div data-server-rendered="true"');
+    const renderedHtml = renderedStart >= 0 ? html.slice(renderedStart) : html;
+
+    assert.match(renderedHtml, /id="step-documentos"/);
+    assert.match(renderedHtml, /Informes o Documentos PDF/);
+    assert.match(renderedHtml, /Opcional/);
+    assert.match(renderedHtml, /0 \/ 3 informes/);
+    assert.match(renderedHtml, /Máx\. 5 MB por archivo/);
+
+    const reasonPos = renderedHtml.indexOf('id="step-motivo"');
+    const docsPos = renderedHtml.indexOf('id="step-documentos"');
+    const footerPos = renderedHtml.indexOf('class="new-appt-sticky-footer"');
+    assert.ok(reasonPos >= 0 && docsPos > reasonPos && footerPos > docsPos);
 });
 
 test('new appointment shows only date and consultation reason with preassigned summary card when single center, branch, specialty, and doctor exist', async () => {
@@ -915,4 +936,33 @@ test('new appointment shows only date and consultation reason with preassigned s
     assert.match(renderedHtml, /\(2 de 2\)/);
     assert.match(renderedHtml, /Control de presión arterial/);
     assert.match(renderedHtml, /Chequeo cardiovascular/);
+});
+
+test('AppointmentDocumentsSection declares step card paddings matching parent step cards', async () => {
+    const componentSource = readFileSync(
+        path.resolve(
+            'resources/js/components/new_appointment/AppointmentDocumentsSection.vue',
+        ),
+        'utf8',
+    );
+
+    assert.match(
+        componentSource,
+        /\.new-appt-step-header\s*\{[^}]*padding:\s*0\.625rem 1rem;/s,
+    );
+    assert.match(
+        componentSource,
+        /\.new-appt-step-body\s*\{[^}]*padding:\s*0\.85rem 1rem;/s,
+    );
+
+    const html = await renderNewAppointment('in_person');
+    assert.match(html, /id="step-documentos"/);
+    assert.match(
+        html,
+        /<section[^>]*id="step-documentos"[\s\S]*?<header[^>]*class="[^"]*\bnew-appt-step-header\b/,
+    );
+    assert.match(
+        html,
+        /<section[^>]*id="step-documentos"[\s\S]*?<div[^>]*class="[^"]*\bnew-appt-step-body\b/,
+    );
 });

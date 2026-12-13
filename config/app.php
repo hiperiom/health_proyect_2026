@@ -15,6 +15,8 @@ return [
 
     'name' => env('APP_NAME', 'MedicalApp'),
 
+    'default_name' => env('APP_NAME', 'MedicalApp'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Environment

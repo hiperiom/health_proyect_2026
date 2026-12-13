@@ -6,7 +6,9 @@ use App\Enums\AppointmentModality;
 use App\Enums\SchedulePeriod;
 use App\Enums\ScheduleShiftPreset;
 use App\Enums\SlotVisibility;
+use App\Models\Ambulatory;
 use App\Models\AppointmentSchedule;
+use App\Models\Doctor;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -22,7 +24,7 @@ class StoreScheduleRequest extends FormRequest
     {
         $merge = [];
 
-        foreach (['name', 'doctor_id', 'consulting_room_id', 'consulting_room', 'break_start_time', 'break_end_time', 'notes'] as $nullable) {
+        foreach (['name', 'health_center_id', 'ambulatory_id', 'doctor_id', 'consulting_room_id', 'consulting_room', 'break_start_time', 'break_end_time', 'notes'] as $nullable) {
             if ($this->has($nullable) && trim((string) $this->input($nullable)) === '') {
                 $merge[$nullable] = null;
             }
@@ -44,8 +46,10 @@ class StoreScheduleRequest extends FormRequest
     {
         return [
             'name' => ['nullable', 'string', 'max:150'],
+            'health_center_id' => ['required', 'integer', Rule::exists('health_centers', 'id')->whereNull('deleted_at')->where('is_active', true)],
+            'ambulatory_id' => ['required', 'integer', Rule::exists('ambulatories', 'id')->whereNull('deleted_at')->where('is_active', true)],
             'medical_specialty_id' => ['required', 'integer', Rule::exists('medical_specialties', 'id')->whereNull('deleted_at')->where('is_active', true)],
-            'doctor_id' => ['nullable', 'integer', Rule::exists('doctors', 'id')->whereNull('deleted_at')],
+            'doctor_id' => ['required', 'integer', Rule::exists('doctors', 'id')->whereNull('deleted_at')->where('is_active', true)],
             'consulting_room_id' => ['nullable', 'integer', Rule::exists('consulting_rooms', 'id')->whereNull('deleted_at')->where('is_active', true)],
             'consulting_room' => ['nullable', 'string', 'max:100'],
             'period_type' => ['required', 'string', Rule::in(array_map(fn (SchedulePeriod $p): string => $p->value, SchedulePeriod::cases()))],
@@ -71,6 +75,75 @@ class StoreScheduleRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator): void {
+            $healthCenterId = is_numeric($this->input('health_center_id')) ? (int) $this->input('health_center_id') : null;
+            $ambulatoryId = is_numeric($this->input('ambulatory_id')) ? (int) $this->input('ambulatory_id') : null;
+            $specialtyId = is_numeric($this->input('medical_specialty_id')) ? (int) $this->input('medical_specialty_id') : null;
+            $doctorId = is_numeric($this->input('doctor_id')) ? (int) $this->input('doctor_id') : null;
+
+            if (
+                $healthCenterId !== null
+                && $ambulatoryId !== null
+                && ! $validator->errors()->has('health_center_id')
+                && ! $validator->errors()->has('ambulatory_id')
+            ) {
+                $branch = Ambulatory::query()
+                    ->whereKey($ambulatoryId)
+                    ->where('is_active', true)
+                    ->first();
+
+                if ($branch === null) {
+                    $validator->errors()->add('ambulatory_id', 'La sucursal seleccionada no existe o está inactiva.');
+                } else {
+                    if ((int) $branch->health_center_id !== $healthCenterId) {
+                        $validator->errors()->add('ambulatory_id', 'La sucursal seleccionada no pertenece al centro de salud indicado.');
+                    }
+
+                    if (
+                        $specialtyId !== null
+                        && ! $validator->errors()->has('medical_specialty_id')
+                        && ! $branch->medicalSpecialties()->where('medical_specialties.id', $specialtyId)->exists()
+                    ) {
+                        $validator->errors()->add('medical_specialty_id', 'La especialidad seleccionada no está habilitada para esta sucursal.');
+                    }
+                }
+            }
+
+            if ($doctorId !== null && ! $validator->errors()->has('doctor_id')) {
+                $doctor = Doctor::query()
+                    ->whereKey($doctorId)
+                    ->where('is_active', true)
+                    ->first();
+
+                if ($doctor !== null && ! $doctor->hasOperationalFacility()) {
+                    $validator->errors()->add('doctor_id', 'El doctor seleccionado debe estar asociado al menos a un centro de salud y una sucursal activos.');
+
+                    return;
+                }
+
+                if (
+                    $doctor !== null
+                    && $healthCenterId !== null
+                    && $ambulatoryId !== null
+                    && ! $validator->errors()->has('health_center_id')
+                    && ! $validator->errors()->has('ambulatory_id')
+                    && ! $doctor->isAssignedToFacility($healthCenterId, $ambulatoryId)
+                ) {
+                    $validator->errors()->add('doctor_id', 'El doctor seleccionado no está asignado al centro de salud y sucursal indicados.');
+                }
+
+                if (
+                    $doctor !== null
+                    && $specialtyId !== null
+                    && ! $validator->errors()->has('medical_specialty_id')
+                    && (
+                        ($ambulatoryId !== null && ! $doctor->offersSpecialtyAtBranch($ambulatoryId, $specialtyId))
+                        || ($ambulatoryId === null && ! $doctor->specialties()->where('medical_specialties.id', $specialtyId)->exists())
+                    )
+                ) {
+                    $validator->errors()->add('doctor_id', 'El doctor seleccionado no ofrece la especialidad médica indicada en esta sucursal.');
+                }
+            }
+
             $start = $this->toMinutes($this->input('start_time'));
             $end = $this->toMinutes($this->input('end_time'));
 
@@ -104,7 +177,13 @@ class StoreScheduleRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'medical_specialty_id.required' => 'La agenda debe estar vinculada obligatoriamente a una Especialidad Médica.',
+            'health_center_id.required' => 'Debes seleccionar el Centro de Salud para la agenda.',
+            'health_center_id.exists' => 'El centro de salud seleccionado no existe o está inactivo.',
+            'ambulatory_id.required' => 'Debes seleccionar la Sucursal del centro de salud.',
+            'ambulatory_id.exists' => 'La sucursal seleccionada no existe o está inactiva.',
+            'medical_specialty_id.required' => 'Debes seleccionar la Especialidad Médica para la agenda.',
+            'doctor_id.required' => 'Debes seleccionar el Doctor a quien se le hará la agenda.',
+            'doctor_id.exists' => 'El doctor seleccionado no existe o está inactivo.',
             'consulting_room_id.exists' => 'El consultorio seleccionado no existe o está inactivo.',
             'patients_per_hour.in' => 'El máximo permitido es de 2 pacientes por hora (1 cada 60 min o 2 cada 30 min).',
             'start_time.regex' => 'Las horas deben configurarse en bloques exactos de 30 minutos (ej. 08:00 o 08:30).',

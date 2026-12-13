@@ -23,6 +23,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useAppName } from '@/composables/useAppName';
 import {
     classifyMediaError,
     LocalRoomPeerBridge,
@@ -38,6 +39,8 @@ import type {
     RoomChatMessage,
     TelemedicineGuestSessionDto,
 } from '@/types/telemedicine';
+
+const { appName } = useAppName();
 
 const props = defineProps<{
     session: TelemedicineGuestSessionDto;
@@ -440,7 +443,7 @@ onBeforeUnmount(() => {
                     </div>
                     <div>
                         <p class="text-sm font-bold text-foreground">
-                            MedicalApp · Sala de Teleconsulta
+                            {{ appName }} · Sala de Teleconsulta
                         </p>
                         <p class="text-xs text-muted-foreground">
                             {{ session.specialty_name }} ·

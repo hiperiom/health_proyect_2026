@@ -24,7 +24,7 @@ return [
     ['name' => 'nurses', 'display_name' => 'Enfermería', 'type' => 'crud', 'description' => 'Gestión del personal de enfermería, acreditación, áreas de servicio y turnos.'],
     ['name' => 'assistance-staff', 'display_name' => 'Personal Asistencial', 'type' => 'crud', 'description' => 'Gestión del personal asistencial, admisiones, logística hospitalaria, áreas y turnos.'],
     ['name' => 'doctor-directory', 'display_name' => 'Dashboard Directorio Red de Salud', 'type' => 'directorio', 'description' => 'Explora centros de salud, sucursales y médicos de la red, con acceso a la creación de citas.'],
-    ['name' => 'appointment-organizer', 'display_name' => 'Organizador de Citas', 'type' => 'crud', 'description' => 'Planificación dinámica de agendas médicas, bloques de horario, descansos, cupos públicos/privados y días no laborables.'],
+    ['name' => 'appointment-organizer', 'display_name' => 'Organizador de Citas', 'type' => 'crud', 'description' => 'Planificación dinámica de agendas médicas, bloques de horario, descansos, cupos públicos/privados y consulta de días no laborables.'],
     ['name' => 'consulting-rooms', 'display_name' => 'Consultorios', 'type' => 'crud', 'description' => 'Catálogo y administración de consultorios físicos y su disponibilidad para agendas médicas.'],
     ['name' => 'patient-tracking', 'display_name' => 'Seguimiento de Pacientes', 'type' => 'consulta', 'description' => 'Monitoreo y seguimiento clínico de pacientes en tiempo real por ubicación, riesgo y episodio.'],
     ['name' => 'preconsultation-triage', 'display_name' => 'Triaje Preconsulta', 'type' => 'registro', 'description' => 'Registro de ficha clínica inicial, antecedentes, alergias, medicación diaria y signos vitales previos a consulta.'],
@@ -52,4 +52,6 @@ return [
     ['name' => 'nursing-care', 'display_name' => 'Control de Enfermería', 'type' => 'crud', 'description' => 'Panel de cuidados de enfermería por guardia con rondas cronológicas, monitoreo de camas críticas, alertas, medicación, evolución e inventario de carro.'],
     ['name' => 'icd11', 'display_name' => 'Catálogo CIE-11', 'type' => 'busqueda', 'description' => 'Buscador clínico híbrido OMS CIE-11 (Docker local, API Cloud y catálogo PostgreSQL offline) con explorador de 26 capítulos, diagnósticos frecuentes e importador oficial TSV/CSV.'],
     ['name' => 'admin-dashboard', 'display_name' => 'Dashboard Administrador', 'type' => 'consulta', 'description' => 'Centro de mando operativo para administradores institucionales (red de salud, equipo clínico, consultorios, citas, guardias y alertas) sin herramientas de gobernanza del Superusuario.'],
+    ['name' => 'system-parameters', 'display_name' => 'Parámetros del Sistema', 'type' => 'actualizacion', 'description' => 'Configuración general del sistema, incluyendo identidad y nombre de la aplicación.'],
+    ['name' => 'non-working-days', 'display_name' => 'Calendario de Días No Laborables', 'type' => 'crud', 'description' => 'Administración del calendario de días festivos, vacaciones médicas y bloqueos administrativos no laborables.'],
 ];

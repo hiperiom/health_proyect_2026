@@ -35,6 +35,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property int|null $active_role_id
  * @property int|null $active_health_center_id
  * @property int|null $active_ambulatory_id
+ * @property array<string, mixed>|null $theme_settings
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Collection<int, Role> $roles
@@ -43,7 +44,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property-read HealthCenter|null $activeHealthCenter
  * @property-read Ambulatory|null $activeAmbulatory
  */
-#[Fillable(['name', 'email', 'status', 'password', 'password_updated', 'active_role_id', 'active_health_center_id', 'active_ambulatory_id'])]
+#[Fillable(['name', 'email', 'status', 'password', 'password_updated', 'active_role_id', 'active_health_center_id', 'active_ambulatory_id', 'theme_settings'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
 class User extends Authenticatable implements PasskeyUser
 {
@@ -65,6 +66,7 @@ class User extends Authenticatable implements PasskeyUser
             'status' => UserStatus::class,
             'active_health_center_id' => 'integer',
             'active_ambulatory_id' => 'integer',
+            'theme_settings' => 'array',
         ];
     }
 
@@ -141,6 +143,16 @@ class User extends Authenticatable implements PasskeyUser
     public function usersProfile(): HasMany
     {
         return $this->hasMany(UsersProfile::class, 'user_id');
+    }
+
+    /**
+     * Clinical PDF documents belonging to this patient user.
+     *
+     * @return HasMany<PatientDocument, $this>
+     */
+    public function patientDocuments(): HasMany
+    {
+        return $this->hasMany(PatientDocument::class, 'patient_user_id');
     }
 
     /**

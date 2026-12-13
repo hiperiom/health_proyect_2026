@@ -33,6 +33,7 @@ import type { Component } from 'vue';
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { toast } from 'vue-sonner';
 import Heading from '@/components/Heading.vue';
+import AppointmentDocumentsSection from '@/components/new_appointment/AppointmentDocumentsSection.vue';
 import AppointmentHorizontalCarousel from '@/components/new_appointment/AppointmentHorizontalCarousel.vue';
 import AppointmentSummaryDialog from '@/components/new_appointment/AppointmentSummaryDialog.vue';
 import DoctorAvailabilityCalendar from '@/components/new_appointment/DoctorAvailabilityCalendar.vue';
@@ -53,6 +54,7 @@ import {
 } from '@/routes/new-appointment';
 import type {
     AppointmentDoctorOption,
+    AppointmentDocumentDraft,
     AppointmentModalityOption,
     AppointmentModalityValue,
     AppointmentSpecialtyOption,
@@ -160,6 +162,20 @@ const hasSingleHealthCenterAndSingleBranch = computed(
         hasSingleHealthCenter.value && singleCenterBranches.value.length === 1,
 );
 
+function doctorOffersSpecialtyAtBranch(
+    doctor: AppointmentDoctorOption,
+    branchId: number,
+    specialtyId: number,
+): boolean {
+    const branchSpecs = doctor.branch_specialties?.[branchId];
+
+    if (Array.isArray(branchSpecs)) {
+        return branchSpecs.includes(specialtyId);
+    }
+
+    return doctor.specialty_ids.includes(specialtyId);
+}
+
 const singleBranchSpecialties = computed(() => {
     if (!hasSingleHealthCenterAndSingleBranch.value) {
         return [];
@@ -175,7 +191,11 @@ const singleBranchSpecialties = computed(() => {
                 (doctor) =>
                     doctor.health_center_ids.includes(centerId) &&
                     doctor.ambulatory_ids.includes(branchId) &&
-                    doctor.specialty_ids.includes(specialty.id),
+                    doctorOffersSpecialtyAtBranch(
+                        doctor,
+                        branchId,
+                        specialty.id,
+                    ),
             ),
     );
 });
@@ -196,7 +216,7 @@ const singleSpecialtyDoctors = computed(() => {
         (doctor) =>
             doctor.health_center_ids.includes(centerId) &&
             doctor.ambulatory_ids.includes(branchId) &&
-            doctor.specialty_ids.includes(specialtyId),
+            doctorOffersSpecialtyAtBranch(doctor, branchId, specialtyId),
     );
 });
 
@@ -353,6 +373,7 @@ const selectedDate = ref<string>('');
 const selectedSlot = ref<DoctorAvailableSlot | null>(null);
 
 const consultationReason = ref<string>('');
+const attachedDocuments = ref<AppointmentDocumentDraft[]>([]);
 const healthCenterSearch = ref<string>('');
 const branchSearch = ref<string>('');
 const specialtySearch = ref<string>('');
@@ -482,7 +503,11 @@ const availableSpecialties = computed(() => {
                         selectedHealthCenterId.value!,
                     ) &&
                     doc.ambulatory_ids.includes(selectedBranchId.value!) &&
-                    doc.specialty_ids.includes(spec.id),
+                    doctorOffersSpecialtyAtBranch(
+                        doc,
+                        selectedBranchId.value!,
+                        spec.id,
+                    ),
             ),
     );
 });
@@ -519,7 +544,11 @@ const availableDoctors = computed(() => {
         (doc) =>
             doc.health_center_ids.includes(selectedHealthCenterId.value!) &&
             doc.ambulatory_ids.includes(selectedBranchId.value!) &&
-            doc.specialty_ids.includes(selectedSpecialtyId.value!),
+            doctorOffersSpecialtyAtBranch(
+                doc,
+                selectedBranchId.value!,
+                selectedSpecialtyId.value!,
+            ),
     );
 });
 
@@ -669,7 +698,8 @@ const hasDraftData = computed(
         (showDoctorStep.value && selectedDoctorId.value !== null) ||
         selectedDate.value !== '' ||
         selectedSlot.value !== null ||
-        consultationReason.value.trim() !== '',
+        consultationReason.value.trim() !== '' ||
+        attachedDocuments.value.length > 0,
 );
 
 const activeConsultationReasons = computed<string[]>(() => {
@@ -714,6 +744,7 @@ const summaryPayload = computed<AppointmentSummaryPayload>(() => ({
     appointmentDate: selectedDate.value,
     slot: selectedSlot.value,
     consultationReason: consultationReason.value.trim(),
+    documents: attachedDocuments.value,
 }));
 
 async function fetchDoctorAvailability(month?: string): Promise<void> {
@@ -1024,6 +1055,33 @@ function validateBeforeSummary(): boolean {
             'Indica el motivo de consulta (mínimo 3 caracteres).';
     }
 
+    if (attachedDocuments.value.length > 3) {
+        errors.documents = 'Puedes adjuntar un máximo de 3 informes PDF.';
+    }
+
+    attachedDocuments.value.forEach((doc, index) => {
+        if (!doc.file) {
+            errors[`documents.${index}.file`] =
+                'Adjunta un archivo PDF válido.';
+        } else if (doc.file.size > 5 * 1024 * 1024) {
+            errors[`documents.${index}.file`] =
+                'El archivo PDF no debe superar los 5 MB.';
+        }
+
+        if (doc.description.trim().length < 3) {
+            errors[`documents.${index}.description`] =
+                'Ingresa una descripción (mínimo 3 caracteres).';
+        }
+
+        if (!doc.documentDate) {
+            errors[`documents.${index}.document_date`] =
+                'Selecciona la fecha del informe.';
+        } else if (doc.documentDate > props.today) {
+            errors[`documents.${index}.document_date`] =
+                'La fecha del informe no puede ser futura.';
+        }
+    });
+
     validationErrors.value = errors;
 
     if (Object.keys(errors).length > 0) {
@@ -1040,9 +1098,12 @@ function validateBeforeSummary(): boolean {
             appointment_date: 'step-horario',
             appointment_time: 'step-horario',
             consultation_reason: 'step-motivo',
+            documents: 'step-documentos',
         };
         const firstKey = Object.keys(errors)[0];
-        const targetId = sectionByKey[firstKey];
+        const targetId = firstKey.startsWith('documents.')
+            ? 'step-documentos'
+            : sectionByKey[firstKey];
 
         if (targetId) {
             document
@@ -1086,6 +1147,7 @@ function resetWizard(): void {
     availability.value = null;
     activeMonth.value = props.today.slice(0, 7);
     consultationReason.value = '';
+    attachedDocuments.value = [];
     validationErrors.value = {};
 
     if (isSingleOptionFlow.value && selectedDoctorId.value !== null) {
@@ -1164,6 +1226,12 @@ function confirmAppointment(): void {
 
     isSubmitting.value = true;
 
+    const documentsPayload = attachedDocuments.value.map((doc) => ({
+        description: doc.description.trim(),
+        document_date: doc.documentDate,
+        file: doc.file,
+    }));
+
     router.post(
         newAppointmentStoreRoute.url(),
         {
@@ -1176,8 +1244,12 @@ function confirmAppointment(): void {
             appointment_date: selectedDate.value,
             appointment_time: selectedSlot.value.value,
             consultation_reason: consultationReason.value.trim(),
+            ...(documentsPayload.length > 0
+                ? { documents: documentsPayload }
+                : {}),
         },
         {
+            forceFormData: documentsPayload.length > 0,
             preserveScroll: false,
             onSuccess: () => {
                 summaryOpen.value = false;
@@ -2654,6 +2726,17 @@ function confirmAppointment(): void {
                     </div>
                 </div>
             </section>
+
+            <!-- =============================================================== -->
+            <!-- SECCIÓN OPCIONAL: INFORMES PDF ADJUNTOS                         -->
+            <!-- =============================================================== -->
+            <AppointmentDocumentsSection
+                v-model="attachedDocuments"
+                :today="today"
+                :validation-errors="validationErrors"
+                :disabled="isSubmitting"
+                @clear-error="delete validationErrors[$event]"
+            />
             </div>
         </div>
 

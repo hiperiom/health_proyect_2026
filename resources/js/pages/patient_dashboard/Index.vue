@@ -11,7 +11,9 @@ import {
     CheckCircle2,
     ChevronDown,
     Copy,
+    FileText,
     FlaskConical,
+    FolderOpen,
     HeartHandshake,
     HeartPulse,
     History,
@@ -59,6 +61,7 @@ import { usePatientDashboardState } from '@/composables/usePatientDashboard';
 import { dashboard } from '@/routes';
 import { index as newAppointmentIndex } from '@/routes/new-appointment';
 import { index as patientDashboardIndex } from '@/routes/patient-dashboard';
+import { index as patientDocumentsIndex } from '@/routes/patient-dashboard/documents';
 import { index as patientHomeCareIndex } from '@/routes/patient-dashboard/home-care';
 import { edit as editProfile } from '@/routes/profile';
 import { edit as editSecurity } from '@/routes/security';
@@ -109,9 +112,11 @@ type ActiveAppointment = {
 const props = withDefaults(
     defineProps<{
         initialView?: 'active' | 'completed';
+        documentsCount?: number;
     }>(),
     {
         initialView: 'active',
+        documentsCount: 0,
     },
 );
 
@@ -1112,6 +1117,21 @@ function showToast(message: string): void {
                                 {{ completedAppointments.length }}
                             </span>
                         </button>
+
+                        <Link
+                            id="patient-documents-link-btn"
+                            :href="patientDocumentsIndex()"
+                            class="btn btn-sm rounded-pill patient-toolbar-btn d-inline-flex align-items-center gap-2 clinic-text-sm"
+                            aria-label="Gestionar mis documentos PDF"
+                        >
+                            <FolderOpen :size="15" aria-hidden="true" />
+                            <span>Mis documentos</span>
+                            <span
+                                class="badge rounded-pill clinic-tabular patient-toolbar-count bg-secondary-subtle text-body-emphasis"
+                            >
+                                {{ props.documentsCount }}
+                            </span>
+                        </Link>
                     </div>
                 </div>
 
@@ -2088,6 +2108,26 @@ function showToast(message: string): void {
                                     aria-hidden="true"
                                 />
                                 <span>Atención domiciliaria</span>
+                            </Link>
+                            <Link
+                                :href="patientDocumentsIndex()"
+                                class="list-group-item list-group-item-action bg-transparent d-flex align-items-center justify-content-between gap-2 py-3 clinic-text-sm"
+                            >
+                                <span
+                                    class="d-inline-flex align-items-center gap-2"
+                                >
+                                    <FileText
+                                        :size="16"
+                                        class="text-primary"
+                                        aria-hidden="true"
+                                    />
+                                    <span>Gestión de archivos (PDF)</span>
+                                </span>
+                                <span
+                                    class="badge rounded-pill bg-secondary-subtle text-body-emphasis clinic-tabular"
+                                >
+                                    {{ props.documentsCount }}
+                                </span>
                             </Link>
                             <Link
                                 :href="editProfile()"

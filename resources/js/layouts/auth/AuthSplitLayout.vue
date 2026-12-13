@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { Link, usePage } from '@inertiajs/vue3';
+import { Link } from '@inertiajs/vue3';
 import { Calendar, HeartPulse, Users } from '@lucide/vue';
 import AppLogoIcon from '@/components/AppLogoIcon.vue';
 import PageTransition from '@/components/PageTransition.vue';
+import { useAppName } from '@/composables/useAppName';
 import { home } from '@/routes';
 
-const page = usePage();
-const name = (page.props.name as string) || 'MedicalApp';
+const { appName: name } = useAppName();
 
 defineProps<{
     title?: string;

@@ -19,23 +19,32 @@ use App\Contracts\HospitalRoomServiceInterface;
 use App\Contracts\Icd11SearchServiceInterface;
 use App\Contracts\MedicalRecordServiceInterface;
 use App\Contracts\MedicalSpecialtyServiceInterface;
+use App\Contracts\NonWorkingDayServiceInterface;
 use App\Contracts\NurseServiceInterface;
 use App\Contracts\NursingCareServiceInterface;
 use App\Contracts\OpenViduServiceInterface;
 use App\Contracts\ParishServiceInterface;
+use App\Contracts\PatientDocumentServiceInterface;
 use App\Contracts\RoleRedirectResolverInterface;
 use App\Contracts\StaffShiftServiceInterface;
+use App\Contracts\SystemParameterServiceInterface;
 use App\Contracts\TelemedicineServiceInterface;
 use App\Models\AppointmentBooking;
 use App\Models\HomeCareConversation;
+use App\Models\NonWorkingDay;
 use App\Models\NursingCareRecord;
+use App\Models\PatientDocument;
 use App\Models\StaffShift;
+use App\Models\SystemParameter;
 use App\Models\TelemedicineSession;
 use App\Models\User;
 use App\Policies\AppointmentBookingPolicy;
 use App\Policies\HomeCareConversationPolicy;
+use App\Policies\NonWorkingDayPolicy;
 use App\Policies\NursingCarePolicy;
+use App\Policies\PatientDocumentPolicy;
 use App\Policies\StaffShiftPolicy;
+use App\Policies\SystemParameterPolicy;
 use App\Policies\TelemedicineSessionPolicy;
 use App\Services\AdminDashboard\AdminDashboardQueryService;
 use App\Services\Ambulatory\AmbulatoryService;
@@ -53,10 +62,13 @@ use App\Services\MedicalRecord\MedicalRecordService;
 use App\Services\MedicalSpecialty\MedicalSpecialtyService;
 use App\Services\Navigation\RoleRedirectResolver;
 use App\Services\NewAppointment\AppointmentBookingRegistrationService;
+use App\Services\NonWorkingDays\NonWorkingDayService;
 use App\Services\Nurse\NurseService;
 use App\Services\NursingCare\NursingCareService;
 use App\Services\Parish\ParishService;
+use App\Services\PatientDocuments\PatientDocumentService;
 use App\Services\StaffShifts\StaffShiftService;
+use App\Services\SystemParameters\SystemParameterService;
 use App\Services\Telemedicine\OpenViduService;
 use App\Services\Telemedicine\TelemedicineService;
 use Carbon\CarbonImmutable;
@@ -76,6 +88,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->singleton(GeoCatalogCacheInterface::class, GeoCatalogCache::class);
         $this->app->singleton(RoleRedirectResolverInterface::class, RoleRedirectResolver::class);
+        $this->app->singleton(SystemParameterServiceInterface::class, SystemParameterService::class);
         $this->app->bind(AdminDashboardQueryServiceInterface::class, AdminDashboardQueryService::class);
         $this->app->bind(AmbulatoryServiceInterface::class, AmbulatoryService::class);
         $this->app->bind(AppointmentBookingRegistrationServiceInterface::class, AppointmentBookingRegistrationService::class);
@@ -90,10 +103,12 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(Icd11SearchServiceInterface::class, Icd11SearchService::class);
         $this->app->bind(MedicalRecordServiceInterface::class, MedicalRecordService::class);
         $this->app->bind(MedicalSpecialtyServiceInterface::class, MedicalSpecialtyService::class);
+        $this->app->bind(NonWorkingDayServiceInterface::class, NonWorkingDayService::class);
         $this->app->bind(NurseServiceInterface::class, NurseService::class);
         $this->app->bind(NursingCareServiceInterface::class, NursingCareService::class);
         $this->app->bind(OpenViduServiceInterface::class, OpenViduService::class);
         $this->app->bind(ParishServiceInterface::class, ParishService::class);
+        $this->app->bind(PatientDocumentServiceInterface::class, PatientDocumentService::class);
         $this->app->bind(StaffShiftServiceInterface::class, StaffShiftService::class);
         $this->app->bind(TelemedicineServiceInterface::class, TelemedicineService::class);
     }
@@ -131,9 +146,18 @@ class AppServiceProvider extends ServiceProvider
             || in_array('medical-records.update', $user->permissionSlugs(), true));
         Gate::policy(AppointmentBooking::class, AppointmentBookingPolicy::class);
         Gate::policy(HomeCareConversation::class, HomeCareConversationPolicy::class);
+        Gate::policy(NonWorkingDay::class, NonWorkingDayPolicy::class);
         Gate::policy(NursingCareRecord::class, NursingCarePolicy::class);
+        Gate::policy(PatientDocument::class, PatientDocumentPolicy::class);
         Gate::policy(StaffShift::class, StaffShiftPolicy::class);
+        Gate::policy(SystemParameter::class, SystemParameterPolicy::class);
         Gate::policy(TelemedicineSession::class, TelemedicineSessionPolicy::class);
+
+        try {
+            $this->app->make(SystemParameterServiceInterface::class)->syncRuntimeAppName();
+        } catch (\Throwable) {
+            // Ignored during early bootstrap before database/tables exist.
+        }
 
         $this->commands([
             MakeCrudCommand::class,

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Printer, Stethoscope } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
+import { useAppName } from '@/composables/useAppName';
 import {
     Dialog,
     DialogClose,
@@ -15,6 +16,8 @@ import type {
     TelemedicinePrescription,
     TelemedicineSessionDto,
 } from '@/types/telemedicine';
+
+const { appName } = useAppName();
 
 defineProps<{
     open: boolean;
@@ -69,7 +72,7 @@ function handlePrint(): void {
                         </div>
                         <div>
                             <p class="text-sm font-bold text-foreground">
-                                MedicalApp · Telemedicina
+                                {{ appName }} · Telemedicina
                             </p>
                             <p class="text-[11px] text-muted-foreground">
                                 {{ session.specialty_name }} · Consulta
@@ -232,7 +235,7 @@ function handlePrint(): void {
                 <div
                     class="flex items-end justify-between border-t border-dashed border-border pt-4 text-[11px] text-muted-foreground"
                 >
-                    <span>Emitido electrónicamente en MedicalApp</span>
+                    <span>Emitido electrónicamente en {{ appName }}</span>
                     <div class="text-right">
                         <div class="mb-1 h-px w-40 bg-border" />
                         <p class="font-semibold text-foreground">

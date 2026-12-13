@@ -15,6 +15,13 @@ export function updateTheme(value: Appearance): void {
         return;
     }
 
+    const activeClinicTheme =
+        document.documentElement.getAttribute('data-clinic-theme') || 'default';
+
+    if (activeClinicTheme !== 'default') {
+        return;
+    }
+
     const isDark =
         value === 'system'
             ? window.matchMedia('(prefers-color-scheme: dark)').matches

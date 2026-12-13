@@ -12,6 +12,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 #[Fillable([
     'appointment_schedule_id',
+    'health_center_id',
+    'ambulatory_id',
     'medical_specialty_id',
     'doctor_id',
     'consulting_room_id',
@@ -50,6 +52,18 @@ class AppointmentSlot extends Model
     public function schedule(): BelongsTo
     {
         return $this->belongsTo(AppointmentSchedule::class, 'appointment_schedule_id');
+    }
+
+    /** @return BelongsTo<HealthCenter, $this> */
+    public function healthCenter(): BelongsTo
+    {
+        return $this->belongsTo(HealthCenter::class);
+    }
+
+    /** @return BelongsTo<Ambulatory, $this> */
+    public function ambulatory(): BelongsTo
+    {
+        return $this->belongsTo(Ambulatory::class);
     }
 
     /** @return BelongsTo<MedicalSpecialty, $this> */

@@ -25,6 +25,32 @@ class EnsureRoleSelection
             return redirect()->route('role.selection');
         }
 
+        if ($user) {
+            $activeRole = $user->activeRole ?? $user->primaryRole();
+
+            if ($activeRole?->slug === 'doctor') {
+                $doctor = $user->doctor()->first();
+
+                if ($doctor !== null && ! $doctor->hasOperationalFacility()) {
+                    if (
+                        $request->routeIs('role.selection')
+                        || $request->routeIs('role.selection.store')
+                        || $request->routeIs('facility.selection')
+                        || $request->routeIs('facility.selection.store')
+                        || $request->routeIs('switch-role')
+                    ) {
+                        return $next($request);
+                    }
+
+                    if ($request->isMethod('GET') || $request->isMethod('HEAD')) {
+                        return redirect()->route('facility.selection');
+                    }
+
+                    abort(403, 'Debes estar asociado a un centro de salud y una sucursal activos para operar como médico.');
+                }
+            }
+        }
+
         return $next($request);
     }
 }

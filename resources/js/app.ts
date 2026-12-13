@@ -5,6 +5,12 @@ import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { createSSRApp, h } from 'vue';
 import type { DefineComponent } from 'vue';
 import { initializeTheme } from '@/composables/useAppearance';
+import {
+    bootstrapAppNameFromInertia,
+    getCurrentAppName,
+    setInitialAppName,
+} from '@/composables/useAppName';
+import { bootstrapClinicalThemeFromInertia } from '@/composables/useClinicalTheme';
 import { bootstrapI18nFromInertia } from '@/composables/useI18n';
 import AppLayout from '@/layouts/AppLayout.vue';
 import AuthSplitLayout from '@/layouts/auth/AuthSplitLayout.vue';
@@ -14,10 +20,12 @@ import DashboardLayout from '@/layouts/DashboardLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { initializeFlashToast } from '@/lib/flashToast';
 
-const appName = import.meta.env.VITE_APP_NAME || 'MedicalApp';
-
 createInertiaApp({
-    title: (title) => (title ? `${title} - ${appName}` : appName),
+    title: (title) => {
+        const appName = getCurrentAppName();
+
+        return title ? `${title} - ${appName}` : appName;
+    },
     layout: (name) => {
         switch (true) {
             case name === 'Welcome':
@@ -53,6 +61,8 @@ createInertiaApp({
             import.meta.glob<DefineComponent>('./pages/**/*.vue'),
         ),
     setup: ({ el, App, props, plugin }) => {
+        setInitialAppName(props.initialPage.props.name);
+
         const app = createSSRApp({
             render: () => h(App, props),
         });
@@ -65,10 +75,12 @@ createInertiaApp({
 
         app.mount(el);
 
-        // Wire the i18n composable to the Inertia page props. Must
-        // run after `app.mount(el)` so `usePage()` resolves against
+        // Wire the i18n and runtime app name composables to Inertia page props.
+        // Must run after `app.mount(el)` so `usePage()` resolves against
         // the mounted Vue app.
+        bootstrapAppNameFromInertia();
         bootstrapI18nFromInertia();
+        bootstrapClinicalThemeFromInertia();
     },
 }).then(() => {
     if (import.meta.env.SSR || typeof window === 'undefined') {

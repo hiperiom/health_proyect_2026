@@ -38,6 +38,7 @@ import {
     QUEUE_SERVICE_MAP,
     QUEUE_SERVICES,
 } from '@/data/digitalQueueMock';
+import { useAppName } from '@/composables/useAppName';
 import { dashboard } from '@/routes';
 import { index as digitalQueueIndexRoute } from '@/routes/digital-queue';
 import type {
@@ -46,6 +47,8 @@ import type {
     QueueServiceKey,
     QueueTicket,
 } from '@/types/digital_queue';
+
+const { appName } = useAppName();
 
 defineOptions({
     layout: () => ({
@@ -579,7 +582,7 @@ onBeforeUnmount(() => {
                         <div
                             class="text-lg font-semibold tracking-tight text-foreground"
                         >
-                            MedicalApp · Turnero Digital
+                            {{ appName }} · Turnero Digital
                         </div>
                         <p class="text-xs text-muted-foreground">
                             {{ clockDate }}

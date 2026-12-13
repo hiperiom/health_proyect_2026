@@ -10,13 +10,11 @@ use App\Enums\ScheduleShiftPreset;
 use App\Enums\SlotStatus;
 use App\Enums\SlotVisibility;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\AppointmentOrganizer\StoreNonWorkingDayRequest;
 use App\Http\Requests\AppointmentOrganizer\StoreScheduleRequest;
 use App\Http\Requests\AppointmentOrganizer\StoreSlotRequest;
 use App\Http\Requests\AppointmentOrganizer\UpdateSlotRequest;
 use App\Models\AppointmentSchedule;
 use App\Models\AppointmentSlot;
-use App\Models\NonWorkingDay;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -41,12 +39,23 @@ class AppointmentOrganizerController extends Controller
         }
 
         $date = (string) $request->query('date', now()->toDateString());
+        $doctorIdRaw = (string) $request->query('doctor_id', '');
+        $personal = $request->boolean('personal');
+        $focusedDoctor = ($personal && $doctorIdRaw !== '' && is_numeric($doctorIdRaw))
+            ? $this->service->getFocusedDoctor((int) $doctorIdRaw)
+            : null;
+
+        if ($focusedDoctor === null) {
+            $personal = false;
+        }
+
         $filters = [
             'view' => $view,
             'date' => $date,
             'medical_specialty_id' => $request->query('medical_specialty_id', ''),
-            'doctor_id' => $request->query('doctor_id', ''),
+            'doctor_id' => $doctorIdRaw,
             'visibility' => $request->query('visibility', ''),
+            'personal' => $personal,
         ];
 
         $calendar = $this->service->getCalendarData($filters);
@@ -54,6 +63,9 @@ class AppointmentOrganizerController extends Controller
         return Inertia::render('appointment_organizer/Index', [
             'calendar' => fn (): array => $calendar,
             'filters' => $filters,
+            'focusedDoctor' => fn (): ?array => $focusedDoctor,
+            'availableHealthCenters' => fn (): array => $this->service->getHealthCenterOptions(),
+            'availableBranches' => fn (): array => $this->service->getBranchOptions(),
             'availableSpecialties' => fn (): array => $this->service->getSpecialtyOptions(),
             'availableDoctors' => fn (): array => $this->service->getDoctorOptions(),
             'availablePeriods' => fn (): array => SchedulePeriod::options(),
@@ -152,35 +164,6 @@ class AppointmentOrganizerController extends Controller
         Inertia::flash('toast', [
             'type' => 'success',
             'message' => __('Bloque horario eliminado exitosamente.'),
-        ]);
-
-        return back(fallback: route('appointment-organizer.index'));
-    }
-
-    public function storeNonWorkingDay(StoreNonWorkingDayRequest $request): RedirectResponse
-    {
-        $result = $this->service->createNonWorkingDay($request->validated());
-        $removedNote = $result['removedSlots'] > 0
-            ? " Se liberaron {$result['removedSlots']} cupo(s) disponible(s) en esa fecha."
-            : '';
-
-        Inertia::flash('toast', [
-            'type' => 'success',
-            'message' => __("Día no laborable registrado exitosamente.{$removedNote}"),
-        ]);
-
-        return back(fallback: route('appointment-organizer.index'));
-    }
-
-    public function destroyNonWorkingDay(NonWorkingDay $nonWorkingDay): RedirectResponse
-    {
-        Gate::authorize('delete', AppointmentSchedule::class);
-
-        $this->service->deleteNonWorkingDay($nonWorkingDay);
-
-        Inertia::flash('toast', [
-            'type' => 'success',
-            'message' => __('Día no laborable eliminado exitosamente.'),
         ]);
 
         return back(fallback: route('appointment-organizer.index'));

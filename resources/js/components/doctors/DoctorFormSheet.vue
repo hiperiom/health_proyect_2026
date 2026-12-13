@@ -2,8 +2,10 @@
 import { useForm } from '@inertiajs/vue3';
 import {
     AlertCircle,
+    Building2,
     CheckCircle2,
     ChevronDown,
+    Hospital,
     Search,
     UserCheck,
     UserPlus,
@@ -43,6 +45,7 @@ import {
 import { store, update } from '@/routes/doctors';
 import type {
     AvatarPresetOption,
+    DoctorHealthCenterOption,
     DoctorModel,
     DoctorParishOption,
     DoctorSpecialtyItem,
@@ -57,18 +60,24 @@ import type {
     UserStatusOption,
 } from '@/types/users';
 
-const props = defineProps<{
-    open: boolean;
-    editingItem: DoctorModel | null;
-    availableStatuses: UserStatusOption[];
-    availableNacionalities: UserNacionalityOption[];
-    availableGenders: UserGenderOption[];
-    availableSpecialties: DoctorSpecialtyItem[];
-    availableStates: StateOption[];
-    availableMunicipalities: MunicipalityOption[];
-    availableParishes: DoctorParishOption[];
-    availableAvatars: AvatarPresetOption[];
-}>();
+const props = withDefaults(
+    defineProps<{
+        open: boolean;
+        editingItem: DoctorModel | null;
+        availableStatuses: UserStatusOption[];
+        availableNacionalities: UserNacionalityOption[];
+        availableGenders: UserGenderOption[];
+        availableSpecialties: DoctorSpecialtyItem[];
+        availableHealthCenters?: DoctorHealthCenterOption[];
+        availableStates: StateOption[];
+        availableMunicipalities: MunicipalityOption[];
+        availableParishes: DoctorParishOption[];
+        availableAvatars: AvatarPresetOption[];
+    }>(),
+    {
+        availableHealthCenters: () => [],
+    },
+);
 
 const emit = defineEmits<{
     'update:open': [value: boolean];
@@ -90,6 +99,7 @@ const isHydrating = ref(false);
 const profileOpen = ref(true);
 const geoOpen = ref(false);
 const clinicalOpen = ref(true);
+const facilitiesOpen = ref(true);
 const specialtySearch = ref('');
 
 const photoCropperKey = ref(0);
@@ -117,6 +127,9 @@ const form = useForm<{
     bio: string;
     is_active: boolean;
     specialty_ids: number[];
+    health_center_ids: number[];
+    ambulatory_ids: number[];
+    branch_specialties: Record<number, number[]>;
     titles: DoctorTitleItem[];
     photo: File | null;
     avatar_preset: string;
@@ -146,6 +159,9 @@ const form = useForm<{
     bio: '',
     is_active: true,
     specialty_ids: [],
+    health_center_ids: [],
+    ambulatory_ids: [],
+    branch_specialties: {},
     titles: [],
     photo: null,
     avatar_preset: '',
@@ -214,10 +230,196 @@ const selectedSpecialties = computed<DoctorSpecialtyItem[]>(() =>
 function toggleSpecialty(id: number): void {
     if (form.specialty_ids.includes(id)) {
         form.specialty_ids = form.specialty_ids.filter((item) => item !== id);
+
+        const nextBranchSpecs: Record<number, number[]> = {};
+        for (const [branchIdKey, specIds] of Object.entries(
+            form.branch_specialties,
+        )) {
+            nextBranchSpecs[Number(branchIdKey)] = specIds.filter(
+                (specId) => specId !== id,
+            );
+        }
+        form.branch_specialties = nextBranchSpecs;
     } else {
         form.specialty_ids = [...form.specialty_ids, id];
+
+        const nextBranchSpecs: Record<number, number[]> = {
+            ...form.branch_specialties,
+        };
+        for (const branchId of form.ambulatory_ids) {
+            const current = nextBranchSpecs[branchId] ?? [];
+            if (!current.includes(id)) {
+                nextBranchSpecs[branchId] = [...current, id];
+            }
+        }
+        form.branch_specialties = nextBranchSpecs;
     }
 }
+
+const activeHealthCenters = computed<DoctorHealthCenterOption[]>(() =>
+    props.availableHealthCenters.filter((center) => center.branches.length > 0),
+);
+
+const branchLookup = computed<
+    Map<number, { id: number; name: string; health_center_id: number }>
+>(() => {
+    const map = new Map<
+        number,
+        { id: number; name: string; health_center_id: number }
+    >();
+
+    for (const center of props.availableHealthCenters) {
+        for (const branch of center.branches) {
+            map.set(branch.id, branch);
+        }
+    }
+
+    return map;
+});
+
+function isHealthCenterSelected(centerId: number): boolean {
+    return form.health_center_ids.includes(centerId);
+}
+
+function selectedBranchesForCenter(center: DoctorHealthCenterOption): number[] {
+    return center.branches
+        .map((branch) => branch.id)
+        .filter((branchId) => form.ambulatory_ids.includes(branchId));
+}
+
+function toggleHealthCenter(center: DoctorHealthCenterOption): void {
+    form.clearErrors('health_center_ids');
+    form.clearErrors('ambulatory_ids');
+    form.clearErrors('branch_specialties');
+
+    if (isHealthCenterSelected(center.id)) {
+        form.health_center_ids = form.health_center_ids.filter(
+            (id) => id !== center.id,
+        );
+
+        const removedBranchIds = new Set(center.branches.map((b) => b.id));
+        form.ambulatory_ids = form.ambulatory_ids.filter(
+            (id) => !removedBranchIds.has(id),
+        );
+
+        const nextBranchSpecs: Record<number, number[]> = {
+            ...form.branch_specialties,
+        };
+        for (const branchId of removedBranchIds) {
+            delete nextBranchSpecs[branchId];
+        }
+        form.branch_specialties = nextBranchSpecs;
+
+        return;
+    }
+
+    if (center.branches.length === 0) {
+        return;
+    }
+
+    form.health_center_ids = [...form.health_center_ids, center.id];
+
+    if (center.branches.length === 1) {
+        const onlyBranchId = center.branches[0].id;
+        if (!form.ambulatory_ids.includes(onlyBranchId)) {
+            form.ambulatory_ids = [...form.ambulatory_ids, onlyBranchId];
+        }
+        form.branch_specialties = {
+            ...form.branch_specialties,
+            [onlyBranchId]: [...form.specialty_ids],
+        };
+    }
+}
+
+function toggleBranch(centerId: number, branchId: number): void {
+    form.clearErrors('ambulatory_ids');
+    form.clearErrors('branch_specialties');
+
+    if (form.ambulatory_ids.includes(branchId)) {
+        form.ambulatory_ids = form.ambulatory_ids.filter(
+            (id) => id !== branchId,
+        );
+        const nextBranchSpecs: Record<number, number[]> = {
+            ...form.branch_specialties,
+        };
+        delete nextBranchSpecs[branchId];
+        form.branch_specialties = nextBranchSpecs;
+
+        return;
+    }
+
+    if (!form.health_center_ids.includes(centerId)) {
+        form.health_center_ids = [...form.health_center_ids, centerId];
+    }
+
+    form.ambulatory_ids = [...form.ambulatory_ids, branchId];
+    form.branch_specialties = {
+        ...form.branch_specialties,
+        [branchId]: [...form.specialty_ids],
+    };
+}
+
+function getBranchSpecialties(branchId: number): number[] {
+    const raw = form.branch_specialties[branchId];
+    if (!Array.isArray(raw)) {
+        return [];
+    }
+
+    return raw.filter((specId) => form.specialty_ids.includes(specId));
+}
+
+function toggleBranchSpecialty(branchId: number, specialtyId: number): void {
+    form.clearErrors('branch_specialties');
+    const current = getBranchSpecialties(branchId);
+
+    const next = current.includes(specialtyId)
+        ? current.filter((id) => id !== specialtyId)
+        : [...current, specialtyId];
+
+    form.branch_specialties = {
+        ...form.branch_specialties,
+        [branchId]: next,
+    };
+}
+
+function assignAllSpecialtiesToBranch(branchId: number): void {
+    form.clearErrors('branch_specialties');
+    form.branch_specialties = {
+        ...form.branch_specialties,
+        [branchId]: [...form.specialty_ids],
+    };
+}
+
+const centersMissingBranch = computed<DoctorHealthCenterOption[]>(() =>
+    props.availableHealthCenters.filter(
+        (center) =>
+            form.health_center_ids.includes(center.id) &&
+            selectedBranchesForCenter(center).length === 0,
+    ),
+);
+
+const branchesMissingSpecialty = computed<
+    Array<{ id: number; name: string }>
+>(() => {
+    if (form.specialty_ids.length === 0) {
+        return [];
+    }
+
+    return form.ambulatory_ids
+        .filter((branchId) => getBranchSpecialties(branchId).length === 0)
+        .map((branchId) => ({
+            id: branchId,
+            name: branchLookup.value.get(branchId)?.name ?? `Sucursal #${branchId}`,
+        }));
+});
+
+const hasFacilityValidationIssue = computed<boolean>(
+    () =>
+        form.health_center_ids.length === 0 ||
+        form.ambulatory_ids.length === 0 ||
+        centersMissingBranch.value.length > 0 ||
+        branchesMissingSpecialty.value.length > 0,
+);
 
 // Live availability checks (email, DNI, license)
 const emailChecking = ref(false);
@@ -401,6 +603,7 @@ async function hydrateFromItem(item: DoctorModel | null): Promise<void> {
     specialtySearch.value = '';
     profileOpen.value = true;
     clinicalOpen.value = true;
+    facilitiesOpen.value = true;
     geoOpen.value = Boolean(item?.stateId || item?.address);
 
     form.existing_user_id = '';
@@ -425,6 +628,56 @@ async function hydrateFromItem(item: DoctorModel | null): Promise<void> {
     form.bio = item?.bio ?? '';
     form.is_active = item?.isActive ?? true;
     form.specialty_ids = item?.specialtyIds ? [...item.specialtyIds] : [];
+
+    if (item) {
+        const centerIds = item.healthCenterIds
+            ? [...item.healthCenterIds]
+            : Array.from(
+                  new Set(
+                      item.practiceLocations
+                          .map((loc) => loc.healthCenterId)
+                          .filter((id): id is number => id !== null),
+                  ),
+              );
+        const branchIds = item.ambulatoryIds
+            ? [...item.ambulatoryIds]
+            : item.practiceLocations.map((loc) => loc.id);
+        const hydratedBranchSpecs: Record<number, number[]> = {};
+
+        for (const branchId of branchIds) {
+            const rawSpecs =
+                item.branchSpecialties?.[branchId] ??
+                item.practiceLocations.find((loc) => loc.id === branchId)
+                    ?.specialtyIds ??
+                form.specialty_ids;
+            hydratedBranchSpecs[branchId] = rawSpecs.filter((id) =>
+                form.specialty_ids.includes(id),
+            );
+        }
+
+        form.health_center_ids = centerIds;
+        form.ambulatory_ids = branchIds;
+        form.branch_specialties = hydratedBranchSpecs;
+    } else if (activeHealthCenters.value.length === 1) {
+        const onlyCenter = activeHealthCenters.value[0];
+        form.health_center_ids = [onlyCenter.id];
+
+        if (onlyCenter.branches.length === 1) {
+            const onlyBranch = onlyCenter.branches[0];
+            form.ambulatory_ids = [onlyBranch.id];
+            form.branch_specialties = {
+                [onlyBranch.id]: [...form.specialty_ids],
+            };
+        } else {
+            form.ambulatory_ids = [];
+            form.branch_specialties = {};
+        }
+    } else {
+        form.health_center_ids = [];
+        form.ambulatory_ids = [];
+        form.branch_specialties = {};
+    }
+
     form.titles = item?.titles
         ? item.titles.map((t) => ({ ...t }))
         : [];
@@ -721,6 +974,16 @@ function submitForm(): void {
             remove_signature: data.remove_signature ? '1' : '0',
             remove_stamp: data.remove_stamp ? '1' : '0',
             specialty_ids: JSON.stringify(data.specialty_ids),
+            health_center_ids: JSON.stringify(data.health_center_ids),
+            ambulatory_ids: JSON.stringify(data.ambulatory_ids),
+            branch_specialties: JSON.stringify(
+                Object.fromEntries(
+                    data.ambulatory_ids.map((branchId) => [
+                        branchId,
+                        getBranchSpecialties(branchId),
+                    ]),
+                ),
+            ),
             titles: JSON.stringify(data.titles),
             _method: 'patch',
         })).post(update(props.editingItem.id).url, {
@@ -738,6 +1001,16 @@ function submitForm(): void {
             registrationMode.value === 'existing' ? data.existing_user_id : '',
         is_active: data.is_active ? '1' : '0',
         specialty_ids: JSON.stringify(data.specialty_ids),
+        health_center_ids: JSON.stringify(data.health_center_ids),
+        ambulatory_ids: JSON.stringify(data.ambulatory_ids),
+        branch_specialties: JSON.stringify(
+            Object.fromEntries(
+                data.ambulatory_ids.map((branchId) => [
+                    branchId,
+                    getBranchSpecialties(branchId),
+                ]),
+            ),
+        ),
         titles: JSON.stringify(data.titles),
     })).post(store().url, {
         forceFormData: true,
@@ -1557,6 +1830,366 @@ const todayIso = new Date().toISOString().slice(0, 10);
                     </CollapsibleContent>
                 </Collapsible>
 
+                <!-- Collapsible: Centros de salud, sucursales y especialidades por sede -->
+                <Collapsible
+                    v-model:open="facilitiesOpen"
+                    class="rounded-md border border-border"
+                >
+                    <CollapsibleTrigger
+                        class="flex w-full items-center justify-between px-4 py-3 text-sm font-semibold hover:bg-muted/50"
+                    >
+                        <span>
+                            Centros de salud, sucursales y especialidades por
+                            sede
+                            <span class="text-destructive">*</span>
+                        </span>
+                        <ChevronDown
+                            class="size-4 transition-transform duration-200"
+                            :class="facilitiesOpen ? 'rotate-180' : ''"
+                        />
+                    </CollapsibleTrigger>
+                    <CollapsibleContent
+                        class="border-t border-border px-4 py-4 d-flex flex-column gap-3"
+                    >
+                        <p class="clinic-text-sm text-body-secondary mb-0">
+                            Un médico debe estar asociado al menos a un centro de
+                            salud y una sucursal activos para acceder al sistema
+                            y habilitar agendas.
+                        </p>
+
+                        <div
+                            v-if="availableHealthCenters.length === 0"
+                            class="alert alert-warning mb-0 clinic-text-sm"
+                            role="status"
+                        >
+                            No hay centros de salud activos registrados. Crea
+                            primero un centro de salud y su sucursal.
+                        </div>
+
+                        <div
+                            v-else
+                            class="d-flex flex-column gap-3"
+                        >
+                            <div
+                                v-for="center in availableHealthCenters"
+                                :key="center.id"
+                                class="card doctor-facility-card"
+                                :class="{
+                                    'doctor-facility-card-selected':
+                                        isHealthCenterSelected(center.id),
+                                    'clinic-border-dashed border-danger':
+                                        isHealthCenterSelected(center.id) &&
+                                        selectedBranchesForCenter(center)
+                                            .length === 0,
+                                }"
+                            >
+                                <div class="card-body p-3 d-flex flex-column gap-3">
+                                    <div
+                                        class="d-flex align-items-start justify-content-between gap-2"
+                                    >
+                                        <div class="form-check mb-0 flex-grow-1">
+                                            <input
+                                                :id="`doctor-center-${center.id}`"
+                                                type="checkbox"
+                                                class="form-check-input"
+                                                :checked="
+                                                    isHealthCenterSelected(
+                                                        center.id,
+                                                    )
+                                                "
+                                                :disabled="
+                                                    center.branches.length === 0
+                                                "
+                                                @change="
+                                                    toggleHealthCenter(center)
+                                                "
+                                            />
+                                            <label
+                                                :for="`doctor-center-${center.id}`"
+                                                class="form-check-label d-flex flex-wrap align-items-center gap-2 fw-semibold clinic-text-sm"
+                                            >
+                                                <Hospital
+                                                    :size="15"
+                                                    class="text-primary flex-shrink-0"
+                                                    aria-hidden="true"
+                                                />
+                                                <span>{{ center.name }}</span>
+                                                <span
+                                                    class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis clinic-text-xs fw-normal"
+                                                >
+                                                    {{ center.centerTypeLabel }}
+                                                </span>
+                                            </label>
+                                        </div>
+
+                                        <span
+                                            v-if="center.branches.length === 0"
+                                            class="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle clinic-text-xs"
+                                        >
+                                            Sin sucursales activas
+                                        </span>
+                                        <span
+                                            v-else
+                                            class="clinic-text-xs text-body-secondary clinic-tabular text-nowrap"
+                                        >
+                                            {{
+                                                selectedBranchesForCenter(
+                                                    center,
+                                                ).length
+                                            }}
+                                            / {{ center.branches.length }}
+                                            sucursal(es)
+                                        </span>
+                                    </div>
+
+                                    <div
+                                        v-if="
+                                            isHealthCenterSelected(center.id) &&
+                                            center.branches.length > 0
+                                        "
+                                        class="ps-4 d-flex flex-column gap-2 border-start border-2 border-primary-subtle"
+                                    >
+                                        <div
+                                            v-for="branch in center.branches"
+                                            :key="branch.id"
+                                            class="rounded-3 border p-3 clinic-glass-subtle"
+                                            :class="{
+                                                'clinic-border-dashed border-danger':
+                                                    form.ambulatory_ids.includes(
+                                                        branch.id,
+                                                    ) &&
+                                                    form.specialty_ids.length >
+                                                        1 &&
+                                                    getBranchSpecialties(
+                                                        branch.id,
+                                                    ).length === 0,
+                                            }"
+                                        >
+                                            <div
+                                                class="d-flex flex-wrap align-items-center justify-content-between gap-2"
+                                            >
+                                                <div class="form-check mb-0">
+                                                    <input
+                                                        :id="`doctor-branch-${branch.id}`"
+                                                        type="checkbox"
+                                                        class="form-check-input"
+                                                        :checked="
+                                                            form.ambulatory_ids.includes(
+                                                                branch.id,
+                                                            )
+                                                        "
+                                                        @change="
+                                                            toggleBranch(
+                                                                center.id,
+                                                                branch.id,
+                                                            )
+                                                        "
+                                                    />
+                                                    <label
+                                                        :for="`doctor-branch-${branch.id}`"
+                                                        class="form-check-label d-inline-flex align-items-center gap-2 fw-medium clinic-text-sm"
+                                                    >
+                                                        <Building2
+                                                            :size="14"
+                                                            class="text-body-secondary"
+                                                            aria-hidden="true"
+                                                        />
+                                                        <span>{{
+                                                            branch.name
+                                                        }}</span>
+                                                    </label>
+                                                </div>
+
+                                                <span
+                                                    v-if="
+                                                        form.ambulatory_ids.includes(
+                                                            branch.id,
+                                                        ) &&
+                                                        form.specialty_ids
+                                                            .length > 0
+                                                    "
+                                                    class="clinic-text-xs text-body-secondary clinic-tabular"
+                                                >
+                                                    {{
+                                                        getBranchSpecialties(
+                                                            branch.id,
+                                                        ).length
+                                                    }}
+                                                    /
+                                                    {{
+                                                        form.specialty_ids
+                                                            .length
+                                                    }}
+                                                    especialidad(es)
+                                                </span>
+                                            </div>
+
+                                            <div
+                                                v-if="
+                                                    form.ambulatory_ids.includes(
+                                                        branch.id,
+                                                    )
+                                                "
+                                                class="mt-2 pt-2 border-top d-flex flex-column gap-2"
+                                            >
+                                                <p
+                                                    v-if="
+                                                        selectedSpecialties.length ===
+                                                        0
+                                                    "
+                                                    class="clinic-text-xs text-body-secondary mb-0"
+                                                >
+                                                    Selecciona al menos una
+                                                    especialidad médica en el
+                                                    bloque superior para
+                                                    vincularla a esta sucursal.
+                                                </p>
+
+                                                <template
+                                                    v-else-if="
+                                                        selectedSpecialties.length ===
+                                                        1
+                                                    "
+                                                >
+                                                    <div
+                                                        class="d-flex align-items-center gap-2 clinic-text-xs text-body-secondary"
+                                                    >
+                                                        <span>
+                                                            Especialidad
+                                                            habilitada en esta
+                                                            sucursal:
+                                                        </span>
+                                                        <span
+                                                            class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle"
+                                                        >
+                                                            {{
+                                                                selectedSpecialties[0]
+                                                                    .name
+                                                            }}
+                                                        </span>
+                                                    </div>
+                                                </template>
+
+                                                <template v-else>
+                                                    <div
+                                                        class="d-flex flex-wrap align-items-center justify-content-between gap-2"
+                                                    >
+                                                        <span
+                                                            class="clinic-text-xs fw-medium text-body-secondary"
+                                                        >
+                                                            Especialidades que
+                                                            atenderá en esta
+                                                            sucursal:
+                                                        </span>
+                                                        <button
+                                                            v-if="
+                                                                getBranchSpecialties(
+                                                                    branch.id,
+                                                                ).length <
+                                                                selectedSpecialties.length
+                                                            "
+                                                            type="button"
+                                                            class="btn btn-link btn-sm p-0 clinic-text-xs text-decoration-none"
+                                                            @click="
+                                                                assignAllSpecialtiesToBranch(
+                                                                    branch.id,
+                                                                )
+                                                            "
+                                                        >
+                                                            Seleccionar todas
+                                                        </button>
+                                                    </div>
+
+                                                    <div
+                                                        class="d-flex flex-wrap gap-2"
+                                                    >
+                                                        <button
+                                                            v-for="spec in selectedSpecialties"
+                                                            :key="`${branch.id}-${spec.id}`"
+                                                            type="button"
+                                                            class="btn btn-sm rounded-pill doctor-branch-spec-chip"
+                                                            :class="
+                                                                getBranchSpecialties(
+                                                                    branch.id,
+                                                                ).includes(
+                                                                    spec.id,
+                                                                )
+                                                                    ? 'btn-primary'
+                                                                    : 'btn-outline-secondary'
+                                                            "
+                                                            :aria-pressed="
+                                                                getBranchSpecialties(
+                                                                    branch.id,
+                                                                ).includes(
+                                                                    spec.id,
+                                                                )
+                                                            "
+                                                            @click="
+                                                                toggleBranchSpecialty(
+                                                                    branch.id,
+                                                                    spec.id,
+                                                                )
+                                                            "
+                                                        >
+                                                            {{ spec.name }}
+                                                        </button>
+                                                    </div>
+
+                                                    <div
+                                                        v-if="
+                                                            getBranchSpecialties(
+                                                                branch.id,
+                                                            ).length === 0
+                                                        "
+                                                        class="d-flex flex-wrap align-items-center gap-2 clinic-text-xs text-danger-emphasis"
+                                                        role="alert"
+                                                    >
+                                                        <span>
+                                                            Debes asignar al
+                                                            menos una
+                                                            especialidad en esta
+                                                            sucursal.
+                                                        </span>
+                                                        <button
+                                                            type="button"
+                                                            class="btn btn-sm btn-outline-danger rounded-pill py-0 px-2 clinic-text-xs"
+                                                            @click="
+                                                                assignAllSpecialtiesToBranch(
+                                                                    branch.id,
+                                                                )
+                                                            "
+                                                        >
+                                                            Restaurar todas
+                                                        </button>
+                                                    </div>
+                                                </template>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div
+                            v-if="
+                                centersMissingBranch.length > 0 ||
+                                form.errors.health_center_ids ||
+                                form.errors.ambulatory_ids ||
+                                form.errors.branch_specialties
+                            "
+                            class="alert bg-danger-subtle text-danger-emphasis border border-danger-subtle mb-0 clinic-text-sm"
+                            role="alert"
+                        >
+                            {{
+                                form.errors.health_center_ids ||
+                                form.errors.ambulatory_ids ||
+                                form.errors.branch_specialties ||
+                                `Selecciona al menos una sucursal para ${centersMissingBranch[0]?.name}.`
+                            }}
+                        </div>
+                    </CollapsibleContent>
+                </Collapsible>
+
                 <SheetFooter id="tour-sheet-footer" class="crud-sheet-footer">
                     <SheetClose as-child>
                         <Button type="button" variant="outline">
@@ -1571,6 +2204,7 @@ const todayIso = new Date().toISOString().slice(0, 10);
                             dniExists ||
                             dniInvalid ||
                             licenseExists ||
+                            hasFacilityValidationIssue ||
                             (!editingItem &&
                                 registrationMode === 'existing' &&
                                 !linkedUser)
@@ -1587,3 +2221,40 @@ const todayIso = new Date().toISOString().slice(0, 10);
         </SheetContent>
     </Sheet>
 </template>
+
+<style scoped>
+.doctor-facility-card {
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius-lg);
+    transition:
+        border-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+        background-color 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.doctor-facility-card-selected {
+    border-color: rgba(var(--bs-primary-rgb), 0.45);
+}
+
+.doctor-branch-spec-chip {
+    transition:
+        background-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+        border-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+        transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.doctor-branch-spec-chip:active:not(:disabled) {
+    transform: scale(0.98);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .doctor-facility-card,
+    .doctor-branch-spec-chip {
+        transition: none;
+    }
+
+    .doctor-branch-spec-chip:active:not(:disabled) {
+        transform: none;
+    }
+}
+</style>

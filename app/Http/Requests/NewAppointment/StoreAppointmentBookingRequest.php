@@ -40,6 +40,10 @@ class StoreAppointmentBookingRequest extends FormRequest
             'exams.*.title' => ['nullable', 'string', 'max:160'],
             'exams.*.observations' => ['nullable', 'string', 'max:1000'],
             'exams.*.file' => ['nullable', 'file', 'mimes:pdf', 'max:10240'],
+            'documents' => ['nullable', 'array', 'max:3'],
+            'documents.*.description' => ['required', 'string', 'min:3', 'max:255'],
+            'documents.*.document_date' => ['required', 'date', 'before_or_equal:today'],
+            'documents.*.file' => ['required', 'file', 'mimes:pdf', 'mimetypes:application/pdf', 'max:5120'],
         ];
     }
 
@@ -65,6 +69,18 @@ class StoreAppointmentBookingRequest extends FormRequest
             'exams.*.exam_date.before_or_equal' => 'La fecha del examen no puede ser futura.',
             'exams.*.file.mimes' => 'Solo se permiten archivos PDF en los exámenes.',
             'exams.*.file.max' => 'Cada archivo PDF no debe superar los 10 MB.',
+            'documents.max' => 'Puedes adjuntar un máximo de 3 informes PDF por cita.',
+            'documents.*.description.required' => 'Ingresa una descripción para cada informe PDF adjunto.',
+            'documents.*.description.min' => 'La descripción del informe debe tener al menos 3 caracteres.',
+            'documents.*.description.max' => 'La descripción del informe no puede superar los 255 caracteres.',
+            'documents.*.document_date.required' => 'Selecciona la fecha de cada informe PDF adjunto.',
+            'documents.*.document_date.date' => 'La fecha de uno de los informes PDF no es válida.',
+            'documents.*.document_date.before_or_equal' => 'La fecha del informe PDF no puede ser futura.',
+            'documents.*.file.required' => 'Adjunta el archivo PDF correspondiente al informe.',
+            'documents.*.file.file' => 'Uno de los archivos adjuntos no es válido.',
+            'documents.*.file.mimes' => 'Solo se permiten documentos en formato PDF.',
+            'documents.*.file.mimetypes' => 'Cada archivo adjunto debe ser un documento PDF válido.',
+            'documents.*.file.max' => 'Cada informe PDF no debe superar los 5 MB.',
         ];
     }
 }

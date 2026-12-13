@@ -6,6 +6,7 @@ import {
     CheckCircle2,
     ChevronDown,
     FlaskConical,
+    FolderOpen,
     HeartPulse,
     Home,
     Moon,
@@ -42,6 +43,7 @@ import {
     useFormProgressState,
 } from '@/composables/useFormProgress';
 import { usePatientDashboardState } from '@/composables/usePatientDashboard';
+import { index as patientDocumentsIndex } from '@/routes/patient-dashboard/documents';
 import { index as patientHomeCareIndex } from '@/routes/patient-dashboard/home-care';
 import { edit as editProfile } from '@/routes/profile';
 import { edit as editSecurity } from '@/routes/security';
@@ -453,6 +455,15 @@ function toggleAppearance(): void {
                                 >
                                     <Home :size="16" aria-hidden="true" />
                                     <span>Atención domiciliaria</span>
+                                </Link>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem :as-child="true">
+                                <Link
+                                    :href="patientDocumentsIndex()"
+                                    class="d-flex align-items-center gap-2 w-100"
+                                >
+                                    <FolderOpen :size="16" aria-hidden="true" />
+                                    <span>Mis documentos</span>
                                 </Link>
                             </DropdownMenuItem>
                             <DropdownMenuItem :as-child="true">

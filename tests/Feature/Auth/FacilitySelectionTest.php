@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Ambulatory;
+use App\Models\Doctor;
 use App\Models\HealthCenter;
 use App\Models\Module;
 use App\Models\Role;
@@ -146,4 +147,75 @@ it('skips facility selection for the patient role and redirects straight to pati
     $this->actingAs($user->fresh())
         ->get('/facility-selection')
         ->assertRedirect(route('patient-dashboard.index'));
+});
+
+it('restricts doctors to their assigned health centers and branches and blocks operation without an active facility', function (): void {
+    $doctorRole = Role::query()->firstOrCreate(['slug' => 'doctor'], ['name' => 'Doctor']);
+
+    $centerA = HealthCenter::factory()->create(['name' => 'Centro Asignado', 'is_active' => true]);
+    $branchA = Ambulatory::factory()->create(['name' => 'Sucursal Asignada', 'health_center_id' => $centerA->id, 'is_active' => true]);
+
+    $centerB = HealthCenter::factory()->create(['name' => 'Centro Ajeno', 'is_active' => true]);
+    $branchB = Ambulatory::factory()->create(['name' => 'Sucursal Ajena', 'health_center_id' => $centerB->id, 'is_active' => true]);
+
+    $doctorUser = User::factory()->create([
+        'email_verified_at' => now(),
+        'active_role_id' => $doctorRole->id,
+    ]);
+    $doctorUser->roles()->sync([$doctorRole->id]);
+    $doctor = Doctor::factory()->create(['user_id' => $doctorUser->id, 'is_active' => true]);
+
+    // 1. Without assigned center & branch, doctor is blocked from /dashboard and redirected to /facility-selection with warning
+    $this->actingAs($doctorUser)
+        ->get('/dashboard')
+        ->assertRedirect('/facility-selection');
+
+    $this->actingAs($doctorUser)
+        ->get('/facility-selection')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('auth/FacilitySelect')
+            ->has('healthCenters', 0)
+            ->where('missing_doctor_facility_assignment', true)
+        );
+
+    $this->actingAs($doctorUser)
+        ->post('/facility-selection', [
+            'health_center_id' => $centerB->id,
+            'ambulatory_id' => $branchB->id,
+        ])
+        ->assertSessionHasErrors('health_center_id');
+
+    // 2. Once assigned to centerA + branchA, doctor sees only centerA/branchA and cannot pick centerB/branchB
+    $doctor->healthCenters()->sync([$centerA->id]);
+    $doctor->ambulatories()->sync([$branchA->id]);
+
+    $this->actingAs($doctorUser->fresh())
+        ->get('/facility-selection')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('auth/FacilitySelect')
+            ->has('healthCenters', 1)
+            ->where('healthCenters.0.id', $centerA->id)
+            ->where('healthCenters.0.branches.0.id', $branchA->id)
+            ->where('missing_doctor_facility_assignment', false)
+        );
+
+    $this->actingAs($doctorUser->fresh())
+        ->post('/facility-selection', [
+            'health_center_id' => $centerB->id,
+            'ambulatory_id' => $branchB->id,
+        ])
+        ->assertSessionHasErrors('ambulatory_id');
+
+    $this->actingAs($doctorUser->fresh())
+        ->post('/facility-selection', [
+            'health_center_id' => $centerA->id,
+            'ambulatory_id' => $branchA->id,
+        ])
+        ->assertRedirect('/dashboard');
+
+    $this->actingAs($doctorUser->fresh())
+        ->get('/dashboard')
+        ->assertOk();
 });

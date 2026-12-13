@@ -6,6 +6,7 @@ use App\Models\Ambulatory;
 use App\Models\AppointmentSchedule;
 use App\Models\Doctor;
 use App\Models\DoctorTitle;
+use App\Models\HealthCenter;
 use App\Models\MedicalSpecialty;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -44,12 +45,22 @@ class DoctorResource extends JsonResource
             ])->values()->all()
             : [];
 
+        $branchSpecialties = $this->specialtyIdsByBranch();
+
+        $healthCenters = $this->relationLoaded('healthCenters')
+            ? $this->healthCenters->map(fn (HealthCenter $center): array => [
+                'id' => $center->id,
+                'name' => $center->name,
+            ])->values()->all()
+            : [];
+
         $practiceLocations = $this->relationLoaded('ambulatories')
             ? $this->ambulatories->map(fn (Ambulatory $branch): array => [
                 'id' => $branch->id,
                 'name' => $branch->name,
-                'healthCenterId' => $branch->relationLoaded('healthCenter') ? $branch->healthCenter?->id : null,
+                'healthCenterId' => $branch->health_center_id !== null ? (int) $branch->health_center_id : null,
                 'healthCenterName' => $branch->relationLoaded('healthCenter') ? $branch->healthCenter?->name : null,
+                'specialtyIds' => $branchSpecialties[$branch->id] ?? array_map(fn (array $s): int => $s['id'], $specialties),
             ])->values()->all()
             : [];
 
@@ -97,6 +108,10 @@ class DoctorResource extends JsonResource
             'address' => $profile?->address,
             'specialtyIds' => array_map(fn (array $s): int => $s['id'], $specialties),
             'specialties' => $specialties,
+            'healthCenterIds' => array_map(fn (array $c): int => $c['id'], $healthCenters),
+            'healthCenters' => $healthCenters,
+            'ambulatoryIds' => array_map(fn (array $loc): int => $loc['id'], $practiceLocations),
+            'branchSpecialties' => $branchSpecialties,
             'practiceLocations' => $practiceLocations,
             'attentionDays' => $attentionDays,
             'hasAgenda' => (bool) ($this->is_active && ($this->has_bookable_agenda ?? false)),

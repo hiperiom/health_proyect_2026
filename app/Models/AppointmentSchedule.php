@@ -14,6 +14,8 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[Fillable([
     'name',
+    'health_center_id',
+    'ambulatory_id',
     'medical_specialty_id',
     'doctor_id',
     'consulting_room_id',
@@ -56,6 +58,18 @@ class AppointmentSchedule extends Model
             'work_days' => 'array',
             'is_active' => 'boolean',
         ];
+    }
+
+    /** @return BelongsTo<HealthCenter, $this> */
+    public function healthCenter(): BelongsTo
+    {
+        return $this->belongsTo(HealthCenter::class);
+    }
+
+    /** @return BelongsTo<Ambulatory, $this> */
+    public function ambulatory(): BelongsTo
+    {
+        return $this->belongsTo(Ambulatory::class);
     }
 
     /** @return BelongsTo<MedicalSpecialty, $this> */

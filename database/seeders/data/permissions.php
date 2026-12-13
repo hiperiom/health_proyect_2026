@@ -83,10 +83,10 @@ return [
     ['name' => 'Delete', 'slug' => 'assistance-staff.delete', 'module' => 'assistance-staff', 'description' => 'Delete Personal Asistencial records'],
 
     // Organizador de Citas
-    ['name' => 'View',   'slug' => 'appointment-organizer.read',   'module' => 'appointment-organizer', 'description' => 'View schedules, slots, and non-working days'],
-    ['name' => 'Create', 'slug' => 'appointment-organizer.create', 'module' => 'appointment-organizer', 'description' => 'Create schedules, slots, and non-working days'],
+    ['name' => 'View',   'slug' => 'appointment-organizer.read',   'module' => 'appointment-organizer', 'description' => 'View schedules, slots, and consult non-working days'],
+    ['name' => 'Create', 'slug' => 'appointment-organizer.create', 'module' => 'appointment-organizer', 'description' => 'Create schedules and slots'],
     ['name' => 'Update', 'slug' => 'appointment-organizer.update', 'module' => 'appointment-organizer', 'description' => 'Move, resize, and update schedules and slots'],
-    ['name' => 'Delete', 'slug' => 'appointment-organizer.delete', 'module' => 'appointment-organizer', 'description' => 'Delete schedules, slots, and non-working days'],
+    ['name' => 'Delete', 'slug' => 'appointment-organizer.delete', 'module' => 'appointment-organizer', 'description' => 'Delete schedules and slots'],
 
     // Consultorios
     ['name' => 'View',   'slug' => 'consulting-rooms.read',   'module' => 'consulting-rooms', 'description' => 'View the Consultorios list and details'],
@@ -201,4 +201,14 @@ return [
 
     // Dashboard Administrador
     ['name' => 'View',   'slug' => 'admin-dashboard.read', 'module' => 'admin-dashboard', 'description' => 'View the operational Dashboard Administrador tailored for non-superuser administrators'],
+
+    // Parámetros del Sistema
+    ['name' => 'View',   'slug' => 'system-parameters.read',   'module' => 'system-parameters', 'description' => 'View system parameters and general application settings'],
+    ['name' => 'Update', 'slug' => 'system-parameters.update', 'module' => 'system-parameters', 'description' => 'Update system parameters such as the application name'],
+
+    // Calendario de Días No Laborables
+    ['name' => 'View',   'slug' => 'non-working-days.read',   'module' => 'non-working-days', 'description' => 'View the non-working days calendar and details'],
+    ['name' => 'Create', 'slug' => 'non-working-days.create', 'module' => 'non-working-days', 'description' => 'Register new non-working days, holidays, and administrative blocks'],
+    ['name' => 'Update', 'slug' => 'non-working-days.update', 'module' => 'non-working-days', 'description' => 'Update existing non-working days'],
+    ['name' => 'Delete', 'slug' => 'non-working-days.delete', 'module' => 'non-working-days', 'description' => 'Delete non-working days'],
 ];

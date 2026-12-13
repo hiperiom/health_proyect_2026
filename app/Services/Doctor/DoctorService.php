@@ -6,6 +6,7 @@ use App\Contracts\DoctorServiceInterface;
 use App\Contracts\GeoCatalogCacheInterface;
 use App\Models\Ambulatory;
 use App\Models\Doctor;
+use App\Models\DoctorBranchSpecialty;
 use App\Models\HealthCenter;
 use App\Models\MedicalSpecialty;
 use App\Models\Role;
@@ -23,6 +24,7 @@ class DoctorService implements DoctorServiceInterface
 {
     public function __construct(
         protected GeoCatalogCacheInterface $geoCache,
+        protected FacilitySpecialtySyncService $facilitySpecialtySync,
     ) {}
 
     /**
@@ -36,6 +38,9 @@ class DoctorService implements DoctorServiceInterface
             'user.usersProfile.municipality:id,name',
             'user.usersProfile.parish:id,name',
             'specialties:id,name,parent_id',
+            'healthCenters:id,name',
+            'ambulatories' => fn ($q) => $q->select(['ambulatories.id', 'ambulatories.name', 'ambulatories.health_center_id'])->with('healthCenter:id,name'),
+            'branchSpecialtyAssignments:id,doctor_id,ambulatory_id,medical_specialty_id',
             'titles',
         ]);
 
@@ -99,6 +104,43 @@ class DoctorService implements DoctorServiceInterface
                 'id' => $specialty->id,
                 'name' => $specialty->name,
                 'parent_id' => $specialty->parent_id,
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return list<array{
+     *     id: int,
+     *     name: string,
+     *     centerTypeLabel: string,
+     *     branches: list<array{id: int, name: string, health_center_id: int}>
+     * }>
+     */
+    public function getHealthCenterOptions(): array
+    {
+        return HealthCenter::query()
+            ->where('is_active', true)
+            ->with([
+                'branches' => fn ($query) => $query
+                    ->where('is_active', true)
+                    ->orderBy('name')
+                    ->select(['id', 'health_center_id', 'name']),
+            ])
+            ->orderBy('name')
+            ->get(['id', 'name', 'center_type'])
+            ->map(fn (HealthCenter $center): array => [
+                'id' => $center->id,
+                'name' => $center->name,
+                'centerTypeLabel' => $center->center_type_label,
+                'branches' => $center->branches
+                    ->map(fn (Ambulatory $branch): array => [
+                        'id' => $branch->id,
+                        'name' => $branch->name,
+                        'health_center_id' => (int) $branch->health_center_id,
+                    ])
+                    ->values()
+                    ->all(),
             ])
             ->values()
             ->all();
@@ -359,12 +401,24 @@ class DoctorService implements DoctorServiceInterface
     {
         $doctor->update(['is_active' => ! $doctor->is_active]);
 
+        $this->facilitySpecialtySync->syncForFacilities(
+            $doctor->ambulatories()->pluck('ambulatories.id')->all(),
+            $doctor->healthCenters()->pluck('health_centers.id')->all(),
+        );
+
         return $doctor->refresh();
     }
 
     public function destroy(Doctor $doctor): bool
     {
-        return (bool) $doctor->delete();
+        $branchIds = $doctor->ambulatories()->pluck('ambulatories.id')->all();
+        $centerIds = $doctor->healthCenters()->pluck('health_centers.id')->all();
+
+        $deleted = (bool) $doctor->delete();
+
+        $this->facilitySpecialtySync->syncForFacilities($branchIds, $centerIds);
+
+        return $deleted;
     }
 
     /**
@@ -540,6 +594,15 @@ class DoctorService implements DoctorServiceInterface
      */
     protected function syncFacilities(Doctor $doctor, User $user, array $data, bool $isCreate): void
     {
+        $previousBranchIds = $doctor->ambulatories()
+            ->pluck('ambulatories.id')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+        $previousCenterIds = $doctor->healthCenters()
+            ->pluck('health_centers.id')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+
         $branchIds = [];
         if (array_key_exists('ambulatory_ids', $data) && is_array($data['ambulatory_ids'])) {
             $branchIds = $this->normalizeIds($data['ambulatory_ids']);
@@ -556,10 +619,7 @@ class DoctorService implements DoctorServiceInterface
                 $doctor->ambulatories()->syncWithoutDetaching($branchIds);
             }
         } else {
-            $branchIds = $doctor->ambulatories()
-                ->pluck('ambulatories.id')
-                ->map(fn ($id): int => (int) $id)
-                ->all();
+            $branchIds = $previousBranchIds;
         }
 
         $centerIds = [];
@@ -578,38 +638,75 @@ class DoctorService implements DoctorServiceInterface
                 $doctor->healthCenters()->syncWithoutDetaching($centerIds);
             }
         } else {
-            $centerIds = $doctor->healthCenters()
-                ->pluck('health_centers.id')
-                ->map(fn ($id): int => (int) $id)
-                ->all();
+            $centerIds = $previousCenterIds;
+        }
+
+        $masterSpecialtyIds = $this->normalizeIds(
+            array_key_exists('specialty_ids', $data) && is_array($data['specialty_ids'])
+                ? $data['specialty_ids']
+                : $doctor->specialties()->pluck('medical_specialties.id')->all(),
+        );
+        $masterLookup = array_fill_keys($masterSpecialtyIds, true);
+        $rawBranchSpecialties = is_array($data['branch_specialties'] ?? null)
+            ? $data['branch_specialties']
+            : [];
+
+        DoctorBranchSpecialty::query()->where('doctor_id', $doctor->id)->delete();
+
+        $now = now();
+        $rows = [];
+        foreach ($branchIds as $branchId) {
+            $rawSpecs = $rawBranchSpecialties[$branchId] ?? $rawBranchSpecialties[(string) $branchId] ?? null;
+
+            $assignedSpecs = is_array($rawSpecs)
+                ? array_values(array_filter(
+                    $this->normalizeIds($rawSpecs),
+                    static fn (int $specId): bool => isset($masterLookup[$specId]),
+                ))
+                : [];
+
+            if ($assignedSpecs === []) {
+                $assignedSpecs = $masterSpecialtyIds;
+            }
+
+            foreach ($assignedSpecs as $specId) {
+                $rows[] = [
+                    'doctor_id' => $doctor->id,
+                    'ambulatory_id' => $branchId,
+                    'medical_specialty_id' => $specId,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+            }
+        }
+
+        if ($rows !== []) {
+            DoctorBranchSpecialty::query()->insert($rows);
         }
 
         $userUpdates = [];
-        if ($user->active_health_center_id === null) {
-            $resolvedCenterId = $centerIds[0] ?? HealthCenter::query()
-                ->where('is_active', true)
-                ->orderBy('id')
-                ->value('id');
-
-            if ($resolvedCenterId !== null) {
-                $userUpdates['active_health_center_id'] = (int) $resolvedCenterId;
-            }
+        if (
+            $centerIds !== []
+            && ($user->active_health_center_id === null || ! in_array((int) $user->active_health_center_id, $centerIds, true))
+        ) {
+            $userUpdates['active_health_center_id'] = $centerIds[0];
         }
 
-        if ($user->active_ambulatory_id === null) {
-            $resolvedBranchId = $branchIds[0] ?? Ambulatory::query()
-                ->where('is_active', true)
-                ->orderBy('id')
-                ->value('id');
-
-            if ($resolvedBranchId !== null) {
-                $userUpdates['active_ambulatory_id'] = (int) $resolvedBranchId;
-            }
+        if (
+            $branchIds !== []
+            && ($user->active_ambulatory_id === null || ! in_array((int) $user->active_ambulatory_id, $branchIds, true))
+        ) {
+            $userUpdates['active_ambulatory_id'] = $branchIds[0];
         }
 
         if ($userUpdates !== []) {
             $user->update($userUpdates);
         }
+
+        $this->facilitySpecialtySync->syncForFacilities(
+            array_values(array_unique(array_merge($previousBranchIds, $branchIds))),
+            array_values(array_unique(array_merge($previousCenterIds, $centerIds))),
+        );
     }
 
     /**

@@ -7,6 +7,7 @@ use App\Enums\SlotStatus;
 use App\Enums\SlotType;
 use App\Enums\SlotVisibility;
 use App\Models\AppointmentSchedule;
+use App\Models\Doctor;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -67,6 +68,42 @@ class StoreSlotRequest extends FormRequest
                     $validator->errors()->add('end_time', 'La hora de fin debe ser posterior a la hora de inicio.');
                 } elseif (($end - $start) < 30) {
                     $validator->errors()->add('end_time', 'La duración mínima de un bloque es de 30 minutos (máximo 2 pacientes por hora).');
+                }
+            }
+
+            $doctorId = is_numeric($this->input('doctor_id')) ? (int) $this->input('doctor_id') : null;
+            $scheduleId = is_numeric($this->input('appointment_schedule_id')) ? (int) $this->input('appointment_schedule_id') : null;
+            $specialtyId = is_numeric($this->input('medical_specialty_id')) ? (int) $this->input('medical_specialty_id') : null;
+
+            if ($doctorId !== null && ! $validator->errors()->has('doctor_id')) {
+                $doctor = Doctor::query()->whereKey($doctorId)->where('is_active', true)->first();
+
+                if ($doctor !== null && ! $doctor->hasOperationalFacility()) {
+                    $validator->errors()->add('doctor_id', 'El doctor seleccionado debe estar asociado a un centro de salud y una sucursal activos.');
+
+                    return;
+                }
+
+                if ($doctor !== null && $scheduleId !== null) {
+                    $schedule = AppointmentSchedule::query()->find($scheduleId);
+
+                    if (
+                        $schedule !== null
+                        && $schedule->health_center_id !== null
+                        && $schedule->ambulatory_id !== null
+                        && ! $doctor->isAssignedToFacility((int) $schedule->health_center_id, (int) $schedule->ambulatory_id)
+                    ) {
+                        $validator->errors()->add('doctor_id', 'El doctor no está asignado al centro de salud y sucursal de esta agenda.');
+                    }
+
+                    if (
+                        $schedule !== null
+                        && $schedule->ambulatory_id !== null
+                        && $specialtyId !== null
+                        && ! $doctor->offersSpecialtyAtBranch((int) $schedule->ambulatory_id, $specialtyId)
+                    ) {
+                        $validator->errors()->add('doctor_id', 'El doctor no ofrece esta especialidad en la sucursal de la agenda.');
+                    }
                 }
             }
         });

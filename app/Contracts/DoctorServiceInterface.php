@@ -20,6 +20,16 @@ interface DoctorServiceInterface
     public function getSpecialtyOptions(): array;
 
     /**
+     * @return list<array{
+     *     id: int,
+     *     name: string,
+     *     centerTypeLabel: string,
+     *     branches: list<array{id: int, name: string, health_center_id: int}>
+     * }>
+     */
+    public function getHealthCenterOptions(): array;
+
+    /**
      * Look up an existing user by exact email so they can be linked as a doctor.
      *
      * @return array{

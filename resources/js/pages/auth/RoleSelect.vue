@@ -14,8 +14,11 @@ import {
 import type { Component } from 'vue';
 import { ref } from 'vue';
 import { Spinner } from '@/components/ui/spinner';
+import { useAppName } from '@/composables/useAppName';
 import { logout } from '@/routes';
 import { store as roleSelectionStore } from '@/routes/role/selection';
+
+const { appName } = useAppName();
 
 defineOptions({
     layout: {
@@ -216,7 +219,7 @@ function handleBackToLogin(): void {
                     </svg>
                 </span>
                 <span class="text-lg font-bold tracking-tight text-[#1e293b]">
-                    MedicalApp
+                    {{ appName }}
                 </span>
             </div>
 

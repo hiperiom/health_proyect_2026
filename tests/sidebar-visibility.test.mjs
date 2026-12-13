@@ -234,6 +234,7 @@ async function renderAppSidebar({ isSuperuser, accessibleModules, url }) {
                     accessibleModules,
                     moduleDisplayNames: {
                         'appointment-organizer': 'Organizador de Citas',
+                        'non-working-days': 'Calendario de Días No Laborables',
                         'preconsultation-triage': 'Triaje Preconsulta',
                         'interactive-anatomy': 'Anatomía Interactiva',
                         'patient-evolution': 'Evolución del Paciente',
@@ -320,4 +321,27 @@ test('AppSidebar places patient-tracking, general-search, and medical-consultati
     assert.doesNotMatch(nonSuperHtml, /href="\/patient-tracking"/);
     assert.doesNotMatch(nonSuperHtml, /href="\/general-search"/);
     assert.doesNotMatch(nonSuperHtml, /href="\/medical-consultation"/);
+});
+
+test('AppSidebar places non-working-days under Configuración y Seguridad only when accessible', async () => {
+    const withAccessHtml = await renderAppSidebar({
+        isSuperuser: false,
+        accessibleModules: ['non-working-days', 'system-parameters'],
+        url: '/non-working-days',
+    });
+
+    const configPos = withAccessHtml.indexOf('Configuración y Seguridad');
+    assert.ok(configPos >= 0);
+
+    const configSegment = withAccessHtml.slice(configPos);
+    assert.match(configSegment, /href="\/non-working-days"/);
+    assert.match(configSegment, /Calendario de Días No Laborables/);
+
+    const withoutAccessHtml = await renderAppSidebar({
+        isSuperuser: false,
+        accessibleModules: ['appointment-organizer'],
+        url: '/appointment-organizer',
+    });
+    assert.doesNotMatch(withoutAccessHtml, /href="\/non-working-days"/);
+    assert.doesNotMatch(withoutAccessHtml, /Configuración y Seguridad/);
 });

@@ -3,15 +3,18 @@
 namespace App\Services\AppointmentOrganizer;
 
 use App\Contracts\AppointmentOrganizerServiceInterface;
+use App\Contracts\NonWorkingDayServiceInterface;
 use App\Enums\AppointmentModality;
 use App\Enums\SchedulePeriod;
 use App\Enums\ScheduleShiftPreset;
 use App\Enums\SlotStatus;
 use App\Enums\SlotType;
+use App\Models\Ambulatory;
 use App\Models\AppointmentSchedule;
 use App\Models\AppointmentSlot;
 use App\Models\ConsultingRoom;
 use App\Models\Doctor;
+use App\Models\HealthCenter;
 use App\Models\MedicalSpecialty;
 use App\Models\NonWorkingDay;
 use Carbon\Carbon;
@@ -23,6 +26,10 @@ use Illuminate\Validation\ValidationException;
 
 class AppointmentOrganizerService implements AppointmentOrganizerServiceInterface
 {
+    public function __construct(
+        protected NonWorkingDayServiceInterface $nonWorkingDays,
+    ) {}
+
     /**
      * @param  array<string, mixed>  $filters
      * @return array{
@@ -107,6 +114,8 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
         } else {
             $slotModels = (clone $slotQuery)
                 ->with([
+                    'healthCenter:id,name',
+                    'ambulatory:id,name',
                     'medicalSpecialty:id,name',
                     'doctor.user:id,name',
                     'schedule:id,name,patients_per_hour',
@@ -149,7 +158,7 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
         }
 
         $schedules = AppointmentSchedule::query()
-            ->with(['medicalSpecialty:id,name', 'doctor.user:id,name'])
+            ->with(['healthCenter:id,name', 'ambulatory:id,name', 'medicalSpecialty:id,name', 'doctor.user:id,name'])
             ->withCount([
                 'slots as attention_slots_count' => fn ($q) => $q->where('slot_type', SlotType::Attention->value),
                 'slots as break_slots_count' => fn ($q) => $q->where('slot_type', SlotType::Break->value),
@@ -192,12 +201,82 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
     }
 
     /**
-     * @return list<array{id: int, name: string, description: string|null, imageUrl: string|null, parent_id: int|null}>
+     * @return list<array{id: int, name: string, centerTypeLabel: string, description: string|null, imageUrl: string|null, branchesCount: int, specialtyIds: list<int>}>
+     */
+    public function getHealthCenterOptions(): array
+    {
+        return HealthCenter::query()
+            ->where('is_active', true)
+            ->withCount(['branches' => fn ($q) => $q->where('is_active', true)])
+            ->with(['medicalSpecialties' => fn ($q) => $q->where('medical_specialties.is_active', true)->select('medical_specialties.id')])
+            ->orderBy('name')
+            ->get()
+            ->map(fn (HealthCenter $center): array => [
+                'id' => $center->id,
+                'name' => $center->name,
+                'centerTypeLabel' => $center->center_type_label,
+                'description' => $center->description,
+                'imageUrl' => $center->image_url,
+                'branchesCount' => (int) ($center->branches_count ?? 0),
+                'specialtyIds' => $center->medicalSpecialties
+                    ->pluck('id')
+                    ->map(fn ($id): int => (int) $id)
+                    ->values()
+                    ->all(),
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return list<array{id: int, healthCenterId: int, healthCenterName: string, name: string, description: string|null, imageUrl: string|null, specialtyIds: list<int>, doctorIds: list<int>}>
+     */
+    public function getBranchOptions(): array
+    {
+        return Ambulatory::query()
+            ->where('is_active', true)
+            ->whereNotNull('health_center_id')
+            ->whereHas('healthCenter', fn ($q) => $q->where('is_active', true))
+            ->with([
+                'healthCenter:id,name',
+                'medicalSpecialties' => fn ($q) => $q->where('medical_specialties.is_active', true)->select('medical_specialties.id'),
+                'doctors' => fn ($q) => $q->where('doctors.is_active', true)->select('doctors.id'),
+            ])
+            ->orderBy('name')
+            ->get()
+            ->map(fn (Ambulatory $branch): array => [
+                'id' => $branch->id,
+                'healthCenterId' => (int) $branch->health_center_id,
+                'healthCenterName' => $branch->healthCenter?->name ?? '',
+                'name' => $branch->name,
+                'description' => $branch->description,
+                'imageUrl' => $branch->image_url,
+                'specialtyIds' => $branch->medicalSpecialties
+                    ->pluck('id')
+                    ->map(fn ($id): int => (int) $id)
+                    ->values()
+                    ->all(),
+                'doctorIds' => $branch->doctors
+                    ->pluck('id')
+                    ->map(fn ($id): int => (int) $id)
+                    ->values()
+                    ->all(),
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return list<array{id: int, name: string, description: string|null, imageUrl: string|null, parent_id: int|null, healthCenterIds: list<int>, ambulatoryIds: list<int>}>
      */
     public function getSpecialtyOptions(): array
     {
         return MedicalSpecialty::query()
             ->where('is_active', true)
+            ->with([
+                'healthCenters' => fn ($q) => $q->where('health_centers.is_active', true)->select('health_centers.id'),
+                'ambulatories' => fn ($q) => $q->where('ambulatories.is_active', true)->select('ambulatories.id'),
+            ])
             ->orderBy('name')
             ->get(['id', 'name', 'description', 'image', 'parent_id'])
             ->map(fn (MedicalSpecialty $specialty): array => [
@@ -206,28 +285,77 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
                 'description' => $specialty->description,
                 'imageUrl' => $specialty->image_url,
                 'parent_id' => $specialty->parent_id,
+                'healthCenterIds' => $specialty->healthCenters
+                    ->pluck('id')
+                    ->map(fn ($id): int => (int) $id)
+                    ->values()
+                    ->all(),
+                'ambulatoryIds' => $specialty->ambulatories
+                    ->pluck('id')
+                    ->map(fn ($id): int => (int) $id)
+                    ->values()
+                    ->all(),
             ])
             ->all();
     }
 
     /**
-     * @return list<array{id: int, name: string, specialtyIds: list<int>, specialtyNames: list<string>, licenseNumber: string|null, photoUrl: string|null}>
+     * @return list<array{id: int, name: string, specialtyIds: list<int>, specialtyNames: list<string>, specialtiesByBranch: array<int, list<int>>, healthCenterIds: list<int>, ambulatoryIds: list<int>, licenseNumber: string|null, photoUrl: string|null}>
      */
     public function getDoctorOptions(): array
     {
         return Doctor::query()
             ->where('is_active', true)
-            ->with(['user.usersProfile', 'specialties:id,name'])
+            ->with([
+                'user.usersProfile',
+                'specialties:id,name',
+                'healthCenters' => fn ($q) => $q->where('health_centers.is_active', true)->select('health_centers.id'),
+                'ambulatories' => fn ($q) => $q->where('ambulatories.is_active', true)->select(['ambulatories.id', 'ambulatories.health_center_id']),
+                'branchSpecialtyAssignments:id,doctor_id,ambulatory_id,medical_specialty_id',
+            ])
             ->orderBy('id')
             ->get()
+            ->filter(function (Doctor $doctor): bool {
+                $activeCenterIds = $doctor->healthCenters->pluck('id')->map(fn ($id): int => (int) $id)->all();
+
+                if ($activeCenterIds === []) {
+                    return false;
+                }
+
+                return $doctor->ambulatories->contains(
+                    fn (Ambulatory $branch): bool => $branch->health_center_id !== null
+                        && in_array((int) $branch->health_center_id, $activeCenterIds, true),
+                );
+            })
             ->map(function (Doctor $doctor): array {
                 $profile = $doctor->user?->usersProfile->first();
+                $activeCenterIds = $doctor->healthCenters
+                    ->pluck('id')
+                    ->map(fn ($id): int => (int) $id)
+                    ->values()
+                    ->all();
+                $centerLookup = array_fill_keys($activeCenterIds, true);
+
+                $ambulatoryIds = $doctor->ambulatories
+                    ->filter(fn (Ambulatory $branch): bool => $branch->health_center_id !== null && isset($centerLookup[(int) $branch->health_center_id]))
+                    ->pluck('id')
+                    ->map(fn ($id): int => (int) $id)
+                    ->values()
+                    ->all();
+
+                $specialtiesByBranch = array_intersect_key(
+                    $doctor->specialtyIdsByBranch(),
+                    array_fill_keys($ambulatoryIds, true),
+                );
 
                 return [
                     'id' => $doctor->id,
                     'name' => $doctor->user?->name ?? "Doctor #{$doctor->id}",
                     'specialtyIds' => $doctor->specialties->pluck('id')->map(fn ($id): int => (int) $id)->values()->all(),
                     'specialtyNames' => $doctor->specialties->pluck('name')->map(fn ($name): string => (string) $name)->values()->all(),
+                    'specialtiesByBranch' => $specialtiesByBranch,
+                    'healthCenterIds' => $activeCenterIds,
+                    'ambulatoryIds' => $ambulatoryIds,
                     'licenseNumber' => $doctor->license_number,
                     'photoUrl' => $profile?->photo_url,
                 ];
@@ -235,6 +363,92 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
             ->sortBy('name')
             ->values()
             ->all();
+    }
+
+    /**
+     * Resolve a focused doctor profile for personal organizer mode.
+     *
+     * @return array{
+     *     id: int,
+     *     name: string,
+     *     email: string|null,
+     *     licenseNumber: string|null,
+     *     photoUrl: string|null,
+     *     isActive: bool,
+     *     hasOperationalFacility: bool,
+     *     specialtyIds: list<int>,
+     *     specialtyNames: list<string>,
+     *     healthCenterIds: list<int>,
+     *     healthCenters: list<array{id: int, name: string}>,
+     *     ambulatoryIds: list<int>,
+     *     branches: list<array{id: int, name: string, healthCenterId: int|null}>,
+     *     specialtiesByBranch: array<int, list<int>>,
+     * }|null
+     */
+    public function getFocusedDoctor(int $doctorId): ?array
+    {
+        $doctor = Doctor::query()
+            ->with([
+                'user:id,name,email',
+                'user.usersProfile',
+                'specialties:id,name',
+                'healthCenters' => fn ($q) => $q
+                    ->where('health_centers.is_active', true)
+                    ->select('health_centers.id', 'health_centers.name'),
+                'ambulatories' => fn ($q) => $q
+                    ->where('ambulatories.is_active', true)
+                    ->select(['ambulatories.id', 'ambulatories.name', 'ambulatories.health_center_id']),
+                'branchSpecialtyAssignments:id,doctor_id,ambulatory_id,medical_specialty_id',
+            ])
+            ->find($doctorId);
+
+        if (! $doctor instanceof Doctor) {
+            return null;
+        }
+
+        $profile = $doctor->user?->usersProfile->first();
+        $healthCenters = $doctor->healthCenters
+            ->map(fn (HealthCenter $center): array => [
+                'id' => (int) $center->id,
+                'name' => (string) $center->name,
+            ])
+            ->values()
+            ->all();
+        $healthCenterIds = array_column($healthCenters, 'id');
+        $centerLookup = array_fill_keys($healthCenterIds, true);
+
+        $branches = $doctor->ambulatories
+            ->filter(fn (Ambulatory $branch): bool => $branch->health_center_id !== null && isset($centerLookup[(int) $branch->health_center_id]))
+            ->map(fn (Ambulatory $branch): array => [
+                'id' => (int) $branch->id,
+                'name' => (string) $branch->name,
+                'healthCenterId' => $branch->health_center_id !== null ? (int) $branch->health_center_id : null,
+            ])
+            ->values()
+            ->all();
+        $ambulatoryIds = array_column($branches, 'id');
+
+        $specialtiesByBranch = array_intersect_key(
+            $doctor->specialtyIdsByBranch(),
+            array_fill_keys($ambulatoryIds, true),
+        );
+
+        return [
+            'id' => $doctor->id,
+            'name' => $doctor->user?->name ?? "Doctor #{$doctor->id}",
+            'email' => $doctor->user?->email,
+            'licenseNumber' => $doctor->license_number,
+            'photoUrl' => $profile?->photo_url,
+            'isActive' => (bool) $doctor->is_active,
+            'hasOperationalFacility' => $doctor->hasOperationalFacility(),
+            'specialtyIds' => $doctor->specialties->pluck('id')->map(fn ($id): int => (int) $id)->values()->all(),
+            'specialtyNames' => $doctor->specialties->pluck('name')->map(fn ($name): string => (string) $name)->values()->all(),
+            'healthCenterIds' => $healthCenterIds,
+            'healthCenters' => $healthCenters,
+            'ambulatoryIds' => $ambulatoryIds,
+            'branches' => $branches,
+            'specialtiesByBranch' => $specialtiesByBranch,
+        ];
     }
 
     /**
@@ -363,8 +577,10 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
         $breakStartMin = ! empty($data['break_start_time']) ? $this->toMinutes((string) $data['break_start_time']) : null;
         $breakEndMin = ! empty($data['break_end_time']) ? $this->toMinutes((string) $data['break_end_time']) : null;
 
+        $healthCenterId = (int) $data['health_center_id'];
+        $ambulatoryId = (int) $data['ambulatory_id'];
         $specialtyId = (int) $data['medical_specialty_id'];
-        $doctorId = ! empty($data['doctor_id']) ? (int) $data['doctor_id'] : null;
+        $doctorId = (int) $data['doctor_id'];
         $consultingRoomId = ! empty($data['consulting_room_id']) ? (int) $data['consulting_room_id'] : null;
         $consultingRoom = $data['consulting_room'] ?? null;
         $visibility = (string) $data['visibility'];
@@ -396,7 +612,7 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
             nonWorkingDays: $nonWorkingDays,
         );
 
-        if ($doctorId !== null && $eligibleDates !== []) {
+        if ($eligibleDates !== []) {
             $this->ensureDoctorScheduleHasNoOverlap(
                 doctorId: $doctorId,
                 eligibleDates: $eligibleDates,
@@ -446,6 +662,8 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
             $endMin,
             $breakStartMin,
             $breakEndMin,
+            $healthCenterId,
+            $ambulatoryId,
             $specialtyId,
             $doctorId,
             $consultingRoomId,
@@ -460,6 +678,8 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
         ): array {
             $schedule = AppointmentSchedule::query()->create([
                 'name' => $scheduleName,
+                'health_center_id' => $healthCenterId,
+                'ambulatory_id' => $ambulatoryId,
                 'medical_specialty_id' => $specialtyId,
                 'doctor_id' => $doctorId,
                 'consulting_room_id' => $consultingRoomId,
@@ -509,6 +729,8 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
                 if ($breakStartMin !== null && $breakEndMin !== null && $breakEndMin > $breakStartMin) {
                     $rowsToInsert[] = [
                         'appointment_schedule_id' => $schedule->id,
+                        'health_center_id' => $healthCenterId,
+                        'ambulatory_id' => $ambulatoryId,
                         'medical_specialty_id' => $specialtyId,
                         'doctor_id' => $doctorId,
                         'consulting_room_id' => $consultingRoomId,
@@ -571,6 +793,8 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
 
                     $rowsToInsert[] = [
                         'appointment_schedule_id' => $schedule->id,
+                        'health_center_id' => $healthCenterId,
+                        'ambulatory_id' => $ambulatoryId,
                         'medical_specialty_id' => $specialtyId,
                         'doctor_id' => $doctorId,
                         'consulting_room_id' => $consultingRoomId,
@@ -619,6 +843,8 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
     public function createSlot(array $data): AppointmentSlot
     {
         $date = CarbonImmutable::parse((string) $data['slot_date'])->startOfDay();
+        $healthCenterId = ! empty($data['health_center_id']) ? (int) $data['health_center_id'] : null;
+        $ambulatoryId = ! empty($data['ambulatory_id']) ? (int) $data['ambulatory_id'] : null;
         $specialtyId = (int) $data['medical_specialty_id'];
         $doctorId = ! empty($data['doctor_id']) ? (int) $data['doctor_id'] : null;
         $consultingRoomId = ! empty($data['consulting_room_id']) ? (int) $data['consulting_room_id'] : null;
@@ -672,6 +898,8 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
 
         return AppointmentSlot::query()->create([
             'appointment_schedule_id' => $data['appointment_schedule_id'] ?? null,
+            'health_center_id' => $healthCenterId,
+            'ambulatory_id' => $ambulatoryId,
             'medical_specialty_id' => $specialtyId,
             'doctor_id' => $doctorId,
             'consulting_room_id' => $consultingRoomId,
@@ -785,55 +1013,11 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
     }
 
     /**
-     * @param  array<string, mixed>  $data
-     * @return array{nonWorkingDay: NonWorkingDay, removedSlots: int}
-     */
-    public function createNonWorkingDay(array $data): array
-    {
-        return DB::transaction(function () use ($data): array {
-            $nonWorkingDay = NonWorkingDay::query()->create([
-                'date' => $data['date'],
-                'title' => $data['title'],
-                'type' => $data['type'],
-                'medical_specialty_id' => $data['medical_specialty_id'] ?? null,
-                'doctor_id' => $data['doctor_id'] ?? null,
-                'is_recurring' => (bool) ($data['is_recurring'] ?? false),
-                'notes' => $data['notes'] ?? null,
-                'created_by_user_id' => auth()->id(),
-            ]);
-
-            $removedSlots = 0;
-
-            if (! empty($data['clear_existing_slots'])) {
-                $removedSlots = AppointmentSlot::query()
-                    ->whereDate('slot_date', $nonWorkingDay->date->toDateString())
-                    ->where('status', '!=', SlotStatus::Booked->value)
-                    ->when($nonWorkingDay->medical_specialty_id !== null, fn ($q) => $q->where('medical_specialty_id', $nonWorkingDay->medical_specialty_id))
-                    ->when($nonWorkingDay->doctor_id !== null, fn ($q) => $q->where('doctor_id', $nonWorkingDay->doctor_id))
-                    ->delete();
-            }
-
-            return [
-                'nonWorkingDay' => $nonWorkingDay->refresh(),
-                'removedSlots' => $removedSlots,
-            ];
-        });
-    }
-
-    public function deleteNonWorkingDay(NonWorkingDay $nonWorkingDay): bool
-    {
-        return (bool) $nonWorkingDay->delete();
-    }
-
-    /**
      * @return Collection<int, NonWorkingDay>
      */
     public function getNonWorkingDays(): Collection
     {
-        return NonWorkingDay::query()
-            ->with(['medicalSpecialty:id,name', 'doctor.user:id,name'])
-            ->orderBy('date')
-            ->get();
+        return $this->nonWorkingDays->getAllOrdered();
     }
 
     /**
@@ -1161,6 +1345,10 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
             'id' => $slot->id,
             'scheduleId' => $slot->appointment_schedule_id,
             'scheduleName' => $slot->schedule?->name,
+            'healthCenterId' => $slot->health_center_id,
+            'healthCenterName' => $slot->healthCenter?->name,
+            'ambulatoryId' => $slot->ambulatory_id,
+            'ambulatoryName' => $slot->ambulatory?->name,
             'medicalSpecialtyId' => $slot->medical_specialty_id,
             'medicalSpecialtyName' => $slot->medicalSpecialty?->name ?? '',
             'doctorId' => $slot->doctor_id,
@@ -1196,6 +1384,10 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
         return [
             'id' => $schedule->id,
             'name' => $schedule->name,
+            'healthCenterId' => $schedule->health_center_id,
+            'healthCenterName' => $schedule->healthCenter?->name,
+            'ambulatoryId' => $schedule->ambulatory_id,
+            'ambulatoryName' => $schedule->ambulatory?->name,
             'medicalSpecialtyId' => $schedule->medical_specialty_id,
             'medicalSpecialtyName' => $schedule->medicalSpecialty?->name ?? '',
             'doctorId' => $schedule->doctor_id,
@@ -1231,18 +1423,6 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
      */
     protected function serializeNonWorkingDay(NonWorkingDay $day): array
     {
-        return [
-            'id' => $day->id,
-            'date' => $day->date->toDateString(),
-            'title' => $day->title,
-            'type' => $day->type->value,
-            'typeLabel' => $day->type->label(),
-            'medicalSpecialtyId' => $day->medical_specialty_id,
-            'medicalSpecialtyName' => $day->medicalSpecialty?->name,
-            'doctorId' => $day->doctor_id,
-            'doctorName' => $day->doctor?->user?->name,
-            'isRecurring' => (bool) $day->is_recurring,
-            'notes' => $day->notes,
-        ];
+        return $this->nonWorkingDays->serialize($day);
     }
 }

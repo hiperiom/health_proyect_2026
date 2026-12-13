@@ -45,14 +45,20 @@ import type {
     OrganizerSpecialtyOption,
 } from '@/types/appointment_organizer';
 
-const props = defineProps<{
-    open: boolean;
-    slot: AppointmentSlotModel | null;
-    createDraft: { date: string; startTime: string } | null;
-    availableSpecialties: OrganizerSpecialtyOption[];
-    availableDoctors: OrganizerDoctorOption[];
-    availableStatuses: OrganizerOption[];
-}>();
+const props = withDefaults(
+    defineProps<{
+        open: boolean;
+        slot: AppointmentSlotModel | null;
+        createDraft: { date: string; startTime: string } | null;
+        availableSpecialties: OrganizerSpecialtyOption[];
+        availableDoctors: OrganizerDoctorOption[];
+        availableStatuses: OrganizerOption[];
+        defaultDoctorId?: number | null;
+    }>(),
+    {
+        defaultDoctorId: null,
+    },
+);
 
 const emit = defineEmits<{
     'update:open': [value: boolean];
@@ -236,11 +242,24 @@ watch(
             form.patient_name = props.slot.patientName ?? '';
             form.notes = props.slot.notes ?? '';
         } else if (props.createDraft) {
+            const preferredDoctor = props.defaultDoctorId
+                ? (props.availableDoctors.find(
+                      (doc) => doc.id === props.defaultDoctorId,
+                  ) ?? null)
+                : null;
+            const preferredSpecialty = preferredDoctor
+                ? (props.availableSpecialties.find((spec) =>
+                      preferredDoctor.specialtyIds.includes(spec.id),
+                  ) ?? props.availableSpecialties[0])
+                : props.availableSpecialties[0];
+
             form.medical_specialty_id =
-                props.availableSpecialties[0] !== undefined
-                    ? String(props.availableSpecialties[0].id)
+                preferredSpecialty !== undefined
+                    ? String(preferredSpecialty.id)
                     : '';
-            form.doctor_id = NONE_VALUE;
+            form.doctor_id = preferredDoctor
+                ? String(preferredDoctor.id)
+                : NONE_VALUE;
             form.consulting_room_id = NONE_VALUE;
             form.slot_date = props.createDraft.date;
             form.start_time = props.createDraft.startTime;

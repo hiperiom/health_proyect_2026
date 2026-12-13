@@ -10,7 +10,7 @@ import {
 } from '@lucide/vue';
 import { driver } from 'driver.js';
 import 'driver.js/dist/driver.css';
-import { onUnmounted, ref, watch } from 'vue';
+import { computed, onUnmounted, ref, watch } from 'vue';
 import DoctorDetailSheet from '@/components/doctors/DoctorDetailSheet.vue';
 import DoctorFormSheet from '@/components/doctors/DoctorFormSheet.vue';
 import DoctorTable from '@/components/doctors/DoctorTable.vue';
@@ -35,6 +35,7 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { dashboard } from '@/routes';
+import { index as organizerIndexRoute } from '@/routes/appointment-organizer';
 import {
     destroy,
     index,
@@ -42,6 +43,7 @@ import {
 } from '@/routes/doctors';
 import type {
     AvatarPresetOption,
+    DoctorHealthCenterOption,
     DoctorModel,
     DoctorParishOption,
     DoctorSpecialtyItem,
@@ -98,6 +100,7 @@ type Props = {
     availableNacionalities?: UserNacionalityOption[];
     availableGenders?: UserGenderOption[];
     availableSpecialties?: DoctorSpecialtyItem[];
+    availableHealthCenters?: DoctorHealthCenterOption[];
     availableStates?: StateOption[];
     availableMunicipalities?: MunicipalityOption[];
     availableParishes?: DoctorParishOption[];
@@ -115,6 +118,7 @@ const props = withDefaults(defineProps<Props>(), {
     availableNacionalities: () => [],
     availableGenders: () => [],
     availableSpecialties: () => [],
+    availableHealthCenters: () => [],
     availableStates: () => [],
     availableMunicipalities: () => [],
     availableParishes: () => [],
@@ -239,6 +243,35 @@ watch(detailOpen, (isOpen) => {
         viewingItem.value = null;
     }
 });
+
+const canManageAgenda = computed<boolean>(() => {
+    const auth = (
+        page.props as {
+            auth?: {
+                isSuperuser?: boolean;
+                accessibleModules?: string[];
+                user?: { permissions?: string[] } | null;
+            };
+        }
+    ).auth;
+
+    if (auth?.isSuperuser) {
+        return true;
+    }
+
+    return Boolean(
+        auth?.accessibleModules?.includes('appointment-organizer') &&
+            auth?.user?.permissions?.includes('appointment-organizer.read'),
+    );
+});
+
+function openDoctorAgenda(item: DoctorModel): void {
+    detailOpen.value = false;
+    router.get(organizerIndexRoute().url, {
+        doctor_id: String(item.id),
+        personal: '1',
+    });
+}
 
 function openCreateSheet(): void {
     editingItem.value = null;
@@ -495,6 +528,7 @@ const startTour = (): void => {
             :available-nacionalities="availableNacionalities"
             :available-genders="availableGenders"
             :available-specialties="availableSpecialties"
+            :available-health-centers="availableHealthCenters"
             :available-states="availableStates"
             :available-municipalities="availableMunicipalities"
             :available-parishes="availableParishes"
@@ -505,9 +539,11 @@ const startTour = (): void => {
         <DoctorDetailSheet
             v-model:open="detailOpen"
             :item="viewingItem"
+            :can-manage-agenda="canManageAgenda"
             :available-nacionalities="availableNacionalities"
             :available-genders="availableGenders"
             @edit="openEditSheet"
+            @manage-agenda="openDoctorAgenda"
         />
 
         <Dialog
@@ -544,10 +580,12 @@ const startTour = (): void => {
         <DoctorTable
             :items="items"
             :loading="isNavigating"
+            :can-manage-agenda="canManageAgenda"
             v-model:per-page="perPage"
             @navigate="navigateToPage"
             @view="openDetailSheet"
             @edit="openEditSheet"
+            @manage-agenda="openDoctorAgenda"
             @toggle-active="toggleDoctorStatus"
             @delete="confirmDelete"
         />

@@ -109,10 +109,23 @@ class NewAppointmentController extends Controller
             $examFiles[(int) $index] = $request->file("exams.{$index}.file");
         }
 
+        $documentFiles = [];
+        $rawDocumentInputs = $request->input('documents', []);
+        $rawDocumentFiles = $request->file('documents', []);
+        $documentIndices = array_unique(array_merge(
+            is_array($rawDocumentInputs) ? array_keys($rawDocumentInputs) : [],
+            is_array($rawDocumentFiles) ? array_keys($rawDocumentFiles) : [],
+        ));
+
+        foreach ($documentIndices as $index) {
+            $documentFiles[(int) $index] = $request->file("documents.{$index}.file");
+        }
+
         $booking = $this->registrationService->registerBooking(
             $user,
             $request->validated(),
             $examFiles,
+            $documentFiles,
         );
 
         $turnText = $booking->queue_number !== null

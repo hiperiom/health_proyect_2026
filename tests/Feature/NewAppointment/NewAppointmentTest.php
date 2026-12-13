@@ -17,10 +17,13 @@ use App\Models\HealthCenter;
 use App\Models\MedicalSpecialty;
 use App\Models\Module;
 use App\Models\NonWorkingDay;
+use App\Models\PatientDocument;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
 function createRoleWithNewAppointmentPermissions(string $slug, string $name, array $permissionSlugs): Role
@@ -89,7 +92,12 @@ function createAppointmentPlanningChain(): array
         'is_active' => true,
     ]);
     $doctor->specialties()->sync([$specialty->id]);
+    $doctor->healthCenters()->sync([$center->id]);
     $doctor->ambulatories()->sync([$branch->id]);
+    $doctor->branchSpecialtyAssignments()->firstOrCreate([
+        'ambulatory_id' => $branch->id,
+        'medical_specialty_id' => $specialty->id,
+    ]);
 
     $openDate = now()->addDays(2)->toDateString();
     $holidayDate = now()->addDays(3)->toDateString();
@@ -572,7 +580,12 @@ it('hides days once planned daily patient maximum is reached, supports date-only
         'is_active' => true,
     ]);
     $doctor->specialties()->sync([$specialty->id]);
+    $doctor->healthCenters()->sync([$center->id]);
     $doctor->ambulatories()->sync([$branch->id]);
+    $doctor->branchSpecialtyAssignments()->firstOrCreate([
+        'ambulatory_id' => $branch->id,
+        'medical_specialty_id' => $specialty->id,
+    ]);
 
     $targetDate = now()->addDays(5)->toDateString();
 
@@ -738,7 +751,12 @@ it('returns distinct consultation reasons per medical specialty in the registrat
             'is_active' => true,
         ]);
         $doc->specialties()->sync([$spec->id]);
+        $doc->healthCenters()->sync([$center->id]);
         $doc->ambulatories()->sync([$branch->id]);
+        $doc->branchSpecialtyAssignments()->firstOrCreate([
+            'ambulatory_id' => $branch->id,
+            'medical_specialty_id' => $spec->id,
+        ]);
 
         $schedule = AppointmentSchedule::query()->create([
             'name' => "Agenda {$spec->name}",
@@ -868,7 +886,14 @@ it('hides specialties without available doctors and hides doctors without an act
         'is_active' => true,
     ]);
     $availableDoctor->specialties()->sync([$openSpecialty->id, $unscheduledSpecialty->id]);
+    $availableDoctor->healthCenters()->sync([$center->id]);
     $availableDoctor->ambulatories()->sync([$branch->id]);
+    foreach ([$openSpecialty->id, $unscheduledSpecialty->id] as $specialtyId) {
+        $availableDoctor->branchSpecialtyAssignments()->firstOrCreate([
+            'ambulatory_id' => $branch->id,
+            'medical_specialty_id' => $specialtyId,
+        ]);
+    }
 
     $activeSchedule = AppointmentSchedule::query()->create([
         'name' => 'Agenda Activa Cardiología',
@@ -910,7 +935,12 @@ it('hides specialties without available doctors and hides doctors without an act
         'is_active' => true,
     ]);
     $doctorNoSchedule->specialties()->sync([$unscheduledSpecialty->id]);
+    $doctorNoSchedule->healthCenters()->sync([$center->id]);
     $doctorNoSchedule->ambulatories()->sync([$branch->id]);
+    $doctorNoSchedule->branchSpecialtyAssignments()->firstOrCreate([
+        'ambulatory_id' => $branch->id,
+        'medical_specialty_id' => $unscheduledSpecialty->id,
+    ]);
 
     // 3. Doctor with only an inactive schedule
     $doctorInactiveSchedule = Doctor::factory()->create([
@@ -918,7 +948,12 @@ it('hides specialties without available doctors and hides doctors without an act
         'is_active' => true,
     ]);
     $doctorInactiveSchedule->specialties()->sync([$inactiveAgendaSpecialty->id]);
+    $doctorInactiveSchedule->healthCenters()->sync([$center->id]);
     $doctorInactiveSchedule->ambulatories()->sync([$branch->id]);
+    $doctorInactiveSchedule->branchSpecialtyAssignments()->firstOrCreate([
+        'ambulatory_id' => $branch->id,
+        'medical_specialty_id' => $inactiveAgendaSpecialty->id,
+    ]);
 
     $inactiveSchedule = AppointmentSchedule::query()->create([
         'name' => 'Agenda Inactiva',
@@ -960,7 +995,12 @@ it('hides specialties without available doctors and hides doctors without an act
         'is_active' => true,
     ]);
     $doctorHolidayOnly->specialties()->sync([$holidayOnlySpecialty->id]);
+    $doctorHolidayOnly->healthCenters()->sync([$center->id]);
     $doctorHolidayOnly->ambulatories()->sync([$branch->id]);
+    $doctorHolidayOnly->branchSpecialtyAssignments()->firstOrCreate([
+        'ambulatory_id' => $branch->id,
+        'medical_specialty_id' => $holidayOnlySpecialty->id,
+    ]);
 
     $holidaySchedule = AppointmentSchedule::query()->create([
         'name' => 'Agenda Feriado',
@@ -1088,4 +1128,133 @@ it('excludes deactivated specialties from appointment catalog, availability, and
             ->where('patient_user_id', $patient->id)
             ->count()
     )->toBe(0);
+});
+
+it('stores up to 3 pdf reports with description and date on private storage when booking an appointment', function (): void {
+    Storage::fake('local');
+
+    $chain = createAppointmentPlanningChain();
+    $patientRole = Role::query()->where('slug', 'paciente')->firstOrFail();
+    $patient = User::factory()->create(['active_role_id' => $patientRole->id]);
+    $patient->roles()->sync([$patientRole->id]);
+
+    $pdfOne = UploadedFile::fake()->create('hematologia.pdf', 1024, 'application/pdf');
+    $pdfTwo = UploadedFile::fake()->create('ecocardiograma.pdf', 2048, 'application/pdf');
+    $pdfThree = UploadedFile::fake()->create('perfil-lipidico.pdf', 512, 'application/pdf');
+
+    $this->actingAs($patient)
+        ->post('/new-appointment', [
+            'health_center_id' => $chain['center']->id,
+            'ambulatory_id' => $chain['branch']->id,
+            'medical_specialty_id' => $chain['specialty']->id,
+            'doctor_id' => $chain['doctor']->id,
+            'appointment_slot_id' => $chain['openSlot']->id,
+            'appointment_date' => $chain['openDate'],
+            'appointment_time' => '09:00',
+            'consultation_reason' => 'Revisión de resultados de laboratorio',
+            'documents' => [
+                [
+                    'description' => 'Hematología completa',
+                    'document_date' => now()->subDays(5)->toDateString(),
+                    'file' => $pdfOne,
+                ],
+                [
+                    'description' => 'Ecocardiograma transtorácico',
+                    'document_date' => now()->subDays(2)->toDateString(),
+                    'file' => $pdfTwo,
+                ],
+                [
+                    'description' => 'Perfil lipídico en ayunas',
+                    'document_date' => now()->toDateString(),
+                    'file' => $pdfThree,
+                ],
+            ],
+        ])
+        ->assertRedirect(route('patient-dashboard.index'));
+
+    $booking = AppointmentBooking::query()
+        ->where('patient_user_id', $patient->id)
+        ->firstOrFail();
+
+    $documents = PatientDocument::query()
+        ->where('patient_user_id', $patient->id)
+        ->where('appointment_booking_id', $booking->id)
+        ->orderBy('id')
+        ->get();
+
+    expect($documents)->toHaveCount(3)
+        ->and($documents[0]->description)->toBe('Hematología completa')
+        ->and($documents[0]->disk)->toBe('local')
+        ->and($documents[1]->description)->toBe('Ecocardiograma transtorácico')
+        ->and($documents[2]->description)->toBe('Perfil lipídico en ayunas');
+
+    foreach ($documents as $doc) {
+        Storage::disk('local')->assertExists($doc->stored_path);
+    }
+});
+
+it('rejects booking when more than 3 pdf documents, files over 5 mb, non-pdf files, or future dates are submitted', function (): void {
+    Storage::fake('local');
+
+    $chain = createAppointmentPlanningChain();
+    $patientRole = Role::query()->where('slug', 'paciente')->firstOrFail();
+    $patient = User::factory()->create(['active_role_id' => $patientRole->id]);
+    $patient->roles()->sync([$patientRole->id]);
+
+    // 1. More than 3 documents rejected
+    $fourDocs = [];
+    for ($i = 0; $i < 4; $i++) {
+        $fourDocs[] = [
+            'description' => "Informe clínico {$i}",
+            'document_date' => now()->toDateString(),
+            'file' => UploadedFile::fake()->create("informe-{$i}.pdf", 256, 'application/pdf'),
+        ];
+    }
+
+    $this->actingAs($patient)
+        ->post('/new-appointment', [
+            'health_center_id' => $chain['center']->id,
+            'ambulatory_id' => $chain['branch']->id,
+            'medical_specialty_id' => $chain['specialty']->id,
+            'doctor_id' => $chain['doctor']->id,
+            'appointment_slot_id' => $chain['openSlot']->id,
+            'appointment_date' => $chain['openDate'],
+            'appointment_time' => '09:00',
+            'consultation_reason' => 'Control médico general',
+            'documents' => $fourDocs,
+        ])
+        ->assertSessionHasErrors('documents');
+
+    // 2. File > 5 MB, non-PDF file, missing description, and future date rejected
+    $this->actingAs($patient)
+        ->post('/new-appointment', [
+            'health_center_id' => $chain['center']->id,
+            'ambulatory_id' => $chain['branch']->id,
+            'medical_specialty_id' => $chain['specialty']->id,
+            'doctor_id' => $chain['doctor']->id,
+            'appointment_slot_id' => $chain['openSlot']->id,
+            'appointment_date' => $chain['openDate'],
+            'appointment_time' => '09:00',
+            'consultation_reason' => 'Control médico general',
+            'documents' => [
+                [
+                    'description' => '',
+                    'document_date' => now()->addDay()->toDateString(),
+                    'file' => UploadedFile::fake()->create('pesado.pdf', 5200, 'application/pdf'),
+                ],
+                [
+                    'description' => 'Foto no permitida',
+                    'document_date' => now()->toDateString(),
+                    'file' => UploadedFile::fake()->create('foto.jpg', 200, 'image/jpeg'),
+                ],
+            ],
+        ])
+        ->assertSessionHasErrors([
+            'documents.0.description',
+            'documents.0.document_date',
+            'documents.0.file',
+            'documents.1.file',
+        ]);
+
+    expect(PatientDocument::query()->where('patient_user_id', $patient->id)->count())->toBe(0);
 });

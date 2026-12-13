@@ -6,6 +6,8 @@ import {
     Bone,
     Brain,
     Building2,
+    CheckCircle2,
+    Circle,
     Coffee,
     Ear,
     Eye,
@@ -14,8 +16,10 @@ import {
     Heart,
     HeartHandshake,
     HeartPulse,
+    Hospital,
     Loader2,
     Lock,
+    MapPin,
     Microscope,
     Pill,
     Scissors,
@@ -31,7 +35,6 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import SelectableCardCarousel from '@/components/appointment_organizer/SelectableCardCarousel.vue';
 import type { CarouselCardItem } from '@/components/appointment_organizer/SelectableCardCarousel.vue';
 import InputError from '@/components/InputError.vue';
-import { getInitials } from '@/composables/useInitials';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -51,26 +54,37 @@ import {
     SheetHeader,
     SheetTitle,
 } from '@/components/ui/sheet';
+import { getInitials } from '@/composables/useInitials';
 import { availableConsultingRooms as availableConsultingRoomsRoute } from '@/routes/appointment-organizer';
 import { store as storeScheduleRoute } from '@/routes/appointment-organizer/schedules';
 import type {
     AppointmentModalityValue,
     AvailableConsultingRoomOption,
     AvailableConsultingRoomsResponse,
+    OrganizerBranchOption,
     OrganizerDoctorOption,
+    OrganizerHealthCenterOption,
     OrganizerOption,
     OrganizerSpecialtyOption,
     ShiftPresetOption,
 } from '@/types/appointment_organizer';
 
-const props = defineProps<{
-    open: boolean;
-    defaultDate: string;
-    availableSpecialties: OrganizerSpecialtyOption[];
-    availableDoctors: OrganizerDoctorOption[];
-    availablePeriods: OrganizerOption[];
-    availableShiftPresets: ShiftPresetOption[];
-}>();
+const props = withDefaults(
+    defineProps<{
+        open: boolean;
+        defaultDate: string;
+        availableHealthCenters: OrganizerHealthCenterOption[];
+        availableBranches: OrganizerBranchOption[];
+        availableSpecialties: OrganizerSpecialtyOption[];
+        availableDoctors: OrganizerDoctorOption[];
+        availablePeriods: OrganizerOption[];
+        availableShiftPresets: ShiftPresetOption[];
+        lockedDoctorId?: number | null;
+    }>(),
+    {
+        lockedDoctorId: null,
+    },
+);
 
 const emit = defineEmits<{
     'update:open': [value: boolean];
@@ -81,6 +95,7 @@ const NONE_VALUE = '__none__';
 
 const TIME_OPTIONS = computed<Array<{ value: string; label: string }>>(() => {
     const opts = [];
+
     for (let h = 6; h <= 21; h++) {
         for (const m of [0, 30]) {
             const hh = String(h).padStart(2, '0');
@@ -119,6 +134,8 @@ let roomDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 let roomRequestSeq = 0;
 
 const form = useForm<{
+    health_center_id: string;
+    ambulatory_id: string;
     medical_specialty_id: string;
     doctor_id: string;
     consulting_room_id: string;
@@ -143,8 +160,10 @@ const form = useForm<{
     work_days: number[];
     notes: string;
 }>({
+    health_center_id: '',
+    ambulatory_id: '',
     medical_specialty_id: '',
-    doctor_id: NONE_VALUE,
+    doctor_id: '',
     consulting_room_id: NONE_VALUE,
     period_type: 'weekly',
     start_date: props.defaultDate,
@@ -171,6 +190,7 @@ async function fetchAvailableRooms(): Promise<void> {
     if (roomAbortController) {
         roomAbortController.abort();
     }
+
     roomAbortController = new AbortController();
     const seq = ++roomRequestSeq;
     loadingRooms.value = true;
@@ -186,7 +206,8 @@ async function fetchAvailableRooms(): Promise<void> {
     if (form.medical_specialty_id !== '') {
         params.set('medical_specialty_id', form.medical_specialty_id);
     }
-    if (form.doctor_id !== '' && form.doctor_id !== NONE_VALUE) {
+
+    if (form.doctor_id !== '') {
         params.set('doctor_id', form.doctor_id);
     }
 
@@ -253,10 +274,210 @@ onBeforeUnmount(() => {
     if (roomDebounceTimer) {
         clearTimeout(roomDebounceTimer);
     }
+
     if (roomAbortController) {
         roomAbortController.abort();
     }
 });
+
+const lockedDoctor = computed<OrganizerDoctorOption | null>(() => {
+    if (!props.lockedDoctorId) {
+        return null;
+    }
+
+    return (
+        props.availableDoctors.find((d) => d.id === props.lockedDoctorId) ??
+        null
+    );
+});
+
+const effectiveHealthCenters = computed<OrganizerHealthCenterOption[]>(() => {
+    if (!lockedDoctor.value) {
+        return props.availableHealthCenters;
+    }
+
+    const centerSet = new Set(lockedDoctor.value.healthCenterIds);
+
+    return props.availableHealthCenters.filter((c) => centerSet.has(c.id));
+});
+
+const selectedHealthCenter = computed<OrganizerHealthCenterOption | null>(() => {
+    if (form.health_center_id === '') {
+        return null;
+    }
+
+    const centerId = Number(form.health_center_id);
+
+    return (
+        effectiveHealthCenters.value.find((c) => c.id === centerId) ?? null
+    );
+});
+
+const filteredBranches = computed<OrganizerBranchOption[]>(() => {
+    if (form.health_center_id === '') {
+        return [];
+    }
+
+    const centerId = Number(form.health_center_id);
+
+    return props.availableBranches.filter((b) => {
+        if (b.healthCenterId !== centerId) {
+            return false;
+        }
+
+        if (
+            lockedDoctor.value &&
+            !lockedDoctor.value.ambulatoryIds.includes(b.id)
+        ) {
+            return false;
+        }
+
+        return true;
+    });
+});
+
+const selectedBranch = computed<OrganizerBranchOption | null>(() => {
+    if (form.ambulatory_id === '') {
+        return null;
+    }
+
+    const branchId = Number(form.ambulatory_id);
+
+    return filteredBranches.value.find((b) => b.id === branchId) ?? null;
+});
+
+const filteredSpecialties = computed<OrganizerSpecialtyOption[]>(() => {
+    if (form.ambulatory_id === '' || !selectedBranch.value) {
+        return [];
+    }
+
+    const branchSpecSet = new Set(selectedBranch.value.specialtyIds);
+    const doctorBranchSpecs = lockedDoctor.value
+        ? new Set(
+              lockedDoctor.value.specialtiesByBranch?.[
+                  selectedBranch.value.id
+              ] ?? lockedDoctor.value.specialtyIds,
+          )
+        : null;
+
+    return props.availableSpecialties.filter(
+        (s) =>
+            branchSpecSet.has(s.id) &&
+            (doctorBranchSpecs === null || doctorBranchSpecs.has(s.id)),
+    );
+});
+
+const selectedSpecialty = computed<OrganizerSpecialtyOption | null>(() => {
+    if (form.medical_specialty_id === '') {
+        return null;
+    }
+
+    const specId = Number(form.medical_specialty_id);
+
+    return filteredSpecialties.value.find((s) => s.id === specId) ?? null;
+});
+
+const filteredDoctors = computed<OrganizerDoctorOption[]>(() => {
+    if (
+        form.medical_specialty_id === '' ||
+        form.ambulatory_id === '' ||
+        !selectedBranch.value
+    ) {
+        return [];
+    }
+
+    const specId = Number(form.medical_specialty_id);
+    const branchId = selectedBranch.value.id;
+
+    return props.availableDoctors.filter((d) => {
+        if (lockedDoctor.value && d.id !== lockedDoctor.value.id) {
+            return false;
+        }
+
+        if (!d.ambulatoryIds.includes(branchId)) {
+            return false;
+        }
+
+        const branchSpecialties =
+            d.specialtiesByBranch?.[branchId] ?? d.specialtyIds;
+
+        return branchSpecialties.includes(specId);
+    });
+});
+
+const selectedDoctor = computed<OrganizerDoctorOption | null>(() => {
+    if (form.doctor_id === '') {
+        return null;
+    }
+
+    const docId = Number(form.doctor_id);
+
+    return filteredDoctors.value.find((d) => d.id === docId) ?? null;
+});
+
+const isAssignmentComplete = computed<boolean>(
+    () =>
+        selectedHealthCenter.value !== null &&
+        selectedBranch.value !== null &&
+        selectedSpecialty.value !== null &&
+        selectedDoctor.value !== null,
+);
+
+function syncAssignmentCascade(): void {
+    if (
+        form.health_center_id !== '' &&
+        !effectiveHealthCenters.value.some(
+            (c) => String(c.id) === form.health_center_id,
+        )
+    ) {
+        form.health_center_id = '';
+    }
+
+    if (
+        form.health_center_id === '' &&
+        effectiveHealthCenters.value.length === 1
+    ) {
+        form.health_center_id = String(effectiveHealthCenters.value[0].id);
+    }
+
+    if (
+        form.ambulatory_id !== '' &&
+        !filteredBranches.value.some((b) => String(b.id) === form.ambulatory_id)
+    ) {
+        form.ambulatory_id = '';
+    }
+
+    if (form.ambulatory_id === '' && filteredBranches.value.length === 1) {
+        form.ambulatory_id = String(filteredBranches.value[0].id);
+    }
+
+    if (
+        form.medical_specialty_id !== '' &&
+        !filteredSpecialties.value.some(
+            (s) => String(s.id) === form.medical_specialty_id,
+        )
+    ) {
+        form.medical_specialty_id = '';
+    }
+
+    if (
+        form.medical_specialty_id === '' &&
+        filteredSpecialties.value.length === 1
+    ) {
+        form.medical_specialty_id = String(filteredSpecialties.value[0].id);
+    }
+
+    if (
+        form.doctor_id !== '' &&
+        !filteredDoctors.value.some((d) => String(d.id) === form.doctor_id)
+    ) {
+        form.doctor_id = '';
+    }
+
+    if (form.doctor_id === '' && filteredDoctors.value.length === 1) {
+        form.doctor_id = String(filteredDoctors.value[0].id);
+    }
+}
 
 watch(
     () => props.open,
@@ -265,14 +486,7 @@ watch(
             form.clearErrors();
             roomResetNotice.value = null;
             form.start_date = props.defaultDate;
-            if (
-                form.medical_specialty_id === '' &&
-                props.availableSpecialties.length > 0
-            ) {
-                form.medical_specialty_id = String(
-                    props.availableSpecialties[0].id,
-                );
-            }
+            syncAssignmentCascade();
             scheduleFetchAvailableRooms(true);
         }
     },
@@ -305,27 +519,68 @@ watch(
     },
 );
 
-const filteredDoctors = computed<OrganizerDoctorOption[]>(() => {
-    if (form.medical_specialty_id === '') {
-        return props.availableDoctors;
-    }
-
-    const specId = Number(form.medical_specialty_id);
-    const matching = props.availableDoctors.filter((d) =>
-        d.specialtyIds.includes(specId),
-    );
-
-    return matching.length > 0 ? matching : props.availableDoctors;
-});
-
 watch(
-    () => form.medical_specialty_id,
+    () => form.health_center_id,
     () => {
         if (
-            form.doctor_id !== NONE_VALUE &&
+            form.ambulatory_id !== '' &&
+            !filteredBranches.value.some(
+                (b) => String(b.id) === form.ambulatory_id,
+            )
+        ) {
+            form.ambulatory_id =
+                filteredBranches.value.length === 1
+                    ? String(filteredBranches.value[0].id)
+                    : '';
+        } else if (
+            form.ambulatory_id === '' &&
+            filteredBranches.value.length === 1
+        ) {
+            form.ambulatory_id = String(filteredBranches.value[0].id);
+        }
+    },
+);
+
+watch(
+    () => form.ambulatory_id,
+    () => {
+        if (
+            form.medical_specialty_id !== '' &&
+            !filteredSpecialties.value.some(
+                (s) => String(s.id) === form.medical_specialty_id,
+            )
+        ) {
+            form.medical_specialty_id =
+                filteredSpecialties.value.length === 1
+                    ? String(filteredSpecialties.value[0].id)
+                    : '';
+        } else if (
+            form.medical_specialty_id === '' &&
+            filteredSpecialties.value.length === 1
+        ) {
+            form.medical_specialty_id = String(
+                filteredSpecialties.value[0].id,
+            );
+        }
+    },
+);
+
+watch(
+    () => [form.medical_specialty_id, filteredDoctors.value] as const,
+    () => {
+        if (
+            form.doctor_id !== '' &&
             !filteredDoctors.value.some((d) => String(d.id) === form.doctor_id)
         ) {
-            form.doctor_id = NONE_VALUE;
+            form.doctor_id =
+                filteredDoctors.value.length === 1
+                    ? String(filteredDoctors.value[0].id)
+                    : '';
+        } else if (
+            form.doctor_id === '' &&
+            filteredDoctors.value.length === 1
+        ) {
+            form.doctor_id = String(filteredDoctors.value[0].id);
         }
     },
 );
@@ -342,45 +597,59 @@ function resolveSpecialtyMeta(specialty: OrganizerSpecialtyOption): {
     if (normalized.includes('cardio')) {
         return { icon: Heart, subtitle: 'Corazón' };
     }
+
     if (normalized.includes('derma')) {
         return { icon: Smile, subtitle: 'Piel' };
     }
+
     if (normalized.includes('pediat')) {
         return { icon: Baby, subtitle: 'Niños' };
     }
+
     if (normalized.includes('trauma') || normalized.includes('ortoped')) {
         return { icon: Bone, subtitle: 'Huesos' };
     }
+
     if (normalized.includes('oftalm')) {
         return { icon: Eye, subtitle: 'Ojos' };
     }
+
     if (normalized.includes('neuro')) {
         return { icon: Brain, subtitle: 'Cerebro' };
     }
+
     if (normalized.includes('ginec') || normalized.includes('obstet')) {
         return { icon: HeartPulse, subtitle: 'Salud femenina' };
     }
+
     if (normalized.includes('otorrino')) {
         return { icon: Ear, subtitle: 'Oído y garganta' };
     }
+
     if (normalized.includes('psiquiat') || normalized.includes('psicolog')) {
         return { icon: HeartHandshake, subtitle: 'Salud mental' };
     }
+
     if (normalized.includes('cirug')) {
         return { icon: Scissors, subtitle: 'Quirúrgica' };
     }
+
     if (normalized.includes('odont')) {
         return { icon: Sparkles, subtitle: 'Salud dental' };
     }
+
     if (normalized.includes('oncolog') || normalized.includes('urgenc')) {
         return { icon: ShieldPlus, subtitle: 'Atención especializada' };
     }
+
     if (normalized.includes('patolog') || normalized.includes('laborat')) {
         return { icon: Microscope, subtitle: 'Diagnóstico' };
     }
+
     if (normalized.includes('interna')) {
         return { icon: Activity, subtitle: 'Medicina clínica' };
     }
+
     if (normalized.includes('endocrin') || normalized.includes('alerg')) {
         return { icon: Pill, subtitle: 'Clínica' };
     }
@@ -392,8 +661,59 @@ function resolveSpecialtyMeta(specialty: OrganizerSpecialtyOption): {
     return { icon: Stethoscope, subtitle: fallbackSubtitle };
 }
 
+const healthCenterCarouselItems = computed<CarouselCardItem[]>(() =>
+    effectiveHealthCenters.value.map((center, index) => ({
+        value: String(center.id),
+        title: center.name,
+        subtitle: center.centerTypeLabel || 'Centro de salud',
+        searchText: `${center.centerTypeLabel} ${center.description ?? ''}`,
+        imageUrl: center.imageUrl,
+        icon: Hospital,
+        tintIndex: index,
+        isAvatar: false,
+    })),
+);
+
+const healthCentersBadgeText = computed<string>(() => {
+    const count = effectiveHealthCenters.value.length;
+
+    return count === 1 ? '1 centro' : `${count} centros`;
+});
+
+const branchCarouselItems = computed<CarouselCardItem[]>(() =>
+    filteredBranches.value.map((branch, index) => ({
+        value: String(branch.id),
+        title: branch.name,
+        subtitle:
+            branch.description?.trim() ||
+            branch.healthCenterName ||
+            'Sucursal activa',
+        searchText: `${branch.healthCenterName} ${branch.description ?? ''}`,
+        imageUrl: branch.imageUrl,
+        icon: MapPin,
+        tintIndex: index + 1,
+        isAvatar: false,
+    })),
+);
+
+const branchesBadgeText = computed<string>(() => {
+    if (form.health_center_id === '') {
+        return 'Elige un centro';
+    }
+
+    const count = filteredBranches.value.length;
+
+    return count === 1 ? '1 sucursal' : `${count} sucursales`;
+});
+
+const branchEmptyMessage = computed<string>(() =>
+    form.health_center_id === ''
+        ? 'Primero selecciona un centro de salud para ver sus sucursales.'
+        : 'Este centro de salud no tiene sucursales activas disponibles.',
+);
+
 const specialtyCarouselItems = computed<CarouselCardItem[]>(() =>
-    props.availableSpecialties.map((spec, index) => {
+    filteredSpecialties.value.map((spec, index) => {
         const meta = resolveSpecialtyMeta(spec);
 
         return {
@@ -409,47 +729,61 @@ const specialtyCarouselItems = computed<CarouselCardItem[]>(() =>
     }),
 );
 
-const doctorCarouselItems = computed<CarouselCardItem[]>(() => {
-    const neutralOption: CarouselCardItem = {
-        value: NONE_VALUE,
-        title: 'Sin doctor',
-        subtitle: 'Por especialidad',
-        searchText: 'sin doctor especifico especialidad cualquiera',
-        icon: Users,
-        isAvatar: true,
-        isNeutral: true,
-    };
+const specialtiesBadgeText = computed<string>(() => {
+    if (form.ambulatory_id === '') {
+        return 'Elige sucursal';
+    }
 
-    const doctors: CarouselCardItem[] = filteredDoctors.value.map(
-        (doc, index) => ({
-            value: String(doc.id),
-            title: doc.name,
-            subtitle:
-                doc.specialtyNames?.[0] ??
-                doc.licenseNumber ??
-                'Médico especialista',
-            searchText: `${(doc.specialtyNames ?? []).join(' ')} ${doc.licenseNumber ?? ''}`,
-            imageUrl: doc.photoUrl,
-            initials: getInitials(doc.name),
-            tintIndex: index + 2,
-            isAvatar: true,
-        }),
-    );
+    const count = filteredSpecialties.value.length;
 
-    return [neutralOption, ...doctors];
+    return count === 1 ? '1 especialidad' : `${count} especialidades`;
 });
+
+const specialtyEmptyMessage = computed<string>(() =>
+    form.ambulatory_id === ''
+        ? 'Primero selecciona una sucursal para ver sus especialidades.'
+        : 'No se encontraron especialidades activas para esta sucursal.',
+);
+
+const doctorCarouselItems = computed<CarouselCardItem[]>(() =>
+    filteredDoctors.value.map((doc, index) => ({
+        value: String(doc.id),
+        title: doc.name,
+        subtitle:
+            selectedSpecialty.value?.name ??
+            doc.specialtyNames?.[0] ??
+            doc.licenseNumber ??
+            'Médico especialista',
+        searchText: `${(doc.specialtyNames ?? []).join(' ')} ${doc.licenseNumber ?? ''}`,
+        imageUrl: doc.photoUrl,
+        initials: getInitials(doc.name),
+        tintIndex: index + 2,
+        isAvatar: true,
+    })),
+);
 
 const doctorsBadgeText = computed<string>(() => {
+    if (form.medical_specialty_id === '') {
+        return 'Elige especialidad';
+    }
+
     const count = filteredDoctors.value.length;
 
-    return count === 1 ? '1 médico' : `${count} médicos`;
+    return count === 1 ? '1 doctor' : `${count} doctores`;
 });
+
+const doctorEmptyMessage = computed<string>(() =>
+    form.medical_specialty_id === ''
+        ? 'Primero selecciona una especialidad para elegir el doctor.'
+        : 'No hay doctores activos vinculados a esta sucursal y especialidad.',
+);
 
 function applyShiftPreset(presetValue: string): void {
     form.shift_preset = presetValue;
     const preset = props.availableShiftPresets.find(
         (p) => p.value === presetValue,
     );
+
     if (!preset) {
         return;
     }
@@ -479,7 +813,10 @@ function toggleWorkDay(iso: number): void {
 }
 
 function toMinutes(time: string): number {
-    if (!time) return 0;
+    if (!time) {
+return 0;
+}
+
     const [h, m] = time.split(':').map(Number);
 
     return h * 60 + m;
@@ -497,7 +834,10 @@ const dailyTurnWindows = computed<
 >(() => {
     const start = toMinutes(form.start_time);
     const end = toMinutes(form.end_time);
-    if (end <= start) return [];
+
+    if (end <= start) {
+return [];
+}
 
     const step = form.patients_per_hour === 2 ? 30 : 60;
     const brkStart = hasBreak.value ? toMinutes(form.break_start_time) : null;
@@ -509,8 +849,10 @@ const dailyTurnWindows = computed<
         shift: 'morning' | 'afternoon';
     }> = [];
     let cursor = start;
+
     while (cursor + step <= end) {
         const next = cursor + step;
+
         if (
             brkStart !== null &&
             brkEnd !== null &&
@@ -521,6 +863,7 @@ const dailyTurnWindows = computed<
             cursor = brkEnd;
             continue;
         }
+
         list.push({
             queueNumber: list.length + 1,
             startMin: cursor,
@@ -540,6 +883,7 @@ function resolveTurnModalityPreview(
     startMin: number,
 ): AppointmentModalityValue {
     const explicit = form.slot_modalities[String(queueNumber)];
+
     if (explicit) {
         return explicit;
     }
@@ -578,6 +922,7 @@ const dailyTurnsPreview = computed<DailyTurnPreviewItem[]>(() => {
 
 const modalityCountsPreview = computed(() => {
     const counts = { in_person: 0, video: 0, laboratory: 0 };
+
     for (const turn of dailyTurnsPreview.value) {
         counts[turn.modality] += 1;
     }
@@ -630,6 +975,7 @@ function cycleTurnModality(turn: DailyTurnPreviewItem): void {
     const nextModality = order[nextIdx];
 
     const updated: Record<string, AppointmentModalityValue> = {};
+
     for (const item of dailyTurnsPreview.value) {
         updated[String(item.queueNumber)] =
             item.queueNumber === turn.queueNumber
@@ -642,21 +988,26 @@ function cycleTurnModality(turn: DailyTurnPreviewItem): void {
 }
 
 function modalityShortLabel(modality: AppointmentModalityValue): string {
-    if (modality === 'video') return 'Video';
-    if (modality === 'laboratory') return 'Lab';
+    if (modality === 'video') {
+return 'Video';
+}
+
+    if (modality === 'laboratory') {
+return 'Lab';
+}
 
     return 'Presencial';
 }
 
 function submit(): void {
     const computedMap: Record<string, AppointmentModalityValue> = {};
+
     for (const turn of dailyTurnsPreview.value) {
         computedMap[String(turn.queueNumber)] = turn.modality;
     }
 
     form.transform((data) => ({
         ...data,
-        doctor_id: data.doctor_id === NONE_VALUE ? '' : data.doctor_id,
         consulting_room_id:
             data.consulting_room_id === NONE_VALUE
                 ? ''
@@ -685,48 +1036,84 @@ function submit(): void {
             <SheetHeader>
                 <SheetTitle>Nueva Agenda de Citas</SheetTitle>
                 <SheetDescription>
-                    Configura la especialidad obligatoria, período de
-                    disponibilidad, turno, descanso, capacidad máxima (hasta 2
-                    pacientes/hora) y días laborales.
+                    Selecciona en orden el centro de salud, la sucursal, la
+                    especialidad y el doctor a quien se le hará la agenda; luego
+                    define período, turno, descanso y cupos.
                 </SheetDescription>
             </SheetHeader>
 
             <form class="space-y-5 px-4 pt-4" @submit.prevent="submit">
-                <!-- 1. Especialidad y Médico (Carruseles con buscador) -->
-                <div class="space-y-4">
+                <!-- 1. Centro de Salud, Sucursal, Especialidad y Doctor -->
+                <div class="d-flex flex-column gap-3">
                     <h3
-                        class="border-b border-border pb-1.5 text-sm font-semibold text-foreground"
+                        class="clinic-text-sm fw-semibold text-body border-bottom border-secondary-subtle pb-2 mb-0"
                     >
-                        1. Especialidad y Asignación
+                        1. Centro de Salud, Sucursal, Especialidad y Doctor
                     </h3>
 
-                    <!-- Carrusel 1: Especialidad Médica -->
-                    <div class="space-y-1">
+                    <!-- Paso 1.1: Centro de Salud -->
+                    <div class="d-flex flex-column gap-1">
+                        <SelectableCardCarousel
+                            v-model="form.health_center_id"
+                            :items="healthCenterCarouselItems"
+                            label="1. Centro de salud"
+                            :required="true"
+                            input-id="schedule-health-center-search"
+                            search-placeholder="Buscar centro de salud..."
+                            empty-message="No hay centros de salud activos disponibles."
+                            :badge-text="healthCentersBadgeText"
+                        />
+                        <InputError :message="form.errors.health_center_id" />
+                    </div>
+
+                    <!-- Paso 1.2: Sucursal -->
+                    <div
+                        class="d-flex flex-column gap-1 border-top border-secondary-subtle pt-3"
+                    >
+                        <SelectableCardCarousel
+                            v-model="form.ambulatory_id"
+                            :items="branchCarouselItems"
+                            label="2. Sucursal"
+                            :required="true"
+                            input-id="schedule-branch-search"
+                            search-placeholder="Buscar sucursal..."
+                            :empty-message="branchEmptyMessage"
+                            :badge-text="branchesBadgeText"
+                        />
+                        <InputError :message="form.errors.ambulatory_id" />
+                    </div>
+
+                    <!-- Paso 1.3: Especialidad Médica -->
+                    <div
+                        class="d-flex flex-column gap-1 border-top border-secondary-subtle pt-3"
+                    >
                         <SelectableCardCarousel
                             v-model="form.medical_specialty_id"
                             :items="specialtyCarouselItems"
-                            label="Selecciona especialidad"
+                            label="3. Especialidad médica"
                             :required="true"
                             input-id="schedule-specialty-search"
                             search-placeholder="Buscar especialidad..."
-                            empty-message="No se encontraron especialidades con ese nombre."
+                            :empty-message="specialtyEmptyMessage"
+                            :badge-text="specialtiesBadgeText"
                         />
                         <InputError
                             :message="form.errors.medical_specialty_id"
                         />
                     </div>
 
-                    <!-- Carrusel 2: Médicos (debajo de Especialidad) -->
+                    <!-- Paso 1.4: Doctor (a quien se le hará la agenda) -->
                     <div
-                        class="space-y-1 border-t border-border/70 pt-3.5"
+                        class="d-flex flex-column gap-1 border-top border-secondary-subtle pt-3"
                     >
                         <SelectableCardCarousel
                             v-model="form.doctor_id"
                             :items="doctorCarouselItems"
-                            label="Selecciona médico (opcional)"
+                            label="4. Doctor (a quien se le hará la agenda)"
+                            :required="true"
                             input-id="schedule-doctor-search"
-                            search-placeholder="Buscar médico o matrícula..."
-                            empty-message="No se encontraron médicos con ese filtro."
+                            search-placeholder="Buscar doctor o matrícula..."
+                            :empty-message="doctorEmptyMessage"
                             :badge-text="doctorsBadgeText"
                         />
                         <InputError :message="form.errors.doctor_id" />
@@ -1386,23 +1773,111 @@ function submit(): void {
                             </button>
                         </div>
                     </div>
-
-                    <InputError :message="form.errors.doctor_id" />
                 </div>
 
-                <SheetFooter class="crud-sheet-footer">
-                    <SheetClose as-child>
-                        <Button type="button" variant="outline">
-                            Cancelar
+                <!-- Pre-CTA: Resumen de asignación obligatoria -->
+                <div
+                    class="rounded-3 border border-secondary-subtle clinic-glass-subtle p-3 d-flex flex-column gap-2"
+                >
+                        <p class="clinic-text-xs fw-semibold text-body mb-0">
+                            Resumen de asignación obligatoria
+                        </p>
+                        <div class="row g-2 clinic-text-xs">
+                            <div class="col-sm-6 d-flex align-items-center gap-2">
+                                <CheckCircle2
+                                    v-if="selectedHealthCenter"
+                                    :size="15"
+                                    class="text-success flex-shrink-0"
+                                    aria-hidden="true"
+                                />
+                                <Circle
+                                    v-else
+                                    :size="15"
+                                    class="text-body-secondary flex-shrink-0"
+                                    aria-hidden="true"
+                                />
+                                <span class="text-truncate">
+                                    <strong>Centro:</strong>
+                                    {{
+                                        selectedHealthCenter?.name ??
+                                        'Pendiente'
+                                    }}
+                                </span>
+                            </div>
+                            <div class="col-sm-6 d-flex align-items-center gap-2">
+                                <CheckCircle2
+                                    v-if="selectedBranch"
+                                    :size="15"
+                                    class="text-success flex-shrink-0"
+                                    aria-hidden="true"
+                                />
+                                <Circle
+                                    v-else
+                                    :size="15"
+                                    class="text-body-secondary flex-shrink-0"
+                                    aria-hidden="true"
+                                />
+                                <span class="text-truncate">
+                                    <strong>Sucursal:</strong>
+                                    {{ selectedBranch?.name ?? 'Pendiente' }}
+                                </span>
+                            </div>
+                            <div class="col-sm-6 d-flex align-items-center gap-2">
+                                <CheckCircle2
+                                    v-if="selectedSpecialty"
+                                    :size="15"
+                                    class="text-success flex-shrink-0"
+                                    aria-hidden="true"
+                                />
+                                <Circle
+                                    v-else
+                                    :size="15"
+                                    class="text-body-secondary flex-shrink-0"
+                                    aria-hidden="true"
+                                />
+                                <span class="text-truncate">
+                                    <strong>Especialidad:</strong>
+                                    {{ selectedSpecialty?.name ?? 'Pendiente' }}
+                                </span>
+                            </div>
+                            <div class="col-sm-6 d-flex align-items-center gap-2">
+                                <CheckCircle2
+                                    v-if="selectedDoctor"
+                                    :size="15"
+                                    class="text-success flex-shrink-0"
+                                    aria-hidden="true"
+                                />
+                                <Circle
+                                    v-else
+                                    :size="15"
+                                    class="text-body-secondary flex-shrink-0"
+                                    aria-hidden="true"
+                                />
+                                <span class="text-truncate">
+                                    <strong>Doctor:</strong>
+                                    {{ selectedDoctor?.name ?? 'Pendiente' }}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <SheetFooter class="crud-sheet-footer">
+                        <SheetClose as-child>
+                            <Button type="button" variant="outline">
+                                Cancelar
+                            </Button>
+                        </SheetClose>
+                        <Button
+                            type="submit"
+                            :disabled="
+                                form.processing ||
+                                slotsPerDayPreview === 0 ||
+                                !isAssignmentComplete
+                            "
+                        >
+                            Generar Agenda
                         </Button>
-                    </SheetClose>
-                    <Button
-                        type="submit"
-                        :disabled="form.processing || slotsPerDayPreview === 0"
-                    >
-                        Generar Agenda
-                    </Button>
-                </SheetFooter>
+                    </SheetFooter>
             </form>
         </SheetContent>
     </Sheet>

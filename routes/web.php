@@ -29,11 +29,13 @@ use App\Http\Controllers\MedicalSpecialties\MedicalSpecialtiesController;
 use App\Http\Controllers\Modules\ModuleController;
 use App\Http\Controllers\Municipalities\MunicipalitiesController;
 use App\Http\Controllers\NewAppointment\NewAppointmentController;
+use App\Http\Controllers\NonWorkingDays\NonWorkingDaysController;
 use App\Http\Controllers\NurseDashboard\NurseDashboardController;
 use App\Http\Controllers\Nurses\NursesController;
 use App\Http\Controllers\NursingCare\NursingCareController;
 use App\Http\Controllers\Parishes\ParishesController;
 use App\Http\Controllers\PatientDashboard\PatientDashboardController;
+use App\Http\Controllers\PatientDashboard\PatientDocumentsController;
 use App\Http\Controllers\PatientEvolution\PatientEvolutionController;
 use App\Http\Controllers\PatientTracking\PatientTrackingController;
 use App\Http\Controllers\Permissions\PermissionController;
@@ -45,6 +47,7 @@ use App\Http\Controllers\Sidebar\SidebarVisibilityController;
 use App\Http\Controllers\StaffShifts\StaffShiftController;
 use App\Http\Controllers\States\StatesController;
 use App\Http\Controllers\SwitchRoleController;
+use App\Http\Controllers\SystemParameters\SystemParametersController;
 use App\Http\Controllers\Telemedicine\TelemedicineController;
 use App\Http\Controllers\Users\UserController;
 use App\Http\Controllers\VeterinaryDashboard\VeterinaryDashboardController;
@@ -250,6 +253,12 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleA
         Route::get('/home-care', [HomeCareConversationController::class, 'patientIndex'])->name('home-care.index');
         Route::get('/home-care/{conversation}', [HomeCareConversationController::class, 'showForPatient'])->name('home-care.show');
         Route::post('/home-care/{conversation}/messages', [HomeCareConversationController::class, 'storePatientMessage'])->name('home-care.messages.store');
+        Route::get('/documents', [PatientDocumentsController::class, 'index'])->name('documents.index');
+        Route::post('/documents', [PatientDocumentsController::class, 'store'])->name('documents.store');
+        Route::patch('/documents/{document}', [PatientDocumentsController::class, 'update'])->name('documents.update');
+        Route::delete('/documents/{document}', [PatientDocumentsController::class, 'destroy'])->name('documents.destroy');
+        Route::get('/documents/{document}/preview', [PatientDocumentsController::class, 'preview'])->name('documents.preview');
+        Route::get('/documents/{document}/download', [PatientDocumentsController::class, 'download'])->name('documents.download');
         Route::get('/', [PatientDashboardController::class, 'index'])->name('index');
     });
 
@@ -389,8 +398,16 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleA
         Route::post('/slots', [AppointmentOrganizerController::class, 'storeSlot'])->name('slots.store');
         Route::patch('/slots/{slot}', [AppointmentOrganizerController::class, 'updateSlot'])->name('slots.update');
         Route::delete('/slots/{slot}', [AppointmentOrganizerController::class, 'destroySlot'])->name('slots.destroy');
-        Route::post('/non-working-days', [AppointmentOrganizerController::class, 'storeNonWorkingDay'])->name('non-working-days.store');
-        Route::delete('/non-working-days/{nonWorkingDay}', [AppointmentOrganizerController::class, 'destroyNonWorkingDay'])->name('non-working-days.destroy');
+    });
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('non-working-days')
+    ->name('non-working-days.')
+    ->group(function () {
+        Route::get('/', [NonWorkingDaysController::class, 'index'])->name('index');
+        Route::post('/', [NonWorkingDaysController::class, 'store'])->name('store');
+        Route::patch('/{nonWorkingDay}', [NonWorkingDaysController::class, 'update'])->name('update');
+        Route::delete('/{nonWorkingDay}', [NonWorkingDaysController::class, 'destroy'])->name('destroy');
     });
 
 Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
@@ -497,6 +514,14 @@ Route::middleware(['auth', 'verified', EnsureModuleAccess::class])->group(functi
     Route::patch('municipalities/{item}/toggle-active', [MunicipalitiesController::class, 'toggleActive'])->name('municipalities.toggleActive');
     Route::delete('municipalities/{item}', [MunicipalitiesController::class, 'destroy'])->name('municipalities.destroy');
 });
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('system-parameters')
+    ->name('system-parameters.')
+    ->group(function () {
+        Route::get('/', [SystemParametersController::class, 'index'])->name('index');
+        Route::patch('/', [SystemParametersController::class, 'update'])->name('update');
+    });
 
 Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])->group(function () {
     foreach (PlaceholderModuleController::MODULES as $slug => $meta) {

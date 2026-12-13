@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import {
+    Building2,
+    CalendarDays,
     Check,
     Clock,
+    Hospital,
     PenTool,
     SquarePen,
     Stamp,
@@ -29,11 +32,13 @@ const props = withDefaults(
         open: boolean;
         item: DoctorModel | null;
         canEdit?: boolean;
+        canManageAgenda?: boolean;
         availableNacionalities?: UserNacionalityOption[];
         availableGenders?: UserGenderOption[];
     }>(),
     {
         canEdit: true,
+        canManageAgenda: false,
         availableNacionalities: () => [],
         availableGenders: () => [],
     },
@@ -42,6 +47,7 @@ const props = withDefaults(
 const emit = defineEmits<{
     'update:open': [value: boolean];
     edit: [item: DoctorModel];
+    manageAgenda: [item: DoctorModel];
 }>();
 
 const MONTHS_ES = [
@@ -182,6 +188,24 @@ const accountStatusDotClass = computed<string>(() => {
             return 'bg-muted-foreground';
     }
 });
+
+const specialtyNameMap = computed<Map<number, string>>(() => {
+    const map = new Map<number, string>();
+    for (const spec of props.item?.specialties ?? []) {
+        map.set(spec.id, spec.name);
+    }
+    return map;
+});
+
+function branchSpecialtyNames(branchSpecialtyIds?: number[]): string[] {
+    if (!branchSpecialtyIds || branchSpecialtyIds.length === 0) {
+        return (props.item?.specialties ?? []).map((s) => s.name);
+    }
+
+    return branchSpecialtyIds
+        .map((id) => specialtyNameMap.value.get(id))
+        .filter((name): name is string => Boolean(name));
+}
 
 function handleEdit(): void {
     if (!props.item) {
@@ -426,6 +450,48 @@ function handleEdit(): void {
 
                     <div>
                         <p class="text-xs text-muted-foreground">
+                            Centros de salud y sucursales habilitadas
+                        </p>
+                        <div
+                            v-if="item.practiceLocations.length > 0"
+                            class="mt-1.5 space-y-2"
+                        >
+                            <div
+                                v-for="loc in item.practiceLocations"
+                                :key="loc.id"
+                                class="rounded-lg border border-border bg-muted/20 p-2.5"
+                            >
+                                <div class="flex flex-wrap items-center gap-1.5 text-xs font-medium text-foreground">
+                                    <Hospital class="size-3.5 text-primary" />
+                                    <span>{{ loc.healthCenterName ?? 'Centro asignado' }}</span>
+                                    <span class="text-muted-foreground">·</span>
+                                    <Building2 class="size-3.5 text-muted-foreground" />
+                                    <span>{{ loc.name }}</span>
+                                </div>
+                                <div
+                                    v-if="branchSpecialtyNames(loc.specialtyIds).length > 0"
+                                    class="mt-1.5 flex flex-wrap gap-1"
+                                >
+                                    <span
+                                        v-for="specName in branchSpecialtyNames(loc.specialtyIds)"
+                                        :key="`${loc.id}-${specName}`"
+                                        class="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary"
+                                    >
+                                        {{ specName }}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                        <p
+                            v-else
+                            class="mt-1 text-sm text-muted-foreground"
+                        >
+                            Sin centros de salud ni sucursales asignadas.
+                        </p>
+                    </div>
+
+                    <div>
+                        <p class="text-xs text-muted-foreground">
                             Descripción / Biografía
                         </p>
                         <blockquote
@@ -579,10 +645,23 @@ function handleEdit(): void {
                 <SheetClose as-child>
                     <Button type="button" variant="outline">Cerrar</Button>
                 </SheetClose>
-                <Button v-if="item && canEdit" type="button" @click="handleEdit">
-                    <SquarePen class="size-4" />
-                    Editar
-                </Button>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <Button
+                        v-if="item && canManageAgenda"
+                        type="button"
+                        variant="outline"
+                        @click="item && emit('manageAgenda', item)"
+                    >
+                        <CalendarDays
+                            style="width: 1rem; height: 1rem"
+                        />
+                        Gestionar agenda
+                    </Button>
+                    <Button v-if="item && canEdit" type="button" @click="handleEdit">
+                        <SquarePen class="size-4" />
+                        Editar
+                    </Button>
+                </div>
             </SheetFooter>
         </SheetContent>
     </Sheet>

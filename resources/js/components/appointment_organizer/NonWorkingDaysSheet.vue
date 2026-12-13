@@ -1,18 +1,13 @@
 <script setup lang="ts">
-import { router, useForm } from '@inertiajs/vue3';
-import { CalendarOff, Repeat, Trash } from '@lucide/vue';
-import InputError from '@/components/InputError.vue';
-import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Link, usePage } from '@inertiajs/vue3';
 import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
+    CalendarOff,
+    ExternalLink,
+    Info,
+    Repeat,
+    Search,
+} from '@lucide/vue';
+import { computed, ref } from 'vue';
 import {
     Sheet,
     SheetContent,
@@ -20,79 +15,125 @@ import {
     SheetHeader,
     SheetTitle,
 } from '@/components/ui/sheet';
-import {
-    destroy as destroyNonWorkingRoute,
-    store as storeNonWorkingRoute,
-} from '@/routes/appointment-organizer/non-working-days';
+import { index as nonWorkingDaysIndex } from '@/routes/non-working-days';
 import type {
     NonWorkingDayModel,
-    OrganizerDoctorOption,
     OrganizerOption,
-    OrganizerSpecialtyOption,
 } from '@/types/appointment_organizer';
 
-defineProps<{
-    open: boolean;
-    nonWorkingDays: NonWorkingDayModel[];
-    availableTypes: OrganizerOption[];
-    availableSpecialties: OrganizerSpecialtyOption[];
-    availableDoctors: OrganizerDoctorOption[];
-}>();
+const props = withDefaults(
+    defineProps<{
+        open: boolean;
+        nonWorkingDays: NonWorkingDayModel[];
+        availableTypes: OrganizerOption[];
+        selectedSpecialtyId?: number | null;
+        selectedDoctorId?: number | null;
+    }>(),
+    {
+        selectedSpecialtyId: null,
+        selectedDoctorId: null,
+    },
+);
 
 const emit = defineEmits<{
     'update:open': [value: boolean];
 }>();
 
-const NONE_VALUE = '__none__';
+const page = usePage();
 
-const form = useForm<{
-    date: string;
-    title: string;
-    type: string;
-    medical_specialty_id: string;
-    doctor_id: string;
-    is_recurring: boolean;
-    clear_existing_slots: boolean;
-    notes: string;
-}>({
-    date: new Date().toISOString().slice(0, 10),
-    title: '',
-    type: 'holiday',
-    medical_specialty_id: NONE_VALUE,
-    doctor_id: NONE_VALUE,
-    is_recurring: false,
-    clear_existing_slots: true,
-    notes: '',
+const search = ref('');
+const typeFilter = ref('');
+const onlyAffectingActiveFilters = ref(false);
+
+const canManageNonWorkingDays = computed<boolean>(() => {
+    const auth = page.props.auth as
+        | { accessibleModules?: string[] }
+        | undefined;
+
+    return (auth?.accessibleModules ?? []).includes('non-working-days');
 });
 
-function submit(): void {
-    form.transform((data) => ({
-        ...data,
-        medical_specialty_id:
-            data.medical_specialty_id === NONE_VALUE
-                ? ''
-                : data.medical_specialty_id,
-        doctor_id: data.doctor_id === NONE_VALUE ? '' : data.doctor_id,
-        is_recurring: data.is_recurring ? '1' : '0',
-        clear_existing_slots: data.clear_existing_slots ? '1' : '0',
-    })).post(storeNonWorkingRoute().url, {
-        preserveScroll: true,
-        onSuccess: () => {
-            form.reset('title', 'notes');
-        },
-    });
-}
+const hasActiveContextFilter = computed<boolean>(
+    () =>
+        props.selectedSpecialtyId !== null || props.selectedDoctorId !== null,
+);
 
-function removeDay(id: number): void {
-    router.delete(destroyNonWorkingRoute(id).url, {
-        preserveScroll: true,
+const filteredDays = computed<NonWorkingDayModel[]>(() => {
+    const query = search.value.trim().toLowerCase();
+
+    return props.nonWorkingDays.filter((day) => {
+        if (typeFilter.value !== '' && day.type !== typeFilter.value) {
+            return false;
+        }
+
+        if (onlyAffectingActiveFilters.value && hasActiveContextFilter.value) {
+            const matchesSpecialty =
+                day.medicalSpecialtyId === null ||
+                (props.selectedSpecialtyId !== null &&
+                    day.medicalSpecialtyId === props.selectedSpecialtyId);
+            const matchesDoctor =
+                day.doctorId === null ||
+                (props.selectedDoctorId !== null &&
+                    day.doctorId === props.selectedDoctorId);
+
+            if (!matchesSpecialty || !matchesDoctor) {
+                return false;
+            }
+        }
+
+        if (query === '') {
+            return true;
+        }
+
+        const haystack = [
+            day.title,
+            day.date,
+            formatDate(day.date),
+            day.typeLabel,
+            day.medicalSpecialtyName ?? '',
+            day.doctorName ?? '',
+            day.notes ?? '',
+        ]
+            .join(' ')
+            .toLowerCase();
+
+        return haystack.includes(query);
     });
-}
+});
 
 function formatDate(iso: string): string {
     const [y, m, d] = iso.split('-');
 
     return `${d}/${m}/${y}`;
+}
+
+function scopeLabel(day: NonWorkingDayModel): string {
+    if (day.doctorName && day.medicalSpecialtyName) {
+        return `${day.doctorName} · ${day.medicalSpecialtyName}`;
+    }
+
+    if (day.doctorName) {
+        return day.doctorName;
+    }
+
+    if (day.medicalSpecialtyName) {
+        return day.medicalSpecialtyName;
+    }
+
+    return 'Todo el centro';
+}
+
+function typeBadgeClass(type: string): string {
+    switch (type) {
+        case 'holiday':
+            return 'text-bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25';
+        case 'medical_vacation':
+            return 'text-bg-warning bg-opacity-15 text-warning-emphasis border border-warning border-opacity-25';
+        case 'administrative_block':
+            return 'text-bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25';
+        default:
+            return 'text-bg-secondary bg-opacity-10 text-body-secondary border';
+    }
 }
 </script>
 
@@ -100,230 +141,207 @@ function formatDate(iso: string): string {
     <Sheet :open="open" @update:open="(value) => emit('update:open', value)">
         <SheetContent class="overflow-y-auto sm:max-w-xl">
             <SheetHeader>
-                <SheetTitle>Calendario de Días No Laborables</SheetTitle>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <SheetTitle class="mb-0">
+                        Días No Laborables
+                    </SheetTitle>
+                    <span
+                        class="badge rounded-pill text-bg-secondary bg-opacity-10 text-body-secondary border clinic-text-xs fw-semibold"
+                    >
+                        Solo consulta
+                    </span>
+                </div>
                 <SheetDescription>
-                    Registra días festivos, vacaciones médicas o bloqueos
-                    administrativos. El motor omitirá automáticamente estas
-                    fechas al generar nuevas agendas.
+                    Consulta los días festivos, vacaciones médicas y bloqueos
+                    administrativos vigentes. Estas fechas se omiten
+                    automáticamente al generar agendas o mover bloques.
                 </SheetDescription>
             </SheetHeader>
 
-            <div class="space-y-6 px-4 pt-4 pb-6">
-                <form
-                    class="space-y-4 rounded-lg border border-border bg-muted/20 p-4"
-                    @submit.prevent="submit"
-                >
-                    <h4 class="text-sm font-semibold text-foreground">
-                        Registrar excepción / día no laborable
-                    </h4>
-
-                    <div class="grid gap-3 sm:grid-cols-2">
-                        <div class="grid gap-2">
-                            <Label for="nwd-date">
-                                Fecha <span class="text-destructive">*</span>
-                            </Label>
-                            <Input
-                                id="nwd-date"
-                                name="date"
-                                type="date"
-                                v-model="form.date"
-                                required
-                            />
-                            <InputError :message="form.errors.date" />
-                        </div>
-                        <div class="grid gap-2">
-                            <Label for="nwd-type">
-                                Tipo <span class="text-destructive">*</span>
-                            </Label>
-                            <Select v-model="form.type">
-                                <SelectTrigger id="nwd-type" class="w-full bg-card">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem
+            <div class="d-flex flex-column gap-3 px-4 pt-3 pb-4">
+                <!-- Filtros de consulta rápida -->
+                <div class="card nwd-sheet-card">
+                    <div class="card-body p-3 d-flex flex-column gap-2">
+                        <div class="row g-2">
+                            <div class="col-12 col-sm-7">
+                                <div class="position-relative">
+                                    <Search
+                                        :size="15"
+                                        class="nwd-sheet-search-icon text-body-secondary"
+                                        aria-hidden="true"
+                                    />
+                                    <input
+                                        v-model="search"
+                                        type="search"
+                                        class="form-control form-control-sm nwd-sheet-input nwd-sheet-search-input clinic-text-sm"
+                                        placeholder="Buscar motivo, fecha o doctor..."
+                                        aria-label="Buscar días no laborables"
+                                    />
+                                </div>
+                            </div>
+                            <div class="col-12 col-sm-5">
+                                <select
+                                    v-model="typeFilter"
+                                    class="form-select form-select-sm nwd-sheet-input clinic-text-sm"
+                                    aria-label="Filtrar por tipo de día no laborable"
+                                >
+                                    <option value="">Todos los tipos</option>
+                                    <option
                                         v-for="opt in availableTypes"
                                         :key="opt.value"
                                         :value="opt.value"
                                     >
                                         {{ opt.label }}
-                                    </SelectItem>
-                                </SelectContent>
-                            </Select>
-                            <InputError :message="form.errors.type" />
-                        </div>
-                    </div>
-
-                    <div class="grid gap-2">
-                        <Label for="nwd-title">
-                            Motivo / Nombre
-                            <span class="text-destructive">*</span>
-                        </Label>
-                        <Input
-                            id="nwd-title"
-                            name="title"
-                            v-model="form.title"
-                            placeholder="Ej. Día del Trabajador, Vacaciones Dr. Vargas..."
-                            required
-                        />
-                        <InputError :message="form.errors.title" />
-                    </div>
-
-                    <div class="grid gap-3 sm:grid-cols-2">
-                        <div class="grid gap-2">
-                            <Label for="nwd-spec">
-                                Especialidad (vacío = todo el centro)
-                            </Label>
-                            <Select v-model="form.medical_specialty_id">
-                                <SelectTrigger id="nwd-spec" class="w-full bg-card">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem :value="NONE_VALUE">
-                                        Todas las especialidades
-                                    </SelectItem>
-                                    <SelectItem
-                                        v-for="spec in availableSpecialties"
-                                        :key="spec.id"
-                                        :value="String(spec.id)"
-                                    >
-                                        {{ spec.name }}
-                                    </SelectItem>
-                                </SelectContent>
-                            </Select>
+                                    </option>
+                                </select>
+                            </div>
                         </div>
 
-                        <div class="grid gap-2">
-                            <Label for="nwd-doc">
-                                Doctor (vacío = todos)
-                            </Label>
-                            <Select v-model="form.doctor_id">
-                                <SelectTrigger id="nwd-doc" class="w-full bg-card">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem :value="NONE_VALUE">
-                                        Todos los doctores
-                                    </SelectItem>
-                                    <SelectItem
-                                        v-for="doc in availableDoctors"
-                                        :key="doc.id"
-                                        :value="String(doc.id)"
-                                    >
-                                        {{ doc.name }}
-                                    </SelectItem>
-                                </SelectContent>
-                            </Select>
-                        </div>
-                    </div>
-
-                    <div class="space-y-2">
-                        <label
-                            class="flex cursor-pointer items-center gap-2 text-xs text-foreground"
-                        >
-                            <Checkbox
-                                :model-value="form.is_recurring"
-                                @update:model-value="
-                                    (v) => (form.is_recurring = Boolean(v))
-                                "
-                            />
-                            <span>
-                                Repetir anualmente en el mismo día/mes (feriado
-                                fijo)
-                            </span>
-                        </label>
-                        <label
-                            class="flex cursor-pointer items-center gap-2 text-xs text-foreground"
-                        >
-                            <Checkbox
-                                :model-value="form.clear_existing_slots"
-                                @update:model-value="
-                                    (v) =>
-                                        (form.clear_existing_slots = Boolean(v))
-                                "
-                            />
-                            <span>
-                                Eliminar cupos disponibles ya generados en esa
-                                fecha
-                            </span>
-                        </label>
-                    </div>
-
-                    <div class="flex justify-end">
-                        <Button type="submit" size="sm" :disabled="form.processing">
-                            Agregar fecha no laborable
-                        </Button>
-                    </div>
-                </form>
-
-                <!-- Listado de excepciones -->
-                <div class="space-y-2">
-                    <h4 class="text-sm font-semibold text-foreground">
-                        Excepciones registradas ({{ nonWorkingDays.length }})
-                    </h4>
-
-                    <div
-                        v-if="nonWorkingDays.length === 0"
-                        class="rounded-lg border border-dashed border-border p-6 text-center text-xs text-muted-foreground"
-                    >
-                        No hay días festivos, vacaciones ni bloqueos registrados.
-                    </div>
-
-                    <div v-else class="divide-y divide-border rounded-lg border border-border bg-card">
                         <div
-                            v-for="day in nonWorkingDays"
-                            :key="day.id"
-                            class="flex items-start justify-between gap-3 p-3"
+                            v-if="hasActiveContextFilter"
+                            class="form-check pt-1 mb-0"
                         >
-                            <div class="flex min-w-0 items-start gap-2.5">
+                            <input
+                                id="nwd-sheet-context-filter"
+                                v-model="onlyAffectingActiveFilters"
+                                class="form-check-input"
+                                type="checkbox"
+                            />
+                            <label
+                                class="form-check-label clinic-text-xs text-body-secondary"
+                                for="nwd-sheet-context-filter"
+                            >
+                                Solo los que afectan la vista filtrada actual
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Encabezado del listado -->
+                <div
+                    class="d-flex align-items-center justify-content-between gap-2"
+                >
+                    <h4 class="clinic-text-sm fw-semibold text-body mb-0">
+                        Excepciones vigentes
+                    </h4>
+                    <span
+                        class="badge rounded-pill text-bg-secondary bg-opacity-10 text-body-secondary border clinic-text-xs tabular-nums"
+                    >
+                        {{ filteredDays.length }} de {{ nonWorkingDays.length }}
+                    </span>
+                </div>
+
+                <!-- Estado vacío -->
+                <div
+                    v-if="filteredDays.length === 0"
+                    class="nwd-sheet-empty rounded-3 p-4 text-center"
+                >
+                    <CalendarOff
+                        :size="22"
+                        class="text-body-secondary mb-2"
+                        aria-hidden="true"
+                    />
+                    <p class="clinic-text-sm fw-medium text-body mb-1">
+                        Sin resultados para mostrar
+                    </p>
+                    <p class="clinic-text-xs text-body-secondary mb-0">
+                        {{
+                            nonWorkingDays.length === 0
+                                ? 'No hay días festivos, vacaciones ni bloqueos registrados en el sistema.'
+                                : 'Ningún día no laborable coincide con los filtros aplicados.'
+                        }}
+                    </p>
+                </div>
+
+                <!-- Listado de solo lectura -->
+                <div v-else class="card nwd-sheet-card overflow-hidden">
+                    <div class="list-group list-group-flush">
+                        <div
+                            v-for="day in filteredDays"
+                            :key="day.id"
+                            class="list-group-item nwd-sheet-item p-3"
+                        >
+                            <div class="d-flex align-items-start gap-3">
                                 <span
-                                    class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-destructive/10 text-destructive"
+                                    class="nwd-sheet-day-badge d-inline-flex align-items-center justify-content-center rounded-3 flex-shrink-0"
+                                    aria-hidden="true"
                                 >
-                                    <CalendarOff class="size-4" />
+                                    <CalendarOff :size="16" />
                                 </span>
-                                <div class="min-w-0">
-                                    <p
-                                        class="truncate text-sm font-medium text-foreground"
-                                    >
-                                        {{ day.title }}
-                                    </p>
-                                    <p
-                                        class="text-xs text-muted-foreground tabular-nums"
-                                    >
-                                        {{ formatDate(day.date) }} ·
-                                        {{ day.typeLabel }}
-                                    </p>
+                                <div class="flex-grow-1 min-w-0">
                                     <div
-                                        class="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]"
+                                        class="d-flex flex-wrap align-items-center justify-content-between gap-2"
+                                    >
+                                        <p
+                                            class="clinic-text-sm fw-semibold text-body mb-0 text-truncate"
+                                        >
+                                            {{ day.title }}
+                                        </p>
+                                        <span
+                                            class="clinic-text-xs fw-semibold text-body-secondary tabular-nums"
+                                        >
+                                            {{ formatDate(day.date) }}
+                                        </span>
+                                    </div>
+
+                                    <div
+                                        class="d-flex flex-wrap align-items-center gap-2 mt-2"
                                     >
                                         <span
-                                            class="rounded bg-muted px-1.5 py-0.5 text-muted-foreground"
+                                            class="badge rounded-pill clinic-text-xs fw-medium"
+                                            :class="typeBadgeClass(day.type)"
                                         >
-                                            {{
-                                                day.doctorName ||
-                                                day.medicalSpecialtyName ||
-                                                'Todo el centro'
-                                            }}
+                                            {{ day.typeLabel }}
+                                        </span>
+                                        <span
+                                            class="badge rounded-pill text-bg-secondary bg-opacity-10 text-body-secondary border clinic-text-xs"
+                                        >
+                                            {{ scopeLabel(day) }}
                                         </span>
                                         <span
                                             v-if="day.isRecurring"
-                                            class="inline-flex items-center gap-1 rounded bg-primary/10 px-1.5 py-0.5 text-primary"
+                                            class="badge rounded-pill text-bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 clinic-text-xs d-inline-flex align-items-center gap-1"
                                         >
-                                            <Repeat class="size-2.5" />
-                                            Anual
+                                            <Repeat :size="11" aria-hidden="true" />
+                                            <span>Anual</span>
                                         </span>
                                     </div>
+
+                                    <p
+                                        v-if="day.notes"
+                                        class="clinic-text-xs text-body-secondary mt-2 mb-0"
+                                    >
+                                        {{ day.notes }}
+                                    </p>
                                 </div>
                             </div>
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                class="size-8 shrink-0 text-destructive hover:text-destructive"
-                                :aria-label="`Eliminar ${day.title}`"
-                                @click="removeDay(day.id)"
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Nota informativa de separación de módulos -->
+                <div class="nwd-sheet-info rounded-3 p-3">
+                    <div class="d-flex align-items-start gap-2">
+                        <Info
+                            :size="16"
+                            class="text-primary flex-shrink-0 mt-1"
+                            aria-hidden="true"
+                        />
+                        <div class="flex-grow-1">
+                            <p class="clinic-text-xs text-body mb-2">
+                                La creación, edición y eliminación de días no
+                                laborables se administra en
+                                <strong>Configuración y Seguridad → Calendario
+                                de Días No Laborables</strong>.
+                            </p>
+                            <Link
+                                v-if="canManageNonWorkingDays"
+                                :href="nonWorkingDaysIndex().url"
+                                class="btn btn-sm btn-outline-primary rounded-pill nwd-sheet-btn d-inline-flex align-items-center gap-1"
                             >
-                                <Trash class="size-4" />
-                            </Button>
+                                <span>Gestionar en Configuración</span>
+                                <ExternalLink :size="12" aria-hidden="true" />
+                            </Link>
                         </div>
                     </div>
                 </div>
@@ -331,3 +349,89 @@ function formatDate(iso: string): string {
         </SheetContent>
     </Sheet>
 </template>
+
+<style scoped>
+.nwd-sheet-card {
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius-lg);
+}
+
+.nwd-sheet-item {
+    background-color: transparent;
+    border-color: var(--bs-border-color);
+    color: var(--bs-body-color);
+}
+
+.nwd-sheet-day-badge {
+    width: 2rem;
+    height: 2rem;
+    background-color: rgba(var(--bs-danger-rgb), 0.12);
+    color: var(--bs-danger);
+}
+
+.nwd-sheet-search-icon {
+    position: absolute;
+    left: 0.65rem;
+    top: 50%;
+    transform: translateY(-50%);
+    pointer-events: none;
+}
+
+.nwd-sheet-search-input {
+    padding-left: 2rem;
+}
+
+.nwd-sheet-input {
+    background-color: var(--clinic-input-bg);
+    border-color: var(--clinic-input-border);
+    color: var(--bs-body-color);
+    transition:
+        border-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+        box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.nwd-sheet-input:focus-visible {
+    border-color: var(--bs-primary);
+    box-shadow: 0 0 0 var(--bs-focus-ring-width, 3px)
+        var(--bs-focus-ring-color);
+}
+
+.nwd-sheet-empty {
+    border: 1px dashed var(--bs-border-color);
+    background-color: var(--bs-tertiary-bg);
+}
+
+.nwd-sheet-info {
+    border: 1px solid var(--bs-border-color);
+    background-color: var(--bs-tertiary-bg);
+}
+
+.nwd-sheet-btn {
+    transition:
+        background-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+        border-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+        transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.nwd-sheet-btn:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 var(--bs-focus-ring-width, 3px)
+        var(--bs-focus-ring-color);
+}
+
+.nwd-sheet-btn:active {
+    transform: scale(0.98);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .nwd-sheet-input,
+    .nwd-sheet-btn {
+        transition: none;
+    }
+
+    .nwd-sheet-btn:active {
+        transform: none;
+    }
+}
+</style>

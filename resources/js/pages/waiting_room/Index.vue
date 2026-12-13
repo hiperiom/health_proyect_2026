@@ -21,6 +21,7 @@ import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import ProviderQueueCard from '@/components/waiting_room/ProviderQueueCard.vue';
+import { useAppName } from '@/composables/useAppName';
 import {
     WAITING_ROOM_PROVIDERS,
     WAITING_ROOM_STATUS_LIST,
@@ -31,6 +32,8 @@ import type {
     WaitingRoomFilter,
     WaitingRoomProviderStatus,
 } from '@/types/waiting_room';
+
+const { appName } = useAppName();
 
 defineOptions({
     layout: () => ({
@@ -291,7 +294,7 @@ function selectSummaryFilter(status: WaitingRoomProviderStatus): void {
                     </div>
                     <div>
                         <div class="text-lg font-bold tracking-tight">
-                            MedicalApp
+                            {{ appName }}
                         </div>
                         <div class="text-xs text-white/75">
                             Modo pantalla de sala de espera
@@ -551,7 +554,7 @@ function selectSummaryFilter(status: WaitingRoomProviderStatus): void {
                     class="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 border-t border-border bg-muted/40 px-5 py-3 text-center text-[11px] text-muted-foreground"
                 >
                     <span>Powered by</span>
-                    <span class="font-bold text-primary">MedicalApp</span>
+                    <span class="font-bold text-primary">{{ appName }}</span>
                     <span class="opacity-40">|</span>
                     <span>© {{ new Date().getFullYear() }} Todos los derechos reservados</span>
                     <span class="opacity-40">|</span>
