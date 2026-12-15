@@ -37,6 +37,8 @@ class EnsureRoleSelection
                         || $request->routeIs('role.selection.store')
                         || $request->routeIs('facility.selection')
                         || $request->routeIs('facility.selection.store')
+                        || $request->routeIs('branch.selection')
+                        || $request->routeIs('branch.selection.store')
                         || $request->routeIs('switch-role')
                     ) {
                         return $next($request);

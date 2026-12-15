@@ -7,7 +7,6 @@ import {
     Building2,
     Check,
     Hospital,
-    MapPin,
     Microscope,
     Stethoscope,
 } from '@lucide/vue';
@@ -23,7 +22,7 @@ defineOptions({
     layout: {
         title: 'Selecciona tu centro de salud',
         description:
-            'Elige el centro de salud y la sucursal a la que deseas ingresar',
+            'Elige el centro de salud al que deseas ingresar para operar',
     },
 });
 
@@ -39,7 +38,8 @@ type HealthCenterOption = {
     center_type: string;
     center_type_label: string;
     description: string | null;
-    branches: BranchOption[];
+    branches_count?: number;
+    branches?: BranchOption[];
 };
 
 type CenterVisualMeta = {
@@ -79,49 +79,24 @@ const props = defineProps<{
     missing_doctor_facility_assignment?: boolean;
 }>();
 
-const initialCenter = props.healthCenters.find(
-    (c) => c.id === props.active_health_center_id,
-);
+const initialCenter =
+    props.healthCenters.find(
+        (center) => center.id === props.active_health_center_id,
+    ) ??
+    props.healthCenters[0] ??
+    null;
 
-const selectedCenterId = ref<number | null>(
-    initialCenter?.id ??
-        (props.healthCenters.length === 1 ? props.healthCenters[0].id : null),
-);
-
-const selectedBranchId = ref<number | null>(
-    initialCenter?.branches.some((b) => b.id === props.active_ambulatory_id)
-        ? (props.active_ambulatory_id ?? null)
-        : initialCenter && initialCenter.branches.length === 1
-          ? initialCenter.branches[0].id
-          : null,
-);
-
+const selectedCenterId = ref<number | null>(initialCenter?.id ?? null);
 const submitting = ref(false);
 const errorMessage = ref<string | null>(null);
 
-const selectedCenter = computed<HealthCenterOption | null>(
-    () =>
-        props.healthCenters.find((c) => c.id === selectedCenterId.value) ??
-        null,
+const canContinue = computed<boolean>(
+    () => selectedCenterId.value !== null && !submitting.value,
 );
 
-const centerBranches = computed<BranchOption[]>(
-    () => selectedCenter.value?.branches ?? [],
-);
-
-const requiresBranch = computed<boolean>(() => centerBranches.value.length > 0);
-
-const canContinue = computed<boolean>(() => {
-    if (selectedCenterId.value === null || submitting.value) {
-        return false;
-    }
-
-    if (requiresBranch.value && selectedBranchId.value === null) {
-        return false;
-    }
-
-    return true;
-});
+function branchCountForCenter(center: HealthCenterOption): number {
+    return center.branches_count ?? center.branches?.length ?? 0;
+}
 
 function centerVisual(centerType: string): CenterVisualMeta {
     return (
@@ -135,19 +110,6 @@ function centerVisual(centerType: string): CenterVisualMeta {
 function selectCenter(center: HealthCenterOption): void {
     errorMessage.value = null;
     selectedCenterId.value = center.id;
-
-    if (center.branches.length === 0) {
-        selectedBranchId.value = null;
-    } else if (center.branches.length === 1) {
-        selectedBranchId.value = center.branches[0].id;
-    } else if (!center.branches.some((b) => b.id === selectedBranchId.value)) {
-        selectedBranchId.value = null;
-    }
-}
-
-function selectBranch(branchId: number): void {
-    errorMessage.value = null;
-    selectedBranchId.value = branchId;
 }
 
 function submitSelection(): void {
@@ -161,7 +123,6 @@ function submitSelection(): void {
         '/facility-selection',
         {
             health_center_id: selectedCenterId.value,
-            ambulatory_id: requiresBranch.value ? selectedBranchId.value : null,
         },
         {
             preserveScroll: true,
@@ -173,7 +134,7 @@ function submitSelection(): void {
                 errorMessage.value =
                     errors.health_center_id ??
                     errors.ambulatory_id ??
-                    'Verifica la sede seleccionada para continuar.';
+                    'Verifica el centro de salud seleccionado para continuar.';
             },
             onFinish: () => {
                 submitting.value = false;
@@ -184,19 +145,13 @@ function submitSelection(): void {
 
 function handleCenterDoubleClick(center: HealthCenterOption): void {
     selectCenter(center);
-    if (center.branches.length <= 1) {
-        submitSelection();
-    }
-}
-
-function handleBranchDoubleClick(branchId: number): void {
-    selectBranch(branchId);
     submitSelection();
 }
 
 function handleBack(): void {
     if (props.can_change_role) {
         router.visit('/role-selection');
+
         return;
     }
 
@@ -305,14 +260,14 @@ function handleBack(): void {
                             {{ active_role_name }}
                         </strong>
                     </template>
-                    y selecciona una sucursal si aplica
+                    para continuar al siguiente paso
                 </p>
             </div>
 
-            <!-- Horizontal 4-Step Stepper -->
+            <!-- Horizontal 5-Step Stepper -->
             <nav
                 aria-label="Progreso de inicio de sesión"
-                class="mb-10 flex flex-wrap items-center justify-center gap-2.5 sm:gap-3"
+                class="mb-10 flex flex-wrap items-center justify-center gap-2 sm:gap-2.5"
             >
                 <div class="flex items-center gap-2">
                     <span
@@ -325,7 +280,7 @@ function handleBack(): void {
                     </span>
                 </div>
 
-                <span class="h-[1.5px] w-7 bg-[#14b8a6]" aria-hidden="true" />
+                <span class="h-[1.5px] w-6 bg-[#14b8a6]" aria-hidden="true" />
 
                 <div class="flex items-center gap-2">
                     <span
@@ -338,7 +293,7 @@ function handleBack(): void {
                     </span>
                 </div>
 
-                <span class="h-[1.5px] w-7 bg-[#14b8a6]" aria-hidden="true" />
+                <span class="h-[1.5px] w-6 bg-[#14b8a6]" aria-hidden="true" />
 
                 <div class="flex items-center gap-2">
                     <span
@@ -347,17 +302,30 @@ function handleBack(): void {
                         3
                     </span>
                     <span class="text-xs font-semibold text-[#1e293b]">
-                        Sede
+                        Centro
                     </span>
                 </div>
 
-                <span class="h-[1.5px] w-7 bg-[#e2e8f0]" aria-hidden="true" />
+                <span class="h-[1.5px] w-6 bg-[#e2e8f0]" aria-hidden="true" />
 
                 <div class="flex items-center gap-2">
                     <span
                         class="flex size-7 items-center justify-center rounded-full bg-[#e2e8f0] text-xs font-medium text-[#94a3b8]"
                     >
                         4
+                    </span>
+                    <span class="text-xs font-medium text-[#94a3b8]">
+                        Sucursal
+                    </span>
+                </div>
+
+                <span class="h-[1.5px] w-6 bg-[#e2e8f0]" aria-hidden="true" />
+
+                <div class="flex items-center gap-2">
+                    <span
+                        class="flex size-7 items-center justify-center rounded-full bg-[#e2e8f0] text-xs font-medium text-[#94a3b8]"
+                    >
+                        5
                     </span>
                     <span class="text-xs font-medium text-[#94a3b8]">
                         Dashboard
@@ -367,7 +335,10 @@ function handleBack(): void {
 
             <!-- Blocking notice when a Doctor account lacks assigned active center & branch -->
             <div
-                v-if="missing_doctor_facility_assignment || healthCenters.length === 0"
+                v-if="
+                    missing_doctor_facility_assignment ||
+                    healthCenters.length === 0
+                "
                 role="alert"
                 class="w-full max-w-xl rounded-2xl border-2 border-dashed border-amber-400 bg-amber-50/90 p-6 text-center shadow-sm"
             >
@@ -387,7 +358,14 @@ function handleBack(): void {
                 v-else
                 role="radiogroup"
                 aria-label="Centros de salud disponibles"
-                class="grid w-full grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3"
+                class="grid w-full gap-5"
+                :class="
+                    healthCenters.length === 1
+                        ? 'max-w-sm grid-cols-1'
+                        : healthCenters.length === 2
+                          ? 'max-w-2xl grid-cols-1 sm:grid-cols-2'
+                          : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'
+                "
             >
                 <button
                     v-for="center in healthCenters"
@@ -450,118 +428,21 @@ function handleBack(): void {
                     <span
                         class="mt-auto inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium whitespace-nowrap tabular-nums"
                         :class="
-                            center.branches.length > 0
+                            branchCountForCenter(center) > 0
                                 ? 'bg-[#e6f7f5] text-[#0f766e]'
                                 : 'bg-[#f1f5f9] text-[#64748b]'
                         "
                     >
                         <Building2 class="size-3" />
                         {{
-                            center.branches.length === 0
+                            branchCountForCenter(center) === 0
                                 ? 'Sede única'
-                                : center.branches.length === 1
+                                : branchCountForCenter(center) === 1
                                   ? '1 sucursal'
-                                  : `${center.branches.length} sucursales`
+                                  : `${branchCountForCenter(center)} sucursales`
                         }}
                     </span>
                 </button>
-            </div>
-
-            <!-- Conditional Branch Selection Section -->
-            <div v-if="selectedCenter" class="mt-8 w-full">
-                <template v-if="centerBranches.length > 0">
-                    <div class="mb-4 text-center">
-                        <p class="text-sm font-bold text-[#1e293b]">
-                            Selecciona la sucursal de
-                            <span class="text-[#14b8a6]">
-                                {{ selectedCenter.name }}
-                            </span>
-                        </p>
-                        <p class="mt-0.5 text-xs text-[#64748b]">
-                            Elige la sede operativa donde trabajarás durante
-                            esta sesión
-                        </p>
-                    </div>
-
-                    <div
-                        role="radiogroup"
-                        aria-label="Sucursales disponibles"
-                        class="mx-auto grid w-full gap-4"
-                        :class="
-                            centerBranches.length === 1
-                                ? 'max-w-md grid-cols-1'
-                                : centerBranches.length === 2
-                                  ? 'max-w-2xl grid-cols-1 sm:grid-cols-2'
-                                  : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'
-                        "
-                    >
-                        <button
-                            v-for="branch in centerBranches"
-                            :key="branch.id"
-                            type="button"
-                            role="radio"
-                            :aria-checked="selectedBranchId === branch.id"
-                            class="group relative flex items-start gap-3.5 overflow-hidden rounded-2xl border bg-white px-5 py-4 text-left transition-[border-color,box-shadow,transform] duration-200 ease-out focus-visible:ring-2 focus-visible:ring-[#14b8a6] focus-visible:outline-none active:scale-[0.99]"
-                            :class="
-                                selectedBranchId === branch.id
-                                    ? 'border-[#14b8a6]/45 shadow-[0_10px_28px_rgba(20,184,166,0.14)]'
-                                    : 'border-[#eef2f6] shadow-[0_6px_22px_rgba(15,23,42,0.04)] hover:-translate-y-0.5 hover:border-[#cbd5e1]/80 hover:shadow-[0_10px_24px_rgba(15,23,42,0.07)]'
-                            "
-                            @click="selectBranch(branch.id)"
-                            @dblclick="handleBranchDoubleClick(branch.id)"
-                        >
-                            <span
-                                class="absolute inset-x-0 top-0 h-[3px] bg-[#14b8a6] transition-opacity duration-200"
-                                :class="
-                                    selectedBranchId === branch.id
-                                        ? 'opacity-100'
-                                        : 'opacity-0 group-hover:opacity-100'
-                                "
-                                aria-hidden="true"
-                            />
-
-                            <span
-                                class="flex size-10 shrink-0 items-center justify-center rounded-xl transition-colors"
-                                :class="
-                                    selectedBranchId === branch.id
-                                        ? 'bg-[#14b8a6] text-white'
-                                        : 'bg-[#e6f7f5] text-[#14b8a6]'
-                                "
-                            >
-                                <Check
-                                    v-if="selectedBranchId === branch.id"
-                                    class="size-4 stroke-[2.5]"
-                                />
-                                <MapPin v-else class="size-4" />
-                            </span>
-
-                            <div class="min-w-0 flex-1">
-                                <p
-                                    class="truncate text-sm font-bold text-[#1e293b]"
-                                >
-                                    {{ branch.name }}
-                                </p>
-                                <p
-                                    v-if="branch.description"
-                                    class="mt-0.5 line-clamp-2 text-xs leading-relaxed text-[#64748b]"
-                                >
-                                    {{ branch.description }}
-                                </p>
-                            </div>
-                        </button>
-                    </div>
-                </template>
-
-                <div
-                    v-else
-                    class="mx-auto flex max-w-md items-center justify-center gap-2 rounded-xl border border-[#14b8a6]/25 bg-[#e6f7f5]/60 px-4 py-3 text-xs font-medium text-[#0f766e]"
-                >
-                    <Check class="size-4 shrink-0" />
-                    <span>
-                        {{ selectedCenter.name }} opera como sede única — listo
-                        para ingresar.
-                    </span>
-                </div>
             </div>
 
             <p

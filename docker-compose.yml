@@ -149,6 +149,7 @@ services:
       TZ: America/Caracas
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/init-testing-db.sql:/docker-entrypoint-initdb.d/01-create-testing-db.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DOCKER_DB_USERNAME:-medicalapp} -d ${DOCKER_DB_DATABASE:-medicalapp}"]
       interval: 5s

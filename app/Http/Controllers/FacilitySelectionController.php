@@ -7,6 +7,7 @@ use App\Models\Ambulatory;
 use App\Models\Doctor;
 use App\Models\HealthCenter;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
@@ -16,6 +17,8 @@ use Inertia\Response;
 
 class FacilitySelectionController extends Controller
 {
+    private const SESSION_CENTER_KEY = 'facility_selection.health_center_id';
+
     public function __construct(
         protected RoleRedirectResolverInterface $roleRedirect,
     ) {}
@@ -38,74 +41,14 @@ class FacilitySelectionController extends Controller
         }
 
         $doctor = $this->resolveActingDoctor($user);
+        $centers = $this->loadAvailableCenters($doctor);
 
-        if ($doctor !== null) {
-            $assignedCenterIds = $doctor->healthCenters()
-                ->where('health_centers.is_active', true)
-                ->pluck('health_centers.id')
-                ->map(static fn ($id): int => (int) $id)
-                ->all();
-            $assignedBranchIds = $doctor->ambulatories()
-                ->where('ambulatories.is_active', true)
-                ->pluck('ambulatories.id')
-                ->map(static fn ($id): int => (int) $id)
-                ->all();
-
-            $centers = ($assignedCenterIds === [] || $assignedBranchIds === [])
-                ? collect()
-                : HealthCenter::query()
-                    ->where('is_active', true)
-                    ->whereIn('id', $assignedCenterIds)
-                    ->whereHas('branches', fn ($q) => $q->where('is_active', true)->whereIn('id', $assignedBranchIds))
-                    ->with([
-                        'branches' => fn ($query) => $query
-                            ->where('is_active', true)
-                            ->whereIn('id', $assignedBranchIds)
-                            ->orderBy('name')
-                            ->select(['id', 'health_center_id', 'name', 'description']),
-                    ])
-                    ->orderBy('name')
-                    ->get();
-
-            $activeRole = $user->activeRole ?? $user->primaryRole();
-
-            return Inertia::render('auth/FacilitySelect', [
-                'healthCenters' => $centers->map(fn (HealthCenter $center): array => [
-                    'id' => $center->id,
-                    'name' => $center->name,
-                    'center_type' => $center->center_type,
-                    'center_type_label' => $center->center_type_label,
-                    'description' => $center->description,
-                    'branches' => $center->branches->map(fn (Ambulatory $branch): array => [
-                        'id' => $branch->id,
-                        'name' => $branch->name,
-                        'description' => $branch->description,
-                    ])->values()->all(),
-                ])->values()->all(),
-                'active_health_center_id' => $user->active_health_center_id,
-                'active_ambulatory_id' => $user->active_ambulatory_id,
-                'active_role_name' => $activeRole?->name,
-                'can_change_role' => $user->selectableRoles()->count() > 1,
-                'missing_doctor_facility_assignment' => $centers->isEmpty(),
-            ]);
-        }
-
-        $centers = HealthCenter::query()
-            ->where('is_active', true)
-            ->with([
-                'branches' => fn ($query) => $query
-                    ->where('is_active', true)
-                    ->orderBy('name')
-                    ->select(['id', 'health_center_id', 'name', 'description']),
-            ])
-            ->orderBy('name')
-            ->get();
-
-        if ($centers->isEmpty()) {
+        if ($doctor === null && $centers->isEmpty()) {
             return $this->roleRedirect->redirectToHome($user);
         }
 
         $activeRole = $user->activeRole ?? $user->primaryRole();
+        $preselectedCenterId = $request->session()->get(self::SESSION_CENTER_KEY) ?? $user->active_health_center_id;
 
         return Inertia::render('auth/FacilitySelect', [
             'healthCenters' => $centers->map(fn (HealthCenter $center): array => [
@@ -114,17 +57,18 @@ class FacilitySelectionController extends Controller
                 'center_type' => $center->center_type,
                 'center_type_label' => $center->center_type_label,
                 'description' => $center->description,
+                'branches_count' => $center->branches->count(),
                 'branches' => $center->branches->map(fn (Ambulatory $branch): array => [
                     'id' => $branch->id,
                     'name' => $branch->name,
                     'description' => $branch->description,
                 ])->values()->all(),
             ])->values()->all(),
-            'active_health_center_id' => $user->active_health_center_id,
+            'active_health_center_id' => $preselectedCenterId !== null ? (int) $preselectedCenterId : null,
             'active_ambulatory_id' => $user->active_ambulatory_id,
             'active_role_name' => $activeRole?->name,
             'can_change_role' => $user->selectableRoles()->count() > 1,
-            'missing_doctor_facility_assignment' => false,
+            'missing_doctor_facility_assignment' => $doctor !== null && $centers->isEmpty(),
         ]);
     }
 
@@ -156,9 +100,28 @@ class FacilitySelectionController extends Controller
             ]);
         }
 
-        $activeBranches = $center->branches()
-            ->where('is_active', true)
-            ->get(['id', 'name']);
+        $doctor = $this->resolveActingDoctor($user);
+
+        if ($doctor !== null && ! $doctor->hasOperationalFacility()) {
+            throw ValidationException::withMessages([
+                'health_center_id' => 'No tienes un centro de salud y una sucursal activos asignados. Contacta a un administrador.',
+            ]);
+        }
+
+        if ($doctor !== null && ! $doctor->healthCenters()->where('health_centers.id', $center->id)->exists()) {
+            throw ValidationException::withMessages([
+                'health_center_id' => 'No tienes permiso para operar en el centro de salud seleccionado.',
+            ]);
+        }
+
+        $activeBranches = $this->resolveCenterBranches($center, $doctor);
+
+        // If branches exist and no branch was supplied yet, advance to the dedicated branch selection page
+        if ($activeBranches->isNotEmpty() && ! array_key_exists('ambulatory_id', $validated)) {
+            $request->session()->put(self::SESSION_CENTER_KEY, $center->id);
+
+            return to_route('branch.selection');
+        }
 
         $selectedBranch = null;
 
@@ -171,35 +134,228 @@ class FacilitySelectionController extends Controller
                 ]);
             }
 
-            $selectedBranch = $activeBranches->firstWhere('id', $branchId);
+            $selectedBranch = $this->validateCenterBranch($center, $branchId, $doctor);
+        } elseif ($doctor !== null) {
+            throw ValidationException::withMessages([
+                'health_center_id' => 'No tienes permiso para operar en el centro de salud y sucursal seleccionados.',
+            ]);
+        }
 
-            if ($selectedBranch === null) {
-                throw ValidationException::withMessages([
-                    'ambulatory_id' => 'La sucursal seleccionada no pertenece al centro de salud elegido.',
-                ]);
-            }
+        return $this->finalizeFacilitySelection($request, $user, $center, $selectedBranch);
+    }
+
+    public function branchIndex(Request $request): Response|RedirectResponse
+    {
+        /** @var User|null $user */
+        $user = $request->user();
+
+        if (! $user) {
+            return to_route('login');
+        }
+
+        if ($this->roleRedirect->isActingAs($user, 'paciente')) {
+            return $this->roleRedirect->redirectToHome($user);
+        }
+
+        if (! Schema::hasTable('health_centers') || ! Schema::hasTable('ambulatories')) {
+            return $this->roleRedirect->redirectToHome($user);
         }
 
         $doctor = $this->resolveActingDoctor($user);
 
-        if ($doctor !== null) {
-            if (! $doctor->hasOperationalFacility()) {
-                throw ValidationException::withMessages([
-                    'health_center_id' => 'No tienes un centro de salud y una sucursal activos asignados. Contacta a un administrador.',
-                ]);
-            }
-
-            if ($selectedBranch === null || ! $doctor->isAssignedToFacility($center->id, $selectedBranch->id)) {
-                throw ValidationException::withMessages([
-                    'ambulatory_id' => 'No tienes permiso para operar en el centro de salud y sucursal seleccionados.',
-                ]);
-            }
+        if ($doctor !== null && ! $doctor->hasOperationalFacility()) {
+            return to_route('facility.selection');
         }
 
+        $centerId = $request->integer('health_center_id')
+            ?: (int) $request->session()->get(self::SESSION_CENTER_KEY, 0)
+            ?: (int) ($user->active_health_center_id ?? 0);
+
+        if ($centerId <= 0) {
+            return to_route('facility.selection');
+        }
+
+        $center = $this->loadAvailableCenters($doctor)->firstWhere('id', $centerId);
+
+        if ($center === null || $center->branches->isEmpty()) {
+            $request->session()->forget(self::SESSION_CENTER_KEY);
+
+            return to_route('facility.selection');
+        }
+
+        $request->session()->put(self::SESSION_CENTER_KEY, $center->id);
+        $activeRole = $user->activeRole ?? $user->primaryRole();
+
+        return Inertia::render('auth/BranchSelect', [
+            'healthCenter' => [
+                'id' => $center->id,
+                'name' => $center->name,
+                'center_type' => $center->center_type,
+                'center_type_label' => $center->center_type_label,
+                'description' => $center->description,
+            ],
+            'branches' => $center->branches->map(fn (Ambulatory $branch): array => [
+                'id' => $branch->id,
+                'name' => $branch->name,
+                'description' => $branch->description,
+            ])->values()->all(),
+            'active_ambulatory_id' => $user->active_ambulatory_id,
+            'active_role_name' => $activeRole?->name,
+        ]);
+    }
+
+    public function branchStore(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'health_center_id' => ['required', 'integer', 'exists:health_centers,id'],
+            'ambulatory_id' => ['required', 'integer', 'exists:ambulatories,id'],
+        ], [
+            'health_center_id.required' => 'Selecciona un centro de salud para continuar.',
+            'health_center_id.exists' => 'El centro de salud seleccionado no es válido.',
+            'ambulatory_id.required' => 'Selecciona una sucursal para continuar.',
+            'ambulatory_id.exists' => 'La sucursal seleccionada no es válida.',
+        ]);
+
+        /** @var User|null $user */
+        $user = $request->user();
+
+        if (! $user) {
+            return to_route('login');
+        }
+
+        $center = HealthCenter::query()
+            ->where('is_active', true)
+            ->find((int) $validated['health_center_id']);
+
+        if ($center === null) {
+            throw ValidationException::withMessages([
+                'health_center_id' => 'El centro de salud seleccionado está inactivo.',
+            ]);
+        }
+
+        $doctor = $this->resolveActingDoctor($user);
+
+        if ($doctor !== null && ! $doctor->hasOperationalFacility()) {
+            throw ValidationException::withMessages([
+                'health_center_id' => 'No tienes un centro de salud y una sucursal activos asignados. Contacta a un administrador.',
+            ]);
+        }
+
+        $selectedBranch = $this->validateCenterBranch($center, (int) $validated['ambulatory_id'], $doctor);
+
+        return $this->finalizeFacilitySelection($request, $user, $center, $selectedBranch);
+    }
+
+    /**
+     * Load active health centers and branches (restricted to assigned facilities for doctors).
+     *
+     * @return Collection<int, HealthCenter>
+     */
+    private function loadAvailableCenters(?Doctor $doctor): Collection
+    {
+        if ($doctor !== null) {
+            $assignedCenterIds = $doctor->healthCenters()
+                ->where('health_centers.is_active', true)
+                ->pluck('health_centers.id')
+                ->map(static fn ($id): int => (int) $id)
+                ->all();
+            $assignedBranchIds = $doctor->ambulatories()
+                ->where('ambulatories.is_active', true)
+                ->pluck('ambulatories.id')
+                ->map(static fn ($id): int => (int) $id)
+                ->all();
+
+            if ($assignedCenterIds === [] || $assignedBranchIds === []) {
+                return new Collection;
+            }
+
+            return HealthCenter::query()
+                ->where('is_active', true)
+                ->whereIn('id', $assignedCenterIds)
+                ->whereHas('branches', fn ($q) => $q->where('is_active', true)->whereIn('id', $assignedBranchIds))
+                ->with([
+                    'branches' => fn ($query) => $query
+                        ->where('is_active', true)
+                        ->whereIn('id', $assignedBranchIds)
+                        ->orderBy('name')
+                        ->select(['id', 'health_center_id', 'name', 'description']),
+                ])
+                ->orderBy('name')
+                ->get();
+        }
+
+        return HealthCenter::query()
+            ->where('is_active', true)
+            ->with([
+                'branches' => fn ($query) => $query
+                    ->where('is_active', true)
+                    ->orderBy('name')
+                    ->select(['id', 'health_center_id', 'name', 'description']),
+            ])
+            ->orderBy('name')
+            ->get();
+    }
+
+    /**
+     * @return Collection<int, Ambulatory>
+     */
+    private function resolveCenterBranches(HealthCenter $center, ?Doctor $doctor): Collection
+    {
+        $query = $center->branches()
+            ->where('is_active', true)
+            ->orderBy('name');
+
+        if ($doctor !== null) {
+            $assignedBranchIds = $doctor->ambulatories()
+                ->where('ambulatories.is_active', true)
+                ->pluck('ambulatories.id')
+                ->map(static fn ($id): int => (int) $id)
+                ->all();
+
+            if ($assignedBranchIds === []) {
+                return new Collection;
+            }
+
+            $query->whereIn('id', $assignedBranchIds);
+        }
+
+        return $query->get(['id', 'name']);
+    }
+
+    private function validateCenterBranch(HealthCenter $center, int $branchId, ?Doctor $doctor): Ambulatory
+    {
+        $selectedBranch = $center->branches()
+            ->where('is_active', true)
+            ->where('id', $branchId)
+            ->first(['id', 'name']);
+
+        if ($selectedBranch === null) {
+            throw ValidationException::withMessages([
+                'ambulatory_id' => 'La sucursal seleccionada no pertenece al centro de salud elegido.',
+            ]);
+        }
+
+        if ($doctor !== null && ! $doctor->isAssignedToFacility($center->id, $selectedBranch->id)) {
+            throw ValidationException::withMessages([
+                'ambulatory_id' => 'No tienes permiso para operar en el centro de salud y sucursal seleccionados.',
+            ]);
+        }
+
+        return $selectedBranch;
+    }
+
+    private function finalizeFacilitySelection(
+        Request $request,
+        User $user,
+        HealthCenter $center,
+        ?Ambulatory $selectedBranch,
+    ): RedirectResponse {
         $user->update([
             'active_health_center_id' => $center->id,
             'active_ambulatory_id' => $selectedBranch?->id,
         ]);
+
+        $request->session()->forget(self::SESSION_CENTER_KEY);
 
         $label = $selectedBranch
             ? $center->name.' · '.$selectedBranch->name

@@ -33,6 +33,7 @@ use App\Http\Controllers\NonWorkingDays\NonWorkingDaysController;
 use App\Http\Controllers\NurseDashboard\NurseDashboardController;
 use App\Http\Controllers\Nurses\NursesController;
 use App\Http\Controllers\NursingCare\NursingCareController;
+use App\Http\Controllers\Ocr\OcrController;
 use App\Http\Controllers\Parishes\ParishesController;
 use App\Http\Controllers\PatientDashboard\PatientDashboardController;
 use App\Http\Controllers\PatientDashboard\PatientDocumentsController;
@@ -80,6 +81,8 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class])->group(funct
     Route::post('role-selection', [RoleSelectionController::class, 'store'])->name('role.selection.store');
     Route::get('facility-selection', [FacilitySelectionController::class, 'index'])->name('facility.selection');
     Route::post('facility-selection', [FacilitySelectionController::class, 'store'])->name('facility.selection.store');
+    Route::get('branch-selection', [FacilitySelectionController::class, 'branchIndex'])->name('branch.selection');
+    Route::post('branch-selection', [FacilitySelectionController::class, 'branchStore'])->name('branch.selection.store');
     Route::post('switch-role', SwitchRoleController::class)->name('switch-role');
     Route::patch('/sidebar-visibility', [SidebarVisibilityController::class, 'update'])->name('sidebar-visibility.update');
 });
@@ -237,6 +240,13 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleA
     ->name('interactive-anatomy.')
     ->group(function () {
         Route::get('/', [InteractiveAnatomyController::class, 'index'])->name('index');
+    });
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('document-scanner')
+    ->name('document-scanner.')
+    ->group(function () {
+        Route::get('/', [OcrController::class, 'index'])->name('index');
     });
 
 Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])

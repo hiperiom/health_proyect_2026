@@ -38,6 +38,7 @@ createInertiaApp({
                 return null;
             case name === 'auth/RoleSelect':
             case name === 'auth/FacilitySelect':
+            case name === 'auth/BranchSelect':
                 return RoleSelectLayout;
             case name === 'auth/Login':
             case name === 'auth/Register':

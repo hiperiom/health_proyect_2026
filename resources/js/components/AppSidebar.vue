@@ -43,6 +43,7 @@ import {
     Pill,
     Receipt,
     Scan,
+    ScanText,
     Search,
     Settings,
     Shield,
@@ -218,6 +219,7 @@ const MODULE_ICON_MAP: Record<string, Component> = {
     'patient-evolution': FileText,
     'clinical-timeline': GitCommitVertical,
     'interactive-anatomy': Scan,
+    'document-scanner': ScanText,
     'waiting-room': Monitor,
     'patient-dashboard': LayoutGrid,
     'admin-dashboard': LayoutDashboard,
@@ -650,6 +652,7 @@ const MENU_SECTIONS: SidebarSectionDefinition[] = [
         icon: Beaker,
         entries: [
             { kind: 'module', module: 'interactive-anatomy' },
+            { kind: 'module', module: 'document-scanner' },
             { kind: 'module', module: 'patient-evolution' },
             { kind: 'module', module: 'patient-tracking' },
             { kind: 'module', module: 'general-search' },

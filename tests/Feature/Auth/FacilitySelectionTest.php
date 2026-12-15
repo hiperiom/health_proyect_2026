@@ -43,8 +43,9 @@ it('redirects to facility selection after role selection when active health cent
         );
 });
 
-it('allows entering a standalone health center without branches and requires a matching branch when branches exist', function (): void {
+it('handles standalone centers directly and separates multi-branch selection onto /branch-selection', function (): void {
     $this->get('/facility-selection')->assertRedirect('/login');
+    $this->get('/branch-selection')->assertRedirect('/login');
 
     $adminRole = Role::query()->firstOrCreate(['slug' => 'administrador'], ['name' => 'Administrador']);
     $adminDashboardModule = Module::query()->firstOrCreate(
@@ -80,35 +81,63 @@ it('allows entering a standalone health center without branches and requires a m
         'is_active' => true,
     ]);
 
-    // 1. Standalone center (0 branches) succeeds with ambulatory_id = null
+    // 0. Visiting /branch-selection without a chosen or active center redirects back to /facility-selection
+    $this->actingAs($user)
+        ->get('/branch-selection')
+        ->assertRedirect('/facility-selection');
+
+    // 1. Standalone center (0 branches) succeeds directly from /facility-selection with ambulatory_id = null
     $this->actingAs($user)
         ->post('/facility-selection', [
             'health_center_id' => $standaloneCenter->id,
-            'ambulatory_id' => null,
         ])
         ->assertRedirect('/dashboard');
 
     expect($user->fresh()->active_health_center_id)->toBe($standaloneCenter->id)
         ->and($user->fresh()->active_ambulatory_id)->toBeNull();
 
-    // 2. Multi-branch center rejects missing ambulatory_id
+    // 2. Multi-branch center from /facility-selection saves center in session and redirects to /branch-selection
     $this->actingAs($user->fresh())
         ->post('/facility-selection', [
             'health_center_id' => $multiBranchCenter->id,
         ])
+        ->assertRedirect('/branch-selection');
+
+    $this->actingAs($user->fresh())
+        ->get('/branch-selection')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('auth/BranchSelect')
+            ->where('healthCenter.id', $multiBranchCenter->id)
+            ->has('branches', 1)
+            ->where('branches.0.id', $branchA->id)
+        );
+
+    // 3. Branch selection rejects missing or mismatched ambulatory_id
+    $this->actingAs($user->fresh())
+        ->post('/branch-selection', [
+            'health_center_id' => $multiBranchCenter->id,
+        ])
         ->assertSessionHasErrors(['ambulatory_id']);
 
-    // 3. Multi-branch center rejects mismatched ambulatory_id
     $this->actingAs($user->fresh())
-        ->post('/facility-selection', [
+        ->post('/branch-selection', [
             'health_center_id' => $multiBranchCenter->id,
             'ambulatory_id' => $unrelatedBranch->id,
         ])
         ->assertSessionHasErrors(['ambulatory_id']);
 
-    // 4. Multi-branch center with valid child branch succeeds and shares activeFacility via Inertia
+    // 4. Direct POST to /facility-selection with null ambulatory_id on multi-branch center still rejects missing branch
     $this->actingAs($user->fresh())
         ->post('/facility-selection', [
+            'health_center_id' => $multiBranchCenter->id,
+            'ambulatory_id' => null,
+        ])
+        ->assertSessionHasErrors(['ambulatory_id']);
+
+    // 5. Branch selection with valid child branch succeeds and shares activeFacility via Inertia
+    $this->actingAs($user->fresh())
+        ->post('/branch-selection', [
             'health_center_id' => $multiBranchCenter->id,
             'ambulatory_id' => $branchA->id,
         ])
@@ -126,7 +155,7 @@ it('allows entering a standalone health center without branches and requires a m
         );
 });
 
-it('skips facility selection for the patient role and redirects straight to patient-dashboard', function (): void {
+it('skips facility and branch selection for the patient role and redirects straight to patient-dashboard', function (): void {
     HealthCenter::factory()->create(['name' => 'Hospital Metropolitano', 'is_active' => true]);
 
     $patientRole = Role::query()->firstOrCreate(['slug' => 'paciente'], ['name' => 'Paciente']);
@@ -143,13 +172,17 @@ it('skips facility selection for the patient role and redirects straight to pati
         ->post('/role-selection', ['role_id' => $patientRole->id])
         ->assertRedirect(route('patient-dashboard.index'));
 
-    // Direct visit to /facility-selection as patient redirects straight to patient-dashboard
+    // Direct visit to /facility-selection or /branch-selection as patient redirects straight to patient-dashboard
     $this->actingAs($user->fresh())
         ->get('/facility-selection')
         ->assertRedirect(route('patient-dashboard.index'));
+
+    $this->actingAs($user->fresh())
+        ->get('/branch-selection')
+        ->assertRedirect(route('patient-dashboard.index'));
 });
 
-it('restricts doctors to their assigned health centers and branches and blocks operation without an active facility', function (): void {
+it('restricts doctors to their assigned health centers and branches across both selection screens', function (): void {
     $doctorRole = Role::query()->firstOrCreate(['slug' => 'doctor'], ['name' => 'Doctor']);
 
     $centerA = HealthCenter::factory()->create(['name' => 'Centro Asignado', 'is_active' => true]);
@@ -182,11 +215,10 @@ it('restricts doctors to their assigned health centers and branches and blocks o
     $this->actingAs($doctorUser)
         ->post('/facility-selection', [
             'health_center_id' => $centerB->id,
-            'ambulatory_id' => $branchB->id,
         ])
         ->assertSessionHasErrors('health_center_id');
 
-    // 2. Once assigned to centerA + branchA, doctor sees only centerA/branchA and cannot pick centerB/branchB
+    // 2. Once assigned to centerA + branchA, doctor sees only centerA on /facility-selection and advances to /branch-selection
     $doctor->healthCenters()->sync([$centerA->id]);
     $doctor->ambulatories()->sync([$branchA->id]);
 
@@ -203,13 +235,29 @@ it('restricts doctors to their assigned health centers and branches and blocks o
 
     $this->actingAs($doctorUser->fresh())
         ->post('/facility-selection', [
-            'health_center_id' => $centerB->id,
+            'health_center_id' => $centerA->id,
+        ])
+        ->assertRedirect('/branch-selection');
+
+    $this->actingAs($doctorUser->fresh())
+        ->get('/branch-selection')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('auth/BranchSelect')
+            ->where('healthCenter.id', $centerA->id)
+            ->has('branches', 1)
+            ->where('branches.0.id', $branchA->id)
+        );
+
+    $this->actingAs($doctorUser->fresh())
+        ->post('/branch-selection', [
+            'health_center_id' => $centerA->id,
             'ambulatory_id' => $branchB->id,
         ])
         ->assertSessionHasErrors('ambulatory_id');
 
     $this->actingAs($doctorUser->fresh())
-        ->post('/facility-selection', [
+        ->post('/branch-selection', [
             'health_center_id' => $centerA->id,
             'ambulatory_id' => $branchA->id,
         ])

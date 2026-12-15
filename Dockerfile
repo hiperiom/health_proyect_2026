@@ -18,6 +18,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libfreetype6-dev \
     libicu-dev \
     libonig-dev \
+    libmagickwand-dev \
+    tesseract-ocr \
+    tesseract-ocr-spa \
+    ghostscript \
     postgresql-client \
     && docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp \
     && docker-php-ext-install -j$(nproc) \
@@ -31,7 +35,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         pcntl \
         opcache \
     && pecl install redis \
-    && docker-php-ext-enable redis \
+    && printf '\n' | pecl install https://pecl.php.net/get/imagick-3.8.0.tgz \
+    && docker-php-ext-enable redis imagick \
+    && for policy in /etc/ImageMagick-*/policy.xml; do \
+        if [ -f "$policy" ]; then \
+            sed -i 's/rights="none" pattern="PDF"/rights="read|write" pattern="PDF"/g' "$policy"; \
+        fi; \
+    done \
     && curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
     && apt-get install -y --no-install-recommends nodejs \
     && apt-get clean \

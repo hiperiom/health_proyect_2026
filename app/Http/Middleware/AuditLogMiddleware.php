@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Jobs\WriteAuditLogJob;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\File\File;
 
@@ -24,7 +25,7 @@ class AuditLogMiddleware
                 'path' => $request->path(),
                 'query' => $request->query(),
                 'body' => $this->sanitizeRequestData(
-                    $request->except(['password', 'password_confirmation', 'token', 'openvidu_token'])
+                    Arr::except($request->input(), ['password', 'password_confirmation', 'token', 'openvidu_token'])
                 ),
             ],
             'ip_address' => $request->ip(),
