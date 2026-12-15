@@ -10,6 +10,7 @@ it('renders every unimplemented module placeholder only for an active superusuar
 
     $firstSlug = array_key_first(PlaceholderModuleController::MODULES);
     $this->get('/'.$firstSlug)->assertRedirect('/login');
+    $this->get('/arbol-familiar')->assertRedirect('/login');
 
     $superRole = Role::query()->where('slug', Role::SUPERUSER_SLUG)->firstOrFail();
     $superuser = User::factory()->create([
@@ -37,4 +38,6 @@ it('renders every unimplemented module placeholder only for an active superusuar
     $this->actingAs($admin)
         ->get('/'.$firstSlug)
         ->assertForbidden();
+
+    $this->get('/arbol-familiar')->assertForbidden();
 });

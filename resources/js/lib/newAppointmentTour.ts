@@ -20,6 +20,7 @@ export interface NewAppointmentTourContext {
     modality: AppointmentModalityValue;
     modalityLabel: string;
     hasDraftData: boolean;
+    maxFileSizeMb?: number;
 }
 
 /**
@@ -148,7 +149,7 @@ export function buildNewAppointmentTourSteps(
             popover: {
                 title: 'Informes o Documentos PDF (Opcional)',
                 description:
-                    'Si lo deseas, adjunta hasta 3 informes en formato PDF (máximo 5 MB cada uno) indicando su descripción y fecha. Luego podrás consultarlos en Mis documentos desde el Dashboard de Pacientes.',
+                    `Si lo deseas, adjunta hasta 3 informes en formato PDF (máximo ${context.maxFileSizeMb ?? 5} MB cada uno) indicando su descripción y fecha. Luego podrás consultarlos en Mis documentos desde el Dashboard de Pacientes.`,
                 side: 'top',
                 align: 'center',
             },

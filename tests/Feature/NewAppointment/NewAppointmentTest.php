@@ -1,5 +1,6 @@
 <?php
 
+use App\Contracts\SystemParameterServiceInterface;
 use App\Enums\AppointmentModality;
 use App\Enums\ModuleType;
 use App\Enums\NonWorkingDayType;
@@ -25,6 +26,10 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
+
+beforeEach(function (): void {
+    app(SystemParameterServiceInterface::class)->forgetCache();
+});
 
 function createRoleWithNewAppointmentPermissions(string $slug, string $name, array $permissionSlugs): Role
 {
@@ -1257,4 +1262,96 @@ it('rejects booking when more than 3 pdf documents, files over 5 mb, non-pdf fil
         ]);
 
     expect(PatientDocument::query()->where('patient_user_id', $patient->id)->count())->toBe(0);
+});
+
+it('enforces the configurable max file size from system parameters in new-appointment', function (): void {
+    Storage::fake('local');
+    app(SystemParameterServiceInterface::class)->forgetCache();
+
+    $chain = createAppointmentPlanningChain();
+
+    $superRole = Role::query()->firstOrCreate(['slug' => Role::SUPERUSER_SLUG], ['name' => 'Superusuario']);
+    $superuser = User::factory()->create(['active_role_id' => $superRole->id]);
+    $superuser->roles()->sync([$superRole->id]);
+
+    $patientRole = Role::query()->where('slug', 'paciente')->firstOrFail();
+    $patient = User::factory()->create(['active_role_id' => $patientRole->id]);
+    $patient->roles()->sync([$patientRole->id]);
+
+    // 1. Lower the limit to 2 MB via system parameters
+    $this->actingAs($superuser)
+        ->patch('/system-parameters', [
+            'app_name' => 'MedicalApp',
+            'appointment_max_file_size_mb' => 2,
+        ])
+        ->assertRedirect();
+
+    $this->actingAs($patient)
+        ->get('/new-appointment')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('new_appointment/Index')
+            ->where('maxDocumentFileSizeMb', 2)
+        );
+
+    // 2500 KB (> 2 MB) must now be rejected even though it was below the old 5 MB default
+    $this->actingAs($patient)
+        ->post('/new-appointment', [
+            'health_center_id' => $chain['center']->id,
+            'ambulatory_id' => $chain['branch']->id,
+            'medical_specialty_id' => $chain['specialty']->id,
+            'doctor_id' => $chain['doctor']->id,
+            'appointment_slot_id' => $chain['openSlot']->id,
+            'appointment_date' => $chain['openDate'],
+            'appointment_time' => '09:00',
+            'consultation_reason' => 'Control médico general',
+            'documents' => [
+                [
+                    'description' => 'Informe intermedio',
+                    'document_date' => now()->toDateString(),
+                    'file' => UploadedFile::fake()->create('intermedio.pdf', 2500, 'application/pdf'),
+                ],
+            ],
+        ])
+        ->assertSessionHasErrors('documents.0.file');
+
+    // 2. Raise the limit to 8 MB via system parameters
+    $this->actingAs($superuser)
+        ->patch('/system-parameters', [
+            'app_name' => 'MedicalApp',
+            'appointment_max_file_size_mb' => 8,
+        ])
+        ->assertRedirect();
+
+    $this->actingAs($patient)
+        ->get('/new-appointment')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('new_appointment/Index')
+            ->where('maxDocumentFileSizeMb', 8)
+        );
+
+    // 6000 KB (< 8 MB) is now accepted
+    $this->actingAs($patient)
+        ->post('/new-appointment', [
+            'health_center_id' => $chain['center']->id,
+            'ambulatory_id' => $chain['branch']->id,
+            'medical_specialty_id' => $chain['specialty']->id,
+            'doctor_id' => $chain['doctor']->id,
+            'appointment_slot_id' => $chain['openSlot']->id,
+            'appointment_date' => $chain['openDate'],
+            'appointment_time' => '09:00',
+            'consultation_reason' => 'Control médico general',
+            'documents' => [
+                [
+                    'description' => 'Estudio de alta resolución',
+                    'document_date' => now()->toDateString(),
+                    'file' => UploadedFile::fake()->create('estudio-6mb.pdf', 6000, 'application/pdf'),
+                ],
+            ],
+        ])
+        ->assertRedirect();
+
+    expect(PatientDocument::query()->where('patient_user_id', $patient->id)->count())->toBe(1);
+    app(SystemParameterServiceInterface::class)->forgetCache();
 });

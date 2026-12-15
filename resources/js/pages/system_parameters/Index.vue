@@ -5,6 +5,7 @@ import {
     AppWindow,
     CheckCircle2,
     Clock,
+    FileUp,
     Info,
     RotateCcw,
     Save,
@@ -33,16 +34,38 @@ const props = defineProps<SystemParametersPageProps>();
 const MAX_LENGTH = 80;
 const MIN_LENGTH = 2;
 const ALLOWED_PATTERN = /^[\p{L}\p{N}\s.\-_&/()+]+$/u;
+const FILE_SIZE_PRESETS_MB = [2, 5, 10, 15, 20];
 
-const form = useForm({
+const minFileSizeMb = computed<number>(
+    () => props.parameters.min_appointment_max_file_size_mb ?? 1,
+);
+const maxFileSizeMb = computed<number>(
+    () => props.parameters.max_appointment_max_file_size_mb ?? 20,
+);
+
+const form = useForm<{
+    app_name: string;
+    appointment_max_file_size_mb: string;
+}>({
     app_name: props.parameters.app_name,
+    appointment_max_file_size_mb: String(
+        props.parameters.appointment_max_file_size_mb,
+    ),
 });
 
 watch(
-    () => props.parameters.app_name,
-    (nextName) => {
-        form.defaults({ app_name: nextName });
-        form.app_name = nextName;
+    () => [
+        props.parameters.app_name,
+        props.parameters.appointment_max_file_size_mb,
+    ],
+    ([nextName, nextMaxFileSize]) => {
+        const nextSizeString = String(nextMaxFileSize);
+        form.defaults({
+            app_name: String(nextName),
+            appointment_max_file_size_mb: nextSizeString,
+        });
+        form.app_name = String(nextName);
+        form.appointment_max_file_size_mb = nextSizeString;
         form.clearErrors();
     },
 );
@@ -52,6 +75,20 @@ const normalizedInput = computed<string>(() =>
 );
 
 const characterCount = computed<number>(() => normalizedInput.value.length);
+
+const normalizedFileSizeInput = computed<string>(() =>
+    String(form.appointment_max_file_size_mb ?? '').trim(),
+);
+
+const parsedFileSizeMb = computed<number | null>(() => {
+    const raw = normalizedFileSizeInput.value;
+
+    if (!/^\d+$/.test(raw)) {
+        return null;
+    }
+
+    return Number(raw);
+});
 
 const clientValidationError = computed<string | null>(() => {
     const value = normalizedInput.value;
@@ -75,14 +112,48 @@ const clientValidationError = computed<string | null>(() => {
     return null;
 });
 
+const fileSizeClientError = computed<string | null>(() => {
+    const raw = normalizedFileSizeInput.value;
+
+    if (raw === '') {
+        return 'El peso máximo por archivo en Nueva Cita es obligatorio.';
+    }
+
+    if (!/^\d+$/.test(raw)) {
+        return 'Ingresa un número entero válido en megabytes (MB).';
+    }
+
+    const numericValue = Number(raw);
+
+    if (numericValue < minFileSizeMb.value) {
+        return `El peso máximo por archivo debe ser de al menos ${minFileSizeMb.value} MB.`;
+    }
+
+    if (numericValue > maxFileSizeMb.value) {
+        return `El peso máximo por archivo no puede superar los ${maxFileSizeMb.value} MB.`;
+    }
+
+    return null;
+});
+
 const activeError = computed<string | null>(
     () => form.errors.app_name ?? clientValidationError.value,
 );
 
+const activeFileSizeError = computed<string | null>(
+    () =>
+        form.errors.appointment_max_file_size_mb ?? fileSizeClientError.value,
+);
+
 const hasError = computed<boolean>(() => activeError.value !== null);
+const hasFileSizeError = computed<boolean>(
+    () => activeFileSizeError.value !== null,
+);
 
 const isDirty = computed<boolean>(
-    () => normalizedInput.value !== props.parameters.app_name.trim(),
+    () =>
+        normalizedInput.value !== props.parameters.app_name.trim() ||
+        parsedFileSizeMb.value !== props.parameters.appointment_max_file_size_mb,
 );
 
 const canSubmit = computed<boolean>(
@@ -90,6 +161,7 @@ const canSubmit = computed<boolean>(
         props.can.update &&
         !form.processing &&
         !hasError.value &&
+        !hasFileSizeError.value &&
         isDirty.value,
 );
 
@@ -101,8 +173,23 @@ const previewAppName = computed<string>(() => {
     return props.parameters.app_name || props.parameters.default_app_name;
 });
 
-const isUsingDefaultInDraft = computed<boolean>(
-    () => normalizedInput.value === props.parameters.default_app_name,
+const previewMaxFileSizeMb = computed<number>(() => {
+    if (parsedFileSizeMb.value !== null && !hasFileSizeError.value) {
+        return parsedFileSizeMb.value;
+    }
+
+    return props.parameters.appointment_max_file_size_mb;
+});
+
+const previewMaxFileSizeKb = computed<number>(
+    () => previewMaxFileSizeMb.value * 1024,
+);
+
+const isUsingDefaultsInDraft = computed<boolean>(
+    () =>
+        normalizedInput.value === props.parameters.default_app_name &&
+        parsedFileSizeMb.value ===
+            props.parameters.default_appointment_max_file_size_mb,
 );
 
 const formattedUpdatedAt = computed<string>(() => {
@@ -130,9 +217,35 @@ function handleInputChange(): void {
     }
 }
 
-function restoreCurrentSaved(): void {
+function handleFileSizeInputChange(): void {
+    if (form.errors.appointment_max_file_size_mb) {
+        form.clearErrors('appointment_max_file_size_mb');
+    }
+}
+
+function applyFileSizePreset(mb: number): void {
+    form.appointment_max_file_size_mb = String(mb);
+    form.clearErrors('appointment_max_file_size_mb');
+}
+
+function restoreCurrentSavedAppName(): void {
     form.app_name = props.parameters.app_name;
     form.clearErrors('app_name');
+}
+
+function restoreCurrentSavedFileSize(): void {
+    form.appointment_max_file_size_mb = String(
+        props.parameters.appointment_max_file_size_mb,
+    );
+    form.clearErrors('appointment_max_file_size_mb');
+}
+
+function restoreCurrentSaved(): void {
+    form.app_name = props.parameters.app_name;
+    form.appointment_max_file_size_mb = String(
+        props.parameters.appointment_max_file_size_mb,
+    );
+    form.clearErrors();
 }
 
 function applyDefaultName(): void {
@@ -140,19 +253,42 @@ function applyDefaultName(): void {
     form.clearErrors('app_name');
 }
 
+function applyDefaultFileSize(): void {
+    form.appointment_max_file_size_mb = String(
+        props.parameters.default_appointment_max_file_size_mb,
+    );
+    form.clearErrors('appointment_max_file_size_mb');
+}
+
+function applyDefaults(): void {
+    form.app_name = props.parameters.default_app_name;
+    form.appointment_max_file_size_mb = String(
+        props.parameters.default_appointment_max_file_size_mb,
+    );
+    form.clearErrors();
+}
+
 function submit(): void {
-    if (!canSubmit.value) {
+    if (!canSubmit.value || parsedFileSizeMb.value === null) {
         return;
     }
 
-    form.transform((data) => ({
-        app_name: data.app_name.replace(/\s+/g, ' ').trim(),
+    const committedName = normalizedInput.value;
+    const committedFileSize = parsedFileSizeMb.value;
+
+    form.transform(() => ({
+        app_name: committedName,
+        appointment_max_file_size_mb: committedFileSize,
     })).patch(update().url, {
         preserveScroll: true,
         onSuccess: () => {
-            const committed = normalizedInput.value;
-            form.defaults({ app_name: committed });
-            form.app_name = committed;
+            const committedSizeStr = String(committedFileSize);
+            form.defaults({
+                app_name: committedName,
+                appointment_max_file_size_mb: committedSizeStr,
+            });
+            form.app_name = committedName;
+            form.appointment_max_file_size_mb = committedSizeStr;
         },
     });
 }
@@ -166,7 +302,7 @@ function submit(): void {
             <Heading
                 variant="page"
                 title="Parámetros del Sistema"
-                description="Administra la configuración global e identidad visual de la plataforma."
+                description="Administra la configuración global, identidad visual y límites operativos de la plataforma."
             >
                 <template #title-aside>
                     <span
@@ -195,20 +331,20 @@ function submit(): void {
                                 <h2
                                     class="clinic-text-title fw-semibold mb-0 text-body"
                                 >
-                                    Identidad de la aplicación
+                                    Configuración general y citas
                                 </h2>
                                 <p
                                     class="clinic-text-xs text-body-secondary mb-0"
                                 >
-                                    Parámetro global visible en navegación,
-                                    pestañas del navegador y notificaciones
+                                    Parámetros globales de identidad y adjuntos en
+                                    creación de citas médicas
                                 </p>
                             </div>
                         </div>
                         <span
                             class="badge text-bg-secondary bg-opacity-10 text-body-secondary border clinic-text-xs fw-medium"
                         >
-                            Grupo: General
+                            Grupos: General · Citas
                         </span>
                     </div>
 
@@ -233,7 +369,8 @@ function submit(): void {
                             </div>
                         </div>
 
-                        <div class="mb-3">
+                        <!-- Parámetro 1: Identidad -->
+                        <div class="mb-4">
                             <div
                                 class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2"
                             >
@@ -284,52 +421,224 @@ function submit(): void {
                                 pestañas, pantallas de acceso, salas de espera y
                                 correos electrónicos.
                             </p>
+
+                            <div
+                                v-if="hasError"
+                                id="system-app-name-error"
+                                class="sysparam-conflict-alert rounded-3 p-3 mt-3"
+                                role="alert"
+                            >
+                                <div class="d-flex align-items-start gap-2">
+                                    <AlertTriangle
+                                        :size="18"
+                                        class="text-danger flex-shrink-0 mt-1"
+                                        aria-hidden="true"
+                                    />
+                                    <div class="flex-grow-1">
+                                        <p
+                                            class="clinic-text-sm fw-semibold text-danger-emphasis mb-2"
+                                        >
+                                            {{ activeError }}
+                                        </p>
+                                        <div
+                                            v-if="can.update"
+                                            class="d-flex flex-wrap gap-2"
+                                        >
+                                            <button
+                                                type="button"
+                                                class="btn btn-sm btn-outline-danger rounded-pill sysparam-recovery-chip"
+                                                @click="restoreCurrentSavedAppName"
+                                            >
+                                                Restaurar valor actual ({{
+                                                    parameters.app_name
+                                                }})
+                                            </button>
+                                            <button
+                                                v-if="
+                                                    parameters.default_app_name !==
+                                                    parameters.app_name
+                                                "
+                                                type="button"
+                                                class="btn btn-sm btn-outline-secondary rounded-pill sysparam-recovery-chip"
+                                                @click="applyDefaultName"
+                                            >
+                                                Usar valor predeterminado ({{
+                                                    parameters.default_app_name
+                                                }})
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
 
-                        <div
-                            v-if="hasError"
-                            id="system-app-name-error"
-                            class="sysparam-conflict-alert rounded-3 p-3 mt-3"
-                            role="alert"
-                        >
-                            <div class="d-flex align-items-start gap-2">
-                                <AlertTriangle
-                                    :size="18"
-                                    class="text-danger flex-shrink-0 mt-1"
-                                    aria-hidden="true"
+                        <!-- Parámetro 2: Carga de archivos en Nueva Cita -->
+                        <div class="border-top pt-4 mb-3">
+                            <div
+                                class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3"
+                            >
+                                <div class="d-flex align-items-center gap-2">
+                                    <span
+                                        class="sysparam-icon-badge d-inline-flex align-items-center justify-content-center rounded-3"
+                                        aria-hidden="true"
+                                    >
+                                        <FileUp :size="17" />
+                                    </span>
+                                    <div>
+                                        <h3
+                                            class="clinic-text-title fw-semibold mb-0 text-body"
+                                        >
+                                            Carga de archivos en Nueva Cita
+                                        </h3>
+                                        <p
+                                            class="clinic-text-xs text-body-secondary mb-0"
+                                        >
+                                            Límite máximo por cada archivo PDF
+                                            adjunto al solicitar una cita
+                                        </p>
+                                    </div>
+                                </div>
+                                <span
+                                    class="badge text-bg-secondary bg-opacity-10 text-body-secondary border clinic-text-xs fw-medium"
+                                >
+                                    Grupo: Citas
+                                </span>
+                            </div>
+
+                            <div
+                                class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2"
+                            >
+                                <label
+                                    for="system-appointment-max-file-size-mb"
+                                    class="form-label fw-semibold clinic-text-base mb-0"
+                                >
+                                    Peso máximo por archivo
+                                    <span class="text-danger" aria-hidden="true">*</span>
+                                </label>
+                                <span
+                                    class="clinic-text-xs text-body-secondary tabular-nums"
+                                >
+                                    Rango permitido: {{ minFileSizeMb }} –
+                                    {{ maxFileSizeMb }} MB ({{
+                                        previewMaxFileSizeKb
+                                    }}
+                                    KB)
+                                </span>
+                            </div>
+
+                            <div class="input-group input-group-lg">
+                                <input
+                                    id="system-appointment-max-file-size-mb"
+                                    v-model="form.appointment_max_file_size_mb"
+                                    type="number"
+                                    name="appointment_max_file_size_mb"
+                                    class="form-control sysparam-input tabular-nums"
+                                    :class="{
+                                        'sysparam-input-conflict':
+                                            hasFileSizeError,
+                                    }"
+                                    :min="minFileSizeMb"
+                                    :max="maxFileSizeMb"
+                                    step="1"
+                                    inputmode="numeric"
+                                    :disabled="!can.update || form.processing"
+                                    :aria-invalid="
+                                        hasFileSizeError ? 'true' : 'false'
+                                    "
+                                    aria-describedby="system-appointment-max-file-size-help system-appointment-max-file-size-error"
+                                    placeholder="Ej. 5"
+                                    required
+                                    @input="handleFileSizeInputChange"
                                 />
-                                <div class="flex-grow-1">
-                                    <p
-                                        class="clinic-text-sm fw-semibold text-danger-emphasis mb-2"
-                                    >
-                                        {{ activeError }}
-                                    </p>
-                                    <div
-                                        v-if="can.update"
-                                        class="d-flex flex-wrap gap-2"
-                                    >
-                                        <button
-                                            type="button"
-                                            class="btn btn-sm btn-outline-danger rounded-pill sysparam-recovery-chip"
-                                            @click="restoreCurrentSaved"
+                                <span
+                                    class="input-group-text sysparam-input-unit fw-semibold"
+                                >
+                                    MB
+                                </span>
+                            </div>
+
+                            <div
+                                v-if="can.update"
+                                class="d-flex flex-wrap align-items-center gap-2 mt-2"
+                            >
+                                <span class="clinic-text-xs text-body-secondary">
+                                    Valores rápidos:
+                                </span>
+                                <button
+                                    v-for="preset in FILE_SIZE_PRESETS_MB"
+                                    :key="preset"
+                                    type="button"
+                                    class="btn btn-sm rounded-pill sysparam-recovery-chip tabular-nums"
+                                    :class="
+                                        parsedFileSizeMb === preset
+                                            ? 'btn-primary'
+                                            : 'btn-outline-secondary'
+                                    "
+                                    :disabled="form.processing"
+                                    @click="applyFileSizePreset(preset)"
+                                >
+                                    {{ preset }} MB
+                                </button>
+                            </div>
+
+                            <p
+                                id="system-appointment-max-file-size-help"
+                                class="form-text clinic-text-sm text-body-secondary mt-2 mb-0"
+                            >
+                                Aplica tanto en la validación del navegador como
+                                en el servidor al adjuntar informes o exámenes
+                                PDF en el módulo <strong>Nueva Cita</strong>.
+                            </p>
+
+                            <div
+                                v-if="hasFileSizeError"
+                                id="system-appointment-max-file-size-error"
+                                class="sysparam-conflict-alert rounded-3 p-3 mt-3"
+                                role="alert"
+                            >
+                                <div class="d-flex align-items-start gap-2">
+                                    <AlertTriangle
+                                        :size="18"
+                                        class="text-danger flex-shrink-0 mt-1"
+                                        aria-hidden="true"
+                                    />
+                                    <div class="flex-grow-1">
+                                        <p
+                                            class="clinic-text-sm fw-semibold text-danger-emphasis mb-2"
                                         >
-                                            Restaurar valor actual ({{
-                                                parameters.app_name
-                                            }})
-                                        </button>
-                                        <button
-                                            v-if="
-                                                parameters.default_app_name !==
-                                                parameters.app_name
-                                            "
-                                            type="button"
-                                            class="btn btn-sm btn-outline-secondary rounded-pill sysparam-recovery-chip"
-                                            @click="applyDefaultName"
+                                            {{ activeFileSizeError }}
+                                        </p>
+                                        <div
+                                            v-if="can.update"
+                                            class="d-flex flex-wrap gap-2"
                                         >
-                                            Usar valor predeterminado ({{
-                                                parameters.default_app_name
-                                            }})
-                                        </button>
+                                            <button
+                                                type="button"
+                                                class="btn btn-sm btn-outline-danger rounded-pill sysparam-recovery-chip tabular-nums"
+                                                @click="
+                                                    restoreCurrentSavedFileSize
+                                                "
+                                            >
+                                                Restaurar valor actual ({{
+                                                    parameters.appointment_max_file_size_mb
+                                                }}
+                                                MB)
+                                            </button>
+                                            <button
+                                                v-if="
+                                                    parameters.default_appointment_max_file_size_mb !==
+                                                    parameters.appointment_max_file_size_mb
+                                                "
+                                                type="button"
+                                                class="btn btn-sm btn-outline-secondary rounded-pill sysparam-recovery-chip tabular-nums"
+                                                @click="applyDefaultFileSize"
+                                            >
+                                                Usar predeterminado ({{
+                                                    parameters.default_appointment_max_file_size_mb
+                                                }}
+                                                MB)
+                                            </button>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -349,8 +658,24 @@ function submit(): void {
                                     aria-hidden="true"
                                 />
                                 <span class="clinic-text-sm">
-                                    Longitud válida ({{ MIN_LENGTH }} a
+                                    Nombre válido ({{ MIN_LENGTH }} a
                                     {{ MAX_LENGTH }} caracteres sin HTML)
+                                </span>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <CheckCircle2
+                                    :size="16"
+                                    :class="
+                                        !hasFileSizeError
+                                            ? 'text-success'
+                                            : 'text-body-secondary'
+                                    "
+                                    aria-hidden="true"
+                                />
+                                <span class="clinic-text-sm tabular-nums">
+                                    Peso máximo de archivo entero entre
+                                    {{ minFileSizeMb }} y
+                                    {{ maxFileSizeMb }} MB
                                 </span>
                             </div>
                             <div class="d-flex align-items-center gap-2">
@@ -366,8 +691,8 @@ function submit(): void {
                                 <span class="clinic-text-sm">
                                     {{
                                         isDirty
-                                            ? 'Listo para aplicar el nuevo nombre en todo el sistema'
-                                            : 'El nombre coincide con el valor guardado actualmente'
+                                            ? 'Cambios listos para aplicarse en toda la plataforma'
+                                            : 'Los parámetros coinciden con los valores guardados'
                                     }}
                                 </span>
                             </div>
@@ -383,12 +708,12 @@ function submit(): void {
                                     :disabled="
                                         !can.update ||
                                         form.processing ||
-                                        isUsingDefaultInDraft
+                                        isUsingDefaultsInDraft
                                     "
-                                    @click="applyDefaultName"
+                                    @click="applyDefaults"
                                 >
                                     <RotateCcw :size="15" aria-hidden="true" />
-                                    <span>Restaurar predeterminado</span>
+                                    <span>Restaurar predeterminados</span>
                                 </button>
 
                                 <button
@@ -493,6 +818,21 @@ function submit(): void {
                                 </span>
                             </div>
                         </div>
+
+                        <div class="clinic-glass-subtle rounded-3 p-3">
+                            <div
+                                class="d-flex align-items-center gap-2 clinic-text-xs text-body-secondary mb-2"
+                            >
+                                <FileUp :size="14" aria-hidden="true" />
+                                <span>Indicador en Nueva Cita</span>
+                            </div>
+                            <div
+                                class="sysparam-preview-tab rounded-2 px-3 py-2 clinic-text-xs fw-medium tabular-nums"
+                            >
+                                Formato .pdf · Máx.
+                                {{ previewMaxFileSizeMb }} MB por archivo
+                            </div>
+                        </div>
                     </div>
                 </section>
 
@@ -518,34 +858,13 @@ function submit(): void {
                                 <dt
                                     class="clinic-text-xs text-body-secondary fw-medium"
                                 >
-                                    Valor activo guardado
+                                    Nombre activo guardado
                                 </dt>
                                 <dd
                                     class="clinic-text-base fw-semibold text-body mb-0"
                                 >
                                     {{ parameters.app_name }}
                                 </dd>
-                            </div>
-
-                            <div>
-                                <dt
-                                    class="clinic-text-xs text-body-secondary fw-medium"
-                                >
-                                    Valor predeterminado (.env)
-                                </dt>
-                                <dd
-                                    class="clinic-text-sm text-body-secondary mb-0"
-                                >
-                                    {{ parameters.default_app_name }}
-                                </dd>
-                            </div>
-
-                            <div>
-                                <dt
-                                    class="clinic-text-xs text-body-secondary fw-medium"
-                                >
-                                    Origen vigente
-                                </dt>
                                 <dd class="mb-0 mt-1">
                                     <span
                                         class="badge rounded-pill clinic-text-xs"
@@ -558,7 +877,39 @@ function submit(): void {
                                         {{
                                             parameters.is_custom_app_name
                                                 ? 'Base de datos (personalizado)'
-                                                : 'Entorno (.env / predeterminado)'
+                                                : `Entorno (${parameters.default_app_name})`
+                                        }}
+                                    </span>
+                                </dd>
+                            </div>
+
+                            <div class="border-top pt-3">
+                                <dt
+                                    class="clinic-text-xs text-body-secondary fw-medium"
+                                >
+                                    Peso máximo por archivo (Nueva Cita)
+                                </dt>
+                                <dd
+                                    class="clinic-text-base fw-semibold text-body mb-0 tabular-nums"
+                                >
+                                    {{
+                                        parameters.appointment_max_file_size_mb
+                                    }}
+                                    MB
+                                </dd>
+                                <dd class="mb-0 mt-1">
+                                    <span
+                                        class="badge rounded-pill clinic-text-xs tabular-nums"
+                                        :class="
+                                            parameters.is_custom_appointment_max_file_size_mb
+                                                ? 'text-bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25'
+                                                : 'text-bg-secondary bg-opacity-10 text-body-secondary border'
+                                        "
+                                    >
+                                        {{
+                                            parameters.is_custom_appointment_max_file_size_mb
+                                                ? 'Base de datos (personalizado)'
+                                                : `Predeterminado (${parameters.default_appointment_max_file_size_mb} MB)`
                                         }}
                                     </span>
                                 </dd>
@@ -627,6 +978,12 @@ function submit(): void {
     border-color: var(--bs-primary);
     box-shadow: 0 0 0 var(--bs-focus-ring-width, 3px)
         var(--bs-focus-ring-color);
+}
+
+.sysparam-input-unit {
+    background-color: var(--bs-tertiary-bg);
+    border-color: var(--clinic-input-border);
+    color: var(--bs-body-color);
 }
 
 .sysparam-input-conflict,

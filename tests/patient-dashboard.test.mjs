@@ -23,6 +23,132 @@ const { default: PatientDashboard } = await server.ssrLoadModule(
     '/resources/js/pages/patient_dashboard/Index.vue',
 );
 
+const REAL_APPOINTMENTS_FIXTURE = [
+    {
+        id: '101',
+        bookingId: 101,
+        code: 'CIT-2026-0101',
+        modality: 'video',
+        status: 'scheduled',
+        rawStatus: 'confirmed',
+        badgeLabel: 'Videollamada',
+        title: 'Videoconsulta - Medicina General',
+        provider: 'Dra. Valeria Quintero',
+        providerRole: 'Medicina General',
+        providerPhoto: '/avatars/doctors/doctor-01.svg',
+        dateTime: 'Hoy, 10:30 AM · Turno #1',
+        location: null,
+        address: null,
+        googleMapsUrl: null,
+        consultationReason: 'Control preventivo anual',
+        labExamsCount: 0,
+        documentsCount: 0,
+        preparationNotice: null,
+        instructions: [
+            'Código de cita: CIT-2026-0101 · Turno #1 por orden de llegada.',
+        ],
+        rating: null,
+        ratingComment: '',
+    },
+    {
+        id: '102',
+        bookingId: 102,
+        code: 'CIT-2026-0102',
+        modality: 'presencial',
+        status: 'scheduled',
+        rawStatus: 'confirmed',
+        badgeLabel: 'Presencial',
+        title: 'Consulta Médica - Cardiología',
+        provider: 'Dr. Carlos Navarro',
+        providerRole: 'Cardiología',
+        providerPhoto: '/avatars/doctors/doctor-02.svg',
+        dateTime: 'Mañana, 09:15 AM · Turno #2',
+        location: 'Sede Central · Consultorio 304',
+        address: 'Av. Principal 120',
+        googleMapsUrl: 'https://www.google.com/maps?q=10.5,-66.9',
+        consultationReason: 'Control de presión arterial',
+        labExamsCount: 0,
+        documentsCount: 2,
+        preparationNotice: null,
+        instructions: ['Código de cita: CIT-2026-0102'],
+        rating: null,
+        ratingComment: '',
+    },
+    {
+        id: '103',
+        bookingId: 103,
+        code: 'CIT-2026-0103',
+        modality: 'laboratorio',
+        status: 'scheduled',
+        rawStatus: 'confirmed',
+        badgeLabel: 'Laboratorio',
+        title: 'Laboratorio - Análisis Clínicos',
+        provider: 'Laboratorio Central - Sede Norte',
+        providerRole: 'Laboratorio Clínico',
+        providerPhoto: null,
+        dateTime: 'Jue 17 Dic, 07:30 AM · Turno #3',
+        location: 'Laboratorio Central - Sede Norte',
+        address: 'Torre Diagnóstica · Piso 1, Módulo B',
+        googleMapsUrl: null,
+        consultationReason: 'Perfil lipídico y glucemia',
+        labExamsCount: 2,
+        documentsCount: 0,
+        preparationNotice:
+            'Presenta tu código CIT-2026-0103 y verifica requisitos de ayuno para tus 2 estudio(s).',
+        instructions: ['Mantener ayuno estricto de 8 a 12 horas.'],
+        rating: null,
+        ratingComment: '',
+    },
+    {
+        id: '104',
+        bookingId: 104,
+        code: 'CIT-2026-0094',
+        modality: 'video',
+        status: 'completed',
+        rawStatus: 'completed',
+        badgeLabel: 'Videollamada',
+        title: 'Videoconsulta - Dermatología',
+        provider: 'Dra. Camila Rojas',
+        providerRole: 'Dermatología',
+        providerPhoto: '/avatars/doctors/doctor-03.svg',
+        dateTime: '08 Dic, 03:00 PM',
+        location: null,
+        address: null,
+        googleMapsUrl: null,
+        consultationReason: 'Seguimiento dermatológico',
+        labExamsCount: 0,
+        documentsCount: 1,
+        preparationNotice: null,
+        instructions: [],
+        rating: null,
+        ratingComment: '',
+    },
+    {
+        id: '105',
+        bookingId: 105,
+        code: 'CIT-2026-0088',
+        modality: 'laboratorio',
+        status: 'completed',
+        rawStatus: 'completed',
+        badgeLabel: 'Laboratorio',
+        title: 'Laboratorio - Perfil Tiroideo',
+        provider: 'Laboratorio Central - Sede Norte',
+        providerRole: 'Laboratorio Clínico',
+        providerPhoto: null,
+        dateTime: '28 Nov, 07:45 AM',
+        location: 'Laboratorio Central - Sede Norte',
+        address: 'Torre Diagnóstica · Piso 1, Módulo B',
+        googleMapsUrl: null,
+        consultationReason: 'Control TSH y T4 libre',
+        labExamsCount: 2,
+        documentsCount: 0,
+        preparationNotice: null,
+        instructions: [],
+        rating: null,
+        ratingComment: '',
+    },
+];
+
 async function renderDashboard(auth, extraProps = {}) {
     const result = await createInertiaApp({
         page: {
@@ -40,13 +166,16 @@ async function renderDashboard(auth, extraProps = {}) {
     return result.body;
 }
 
-test('patient dashboard renders booking hero, filter dropdown, completed button, and hides rating on active appointments', async () => {
+test('patient dashboard renders real appointments across all active card designs without exposing rating on active items', async () => {
     const html = await renderDashboard(
         {
             user: { name: 'Ana Test', email: 'ana@example.test' },
             accessibleModules: ['new-appointment'],
         },
-        { documentsCount: 4 },
+        {
+            documentsCount: 4,
+            appointments: REAL_APPOINTMENTS_FIXTURE,
+        },
     );
 
     assert.match(html, /¡Hola, Ana! ¿Qué tipo de cita necesitas hoy\?/);
@@ -58,11 +187,23 @@ test('patient dashboard renders booking hero, filter dropdown, completed button,
     assert.match(html, /\/new-appointment\?appointment_type=video/);
     assert.match(html, /\/new-appointment\?appointment_type=laboratory/);
     assert.match(html, /Tus Citas Activas/);
+
+    // Real active cards for all 3 modalities
+    assert.match(html, /CIT-2026-0101/);
     assert.match(html, /Videoconsulta - Medicina General/);
-    assert.match(html, /Consulta Médica - Cardiología/);
-    assert.match(html, /Exámenes de Sangre Completos/);
     assert.match(html, /Unirse a videollamada/);
-    assert.match(html, /Requiere 8 horas de ayuno/);
+    assert.match(html, /CIT-2026-0102/);
+    assert.match(html, /Consulta Médica - Cardiología/);
+    assert.match(html, /Sede Central · Consultorio 304/);
+    assert.match(html, /Ver dirección/);
+    assert.match(html, /2 documentos PDF adjuntos/);
+    assert.match(html, /CIT-2026-0103/);
+    assert.match(html, /Laboratorio - Análisis Clínicos/);
+    assert.match(html, /Ver indicaciones/);
+    assert.match(
+        html,
+        /Presenta tu código CIT-2026-0103 y verifica requisitos de ayuno/,
+    );
     assert.match(html, /\/avatars\/doctors\/doctor-01\.svg/);
     assert.match(html, /\/avatars\/doctors\/doctor-02\.svg/);
 
@@ -70,7 +211,7 @@ test('patient dashboard renders booking hero, filter dropdown, completed button,
     assert.doesNotMatch(html, /Calificar atención médica/);
     assert.doesNotMatch(html, /Calificar servicio de laboratorio/);
 
-    // Filters grouped into "Filtrar por" dropdown + completed consultations button + Mis documentos link
+    // Toolbar controls
     assert.match(html, /id="patient-filter-dropdown-btn"/);
     assert.match(html, /Filtrar por/);
     assert.match(html, /id="patient-completed-consultations-btn"/);
@@ -94,20 +235,43 @@ test('patient dashboard displays service rating only in completed consultations 
             user: { name: 'Ana Test', email: 'ana@example.test' },
             accessibleModules: ['new-appointment'],
         },
-        { initialView: 'completed' },
+        {
+            initialView: 'completed',
+            appointments: REAL_APPOINTMENTS_FIXTURE,
+        },
     );
 
     assert.match(html, /Consultas Finalizadas/);
     assert.match(html, /Volver a citas activas/);
     assert.match(html, /Videoconsulta - Dermatología/);
-    assert.match(html, /Consulta Médica - Medicina Interna/);
-    assert.match(html, /Perfil Lipídico y Glucemia/);
+    assert.match(html, /Laboratorio - Perfil Tiroideo/);
     assert.match(html, /Finalizada/);
     assert.match(html, /Calificar atención médica/);
     assert.match(html, /Calificar servicio de laboratorio/);
     assert.doesNotMatch(html, /Unirse a videollamada/);
     assert.doesNotMatch(html, />Reprogramar</);
     assert.doesNotMatch(html, />Cancelar</);
+});
+
+test('patient dashboard renders empty state cleanly with zero hardcoded fake appointments', async () => {
+    const html = await renderDashboard(
+        {
+            user: { name: 'Ana Test', email: 'ana@example.test' },
+            accessibleModules: ['new-appointment'],
+        },
+        {
+            documentsCount: 0,
+            appointments: [],
+        },
+    );
+
+    assert.match(html, /No se encontraron citas activas/);
+    assert.match(html, /Agendar nueva cita/);
+    assert.doesNotMatch(html, /Dra\. Elena Rostova/);
+    assert.doesNotMatch(html, /Dr\. Lucas Mendoza/);
+    assert.doesNotMatch(html, /Dra\. Sofía Morales/);
+    assert.doesNotMatch(html, /Dr\. Mateo Herrera/);
+    assert.doesNotMatch(html, /Exámenes de Sangre Completos/);
 });
 
 test('patient dashboard falls back to modal trigger when new-appointment route is unavailable', async () => {

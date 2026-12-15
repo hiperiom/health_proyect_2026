@@ -24,6 +24,12 @@ const { default: NewAppointmentPage } = await server.ssrLoadModule(
     '/resources/js/pages/new_appointment/Index.vue',
 );
 const {
+    default: InPersonConsultationGuidelinesDialog,
+    IN_PERSON_GUIDELINES,
+} = await server.ssrLoadModule(
+    '/resources/js/components/new_appointment/InPersonConsultationGuidelinesDialog.vue',
+);
+const {
     default: LaboratoryGuidelinesDialog,
     LABORATORY_GUIDELINES,
 } = await server.ssrLoadModule(
@@ -77,6 +83,7 @@ test('new appointment displays selected video modality card without selector but
         /Consulta médica virtual por videollamada según orden de turno\./,
     );
     assert.match(html, /Antes de solicitar tu videoconsulta/);
+    assert.doesNotMatch(html, /Antes de solicitar tu consulta presencial/);
     assert.doesNotMatch(html, /Antes de solicitar tu servicio de laboratorio/);
     assert.match(html, /Leer normas del servicio/);
     assert.doesNotMatch(html, /No aplica para emergencias médicas/);
@@ -103,6 +110,7 @@ test('new appointment displays selected laboratory modality card without selecto
         /Toma de muestras o entrega de resultados de laboratorio\./,
     );
     assert.doesNotMatch(html, /Antes de solicitar tu videoconsulta/);
+    assert.doesNotMatch(html, /Antes de solicitar tu consulta presencial/);
     assert.match(html, /Antes de solicitar tu servicio de laboratorio/);
     assert.match(html, /Leer normas del servicio/);
     assert.doesNotMatch(
@@ -488,12 +496,34 @@ test('doctor card hides MPPS license number and renders 5-star rating result', a
     assert.equal(starMatches.length, 10);
 });
 
-test('in_person modality does not render video or laboratory guidelines banners', async () => {
+test('in_person modality displays its own guidelines banner without rendering video or laboratory banners', async () => {
     const html = await renderNewAppointment('in_person');
 
+    assert.match(html, /Antes de solicitar tu consulta\s+presencial/);
+    assert.match(html, /Leer normas del servicio/);
     assert.doesNotMatch(html, /Antes de solicitar tu videoconsulta/);
     assert.doesNotMatch(html, /Antes de solicitar tu servicio de laboratorio/);
-    assert.doesNotMatch(html, /Leer normas del servicio/);
+    assert.doesNotMatch(html, /No aplica para emergencias médicas/);
+});
+
+test('in_person guidelines dialog defines complete general rules and mounts cleanly in SSR', async () => {
+    assert.equal(IN_PERSON_GUIDELINES.length, 5);
+    assert.deepEqual(
+        IN_PERSON_GUIDELINES.map((rule) => rule.id),
+        ['arrival', 'documents', 'companions', 'conduct', 'changes'],
+    );
+
+    const dialogHtml = await renderToString(
+        createSSRApp({
+            render: () =>
+                h(InPersonConsultationGuidelinesDialog, {
+                    open: false,
+                    acknowledged: false,
+                }),
+        }),
+    );
+
+    assert.equal(typeof dialogHtml, 'string');
 });
 
 test('laboratory guidelines dialog defines complete general rules and mounts cleanly in SSR', async () => {
@@ -965,4 +995,38 @@ test('AppointmentDocumentsSection declares step card paddings matching parent st
         html,
         /<section[^>]*id="step-documentos"[\s\S]*?<div[^>]*class="[^"]*\bnew-appt-step-body\b/,
     );
+});
+
+test('new appointment renders dynamic max file size limit from system parameters in documents section and tour', async () => {
+    const html = await renderNewAppointment('in_person', {
+        maxDocumentFileSizeMb: 12,
+    });
+    const renderedStart = html.indexOf('<div data-server-rendered="true"');
+    const renderedHtml = renderedStart >= 0 ? html.slice(renderedStart) : html;
+
+    assert.match(renderedHtml, /12 MB/);
+    assert.match(renderedHtml, /Máx\. 12 MB por archivo/);
+
+    const steps = buildNewAppointmentTourSteps({
+        showHealthCenterStep: false,
+        showBranchStep: false,
+        showSpecialtyStep: false,
+        showDoctorStep: false,
+        stepNumbers: {
+            healthCenter: null,
+            branch: null,
+            specialty: null,
+            doctor: null,
+            date: 1,
+            reason: 2,
+        },
+        modality: 'in_person',
+        modalityLabel: 'Consulta Presencial',
+        hasDraftData: false,
+        maxFileSizeMb: 12,
+    });
+
+    const docsStep = steps.find((step) => step.element === '#step-documentos');
+    assert.ok(docsStep);
+    assert.match(docsStep.popover?.description ?? '', /máximo 12 MB cada uno/);
 });

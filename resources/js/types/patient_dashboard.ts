@@ -48,3 +48,40 @@ export type PatientFeatureItem = {
     label: string;
     description: string;
 };
+
+export type PatientAppointmentModality = 'video' | 'presencial' | 'laboratorio';
+
+export type PatientAppointmentViewStatus = 'scheduled' | 'completed';
+
+export type PatientAppointmentDetailMode =
+    | 'video'
+    | 'location'
+    | 'instructions';
+
+export type PatientDashboardAppointment = {
+    id: string;
+    bookingId?: number;
+    code?: string;
+    modality: PatientAppointmentModality;
+    status: PatientAppointmentViewStatus;
+    rawStatus?: string;
+    badgeLabel: string;
+    title: string;
+    provider: string;
+    providerRole?: string | null;
+    providerPhoto?: string | null;
+    dateTime: string;
+    appointmentDate?: string | null;
+    appointmentTime?: string | null;
+    queueNumber?: number | null;
+    location?: string | null;
+    address?: string | null;
+    googleMapsUrl?: string | null;
+    consultationReason?: string | null;
+    labExamsCount?: number;
+    documentsCount?: number;
+    preparationNotice?: string | null;
+    instructions?: string[];
+    rating?: number | null;
+    ratingComment?: string;
+};

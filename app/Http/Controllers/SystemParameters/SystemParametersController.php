@@ -35,15 +35,23 @@ class SystemParametersController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
+        $validated = $request->validated();
 
         $this->service->updateAppName(
-            (string) $request->validated('app_name'),
+            (string) $validated['app_name'],
             $user,
         );
 
+        if (array_key_exists('appointment_max_file_size_mb', $validated)) {
+            $this->service->updateAppointmentMaxFileSizeMb(
+                (int) $validated['appointment_max_file_size_mb'],
+                $user,
+            );
+        }
+
         Inertia::flash('toast', [
             'type' => 'success',
-            'message' => 'Nombre de la aplicación actualizado correctamente.',
+            'message' => 'Parámetros del sistema actualizados correctamente.',
         ]);
 
         return to_route('system-parameters.index');

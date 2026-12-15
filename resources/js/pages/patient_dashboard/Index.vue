@@ -11,26 +11,25 @@ import {
     CheckCircle2,
     ChevronDown,
     Copy,
+    ExternalLink,
     FileText,
     FlaskConical,
     FolderOpen,
     HeartHandshake,
     HeartPulse,
     History,
-    Info,
     ListFilter,
-    Map as MapIcon,
-    MapPin,
-    MessageSquare,
     Mic,
     Search,
     Shield,
     Star,
+    Stethoscope,
     User,
     Video,
     X,
 } from '@lucide/vue';
-import { computed, onBeforeUnmount, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
+import PatientAppointmentCard from '@/components/patient_dashboard/PatientAppointmentCard.vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -65,6 +64,11 @@ import { index as patientDocumentsIndex } from '@/routes/patient-dashboard/docum
 import { index as patientHomeCareIndex } from '@/routes/patient-dashboard/home-care';
 import { edit as editProfile } from '@/routes/profile';
 import { edit as editSecurity } from '@/routes/security';
+import type {
+    PatientAppointmentDetailMode,
+    PatientAppointmentModality,
+    PatientDashboardAppointment,
+} from '@/types/patient_dashboard';
 
 defineOptions({
     layout: () => ({
@@ -88,35 +92,19 @@ type PatientPageProps = {
     };
 };
 
-type AppointmentModality = 'video' | 'presencial' | 'laboratorio';
-type AppointmentStatus = 'scheduled' | 'completed';
-
-type ActiveAppointment = {
-    id: string;
-    modality: AppointmentModality;
-    status: AppointmentStatus;
-    badgeLabel: string;
-    title: string;
-    provider: string;
-    providerRole?: string;
-    providerPhoto?: string;
-    dateTime: string;
-    location?: string;
-    address?: string;
-    preparationNotice?: string;
-    instructions?: string[];
-    rating?: number | null;
-    ratingComment?: string;
-};
+type AppointmentModality = PatientAppointmentModality;
+type ActiveAppointment = PatientDashboardAppointment;
 
 const props = withDefaults(
     defineProps<{
         initialView?: 'active' | 'completed';
         documentsCount?: number;
+        appointments?: PatientDashboardAppointment[];
     }>(),
     {
         initialView: 'active',
         documentsCount: 0,
+        appointments: () => [],
     },
 );
 
@@ -165,106 +153,17 @@ function toggleCompletedView(): void {
         appointmentsView.value === 'completed' ? 'active' : 'completed';
 }
 
-const appointments = ref<ActiveAppointment[]>([
-    {
-        id: 'appt-video-1',
-        modality: 'video',
-        status: 'scheduled',
-        badgeLabel: 'Videollamada',
-        title: 'Videoconsulta - Medicina General',
-        provider: 'Dra. Elena Rostova',
-        providerRole: 'Medicina General',
-        providerPhoto: '/avatars/doctors/doctor-01.svg',
-        dateTime: 'Hoy, 10:30 AM',
-        rating: null,
-        ratingComment: '',
-        instructions: [
-            'Conéctate 5 minutos antes desde un lugar tranquilo e iluminado.',
-            'Ten a mano tus últimos resultados y lista de medicamentos.',
-        ],
+const appointments = ref<ActiveAppointment[]>(
+    props.appointments.map((item) => ({ ...item })),
+);
+
+watch(
+    () => props.appointments,
+    (nextAppointments) => {
+        appointments.value = nextAppointments.map((item) => ({ ...item }));
     },
-    {
-        id: 'appt-presencial-1',
-        modality: 'presencial',
-        status: 'scheduled',
-        badgeLabel: 'Presencial',
-        title: 'Consulta Médica - Cardiología',
-        provider: 'Dr. Lucas Mendoza',
-        providerRole: 'Cardiología',
-        providerPhoto: '/avatars/doctors/doctor-02.svg',
-        dateTime: 'Mañana, 09:15 AM',
-        location: 'Consultorio 304 - Sede Central',
-        address: 'Av. Principal 120',
-        rating: null,
-        ratingComment: '',
-        instructions: [
-            'Presenta tu documento de identidad en recepción.',
-            'Llega 15 minutos antes para control de signos vitales.',
-        ],
-    },
-    {
-        id: 'appt-lab-1',
-        modality: 'laboratorio',
-        status: 'scheduled',
-        badgeLabel: 'Laboratorio',
-        title: 'Exámenes de Sangre Completos',
-        provider: 'Laboratorio Central - Sede Norte',
-        providerRole: 'Servicio de Análisis Clínicos',
-        dateTime: 'Jueves 17 de Dic, 07:30 AM',
-        location: 'Laboratorio Central - Sede Norte',
-        address: 'Torre Diagnóstica · Piso 1, Módulo B',
-        preparationNotice: 'Requiere 8 horas de ayuno',
-        rating: null,
-        ratingComment: '',
-        instructions: [
-            'Mantener ayuno estricto de 8 horas (solo agua natural permitida).',
-            'Evitar ejercicio intenso y bebidas con cafeína 12 horas antes.',
-            'Traer tu orden de laboratorio y documento de identidad.',
-        ],
-    },
-    {
-        id: 'appt-completed-video-1',
-        modality: 'video',
-        status: 'completed',
-        badgeLabel: 'Videollamada',
-        title: 'Videoconsulta - Dermatología',
-        provider: 'Dra. Sofía Morales',
-        providerRole: 'Dermatología',
-        providerPhoto: '/avatars/doctors/doctor-03.svg',
-        dateTime: '08 de Dic, 03:00 PM',
-        rating: null,
-        ratingComment: '',
-    },
-    {
-        id: 'appt-completed-presencial-1',
-        modality: 'presencial',
-        status: 'completed',
-        badgeLabel: 'Presencial',
-        title: 'Consulta Médica - Medicina Interna',
-        provider: 'Dr. Mateo Herrera',
-        providerRole: 'Medicina Interna',
-        providerPhoto: '/avatars/doctors/doctor-04.svg',
-        dateTime: '02 de Dic, 11:00 AM',
-        location: 'Consultorio 208 - Sede Central',
-        address: 'Av. Principal 120',
-        rating: 5,
-        ratingComment: 'Excelente atención y explicaciones muy claras.',
-    },
-    {
-        id: 'appt-completed-lab-1',
-        modality: 'laboratorio',
-        status: 'completed',
-        badgeLabel: 'Laboratorio',
-        title: 'Perfil Lipídico y Glucemia',
-        provider: 'Laboratorio Central - Sede Norte',
-        providerRole: 'Servicio de Análisis Clínicos',
-        dateTime: '28 de Nov, 07:45 AM',
-        location: 'Laboratorio Central - Sede Norte',
-        address: 'Torre Diagnóstica · Piso 1, Módulo B',
-        rating: null,
-        ratingComment: '',
-    },
-]);
+    { deep: true },
+);
 
 const activeAppointments = computed(() =>
     appointments.value.filter((item) => item.status === 'scheduled'),
@@ -313,12 +212,15 @@ const filteredAppointments = computed(() => {
         }
 
         const searchable = [
+            item.code ?? '',
             item.title,
             item.provider,
+            item.providerRole ?? '',
             item.badgeLabel,
             item.dateTime,
             item.location ?? '',
             item.address ?? '',
+            item.consultationReason ?? '',
             item.preparationNotice ?? '',
         ]
             .join(' ')
@@ -619,12 +521,12 @@ function confirmReschedule(): void {
 
 /* ---- Interactive Sheet: Details / Join Video ---- */
 const detailSheetOpen = ref(false);
-const detailMode = ref<'video' | 'location' | 'instructions'>('video');
+const detailMode = ref<PatientAppointmentDetailMode>('video');
 const selectedForDetail = ref<ActiveAppointment | null>(null);
 
 function openDetailSheet(
     appt: ActiveAppointment,
-    mode: 'video' | 'location' | 'instructions',
+    mode: PatientAppointmentDetailMode,
 ): void {
     selectedForDetail.value = appt;
     detailMode.value = mode;
@@ -664,7 +566,6 @@ function confirmCancelAppointment(): void {
 }
 
 /* ---- Interactive 5-Star Rating (per appointment) ---- */
-const hoveredStars = reactive<Record<string, number>>({});
 const ratingSheetOpen = ref(false);
 const selectedForRating = ref<ActiveAppointment | null>(null);
 const ratingDraftStars = ref<number>(5);
@@ -680,10 +581,6 @@ function setQuickRating(appt: ActiveAppointment, stars: number): void {
     showToast(
         `Calificación guardada (${stars}/5 · ${label}) para ${appt.provider}`,
     );
-}
-
-function activeStarCount(appt: ActiveAppointment): number {
-    return hoveredStars[appt.id] || appt.rating || 0;
 }
 
 function openRatingSheet(appt: ActiveAppointment): void {
@@ -1142,343 +1039,15 @@ function showToast(message: string): void {
                         :key="appt.id"
                         class="col-12 col-md-6 col-xl-4"
                     >
-                        <article
-                            class="card patient-appt-card h-100 d-flex flex-column p-4"
-                        >
-                            <!-- Badge de modalidad y estado finalizada -->
-                            <div
-                                class="d-flex align-items-center justify-content-between gap-2 mb-3"
-                            >
-                                <span
-                                    class="patient-modality-badge"
-                                    :class="`is-${appt.modality}`"
-                                >
-                                    <Video
-                                        v-if="appt.modality === 'video'"
-                                        :size="14"
-                                        aria-hidden="true"
-                                    />
-                                    <Calendar
-                                        v-else-if="
-                                            appt.modality === 'presencial'
-                                        "
-                                        :size="14"
-                                        aria-hidden="true"
-                                    />
-                                    <FlaskConical
-                                        v-else
-                                        :size="14"
-                                        aria-hidden="true"
-                                    />
-                                    <span>{{ appt.badgeLabel }}</span>
-                                </span>
-
-                                <span
-                                    v-if="appt.status === 'completed'"
-                                    class="badge rounded-pill bg-success-subtle text-success-emphasis border border-success-subtle d-inline-flex align-items-center gap-1"
-                                >
-                                    <CheckCircle2
-                                        :size="12"
-                                        aria-hidden="true"
-                                    />
-                                    <span>Finalizada</span>
-                                </span>
-                            </div>
-
-                            <!-- Título y metadatos -->
-                            <h3
-                                class="clinic-text-title fw-semibold text-body mb-3"
-                            >
-                                {{ appt.title }}
-                            </h3>
-
-                            <ul
-                                class="list-unstyled d-flex flex-column gap-2 mb-3 flex-grow-1"
-                            >
-                                <li class="d-flex align-items-center gap-2 pb-1">
-                                    <img
-                                        v-if="appt.providerPhoto"
-                                        :src="appt.providerPhoto"
-                                        :alt="`Foto de ${appt.provider}`"
-                                        class="patient-provider-avatar"
-                                    />
-                                    <span
-                                        v-else
-                                        class="patient-provider-avatar patient-provider-avatar--lab"
-                                        aria-hidden="true"
-                                    >
-                                        <Building2 :size="18" />
-                                    </span>
-                                    <div class="min-w-0">
-                                        <div
-                                            class="clinic-text-sm fw-semibold text-body text-truncate"
-                                        >
-                                            {{ appt.provider }}
-                                        </div>
-                                        <div
-                                            v-if="appt.providerRole"
-                                            class="clinic-text-xs text-body-secondary text-truncate"
-                                        >
-                                            {{ appt.providerRole }}
-                                        </div>
-                                    </div>
-                                </li>
-
-                                <li
-                                    class="d-flex align-items-start gap-2 clinic-text-sm text-body-secondary clinic-tabular"
-                                >
-                                    <Calendar
-                                        :size="16"
-                                        class="flex-shrink-0 mt-1"
-                                        aria-hidden="true"
-                                    />
-                                    <span>{{ appt.dateTime }}</span>
-                                </li>
-
-                                <li
-                                    v-if="
-                                        appt.modality === 'presencial' &&
-                                        appt.location
-                                    "
-                                    class="d-flex align-items-start gap-2 clinic-text-sm text-body-secondary"
-                                >
-                                    <MapPin
-                                        :size="16"
-                                        class="flex-shrink-0 mt-1"
-                                        aria-hidden="true"
-                                    />
-                                    <div>
-                                        <div class="text-body">
-                                            {{ appt.location }}
-                                        </div>
-                                        <div
-                                            v-if="appt.address"
-                                            class="clinic-text-xs text-body-secondary"
-                                        >
-                                            {{ appt.address }}
-                                        </div>
-                                    </div>
-                                </li>
-
-                                <li
-                                    v-if="appt.preparationNotice"
-                                    class="d-flex align-items-center gap-2 clinic-text-sm fw-medium patient-prep-warning"
-                                >
-                                    <AlertTriangle
-                                        :size="16"
-                                        class="flex-shrink-0"
-                                        aria-hidden="true"
-                                    />
-                                    <span>{{ appt.preparationNotice }}</span>
-                                </li>
-                            </ul>
-
-                            <!-- Calificación de 5 estrellas (solo disponible cuando la cita está finalizada) -->
-                            <div
-                                v-if="canRateAppointment(appt)"
-                                class="patient-rating-box rounded-3 px-3 py-2 mb-3"
-                            >
-                                <div
-                                    class="d-flex align-items-center justify-content-between gap-2 mb-1"
-                                >
-                                    <span
-                                        class="clinic-text-xs fw-medium text-body-secondary"
-                                    >
-                                        {{
-                                            appt.modality === 'laboratorio'
-                                                ? 'Calificar servicio de laboratorio'
-                                                : 'Calificar atención médica'
-                                        }}
-                                    </span>
-                                    <span
-                                        v-if="appt.rating"
-                                        class="clinic-text-xs fw-semibold text-primary clinic-tabular"
-                                    >
-                                        {{ appt.rating }}/5 ·
-                                        {{ RATING_LABELS[appt.rating] }}
-                                    </span>
-                                </div>
-
-                                <div
-                                    class="d-flex align-items-center justify-content-between gap-2"
-                                >
-                                    <div
-                                        class="d-inline-flex align-items-center gap-1"
-                                        role="radiogroup"
-                                        :aria-label="`Calificar ${appt.title} de 1 a 5 estrellas`"
-                                        @mouseleave="hoveredStars[appt.id] = 0"
-                                    >
-                                        <button
-                                            v-for="star in 5"
-                                            :key="star"
-                                            type="button"
-                                            role="radio"
-                                            :aria-checked="appt.rating === star"
-                                            :aria-label="`${star} de 5 estrellas`"
-                                            class="patient-star-btn"
-                                            :class="{
-                                                'is-filled':
-                                                    star <=
-                                                    activeStarCount(appt),
-                                            }"
-                                            @mouseenter="
-                                                hoveredStars[appt.id] = star
-                                            "
-                                            @focus="
-                                                hoveredStars[appt.id] = star
-                                            "
-                                            @blur="hoveredStars[appt.id] = 0"
-                                            @click="setQuickRating(appt, star)"
-                                        >
-                                            <Star
-                                                :size="17"
-                                                :fill="
-                                                    star <=
-                                                    activeStarCount(appt)
-                                                        ? 'currentColor'
-                                                        : 'none'
-                                                "
-                                                aria-hidden="true"
-                                            />
-                                        </button>
-                                    </div>
-
-                                    <button
-                                        v-if="appt.rating"
-                                        type="button"
-                                        class="btn btn-link btn-sm text-decoration-none p-0 d-inline-flex align-items-center gap-1 clinic-text-xs fw-medium text-primary"
-                                        @click="openRatingSheet(appt)"
-                                    >
-                                        <MessageSquare
-                                            :size="13"
-                                            aria-hidden="true"
-                                        />
-                                        <span>{{
-                                            appt.ratingComment
-                                                ? 'Editar opinión'
-                                                : 'Comentar'
-                                        }}</span>
-                                    </button>
-                                </div>
-
-                                <p
-                                    v-if="appt.ratingComment"
-                                    class="clinic-text-xs text-body-secondary fst-italic mb-0 mt-2 text-truncate"
-                                >
-                                    «{{ appt.ratingComment }}»
-                                </p>
-                            </div>
-
-                            <!-- Acciones: Tarjeta Finalizada -->
-                            <div
-                                v-if="appt.status === 'completed'"
-                                class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-3 border-top border-secondary-subtle mt-auto"
-                            >
-                                <span
-                                    class="clinic-text-xs text-body-secondary"
-                                >
-                                    {{
-                                        appt.rating
-                                            ? 'Evaluación registrada'
-                                            : 'Pendiente de calificar'
-                                    }}
-                                </span>
-                                <button
-                                    type="button"
-                                    class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
-                                    @click="openRatingSheet(appt)"
-                                >
-                                    <MessageSquare
-                                        :size="14"
-                                        aria-hidden="true"
-                                    />
-                                    <span>{{
-                                        appt.rating
-                                            ? 'Editar evaluación'
-                                            : 'Evaluar atención'
-                                    }}</span>
-                                </button>
-                            </div>
-
-                            <!-- Acciones: Tarjeta Videoconsulta -->
-                            <div
-                                v-else-if="appt.modality === 'video'"
-                                class="d-flex flex-column gap-2 mt-auto"
-                            >
-                                <button
-                                    type="button"
-                                    class="btn patient-video-join-btn w-100 d-inline-flex align-items-center justify-content-center gap-2 fw-semibold py-2"
-                                    @click="openDetailSheet(appt, 'video')"
-                                >
-                                    <Video :size="16" aria-hidden="true" />
-                                    <span>Unirse a videollamada</span>
-                                </button>
-
-                                <div
-                                    class="d-flex align-items-center justify-content-around pt-1"
-                                >
-                                    <button
-                                        type="button"
-                                        class="btn btn-link btn-sm text-decoration-none fw-semibold text-primary px-2"
-                                        @click="openRescheduleSheet(appt)"
-                                    >
-                                        Reprogramar
-                                    </button>
-                                    <button
-                                        type="button"
-                                        class="btn btn-link btn-sm text-decoration-none fw-semibold text-danger px-2"
-                                        @click="openCancelDialog(appt)"
-                                    >
-                                        Cancelar
-                                    </button>
-                                </div>
-                            </div>
-
-                            <!-- Acciones: Tarjeta Presencial o Laboratorio -->
-                            <div
-                                v-else
-                                class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-3 border-top border-secondary-subtle mt-auto"
-                            >
-                                <div class="d-flex align-items-center gap-2">
-                                    <button
-                                        type="button"
-                                        class="btn btn-sm btn-outline-secondary"
-                                        @click="openRescheduleSheet(appt)"
-                                    >
-                                        Reprogramar
-                                    </button>
-                                    <button
-                                        type="button"
-                                        class="btn btn-sm btn-outline-secondary"
-                                        @click="openCancelDialog(appt)"
-                                    >
-                                        Cancelar
-                                    </button>
-                                </div>
-
-                                <button
-                                    v-if="appt.modality === 'presencial'"
-                                    type="button"
-                                    class="btn btn-link btn-sm text-decoration-none d-inline-flex align-items-center gap-1 fw-semibold text-primary p-0"
-                                    @click="openDetailSheet(appt, 'location')"
-                                >
-                                    <MapIcon :size="15" aria-hidden="true" />
-                                    <span>Ver dirección</span>
-                                </button>
-
-                                <button
-                                    v-else
-                                    type="button"
-                                    class="btn btn-link btn-sm text-decoration-none d-inline-flex align-items-center gap-1 fw-semibold text-primary p-0"
-                                    @click="
-                                        openDetailSheet(appt, 'instructions')
-                                    "
-                                >
-                                    <Info :size="15" aria-hidden="true" />
-                                    <span>Ver indicaciones</span>
-                                </button>
-                            </div>
-                        </article>
+                        <PatientAppointmentCard
+                            :appointment="appt"
+                            :rating-labels="RATING_LABELS"
+                            @open-detail="openDetailSheet"
+                            @reschedule="openRescheduleSheet"
+                            @cancel="openCancelDialog"
+                            @quick-rate="setQuickRating"
+                            @open-rating="openRatingSheet"
+                        />
                     </div>
                 </div>
 
@@ -1535,6 +1104,17 @@ function showToast(message: string): void {
                         >
                             Ver citas activas
                         </Button>
+                        <Link
+                            v-else-if="canBookAppointment"
+                            :href="
+                                newAppointmentIndex({
+                                    query: { appointment_type: 'in_person' },
+                                })
+                            "
+                            class="btn btn-primary btn-sm"
+                        >
+                            Agendar nueva cita
+                        </Link>
                         <Button
                             v-else
                             type="button"
@@ -1911,6 +1491,12 @@ function showToast(message: string): void {
                         <div
                             class="rounded-3 clinic-glass-subtle p-3 d-flex flex-column gap-2 clinic-text-sm"
                         >
+                            <div
+                                v-if="selectedForDetail?.code"
+                                class="clinic-text-xs fw-semibold text-primary clinic-tabular"
+                            >
+                                Código {{ selectedForDetail.code }}
+                            </div>
                             <div class="fw-semibold text-body">
                                 {{ selectedForDetail?.provider }}
                             </div>
@@ -1925,6 +1511,33 @@ function showToast(message: string): void {
                                 <span v-if="selectedForDetail.address">
                                     · {{ selectedForDetail.address }}
                                 </span>
+                            </div>
+                            <div
+                                v-if="selectedForDetail?.consultationReason"
+                                class="clinic-text-xs text-body-secondary"
+                            >
+                                <span class="fw-medium text-body">Motivo:</span>
+                                {{ selectedForDetail.consultationReason }}
+                            </div>
+                            <div
+                                v-if="
+                                    detailMode === 'location' &&
+                                    selectedForDetail?.googleMapsUrl
+                                "
+                                class="pt-1"
+                            >
+                                <a
+                                    :href="selectedForDetail.googleMapsUrl"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="btn btn-link btn-sm p-0 text-decoration-none d-inline-flex align-items-center gap-1 fw-semibold text-primary"
+                                >
+                                    <ExternalLink
+                                        :size="14"
+                                        aria-hidden="true"
+                                    />
+                                    <span>Abrir en Google Maps</span>
+                                </a>
                             </div>
                         </div>
 
@@ -2202,11 +1815,20 @@ function showToast(message: string): void {
                                 class="patient-provider-avatar patient-provider-avatar--lg"
                             />
                             <span
-                                v-else
+                                v-else-if="
+                                    selectedForRating.modality === 'laboratorio'
+                                "
                                 class="patient-provider-avatar patient-provider-avatar--lg patient-provider-avatar--lab"
                                 aria-hidden="true"
                             >
                                 <Building2 :size="20" />
+                            </span>
+                            <span
+                                v-else
+                                class="patient-provider-avatar patient-provider-avatar--lg patient-provider-avatar--doctor"
+                                aria-hidden="true"
+                            >
+                                <Stethoscope :size="20" />
                             </span>
                             <div class="min-w-0">
                                 <div class="clinic-text-base fw-semibold text-body">
@@ -2482,20 +2104,6 @@ function showToast(message: string): void {
     box-shadow: 0 0 0 3px rgba(49, 196, 179, 0.48);
 }
 
-:global([data-bs-theme='dark']) .patient-video-join-btn,
-:global(.dark) .patient-video-join-btn {
-    background-color: var(--bs-primary);
-    border-color: var(--bs-primary);
-    color: #08201e;
-}
-
-:global([data-bs-theme='dark']) .patient-video-join-btn:hover,
-:global(.dark) .patient-video-join-btn:hover {
-    background-color: #4ad6c6;
-    border-color: #4ad6c6;
-    color: #061816;
-}
-
 @media (prefers-reduced-transparency: reduce) {
     :global([data-bs-theme='dark']) .patient-booking-banner,
     :global(.dark) .patient-booking-banner {
@@ -2558,58 +2166,6 @@ function showToast(message: string): void {
     min-width: 14rem;
 }
 
-.patient-appt-card {
-    transition:
-        border-color var(--clinic-duration-fast) var(--clinic-ease-out),
-        transform var(--clinic-duration-fast) var(--clinic-ease-out),
-        box-shadow var(--clinic-duration-fast) var(--clinic-ease-out);
-}
-
-.patient-appt-card:hover {
-    border-color: rgba(var(--bs-primary-rgb), 0.35);
-    transform: translateY(-2px);
-}
-
-.patient-modality-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.375rem;
-    padding: 0.2rem 0.65rem;
-    border-radius: 9999px;
-    font-size: var(--clinic-text-xs);
-    font-weight: 600;
-    border: 1px solid transparent;
-}
-
-.patient-modality-badge.is-video {
-    background-color: var(--bs-primary-bg-subtle);
-    color: var(--bs-primary-text-emphasis);
-    border-color: var(--bs-primary-border-subtle);
-}
-
-.patient-modality-badge.is-presencial {
-    background-color: #e0f2fe;
-    color: #075985;
-    border-color: #bae6fd;
-}
-
-:global([data-bs-theme='dark']) .patient-modality-badge.is-presencial,
-:global(.dark) .patient-modality-badge.is-presencial {
-    background-color: rgba(12, 74, 110, 0.45);
-    color: #7dd3fc;
-    border-color: rgba(56, 189, 248, 0.35);
-}
-
-.patient-modality-badge.is-laboratorio {
-    background-color: var(--bs-warning-bg-subtle);
-    color: var(--bs-warning-text-emphasis);
-    border-color: var(--bs-warning-border-subtle);
-}
-
-.patient-prep-warning {
-    color: var(--bs-warning-text-emphasis);
-}
-
 .patient-provider-avatar {
     width: 2.35rem;
     height: 2.35rem;
@@ -2635,9 +2191,13 @@ function showToast(message: string): void {
     border-color: var(--bs-warning-border-subtle);
 }
 
-.patient-rating-box {
-    background-color: var(--clinic-glass-subtle-bg);
-    border: 1px solid var(--clinic-glass-surface-border);
+.patient-provider-avatar--doctor {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
+    border-color: var(--bs-primary-border-subtle);
 }
 
 .patient-star-btn {
@@ -2726,18 +2286,6 @@ function showToast(message: string): void {
     box-shadow: 0 0 0 var(--bs-focus-ring-width) var(--bs-focus-ring-color);
 }
 
-.patient-video-join-btn {
-    background-color: #138a72;
-    border-color: #138a72;
-    color: #ffffff;
-}
-
-.patient-video-join-btn:hover {
-    background-color: #0f6e5b;
-    border-color: #0f6e5b;
-    color: #ffffff;
-}
-
 .patient-confirm-icon {
     display: inline-flex;
     align-items: center;
@@ -2808,7 +2356,6 @@ function showToast(message: string): void {
 @media (prefers-reduced-motion: reduce) {
     .patient-booking-tile,
     .patient-toolbar-btn,
-    .patient-appt-card,
     .patient-star-btn,
     .clinic-toast-enter-active,
     .clinic-toast-leave-active {
@@ -2817,7 +2364,6 @@ function showToast(message: string): void {
 
     .patient-booking-tile:hover,
     .patient-toolbar-btn:active,
-    .patient-appt-card:hover,
     .patient-star-btn:hover {
         transform: none;
     }

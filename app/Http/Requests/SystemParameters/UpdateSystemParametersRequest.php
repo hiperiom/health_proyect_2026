@@ -14,13 +14,19 @@ class UpdateSystemParametersRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        $merge = [];
         $rawAppName = $this->input('app_name');
 
         if (is_string($rawAppName)) {
-            $normalized = trim((string) (preg_replace('/\s+/', ' ', $rawAppName) ?? $rawAppName));
-            $this->merge([
-                'app_name' => $normalized,
-            ]);
+            $merge['app_name'] = trim((string) (preg_replace('/\s+/', ' ', $rawAppName) ?? $rawAppName));
+        }
+
+        if ($this->has('appointment_max_file_size_mb') && is_string($this->input('appointment_max_file_size_mb'))) {
+            $merge['appointment_max_file_size_mb'] = trim($this->input('appointment_max_file_size_mb'));
+        }
+
+        if ($merge !== []) {
+            $this->merge($merge);
         }
     }
 
@@ -37,6 +43,13 @@ class UpdateSystemParametersRequest extends FormRequest
                 'max:80',
                 'regex:/^[\p{L}\p{N}\s\.\-\_&\/\(\)\+]+$/u',
             ],
+            'appointment_max_file_size_mb' => [
+                'sometimes',
+                'required',
+                'integer',
+                'min:'.SystemParameter::MIN_APPOINTMENT_MAX_FILE_SIZE_MB,
+                'max:'.SystemParameter::MAX_APPOINTMENT_MAX_FILE_SIZE_MB,
+            ],
         ];
     }
 
@@ -51,6 +64,10 @@ class UpdateSystemParametersRequest extends FormRequest
             'app_name.min' => 'El nombre de la aplicación debe tener al menos :min caracteres.',
             'app_name.max' => 'El nombre de la aplicación no puede superar los :max caracteres.',
             'app_name.regex' => 'El nombre de la aplicación solo puede contener letras, números, espacios y los símbolos . - _ & / ( ) +.',
+            'appointment_max_file_size_mb.required' => 'El peso máximo por archivo en Nueva Cita es obligatorio.',
+            'appointment_max_file_size_mb.integer' => 'El peso máximo por archivo debe ser un número entero en megabytes.',
+            'appointment_max_file_size_mb.min' => 'El peso máximo por archivo debe ser de al menos :min MB.',
+            'appointment_max_file_size_mb.max' => 'El peso máximo por archivo no puede superar los :max MB.',
         ];
     }
 
@@ -61,6 +78,7 @@ class UpdateSystemParametersRequest extends FormRequest
     {
         return [
             'app_name' => 'nombre de la aplicación',
+            'appointment_max_file_size_mb' => 'peso máximo por archivo en citas',
         ];
     }
 }

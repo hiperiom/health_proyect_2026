@@ -301,6 +301,12 @@ const MENU_SECTIONS: SidebarSectionDefinition[] = [
             },
             {
                 kind: 'stub',
+                slug: 'arbol-familiar',
+                title: 'Árbol Familiar',
+                icon: Users,
+            },
+            {
+                kind: 'stub',
                 slug: 'budgets',
                 title: 'Presupuestos',
                 icon: Calculator,

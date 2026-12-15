@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\NewAppointment;
 
+use App\Contracts\SystemParameterServiceInterface;
 use App\Enums\AppointmentModality;
 use App\Models\AppointmentBooking;
 use Illuminate\Foundation\Http\FormRequest;
@@ -19,6 +20,8 @@ class StoreAppointmentBookingRequest extends FormRequest
      */
     public function rules(): array
     {
+        $maxFileSizeKb = app(SystemParameterServiceInterface::class)->getAppointmentMaxFileSizeKb();
+
         return [
             'health_center_id' => ['required', 'integer', 'exists:health_centers,id'],
             'ambulatory_id' => ['required', 'integer', 'exists:ambulatories,id'],
@@ -39,11 +42,11 @@ class StoreAppointmentBookingRequest extends FormRequest
             'exams.*.exam_date' => ['nullable', 'date', 'before_or_equal:today'],
             'exams.*.title' => ['nullable', 'string', 'max:160'],
             'exams.*.observations' => ['nullable', 'string', 'max:1000'],
-            'exams.*.file' => ['nullable', 'file', 'mimes:pdf', 'max:10240'],
+            'exams.*.file' => ['nullable', 'file', 'mimes:pdf', "max:{$maxFileSizeKb}"],
             'documents' => ['nullable', 'array', 'max:3'],
             'documents.*.description' => ['required', 'string', 'min:3', 'max:255'],
             'documents.*.document_date' => ['required', 'date', 'before_or_equal:today'],
-            'documents.*.file' => ['required', 'file', 'mimes:pdf', 'mimetypes:application/pdf', 'max:5120'],
+            'documents.*.file' => ['required', 'file', 'mimes:pdf', 'mimetypes:application/pdf', "max:{$maxFileSizeKb}"],
         ];
     }
 
@@ -52,6 +55,8 @@ class StoreAppointmentBookingRequest extends FormRequest
      */
     public function messages(): array
     {
+        $maxFileSizeMb = app(SystemParameterServiceInterface::class)->getAppointmentMaxFileSizeMb();
+
         return [
             'health_center_id.required' => 'Selecciona un centro de salud para continuar.',
             'health_center_id.exists' => 'El centro de salud seleccionado no es válido.',
@@ -68,7 +73,7 @@ class StoreAppointmentBookingRequest extends FormRequest
             'consultation_reason.min' => 'El motivo de consulta debe tener al menos 3 caracteres.',
             'exams.*.exam_date.before_or_equal' => 'La fecha del examen no puede ser futura.',
             'exams.*.file.mimes' => 'Solo se permiten archivos PDF en los exámenes.',
-            'exams.*.file.max' => 'Cada archivo PDF no debe superar los 10 MB.',
+            'exams.*.file.max' => "Cada archivo PDF no debe superar los {$maxFileSizeMb} MB.",
             'documents.max' => 'Puedes adjuntar un máximo de 3 informes PDF por cita.',
             'documents.*.description.required' => 'Ingresa una descripción para cada informe PDF adjunto.',
             'documents.*.description.min' => 'La descripción del informe debe tener al menos 3 caracteres.',
@@ -80,7 +85,7 @@ class StoreAppointmentBookingRequest extends FormRequest
             'documents.*.file.file' => 'Uno de los archivos adjuntos no es válido.',
             'documents.*.file.mimes' => 'Solo se permiten documentos en formato PDF.',
             'documents.*.file.mimetypes' => 'Cada archivo adjunto debe ser un documento PDF válido.',
-            'documents.*.file.max' => 'Cada informe PDF no debe superar los 5 MB.',
+            'documents.*.file.max' => "Cada informe PDF no debe superar los {$maxFileSizeMb} MB.",
         ];
     }
 }

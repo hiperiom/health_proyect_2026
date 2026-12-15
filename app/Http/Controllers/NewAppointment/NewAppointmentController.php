@@ -4,6 +4,7 @@ namespace App\Http\Controllers\NewAppointment;
 
 use App\Contracts\AppointmentBookingRegistrationServiceInterface;
 use App\Contracts\RoleRedirectResolverInterface;
+use App\Contracts\SystemParameterServiceInterface;
 use App\Enums\AppointmentModality;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\NewAppointment\StoreAppointmentBookingRequest;
@@ -22,6 +23,7 @@ class NewAppointmentController extends Controller
     public function __construct(
         protected AppointmentBookingRegistrationServiceInterface $registrationService,
         protected RoleRedirectResolverInterface $roleRedirect,
+        protected SystemParameterServiceInterface $systemParameters,
     ) {}
 
     public function index(Request $request): Response
@@ -49,6 +51,7 @@ class NewAppointmentController extends Controller
             'availableModalities' => AppointmentModality::options(),
             'today' => now()->toDateString(),
             'canCreate' => $user->can('create', AppointmentBooking::class),
+            'maxDocumentFileSizeMb' => $this->systemParameters->getAppointmentMaxFileSizeMb(),
             'initialSelection' => [
                 'health_center_id' => isset($selection['health_center_id'])
                     ? (int) $selection['health_center_id']

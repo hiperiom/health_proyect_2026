@@ -13,6 +13,10 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Lang;
 use Inertia\Testing\AssertableInertia as Assert;
 
+beforeEach(function (): void {
+    app(SystemParameterServiceInterface::class)->forgetCache();
+});
+
 function createSystemParametersUser(string $roleSlug, array $permissionSlugs = []): User
 {
     $role = Role::query()->where('slug', $roleSlug)->firstOrFail();
@@ -77,10 +81,18 @@ it('allows read-only users to view parameters without permitting updates', funct
             ->where('parameters.app_name', 'MedicalApp')
             ->where('parameters.default_app_name', 'MedicalApp')
             ->where('parameters.is_custom_app_name', false)
+            ->where('parameters.appointment_max_file_size_mb', 5)
+            ->where('parameters.default_appointment_max_file_size_mb', 5)
+            ->where('parameters.min_appointment_max_file_size_mb', 1)
+            ->where('parameters.max_appointment_max_file_size_mb', 20)
+            ->where('parameters.is_custom_appointment_max_file_size_mb', false)
         );
 
     $this->actingAs($nurse)
-        ->patch('/system-parameters', ['app_name' => 'Hospital Central'])
+        ->patch('/system-parameters', [
+            'app_name' => 'Hospital Central',
+            'appointment_max_file_size_mb' => 10,
+        ])
         ->assertForbidden();
 });
 
@@ -186,3 +198,73 @@ it('invalidates the cached application name through the model observer on save a
     expect(Cache::has(SystemParameterService::CACHE_KEY_APP_NAME))->toBeFalse()
         ->and($service->getAppName())->toBe('MedicalApp');
 });
+
+it('allows superuser and administrator to update the new-appointment max file size and invalidates its cache via observer', function (string $roleSlug): void {
+    $this->seed(DatabaseSeeder::class);
+
+    $actor = createSystemParametersUser($roleSlug);
+    $service = app(SystemParameterServiceInterface::class);
+
+    expect($service->getAppointmentMaxFileSizeMb())->toBe(5)
+        ->and($service->getAppointmentMaxFileSizeKb())->toBe(5120)
+        ->and(Cache::has(SystemParameterService::CACHE_KEY_APPOINTMENT_MAX_FILE_SIZE_MB))->toBeTrue();
+
+    $this->actingAs($actor)
+        ->from('/system-parameters')
+        ->patch('/system-parameters', [
+            'app_name' => 'Clínica del Sur',
+            'appointment_max_file_size_mb' => 12,
+        ])
+        ->assertRedirect('/system-parameters');
+
+    $record = SystemParameter::query()
+        ->where('key', SystemParameter::KEY_APPOINTMENT_MAX_FILE_SIZE_MB)
+        ->first();
+
+    expect($record)->not->toBeNull()
+        ->and($record?->value)->toBe('12')
+        ->and($record?->group)->toBe(SystemParameter::GROUP_APPOINTMENTS)
+        ->and($record?->updated_by)->toBe($actor->id)
+        ->and(Cache::has(SystemParameterService::CACHE_KEY_APPOINTMENT_MAX_FILE_SIZE_MB))->toBeFalse()
+        ->and($service->getAppointmentMaxFileSizeMb())->toBe(12)
+        ->and($service->getAppointmentMaxFileSizeKb())->toBe(12288);
+
+    $this->actingAs($actor)
+        ->get('/system-parameters')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('system_parameters/Index')
+            ->where('can.update', true)
+            ->where('parameters.appointment_max_file_size_mb', 12)
+            ->where('parameters.is_custom_appointment_max_file_size_mb', true)
+        );
+
+    $record?->delete();
+
+    expect(Cache::has(SystemParameterService::CACHE_KEY_APPOINTMENT_MAX_FILE_SIZE_MB))->toBeFalse()
+        ->and($service->getAppointmentMaxFileSizeMb())->toBe(5);
+})->with([Role::SUPERUSER_SLUG, 'administrador']);
+
+it('validates the new-appointment max file size input strictly', function (mixed $invalidMaxSize): void {
+    $this->seed(DatabaseSeeder::class);
+
+    $superuser = createSystemParametersUser(Role::SUPERUSER_SLUG);
+
+    $this->actingAs($superuser)
+        ->from('/system-parameters')
+        ->patch('/system-parameters', [
+            'app_name' => 'MedicalApp',
+            'appointment_max_file_size_mb' => $invalidMaxSize,
+        ])
+        ->assertRedirect('/system-parameters')
+        ->assertSessionHasErrors('appointment_max_file_size_mb');
+
+    expect(SystemParameter::query()->where('key', SystemParameter::KEY_APPOINTMENT_MAX_FILE_SIZE_MB)->exists())->toBeFalse();
+})->with([
+    'empty' => '',
+    'zero' => 0,
+    'negative' => -1,
+    'above max' => 21,
+    'non numeric' => 'abc',
+    'decimal' => 2.5,
+]);

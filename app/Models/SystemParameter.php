@@ -17,7 +17,17 @@ class SystemParameter extends Model
 
     public const KEY_APP_NAME = 'app_name';
 
+    public const KEY_APPOINTMENT_MAX_FILE_SIZE_MB = 'appointment_max_file_size_mb';
+
     public const GROUP_GENERAL = 'general';
+
+    public const GROUP_APPOINTMENTS = 'appointments';
+
+    public const DEFAULT_APPOINTMENT_MAX_FILE_SIZE_MB = 5;
+
+    public const MIN_APPOINTMENT_MAX_FILE_SIZE_MB = 1;
+
+    public const MAX_APPOINTMENT_MAX_FILE_SIZE_MB = 20;
 
     /**
      * @var list<string>

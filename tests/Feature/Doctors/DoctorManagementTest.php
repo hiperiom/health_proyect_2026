@@ -15,6 +15,7 @@ use App\Models\State;
 use App\Models\User;
 use App\Notifications\UserCreatedTemporaryPassword;
 use App\Support\AvatarCatalog;
+use Database\Seeders\DoctorSeeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -749,4 +750,50 @@ it('exposes appointment-organizer access in /doctors so authorized users can ope
             ->component('doctors/Index')
             ->where('auth.accessibleModules', fn ($modules): bool => collect($modules)->contains('appointment-organizer'))
         );
+});
+
+it('seeds 4 complete operational doctors idempotently via DoctorSeeder', function (): void {
+    $expectedCenter = HealthCenter::query()->where('is_active', true)->orderBy('id')->first()
+        ?? HealthCenter::factory()->create(['is_active' => true]);
+    $expectedBranch = Ambulatory::query()
+        ->where('health_center_id', $expectedCenter->id)
+        ->where('is_active', true)
+        ->orderBy('id')
+        ->first()
+        ?? Ambulatory::factory()->create([
+            'health_center_id' => $expectedCenter->id,
+            'is_active' => true,
+        ]);
+
+    $this->seed(DoctorSeeder::class);
+
+    expect(Doctor::query()->count())->toBe(4);
+
+    // Re-running the seeder must not duplicate doctors or titles
+    $this->seed(DoctorSeeder::class);
+
+    expect(Doctor::query()->count())->toBe(4);
+
+    $doctors = Doctor::query()
+        ->with(['user.roles', 'user.usersProfile', 'specialties', 'titles', 'healthCenters', 'ambulatories'])
+        ->get();
+
+    expect($doctors)->toHaveCount(4);
+
+    foreach ($doctors as $doctor) {
+        expect($doctor->is_active)->toBeTrue()
+            ->and($doctor->hasOperationalFacility())->toBeTrue()
+            ->and($doctor->specialties->count())->toBeGreaterThanOrEqual(1)
+            ->and($doctor->titles->count())->toBe(2)
+            ->and($doctor->user->roles->contains('slug', 'doctor'))->toBeTrue()
+            ->and($doctor->user->usersProfile)->not->toBeEmpty()
+            ->and($doctor->user->active_health_center_id)->toBe($expectedCenter->id)
+            ->and($doctor->user->active_ambulatory_id)->toBe($expectedBranch->id)
+            ->and(
+                DoctorBranchSpecialty::query()
+                    ->where('doctor_id', $doctor->id)
+                    ->where('ambulatory_id', $expectedBranch->id)
+                    ->count()
+            )->toBe($doctor->specialties->count());
+    }
 });

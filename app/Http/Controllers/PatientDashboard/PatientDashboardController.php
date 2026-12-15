@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\PatientDashboard;
 
+use App\Contracts\PatientDashboardQueryServiceInterface;
 use App\Http\Controllers\Controller;
-use App\Models\PatientDocument;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -12,6 +12,10 @@ use Inertia\Response;
 
 class PatientDashboardController extends Controller
 {
+    public function __construct(
+        private readonly PatientDashboardQueryServiceInterface $dashboardQueryService,
+    ) {}
+
     public function index(Request $request): Response
     {
         Gate::authorize('viewPatientDashboard');
@@ -19,12 +23,16 @@ class PatientDashboardController extends Controller
         /** @var User|null $user */
         $user = $request->user();
 
-        $documentsCount = $user !== null
-            ? PatientDocument::query()->where('patient_user_id', $user->id)->count()
-            : 0;
+        $dashboardData = $user !== null
+            ? $this->dashboardQueryService->getPatientDashboardData($user)
+            : [
+                'documentsCount' => 0,
+                'appointments' => [],
+            ];
 
         return Inertia::render('patient_dashboard/Index', [
-            'documentsCount' => $documentsCount,
+            'documentsCount' => $dashboardData['documentsCount'],
+            'appointments' => $dashboardData['appointments'],
         ]);
     }
 }

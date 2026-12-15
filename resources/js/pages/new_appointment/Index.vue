@@ -37,6 +37,7 @@ import AppointmentDocumentsSection from '@/components/new_appointment/Appointmen
 import AppointmentHorizontalCarousel from '@/components/new_appointment/AppointmentHorizontalCarousel.vue';
 import AppointmentSummaryDialog from '@/components/new_appointment/AppointmentSummaryDialog.vue';
 import DoctorAvailabilityCalendar from '@/components/new_appointment/DoctorAvailabilityCalendar.vue';
+import InPersonConsultationGuidelinesDialog from '@/components/new_appointment/InPersonConsultationGuidelinesDialog.vue';
 import LaboratoryGuidelinesDialog from '@/components/new_appointment/LaboratoryGuidelinesDialog.vue';
 import VideoConsultationGuidelinesDialog from '@/components/new_appointment/VideoConsultationGuidelinesDialog.vue';
 import {
@@ -84,6 +85,7 @@ const props = defineProps<{
     featuredReasons: string[];
     today: string;
     canCreate: boolean;
+    maxDocumentFileSizeMb?: number;
     initialSelection: {
         health_center_id: number | null;
         ambulatory_id: number | null;
@@ -120,6 +122,20 @@ const modalityOptions = computed<AppointmentModalityOption[]>(
         props.availableModalities && props.availableModalities.length > 0
             ? props.availableModalities
             : DEFAULT_MODALITIES,
+);
+
+const maxFileSizeMb = computed<number>(() => {
+    const candidate = Number(props.maxDocumentFileSizeMb ?? 5);
+
+    if (!Number.isFinite(candidate) || candidate < 1) {
+        return 5;
+    }
+
+    return Math.floor(candidate);
+});
+
+const maxFileSizeBytes = computed<number>(
+    () => maxFileSizeMb.value * 1024 * 1024,
 );
 
 const selectedModality = computed<AppointmentModalityValue>(
@@ -381,11 +397,17 @@ const doctorSearch = ref<string>('');
 const failedImages = reactive<Record<string, boolean>>({});
 const validationErrors = ref<Record<string, string>>({});
 const summaryOpen = ref(false);
+const inPersonGuidelinesOpen = ref(false);
+const inPersonGuidelinesRead = ref(false);
 const videoGuidelinesOpen = ref(false);
 const videoGuidelinesRead = ref(false);
 const laboratoryGuidelinesOpen = ref(false);
 const laboratoryGuidelinesRead = ref(false);
 const isSubmitting = ref(false);
+
+function handleAcknowledgeInPersonGuidelines(): void {
+    inPersonGuidelinesRead.value = true;
+}
 
 function handleAcknowledgeVideoGuidelines(): void {
     videoGuidelinesRead.value = true;
@@ -1063,9 +1085,9 @@ function validateBeforeSummary(): boolean {
         if (!doc.file) {
             errors[`documents.${index}.file`] =
                 'Adjunta un archivo PDF válido.';
-        } else if (doc.file.size > 5 * 1024 * 1024) {
+        } else if (doc.file.size > maxFileSizeBytes.value) {
             errors[`documents.${index}.file`] =
-                'El archivo PDF no debe superar los 5 MB.';
+                `El archivo PDF no debe superar los ${maxFileSizeMb.value} MB.`;
         }
 
         if (doc.description.trim().length < 3) {
@@ -1179,6 +1201,7 @@ async function startFormTour(): Promise<void> {
         modality: selectedModality.value,
         modalityLabel: selectedModalityOption.value.label,
         hasDraftData: hasDraftData.value,
+        maxFileSizeMb: maxFileSizeMb.value,
     });
 
     try {
@@ -1600,9 +1623,68 @@ function confirmAppointment(): void {
                     </p>
                 </div>
 
+                <!-- Invitación compacta a leer normas generales cuando es Consulta Presencial -->
+                <div
+                    v-if="selectedModality === 'in_person'"
+                    class="mt-3 pt-3 border-top border-secondary-subtle"
+                >
+                    <div
+                        class="rounded-3 border border-primary-subtle bg-primary-subtle p-3 d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-3"
+                    >
+                        <div class="d-flex align-items-start gap-2 min-w-0">
+                            <Info
+                                :size="18"
+                                class="text-primary-emphasis flex-shrink-0 mt-1"
+                                aria-hidden="true"
+                            />
+                            <div class="min-w-0">
+                                <div
+                                    class="d-flex flex-wrap align-items-center gap-2 mb-1"
+                                >
+                                    <span
+                                        class="clinic-text-sm fw-semibold text-primary-emphasis"
+                                    >
+                                        Antes de solicitar tu consulta
+                                        presencial
+                                    </span>
+                                    <span
+                                        v-if="inPersonGuidelinesRead"
+                                        class="badge rounded-pill bg-success-subtle text-success-emphasis border border-success-subtle"
+                                    >
+                                        Normas leídas
+                                    </span>
+                                </div>
+                                <p
+                                    class="clinic-text-xs text-primary-emphasis opacity-75 mb-0"
+                                >
+                                    Revisa las normas de puntualidad,
+                                    documentación, acompañantes y bioseguridad
+                                    antes de agendar tu consulta en sede.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div
+                            class="flex-shrink-0 align-self-start align-self-sm-center"
+                        >
+                            <button
+                                type="button"
+                                class="btn btn-sm btn-primary"
+                                @click="inPersonGuidelinesOpen = true"
+                            >
+                                {{
+                                    inPersonGuidelinesRead
+                                        ? 'Volver a leer normas'
+                                        : 'Leer normas del servicio'
+                                }}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- Invitación compacta a leer normas generales cuando es Videollamada -->
                 <div
-                    v-if="selectedModality === 'video'"
+                    v-else-if="selectedModality === 'video'"
                     class="mt-3 pt-3 border-top border-secondary-subtle"
                 >
                     <div
@@ -2735,6 +2817,7 @@ function confirmAppointment(): void {
                 :today="today"
                 :validation-errors="validationErrors"
                 :disabled="isSubmitting"
+                :max-file-size-mb="maxFileSizeMb"
                 @clear-error="delete validationErrors[$event]"
             />
             </div>
@@ -2775,6 +2858,14 @@ function confirmAppointment(): void {
             :submitting="isSubmitting"
             :can-create="canCreate"
             @confirm="confirmAppointment"
+        />
+
+        <!-- Modal con normas generales recomendadas para consultas presenciales -->
+        <InPersonConsultationGuidelinesDialog
+            v-if="selectedModality === 'in_person'"
+            v-model:open="inPersonGuidelinesOpen"
+            :acknowledged="inPersonGuidelinesRead"
+            @acknowledge="handleAcknowledgeInPersonGuidelines"
         />
 
         <!-- Modal con normas generales recomendadas para videoconsultas -->

@@ -11,14 +11,35 @@ import { toast } from 'vue-sonner';
 import type { AppointmentDocumentDraft } from '@/types/new_appointment';
 
 const MAX_DOCUMENTS = 3;
-const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
+const DEFAULT_MAX_FILE_SIZE_MB = 5;
 
-const props = defineProps<{
-    modelValue: AppointmentDocumentDraft[];
-    today: string;
-    validationErrors: Record<string, string>;
-    disabled?: boolean;
-}>();
+const props = withDefaults(
+    defineProps<{
+        modelValue: AppointmentDocumentDraft[];
+        today: string;
+        validationErrors: Record<string, string>;
+        disabled?: boolean;
+        maxFileSizeMb?: number;
+    }>(),
+    {
+        disabled: false,
+        maxFileSizeMb: DEFAULT_MAX_FILE_SIZE_MB,
+    },
+);
+
+const effectiveMaxFileSizeMb = computed<number>(() => {
+    const candidate = Number(props.maxFileSizeMb);
+
+    if (!Number.isFinite(candidate) || candidate < 1) {
+        return DEFAULT_MAX_FILE_SIZE_MB;
+    }
+
+    return Math.floor(candidate);
+});
+
+const maxFileSizeBytes = computed<number>(
+    () => effectiveMaxFileSizeMb.value * 1024 * 1024,
+);
 
 const emit = defineEmits<{
     'update:modelValue': [value: AppointmentDocumentDraft[]];
@@ -91,9 +112,9 @@ function processFiles(fileList: FileList | null): void {
             continue;
         }
 
-        if (file.size <= 0 || file.size > MAX_FILE_SIZE_BYTES) {
+        if (file.size <= 0 || file.size > maxFileSizeBytes.value) {
             rejected.push(
-                `«${file.name}»: excede el límite permitido de 5 MB por archivo.`,
+                `«${file.name}»: excede el límite permitido de ${effectiveMaxFileSizeMb.value} MB por archivo.`,
             );
             continue;
         }
@@ -240,10 +261,11 @@ function fieldError(index: number, key: 'description' | 'document_date' | 'file'
         <div class="new-appt-step-body d-flex flex-column gap-3">
             <p class="clinic-text-sm text-body-secondary mb-0">
                 Adjunta hasta <strong class="text-body">3 informes en PDF</strong>
-                (máximo <strong class="text-body">5 MB</strong> por archivo) con
-                su descripción y fecha. Podrás consultarlos luego desde
-                <strong class="text-body">Mis documentos</strong> en el Dashboard
-                de Pacientes.
+                (máximo
+                <strong class="text-body">{{ effectiveMaxFileSizeMb }} MB</strong>
+                por archivo) con su descripción y fecha. Podrás consultarlos luego
+                desde <strong class="text-body">Mis documentos</strong> en el
+                Dashboard de Pacientes.
             </p>
 
             <input
@@ -289,7 +311,7 @@ function fieldError(index: number, key: 'description' | 'document_date' | 'file'
                         {{
                             isLimitReached
                                 ? 'Elimina un informe para adjuntar otro distinto.'
-                                : `Formato .pdf · Máx. 5 MB por archivo · Disponibles: ${remainingSlots}`
+                                : `Formato .pdf · Máx. ${effectiveMaxFileSizeMb} MB por archivo · Disponibles: ${remainingSlots}`
                         }}
                     </span>
                 </div>

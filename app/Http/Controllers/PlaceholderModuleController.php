@@ -29,6 +29,10 @@ class PlaceholderModuleController extends Controller
             'component' => 'patient_registration/Index',
             'title' => 'Registro de Pacientes',
         ],
+        'arbol-familiar' => [
+            'component' => 'family_tree/Index',
+            'title' => 'Árbol Familiar',
+        ],
         'budgets' => [
             'component' => 'budgets/Index',
             'title' => 'Presupuestos',
