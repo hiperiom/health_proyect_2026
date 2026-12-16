@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AdminDashboard\AdminDashboardController;
 use App\Http\Controllers\Ambulatories\AmbulatoriesController;
+use App\Http\Controllers\Api\V1\ScannerController;
 use App\Http\Controllers\AppointmentOrganizer\AppointmentOrganizerController;
 use App\Http\Controllers\AssistanceDashboard\AssistanceDashboardController;
 use App\Http\Controllers\AssistanceStaff\AssistanceStaffController;
@@ -247,6 +248,13 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleA
     ->name('document-scanner.')
     ->group(function () {
         Route::get('/', [OcrController::class, 'index'])->name('index');
+    });
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('health-scanner')
+    ->name('health-scanner.')
+    ->group(function () {
+        Route::get('/', [ScannerController::class, 'index'])->name('index');
     });
 
 Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])

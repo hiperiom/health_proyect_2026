@@ -38,6 +38,8 @@ const props = defineProps<{
     branches: BranchOption[];
     active_ambulatory_id?: number | null;
     active_role_name?: string | null;
+    can_change_center?: boolean;
+    can_change_role?: boolean;
 }>();
 
 const initialBranch =
@@ -97,6 +99,10 @@ function handleBranchDoubleClick(branchId: number): void {
 
 function handleBackToCenter(): void {
     router.visit('/facility-selection');
+}
+
+function handleBackToRole(): void {
+    router.visit('/role-selection');
 }
 </script>
 
@@ -371,12 +377,23 @@ function handleBackToCenter(): void {
                 </button>
 
                 <button
+                    v-if="props.can_change_center !== false"
                     type="button"
                     class="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-[#64748b] transition-colors hover:text-[#1e293b] focus-visible:underline focus-visible:outline-none"
                     @click="handleBackToCenter"
                 >
                     <ArrowLeft class="size-3.5" />
                     <span>Cambiar centro de salud</span>
+                </button>
+
+                <button
+                    v-else-if="props.can_change_role"
+                    type="button"
+                    class="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-[#64748b] transition-colors hover:text-[#1e293b] focus-visible:underline focus-visible:outline-none"
+                    @click="handleBackToRole"
+                >
+                    <ArrowLeft class="size-3.5" />
+                    <span>Cambiar rol</span>
                 </button>
             </div>
         </div>

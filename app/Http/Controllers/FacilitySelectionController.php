@@ -47,6 +47,29 @@ class FacilitySelectionController extends Controller
             return $this->roleRedirect->redirectToHome($user);
         }
 
+        if ($centers->count() === 1) {
+            $onlyCenter = $centers->first();
+
+            if ($onlyCenter !== null) {
+                if ($onlyCenter->branches->isEmpty()) {
+                    return $this->finalizeFacilitySelection($request, $user, $onlyCenter, null);
+                }
+
+                if ($onlyCenter->branches->count() === 1) {
+                    return $this->finalizeFacilitySelection(
+                        $request,
+                        $user,
+                        $onlyCenter,
+                        $onlyCenter->branches->first(),
+                    );
+                }
+
+                $request->session()->put(self::SESSION_CENTER_KEY, $onlyCenter->id);
+
+                return to_route('branch.selection');
+            }
+        }
+
         $activeRole = $user->activeRole ?? $user->primaryRole();
         $preselectedCenterId = $request->session()->get(self::SESSION_CENTER_KEY) ?? $user->active_health_center_id;
 
@@ -116,8 +139,12 @@ class FacilitySelectionController extends Controller
 
         $activeBranches = $this->resolveCenterBranches($center, $doctor);
 
-        // If branches exist and no branch was supplied yet, advance to the dedicated branch selection page
+        // If branches exist and no branch was supplied yet, advance automatically or go to branch selection
         if ($activeBranches->isNotEmpty() && ! array_key_exists('ambulatory_id', $validated)) {
+            if ($activeBranches->count() === 1) {
+                return $this->finalizeFacilitySelection($request, $user, $center, $activeBranches->first());
+            }
+
             $request->session()->put(self::SESSION_CENTER_KEY, $center->id);
 
             return to_route('branch.selection');
@@ -175,12 +202,22 @@ class FacilitySelectionController extends Controller
             return to_route('facility.selection');
         }
 
-        $center = $this->loadAvailableCenters($doctor)->firstWhere('id', $centerId);
+        $centers = $this->loadAvailableCenters($doctor);
+        $center = $centers->firstWhere('id', $centerId);
 
         if ($center === null || $center->branches->isEmpty()) {
             $request->session()->forget(self::SESSION_CENTER_KEY);
 
             return to_route('facility.selection');
+        }
+
+        if ($center->branches->count() === 1) {
+            return $this->finalizeFacilitySelection(
+                $request,
+                $user,
+                $center,
+                $center->branches->first(),
+            );
         }
 
         $request->session()->put(self::SESSION_CENTER_KEY, $center->id);
@@ -201,6 +238,8 @@ class FacilitySelectionController extends Controller
             ])->values()->all(),
             'active_ambulatory_id' => $user->active_ambulatory_id,
             'active_role_name' => $activeRole?->name,
+            'can_change_center' => $centers->count() > 1,
+            'can_change_role' => $user->selectableRoles()->count() > 1,
         ]);
     }
 

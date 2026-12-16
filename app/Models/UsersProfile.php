@@ -6,6 +6,7 @@ use App\Enums\Gender;
 use App\Enums\Nacionality;
 use App\Exceptions\InvalidUserProfileUserException;
 use App\Support\AvatarCatalog;
+use Carbon\CarbonInterface;
 use Database\Factories\UsersProfileFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -15,7 +16,16 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Storage;
 
 /**
- * @use HasFactory<UsersProfileFactory>
+ * @property int $id
+ * @property string $first_name
+ * @property string $last_name
+ * @property Nacionality|null $nacionality
+ * @property string|null $dni
+ * @property CarbonInterface|null $birth_date
+ * @property Gender|null $gender
+ * @property string|null $phone_mobile
+ * @property int $user_id
+ * @property-read User|null $user
  */
 #[Fillable([
     'photo_path',
@@ -36,6 +46,7 @@ use Illuminate\Support\Facades\Storage;
 ])]
 class UsersProfile extends Model
 {
+    /** @use HasFactory<UsersProfileFactory> */
     use HasFactory;
 
     protected $table = 'users_profiles';
