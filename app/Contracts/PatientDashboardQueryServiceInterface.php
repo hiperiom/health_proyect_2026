@@ -4,14 +4,19 @@ namespace App\Contracts;
 
 use App\Models\User;
 
+/**
+ * @phpstan-import-type PatientRelativeSummary from PatientRelativeServiceInterface
+ */
 interface PatientDashboardQueryServiceInterface
 {
     /**
-     * Retrieve real patient dashboard data (appointments and document count)
+     * Retrieve real patient dashboard data (appointments, document count, and relatives summary)
      * scoped strictly to the authenticated patient.
      *
      * @return array{
      *     documentsCount: int,
+     *     relativesCount: int,
+     *     relativesSummary: PatientRelativeSummary,
      *     appointments: list<array{
      *         id: string,
      *         bookingId: int,

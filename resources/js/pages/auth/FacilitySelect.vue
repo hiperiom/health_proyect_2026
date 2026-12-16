@@ -3,7 +3,6 @@ import { Head, router } from '@inertiajs/vue3';
 import {
     Activity,
     ArrowLeft,
-    ArrowRight,
     Building2,
     Check,
     Hospital,
@@ -11,7 +10,7 @@ import {
     Stethoscope,
 } from '@lucide/vue';
 import type { Component } from 'vue';
-import { computed, ref } from 'vue';
+import { ref } from 'vue';
 import { Spinner } from '@/components/ui/spinner';
 import { useAppName } from '@/composables/useAppName';
 import { logout } from '@/routes';
@@ -90,10 +89,6 @@ const selectedCenterId = ref<number | null>(initialCenter?.id ?? null);
 const submitting = ref(false);
 const errorMessage = ref<string | null>(null);
 
-const canContinue = computed<boolean>(
-    () => selectedCenterId.value !== null && !submitting.value,
-);
-
 function branchCountForCenter(center: HealthCenterOption): number {
     return center.branches_count ?? center.branches?.length ?? 0;
 }
@@ -108,21 +103,17 @@ function centerVisual(centerType: string): CenterVisualMeta {
 }
 
 function selectCenter(center: HealthCenterOption): void {
-    errorMessage.value = null;
-    selectedCenterId.value = center.id;
-}
-
-function submitSelection(): void {
-    if (!canContinue.value || selectedCenterId.value === null) {
+    if (submitting.value) {
         return;
     }
 
     errorMessage.value = null;
+    selectedCenterId.value = center.id;
 
     router.post(
         '/facility-selection',
         {
-            health_center_id: selectedCenterId.value,
+            health_center_id: center.id,
         },
         {
             preserveScroll: true,
@@ -141,11 +132,6 @@ function submitSelection(): void {
             },
         },
     );
-}
-
-function handleCenterDoubleClick(center: HealthCenterOption): void {
-    selectCenter(center);
-    submitSelection();
 }
 
 function handleBack(): void {
@@ -220,28 +206,49 @@ function handleBack(): void {
             class="relative z-10 flex w-full max-w-[860px] flex-col items-center"
         >
             <!-- Brand Header -->
-            <div class="mb-6 flex items-center gap-2.5">
-                <span
-                    class="flex size-10 items-center justify-center rounded-xl bg-[#20b2aa] text-white shadow-[0_6px_16px_rgba(32,178,170,0.25)]"
+            <div class="mb-6 grid w-full grid-cols-[1fr_auto_1fr] items-center gap-2">
+                <button
+                    type="button"
+                    :disabled="submitting"
+                    class="justify-self-start inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-transparent px-2.5 py-2 text-xs font-medium text-[#64748b] transition-colors hover:border-[#e2e8f0] hover:bg-white/80 hover:text-[#1e293b] focus-visible:ring-2 focus-visible:ring-[#14b8a6] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                    @click="handleBack"
                 >
-                    <svg
-                        class="size-5"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        aria-hidden="true"
+                    <ArrowLeft class="size-4 shrink-0" />
+                    <span class="hidden sm:inline">
+                        {{
+                            can_change_role
+                                ? 'Cambiar de rol'
+                                : 'Volver al inicio de sesión'
+                        }}
+                    </span>
+                    <span class="sm:hidden">Volver</span>
+                </button>
+
+                <div class="flex items-center gap-2.5">
+                    <span
+                        class="flex size-10 items-center justify-center rounded-xl bg-[#20b2aa] text-white shadow-[0_6px_16px_rgba(32,178,170,0.25)]"
                     >
-                        <polygon
-                            points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"
-                        />
-                    </svg>
-                </span>
-                <span class="text-lg font-bold tracking-tight text-[#1e293b]">
-                    {{ appName }}
-                </span>
+                        <svg
+                            class="size-5"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            aria-hidden="true"
+                        >
+                            <polygon
+                                points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"
+                            />
+                        </svg>
+                    </span>
+                    <span class="text-lg font-bold tracking-tight text-[#1e293b]">
+                        {{ appName }}
+                    </span>
+                </div>
+
+                <div aria-hidden="true" />
             </div>
 
             <!-- Title & Subtitle -->
@@ -373,14 +380,14 @@ function handleBack(): void {
                     type="button"
                     role="radio"
                     :aria-checked="selectedCenterId === center.id"
-                    class="group relative flex flex-col items-center overflow-hidden rounded-2xl border bg-white px-6 py-7 text-center transition-[border-color,box-shadow,transform] duration-200 ease-out focus-visible:ring-2 focus-visible:ring-[#14b8a6] focus-visible:outline-none active:scale-[0.99]"
+                    :disabled="submitting"
+                    class="group relative flex cursor-pointer flex-col items-center overflow-hidden rounded-2xl border bg-white px-6 py-7 text-center transition-[border-color,box-shadow,transform] duration-200 ease-out focus-visible:ring-2 focus-visible:ring-[#14b8a6] focus-visible:outline-none active:scale-[0.99] disabled:cursor-wait disabled:opacity-70"
                     :class="
                         selectedCenterId === center.id
                             ? 'border-[#14b8a6]/40 shadow-[0_12px_32px_rgba(20,184,166,0.14)]'
                             : 'border-[#eef2f6] shadow-[0_8px_28px_rgba(15,23,42,0.04)] hover:-translate-y-0.5 hover:border-[#cbd5e1]/80 hover:shadow-[0_12px_30px_rgba(15,23,42,0.07)]'
                     "
                     @click="selectCenter(center)"
-                    @dblclick="handleCenterDoubleClick(center)"
                 >
                     <!-- Top teal accent bar -->
                     <span
@@ -398,8 +405,13 @@ function handleBack(): void {
                         class="mb-4 flex size-14 items-center justify-center rounded-2xl transition-transform duration-200 group-hover:scale-105"
                         :class="centerVisual(center.center_type).iconTileClass"
                     >
+                        <Spinner
+                            v-if="submitting && selectedCenterId === center.id"
+                            class="size-5"
+                        />
                         <component
                             :is="centerVisual(center.center_type).icon"
+                            v-else
                             class="size-6 stroke-[1.9]"
                         />
                     </span>
@@ -451,40 +463,6 @@ function handleBack(): void {
             >
                 {{ errorMessage }}
             </p>
-
-            <!-- Footer CTA & Back Action -->
-            <div class="mt-9 flex flex-col items-center gap-4">
-                <button
-                    type="button"
-                    :disabled="!canContinue"
-                    class="inline-flex min-w-[210px] items-center justify-center gap-2 rounded-xl px-8 py-3 text-sm font-semibold text-white transition-[background-color,box-shadow,transform] duration-150 ease-out focus-visible:ring-2 focus-visible:ring-[#14b8a6] focus-visible:ring-offset-2 focus-visible:outline-none active:scale-[0.98]"
-                    :class="
-                        !canContinue
-                            ? 'cursor-not-allowed bg-[#8ad3cc]'
-                            : 'cursor-pointer bg-[#14b8a6] shadow-[0_8px_20px_rgba(20,184,166,0.28)] hover:bg-[#0d9488]'
-                    "
-                    @click="submitSelection"
-                >
-                    <Spinner v-if="submitting" class="size-4" />
-                    <span>Continuar</span>
-                    <ArrowRight v-if="!submitting" class="size-4" />
-                </button>
-
-                <button
-                    type="button"
-                    class="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-[#64748b] transition-colors hover:text-[#1e293b] focus-visible:underline focus-visible:outline-none"
-                    @click="handleBack"
-                >
-                    <ArrowLeft class="size-3.5" />
-                    <span>
-                        {{
-                            can_change_role
-                                ? 'Cambiar de rol'
-                                : 'Volver al inicio de sesión'
-                        }}
-                    </span>
-                </button>
-            </div>
         </div>
     </div>
 </template>

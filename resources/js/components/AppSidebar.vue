@@ -495,7 +495,6 @@ const MENU_SECTIONS: SidebarSectionDefinition[] = [
                 title: 'Liquidación y Pagos',
                 icon: Banknote,
             },
-            { kind: 'module', module: 'consulting-rooms' },
         ],
     },
     {
@@ -653,6 +652,7 @@ const MENU_SECTIONS: SidebarSectionDefinition[] = [
         title: 'EXPERIMENTALES',
         icon: Beaker,
         entries: [
+            { kind: 'module', module: 'consulting-rooms' },
             { kind: 'module', module: 'interactive-anatomy' },
             { kind: 'module', module: 'document-scanner' },
             { kind: 'module', module: 'health-scanner' },

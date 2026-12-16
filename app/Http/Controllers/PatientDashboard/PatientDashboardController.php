@@ -27,11 +27,20 @@ class PatientDashboardController extends Controller
             ? $this->dashboardQueryService->getPatientDashboardData($user)
             : [
                 'documentsCount' => 0,
+                'relativesCount' => 0,
+                'relativesSummary' => [
+                    'total' => 0,
+                    'hasFather' => false,
+                    'hasMother' => false,
+                    'childrenCount' => 0,
+                ],
                 'appointments' => [],
             ];
 
         return Inertia::render('patient_dashboard/Index', [
             'documentsCount' => $dashboardData['documentsCount'],
+            'relativesCount' => $dashboardData['relativesCount'],
+            'relativesSummary' => $dashboardData['relativesSummary'],
             'appointments' => $dashboardData['appointments'],
         ]);
     }

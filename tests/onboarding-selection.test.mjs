@@ -49,7 +49,7 @@ async function renderAuthPage(componentName, Component, props) {
     return result.body;
 }
 
-test('RoleSelect selects the first role by default when active_role_id is null', async () => {
+test('RoleSelect selects the first role by default, removes Continue CTA, and places Back in header', async () => {
     const html = await renderAuthPage('auth/RoleSelect', RoleSelectPage, {
         roles: [
             { id: 10, name: 'Paciente', slug: 'paciente', color_class: null, text_class: null, icon_svg: null },
@@ -60,15 +60,17 @@ test('RoleSelect selects the first role by default when active_role_id is null',
 
     const firstRadioIndex = html.indexOf('role="radio"');
     const secondRadioIndex = html.indexOf('role="radio"', firstRadioIndex + 10);
+    const backIndex = html.indexOf('Volver al inicio de sesión');
+    const headingIndex = html.indexOf('<h1');
 
     assert.ok(firstRadioIndex >= 0 && secondRadioIndex > firstRadioIndex);
+    assert.ok(backIndex >= 0 && headingIndex > backIndex);
     assert.match(html.slice(firstRadioIndex, secondRadioIndex), /aria-checked="true"/);
     assert.match(html.slice(secondRadioIndex), /aria-checked="false"/);
-    assert.match(html, />Continuar</);
-    assert.doesNotMatch(html, /disabled[^>]*>\s*(?:<[^>]+>\s*)*<span>Continuar<\/span>/);
+    assert.doesNotMatch(html, />Continuar</);
 });
 
-test('FacilitySelect selects the first health center by default and does not embed branch selection', async () => {
+test('FacilitySelect removes Continue CTA, places Back in header, and does not embed branch selection', async () => {
     const html = await renderAuthPage('auth/FacilitySelect', FacilitySelectPage, {
         healthCenters: [
             {
@@ -96,16 +98,20 @@ test('FacilitySelect selects the first health center by default and does not emb
     assert.match(html, /Selecciona tu\s+<span[^>]*>centro de salud<\/span>/);
     assert.doesNotMatch(html, /aria-label="Sucursales disponibles"/);
     assert.doesNotMatch(html, /Selecciona la sucursal de/);
+    assert.doesNotMatch(html, />Continuar</);
 
+    const backIndex = html.indexOf('Cambiar de rol');
+    const headingIndex = html.indexOf('<h1');
     const firstRadioIndex = html.indexOf('role="radio"');
     const secondRadioIndex = html.indexOf('role="radio"', firstRadioIndex + 10);
 
+    assert.ok(backIndex >= 0 && headingIndex > backIndex);
     assert.ok(firstRadioIndex >= 0 && secondRadioIndex > firstRadioIndex);
     assert.match(html.slice(firstRadioIndex, secondRadioIndex), /aria-checked="true"/);
     assert.match(html.slice(secondRadioIndex), /aria-checked="false"/);
 });
 
-test('BranchSelect selects the first branch by default and links back to center selection', async () => {
+test('BranchSelect removes Continue CTA, places Back in header, and links back to center selection', async () => {
     const html = await renderAuthPage('auth/BranchSelect', BranchSelectPage, {
         healthCenter: {
             id: 1,
@@ -124,11 +130,14 @@ test('BranchSelect selects the first branch by default and links back to center 
 
     assert.match(html, /Selecciona tu\s+<span[^>]*>sucursal<\/span>/);
     assert.match(html, /Centro Clínico Primero/);
-    assert.match(html, /Cambiar centro de salud/);
+    assert.doesNotMatch(html, />Continuar</);
 
+    const backIndex = html.indexOf('Cambiar centro de salud');
+    const headingIndex = html.indexOf('<h1');
     const firstRadioIndex = html.indexOf('role="radio"');
     const secondRadioIndex = html.indexOf('role="radio"', firstRadioIndex + 10);
 
+    assert.ok(backIndex >= 0 && headingIndex > backIndex);
     assert.ok(firstRadioIndex >= 0 && secondRadioIndex > firstRadioIndex);
     assert.match(html.slice(firstRadioIndex, secondRadioIndex), /aria-checked="true"/);
     assert.match(html.slice(secondRadioIndex), /aria-checked="false"/);

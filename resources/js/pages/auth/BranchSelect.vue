@@ -2,13 +2,13 @@
 import { Head, router } from '@inertiajs/vue3';
 import {
     ArrowLeft,
-    ArrowRight,
     Check,
     MapPin,
 } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { ref } from 'vue';
 import { Spinner } from '@/components/ui/spinner';
 import { useAppName } from '@/composables/useAppName';
+import { logout } from '@/routes';
 
 const { appName } = useAppName();
 
@@ -33,14 +33,20 @@ type HealthCenterSummary = {
     description: string | null;
 };
 
-const props = defineProps<{
-    healthCenter: HealthCenterSummary;
-    branches: BranchOption[];
-    active_ambulatory_id?: number | null;
-    active_role_name?: string | null;
-    can_change_center?: boolean;
-    can_change_role?: boolean;
-}>();
+const props = withDefaults(
+    defineProps<{
+        healthCenter: HealthCenterSummary;
+        branches: BranchOption[];
+        active_ambulatory_id?: number | null;
+        active_role_name?: string | null;
+        can_change_center?: boolean;
+        can_change_role?: boolean;
+    }>(),
+    {
+        can_change_center: true,
+        can_change_role: false,
+    },
+);
 
 const initialBranch =
     props.branches.find((branch) => branch.id === props.active_ambulatory_id) ??
@@ -51,27 +57,19 @@ const selectedBranchId = ref<number | null>(initialBranch?.id ?? null);
 const submitting = ref(false);
 const errorMessage = ref<string | null>(null);
 
-const canContinue = computed<boolean>(
-    () => selectedBranchId.value !== null && !submitting.value,
-);
-
 function selectBranch(branchId: number): void {
-    errorMessage.value = null;
-    selectedBranchId.value = branchId;
-}
-
-function submitSelection(): void {
-    if (!canContinue.value || selectedBranchId.value === null) {
+    if (submitting.value) {
         return;
     }
 
     errorMessage.value = null;
+    selectedBranchId.value = branchId;
 
     router.post(
         '/branch-selection',
         {
             health_center_id: props.healthCenter.id,
-            ambulatory_id: selectedBranchId.value,
+            ambulatory_id: branchId,
         },
         {
             preserveScroll: true,
@@ -92,17 +90,23 @@ function submitSelection(): void {
     );
 }
 
-function handleBranchDoubleClick(branchId: number): void {
-    selectBranch(branchId);
-    submitSelection();
-}
-
 function handleBackToCenter(): void {
     router.visit('/facility-selection');
 }
 
 function handleBackToRole(): void {
     router.visit('/role-selection');
+}
+
+function handleBackToLogin(): void {
+    router.post(
+        logout().url,
+        {},
+        {
+            preserveScroll: true,
+            preserveState: false,
+        },
+    );
 }
 </script>
 
@@ -160,28 +164,68 @@ function handleBackToRole(): void {
             class="relative z-10 flex w-full max-w-[860px] flex-col items-center"
         >
             <!-- Brand Header -->
-            <div class="mb-6 flex items-center gap-2.5">
-                <span
-                    class="flex size-10 items-center justify-center rounded-xl bg-[#20b2aa] text-white shadow-[0_6px_16px_rgba(32,178,170,0.25)]"
+            <div class="mb-6 grid w-full grid-cols-[1fr_auto_1fr] items-center gap-2">
+                <button
+                    v-if="props.can_change_center"
+                    type="button"
+                    :disabled="submitting"
+                    class="justify-self-start inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-transparent px-2.5 py-2 text-xs font-medium text-[#64748b] transition-colors hover:border-[#e2e8f0] hover:bg-white/80 hover:text-[#1e293b] focus-visible:ring-2 focus-visible:ring-[#14b8a6] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                    @click="handleBackToCenter"
                 >
-                    <svg
-                        class="size-5"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        aria-hidden="true"
+                    <ArrowLeft class="size-4 shrink-0" />
+                    <span class="hidden sm:inline">Cambiar centro de salud</span>
+                    <span class="sm:hidden">Volver</span>
+                </button>
+
+                <button
+                    v-else-if="props.can_change_role"
+                    type="button"
+                    :disabled="submitting"
+                    class="justify-self-start inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-transparent px-2.5 py-2 text-xs font-medium text-[#64748b] transition-colors hover:border-[#e2e8f0] hover:bg-white/80 hover:text-[#1e293b] focus-visible:ring-2 focus-visible:ring-[#14b8a6] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                    @click="handleBackToRole"
+                >
+                    <ArrowLeft class="size-4 shrink-0" />
+                    <span class="hidden sm:inline">Cambiar rol</span>
+                    <span class="sm:hidden">Volver</span>
+                </button>
+
+                <button
+                    v-else
+                    type="button"
+                    :disabled="submitting"
+                    class="justify-self-start inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-transparent px-2.5 py-2 text-xs font-medium text-[#64748b] transition-colors hover:border-[#e2e8f0] hover:bg-white/80 hover:text-[#1e293b] focus-visible:ring-2 focus-visible:ring-[#14b8a6] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                    @click="handleBackToLogin"
+                >
+                    <ArrowLeft class="size-4 shrink-0" />
+                    <span class="hidden sm:inline">Volver al inicio de sesión</span>
+                    <span class="sm:hidden">Volver</span>
+                </button>
+
+                <div class="flex items-center gap-2.5">
+                    <span
+                        class="flex size-10 items-center justify-center rounded-xl bg-[#20b2aa] text-white shadow-[0_6px_16px_rgba(32,178,170,0.25)]"
                     >
-                        <polygon
-                            points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"
-                        />
-                    </svg>
-                </span>
-                <span class="text-lg font-bold tracking-tight text-[#1e293b]">
-                    {{ appName }}
-                </span>
+                        <svg
+                            class="size-5"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            aria-hidden="true"
+                        >
+                            <polygon
+                                points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"
+                            />
+                        </svg>
+                    </span>
+                    <span class="text-lg font-bold tracking-tight text-[#1e293b]">
+                        {{ appName }}
+                    </span>
+                </div>
+
+                <div aria-hidden="true" />
             </div>
 
             <!-- Title & Subtitle -->
@@ -293,14 +337,14 @@ function handleBackToRole(): void {
                     type="button"
                     role="radio"
                     :aria-checked="selectedBranchId === branch.id"
-                    class="group relative flex flex-col items-center overflow-hidden rounded-2xl border bg-white px-6 py-7 text-center transition-[border-color,box-shadow,transform] duration-200 ease-out focus-visible:ring-2 focus-visible:ring-[#14b8a6] focus-visible:outline-none active:scale-[0.99]"
+                    :disabled="submitting"
+                    class="group relative flex cursor-pointer flex-col items-center overflow-hidden rounded-2xl border bg-white px-6 py-7 text-center transition-[border-color,box-shadow,transform] duration-200 ease-out focus-visible:ring-2 focus-visible:ring-[#14b8a6] focus-visible:outline-none active:scale-[0.99] disabled:cursor-wait disabled:opacity-70"
                     :class="
                         selectedBranchId === branch.id
                             ? 'border-[#14b8a6]/40 shadow-[0_12px_32px_rgba(20,184,166,0.14)]'
                             : 'border-[#eef2f6] shadow-[0_8px_28px_rgba(15,23,42,0.04)] hover:-translate-y-0.5 hover:border-[#cbd5e1]/80 hover:shadow-[0_12px_30px_rgba(15,23,42,0.07)]'
                     "
                     @click="selectBranch(branch.id)"
-                    @dblclick="handleBranchDoubleClick(branch.id)"
                 >
                     <!-- Top teal accent bar -->
                     <span
@@ -322,8 +366,12 @@ function handleBackToRole(): void {
                                 : 'bg-[#e6f7f5] text-[#14b8a6]'
                         "
                     >
+                        <Spinner
+                            v-if="submitting && selectedBranchId === branch.id"
+                            class="size-5"
+                        />
                         <Check
-                            v-if="selectedBranchId === branch.id"
+                            v-else-if="selectedBranchId === branch.id"
                             class="size-6 stroke-[2.3]"
                         />
                         <MapPin v-else class="size-6 stroke-[1.9]" />
@@ -357,45 +405,6 @@ function handleBackToRole(): void {
             >
                 {{ errorMessage }}
             </p>
-
-            <!-- Footer CTA & Back Action -->
-            <div class="mt-9 flex flex-col items-center gap-4">
-                <button
-                    type="button"
-                    :disabled="!canContinue"
-                    class="inline-flex min-w-[210px] items-center justify-center gap-2 rounded-xl px-8 py-3 text-sm font-semibold text-white transition-[background-color,box-shadow,transform] duration-150 ease-out focus-visible:ring-2 focus-visible:ring-[#14b8a6] focus-visible:ring-offset-2 focus-visible:outline-none active:scale-[0.98]"
-                    :class="
-                        !canContinue
-                            ? 'cursor-not-allowed bg-[#8ad3cc]'
-                            : 'cursor-pointer bg-[#14b8a6] shadow-[0_8px_20px_rgba(20,184,166,0.28)] hover:bg-[#0d9488]'
-                    "
-                    @click="submitSelection"
-                >
-                    <Spinner v-if="submitting" class="size-4" />
-                    <span>Continuar</span>
-                    <ArrowRight v-if="!submitting" class="size-4" />
-                </button>
-
-                <button
-                    v-if="props.can_change_center !== false"
-                    type="button"
-                    class="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-[#64748b] transition-colors hover:text-[#1e293b] focus-visible:underline focus-visible:outline-none"
-                    @click="handleBackToCenter"
-                >
-                    <ArrowLeft class="size-3.5" />
-                    <span>Cambiar centro de salud</span>
-                </button>
-
-                <button
-                    v-else-if="props.can_change_role"
-                    type="button"
-                    class="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-[#64748b] transition-colors hover:text-[#1e293b] focus-visible:underline focus-visible:outline-none"
-                    @click="handleBackToRole"
-                >
-                    <ArrowLeft class="size-3.5" />
-                    <span>Cambiar rol</span>
-                </button>
-            </div>
         </div>
     </div>
 </template>

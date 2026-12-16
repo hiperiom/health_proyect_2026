@@ -40,6 +40,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property Carbon|null $updated_at
  * @property-read Collection<int, Role> $roles
  * @property-read Collection<int, Permission> $permissions
+ * @property-read Collection<int, PatientRelative> $patientRelatives
  * @property-read Role|null $activeRole
  * @property-read HealthCenter|null $activeHealthCenter
  * @property-read Ambulatory|null $activeAmbulatory
@@ -153,6 +154,16 @@ class User extends Authenticatable implements PasskeyUser
     public function patientDocuments(): HasMany
     {
         return $this->hasMany(PatientDocument::class, 'patient_user_id');
+    }
+
+    /**
+     * Family relatives registered under this patient user.
+     *
+     * @return HasMany<PatientRelative, $this>
+     */
+    public function patientRelatives(): HasMany
+    {
+        return $this->hasMany(PatientRelative::class, 'user_id');
     }
 
     /**

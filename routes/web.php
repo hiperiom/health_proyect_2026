@@ -39,6 +39,7 @@ use App\Http\Controllers\Ocr\OcrController;
 use App\Http\Controllers\Parishes\ParishesController;
 use App\Http\Controllers\PatientDashboard\PatientDashboardController;
 use App\Http\Controllers\PatientDashboard\PatientDocumentsController;
+use App\Http\Controllers\PatientDashboard\PatientRelativesController;
 use App\Http\Controllers\PatientEvolution\PatientEvolutionController;
 use App\Http\Controllers\PatientTracking\PatientTrackingController;
 use App\Http\Controllers\Permissions\PermissionController;
@@ -287,6 +288,10 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleA
         Route::delete('/documents/{document}', [PatientDocumentsController::class, 'destroy'])->name('documents.destroy');
         Route::get('/documents/{document}/preview', [PatientDocumentsController::class, 'preview'])->name('documents.preview');
         Route::get('/documents/{document}/download', [PatientDocumentsController::class, 'download'])->name('documents.download');
+        Route::get('/relatives', [PatientRelativesController::class, 'index'])->name('relatives.index');
+        Route::post('/relatives', [PatientRelativesController::class, 'store'])->name('relatives.store');
+        Route::delete('/relatives/{relative}', [PatientRelativesController::class, 'destroy'])->name('relatives.destroy');
+        Route::get('/family-tree', [PatientRelativesController::class, 'familyTree'])->name('family-tree');
         Route::get('/', [PatientDashboardController::class, 'index'])->name('index');
     });
 

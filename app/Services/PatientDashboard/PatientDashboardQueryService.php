@@ -3,6 +3,7 @@
 namespace App\Services\PatientDashboard;
 
 use App\Contracts\PatientDashboardQueryServiceInterface;
+use App\Contracts\PatientRelativeServiceInterface;
 use App\Enums\AppointmentModality;
 use App\Models\AppointmentBooking;
 use App\Models\PatientDocument;
@@ -12,6 +13,10 @@ use Illuminate\Support\Carbon;
 
 class PatientDashboardQueryService implements PatientDashboardQueryServiceInterface
 {
+    public function __construct(
+        private readonly PatientRelativeServiceInterface $relativeService,
+    ) {}
+
     /**
      * {@inheritDoc}
      */
@@ -20,6 +25,8 @@ class PatientDashboardQueryService implements PatientDashboardQueryServiceInterf
         $documentsCount = PatientDocument::query()
             ->where('patient_user_id', $user->id)
             ->count();
+
+        $relativesSummary = $this->relativeService->summaryForPatient($user);
 
         $bookings = AppointmentBooking::query()
             ->where('patient_user_id', $user->id)
@@ -73,6 +80,8 @@ class PatientDashboardQueryService implements PatientDashboardQueryServiceInterf
 
         return [
             'documentsCount' => $documentsCount,
+            'relativesCount' => $relativesSummary['total'],
+            'relativesSummary' => $relativesSummary,
             'appointments' => $appointments,
         ];
     }

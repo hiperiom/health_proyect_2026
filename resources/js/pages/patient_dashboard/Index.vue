@@ -15,6 +15,7 @@ import {
     FileText,
     FlaskConical,
     FolderOpen,
+    GitFork,
     HeartHandshake,
     HeartPulse,
     History,
@@ -25,6 +26,7 @@ import {
     Star,
     Stethoscope,
     User,
+    Users,
     Video,
     X,
 } from '@lucide/vue';
@@ -59,9 +61,13 @@ import {
 import { usePatientDashboardState } from '@/composables/usePatientDashboard';
 import { dashboard } from '@/routes';
 import { index as newAppointmentIndex } from '@/routes/new-appointment';
-import { index as patientDashboardIndex } from '@/routes/patient-dashboard';
+import {
+    familyTree as patientFamilyTree,
+    index as patientDashboardIndex,
+} from '@/routes/patient-dashboard';
 import { index as patientDocumentsIndex } from '@/routes/patient-dashboard/documents';
 import { index as patientHomeCareIndex } from '@/routes/patient-dashboard/home-care';
+import { index as patientRelativesIndex } from '@/routes/patient-dashboard/relatives';
 import { edit as editProfile } from '@/routes/profile';
 import { edit as editSecurity } from '@/routes/security';
 import type {
@@ -69,6 +75,7 @@ import type {
     PatientAppointmentModality,
     PatientDashboardAppointment,
 } from '@/types/patient_dashboard';
+import type { PatientRelativesSummary } from '@/types/patient_relatives';
 
 defineOptions({
     layout: () => ({
@@ -99,11 +106,20 @@ const props = withDefaults(
     defineProps<{
         initialView?: 'active' | 'completed';
         documentsCount?: number;
+        relativesCount?: number;
+        relativesSummary?: PatientRelativesSummary;
         appointments?: PatientDashboardAppointment[];
     }>(),
     {
         initialView: 'active',
         documentsCount: 0,
+        relativesCount: 0,
+        relativesSummary: () => ({
+            total: 0,
+            hasFather: false,
+            hasMother: false,
+            childrenCount: 0,
+        }),
         appointments: () => [],
     },
 );
@@ -1029,6 +1045,21 @@ function showToast(message: string): void {
                                 {{ props.documentsCount }}
                             </span>
                         </Link>
+
+                        <Link
+                            id="patient-relatives-link-btn"
+                            :href="patientRelativesIndex()"
+                            class="btn btn-sm rounded-pill patient-toolbar-btn d-inline-flex align-items-center gap-2 clinic-text-sm"
+                            aria-label="Gestionar mis familiares"
+                        >
+                            <Users :size="15" aria-hidden="true" />
+                            <span>Mis familiares</span>
+                            <span
+                                class="badge rounded-pill clinic-tabular patient-toolbar-count bg-secondary-subtle text-body-emphasis"
+                            >
+                                {{ props.relativesCount }}
+                            </span>
+                        </Link>
                     </div>
                 </div>
 
@@ -1123,6 +1154,113 @@ function showToast(message: string): void {
                         >
                             Reservar videollamada
                         </Button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- SECCIÓN 3: MI GRUPO FAMILIAR Y ÁRBOL GENEALÓGICO -->
+            <section aria-labelledby="family-group-title" class="pb-4">
+                <div class="card clinic-glass-surface border-1 rounded-4">
+                    <div
+                        class="card-body p-4 d-flex flex-column flex-lg-row align-items-lg-center justify-content-lg-between gap-3"
+                    >
+                        <div class="d-flex flex-column gap-2">
+                            <div class="d-flex align-items-center gap-2">
+                                <span
+                                    class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle clinic-text-xs d-inline-flex align-items-center gap-1"
+                                >
+                                    <Users :size="13" aria-hidden="true" />
+                                    <span>Grupo Familiar</span>
+                                </span>
+                                <span
+                                    class="clinic-text-xs text-body-secondary clinic-tabular"
+                                >
+                                    {{ props.relativesCount }}
+                                    {{
+                                        props.relativesCount === 1
+                                            ? 'familiar registrado'
+                                            : 'familiares registrados'
+                                    }}
+                                </span>
+                            </div>
+
+                            <div>
+                                <h2
+                                    id="family-group-title"
+                                    class="clinic-text-section fw-semibold text-body mb-1"
+                                >
+                                    Mi Grupo Familiar
+                                </h2>
+                                <p
+                                    class="clinic-text-sm text-body-secondary mb-0"
+                                >
+                                    Registra a tu padre, madre e hijos y
+                                    consulta la estructura genealógica de tu
+                                    familia.
+                                </p>
+                            </div>
+
+                            <div class="d-flex flex-wrap gap-2 pt-1">
+                                <span
+                                    class="badge rounded-pill clinic-text-xs border"
+                                    :class="
+                                        props.relativesSummary.hasFather
+                                            ? 'bg-primary-subtle text-primary-emphasis border-primary-subtle'
+                                            : 'bg-secondary-subtle text-body-secondary border-secondary-subtle'
+                                    "
+                                >
+                                    Padre:
+                                    {{
+                                        props.relativesSummary.hasFather
+                                            ? 'Registrado'
+                                            : 'Pendiente'
+                                    }}
+                                </span>
+                                <span
+                                    class="badge rounded-pill clinic-text-xs border"
+                                    :class="
+                                        props.relativesSummary.hasMother
+                                            ? 'bg-info-subtle text-info-emphasis border-info-subtle'
+                                            : 'bg-secondary-subtle text-body-secondary border-secondary-subtle'
+                                    "
+                                >
+                                    Madre:
+                                    {{
+                                        props.relativesSummary.hasMother
+                                            ? 'Registrada'
+                                            : 'Pendiente'
+                                    }}
+                                </span>
+                                <span
+                                    class="badge rounded-pill clinic-text-xs bg-success-subtle text-success-emphasis border border-success-subtle clinic-tabular"
+                                >
+                                    Hijos:
+                                    {{ props.relativesSummary.childrenCount }}
+                                </span>
+                            </div>
+                        </div>
+
+                        <div
+                            class="d-flex flex-wrap align-items-center gap-2 flex-shrink-0"
+                        >
+                            <Link
+                                id="dashboard-manage-relatives-btn"
+                                :href="patientRelativesIndex()"
+                                class="btn btn-outline-primary d-inline-flex align-items-center gap-2"
+                            >
+                                <Users :size="16" aria-hidden="true" />
+                                <span>Gestionar familiares</span>
+                            </Link>
+
+                            <Link
+                                id="dashboard-family-tree-btn"
+                                :href="patientFamilyTree()"
+                                class="btn btn-primary d-inline-flex align-items-center gap-2"
+                            >
+                                <GitFork :size="16" aria-hidden="true" />
+                                <span>Ver árbol genealógico</span>
+                            </Link>
+                        </div>
                     </div>
                 </div>
             </section>
