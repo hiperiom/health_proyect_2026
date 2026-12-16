@@ -2,15 +2,35 @@
 
 namespace App\Models;
 
+use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
+/**
+ * @property int $id
+ * @property string $code
+ * @property CarbonInterface $shift_date
+ * @property string $shift_type
+ * @property string $start_time
+ * @property string $end_time
+ * @property string $service_area
+ * @property int|null $staff_user_id
+ * @property string $staff_name
+ * @property string $staff_category
+ * @property string|null $role_label
+ * @property array<int, string>|null $assigned_beds
+ * @property string $status
+ * @property bool $is_on_call
+ */
 class StaffShift extends Model
 {
+    /** @use HasFactory<Factory<self>> */
     use HasFactory;
+
     use SoftDeletes;
 
     protected $table = 'staff_shifts';

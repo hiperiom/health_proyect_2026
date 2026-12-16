@@ -396,3 +396,90 @@ it('auto-advances doctors with a single assigned facility and restricts doctors 
         ->get('/dashboard')
         ->assertOk();
 });
+
+it('shares availableFacilities for inline user-menu switching and supports stay_on_page', function (): void {
+    $adminRole = Role::query()->firstOrCreate(['slug' => 'administrador'], ['name' => 'Administrador']);
+    $doctorRole = Role::query()->firstOrCreate(['slug' => 'doctor'], ['name' => 'Doctor']);
+    $patientRole = Role::query()->firstOrCreate(['slug' => 'paciente'], ['name' => 'Paciente']);
+    $adminDashboardModule = Module::query()->firstOrCreate(
+        ['name' => 'admin-dashboard'],
+        ['display_name' => 'Dashboard Administrador']
+    );
+    $adminRole->modules()->syncWithoutDetaching([$adminDashboardModule->id]);
+
+    HealthCenter::query()->delete();
+
+    $centerA = HealthCenter::factory()->create(['name' => 'Hospital Alpha', 'is_active' => true]);
+    $branchA1 = Ambulatory::factory()->create(['name' => 'Sede Alpha 1', 'health_center_id' => $centerA->id, 'is_active' => true]);
+    $branchA2 = Ambulatory::factory()->create(['name' => 'Sede Alpha 2', 'health_center_id' => $centerA->id, 'is_active' => true]);
+    $centerB = HealthCenter::factory()->create(['name' => 'Clínica Beta', 'is_active' => true]);
+    $branchB1 = Ambulatory::factory()->create(['name' => 'Sede Beta 1', 'health_center_id' => $centerB->id, 'is_active' => true]);
+
+    $admin = User::factory()->create([
+        'email_verified_at' => now(),
+        'active_role_id' => $adminRole->id,
+        'active_health_center_id' => $centerA->id,
+        'active_ambulatory_id' => $branchA1->id,
+    ]);
+    $admin->roles()->sync([$adminRole->id]);
+
+    // Admin sees all active centers and branches in shared auth.availableFacilities
+    $this->actingAs($admin)
+        ->get('/dashboard')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('auth.availableFacilities', 2)
+            ->where('auth.availableFacilities.0.name', 'Clínica Beta')
+            ->where('auth.availableFacilities.1.name', 'Hospital Alpha')
+        );
+
+    // Inline switch with stay_on_page keeps user on referring page
+    $this->actingAs($admin)
+        ->from('/dashboard')
+        ->post('/facility-selection', [
+            'health_center_id' => $centerA->id,
+            'ambulatory_id' => $branchA2->id,
+            'stay_on_page' => true,
+        ])
+        ->assertRedirect('/dashboard');
+
+    expect($admin->fresh()->active_health_center_id)->toBe($centerA->id)
+        ->and($admin->fresh()->active_ambulatory_id)->toBe($branchA2->id);
+
+    // Doctor sees only assigned facilities
+    $doctorUser = User::factory()->create([
+        'email_verified_at' => now(),
+        'active_role_id' => $doctorRole->id,
+        'active_health_center_id' => $centerA->id,
+        'active_ambulatory_id' => $branchA1->id,
+    ]);
+    $doctorUser->roles()->sync([$doctorRole->id]);
+    $doctor = Doctor::factory()->create(['user_id' => $doctorUser->id, 'is_active' => true]);
+    $doctor->healthCenters()->sync([$centerA->id]);
+    $doctor->ambulatories()->sync([$branchA1->id, $branchA2->id]);
+
+    $this->actingAs($doctorUser)
+        ->get('/dashboard')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('auth.availableFacilities', 1)
+            ->where('auth.availableFacilities.0.id', $centerA->id)
+            ->has('auth.availableFacilities.0.branches', 2)
+        );
+
+    // Patient receives empty availableFacilities
+    $patient = User::factory()->create([
+        'email_verified_at' => now(),
+        'active_role_id' => $patientRole->id,
+    ]);
+    $patient->roles()->sync([$patientRole->id]);
+
+    $this->actingAs($patient)
+        ->get('/patient-dashboard')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('auth.availableFacilities', 0)
+        );
+
+    expect($branchB1->id)->not->toBeNull();
+});

@@ -100,6 +100,7 @@ class FacilitySelectionController extends Controller
         $validated = $request->validate([
             'health_center_id' => ['required', 'integer', 'exists:health_centers,id'],
             'ambulatory_id' => ['nullable', 'integer', 'exists:ambulatories,id'],
+            'stay_on_page' => ['nullable', 'boolean'],
         ], [
             'health_center_id.required' => 'Selecciona un centro de salud para continuar.',
             'health_center_id.exists' => 'El centro de salud seleccionado no es válido.',
@@ -248,6 +249,7 @@ class FacilitySelectionController extends Controller
         $validated = $request->validate([
             'health_center_id' => ['required', 'integer', 'exists:health_centers,id'],
             'ambulatory_id' => ['required', 'integer', 'exists:ambulatories,id'],
+            'stay_on_page' => ['nullable', 'boolean'],
         ], [
             'health_center_id.required' => 'Selecciona un centro de salud para continuar.',
             'health_center_id.exists' => 'El centro de salud seleccionado no es válido.',
@@ -404,6 +406,10 @@ class FacilitySelectionController extends Controller
             'type' => 'success',
             'message' => __('Ingresaste en :facility.', ['facility' => $label]),
         ]);
+
+        if ($request->boolean('stay_on_page')) {
+            return redirect()->back();
+        }
 
         return $this->roleRedirect->redirectToHome($user);
     }

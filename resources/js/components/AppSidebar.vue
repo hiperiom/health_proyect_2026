@@ -38,7 +38,6 @@ import {
     Microscope,
     Monitor,
     Package,
-    Palette,
     PawPrint,
     Pill,
     QrCode,
@@ -48,6 +47,7 @@ import {
     Search,
     Settings,
     Shield,
+    ShieldCheck,
     SlidersHorizontal,
     Smile,
     Stethoscope,
@@ -77,7 +77,6 @@ import {
     SidebarMenuButton,
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
-import { useClinicalTheme } from '@/composables/useClinicalTheme';
 import {
     filterVisibleNavItems,
     toggleChildVisibility,
@@ -222,6 +221,7 @@ const MODULE_ICON_MAP: Record<string, Component> = {
     'interactive-anatomy': Scan,
     'document-scanner': ScanText,
     'health-scanner': QrCode,
+    'staff-attendance': ShieldCheck,
     'waiting-room': Monitor,
     'patient-dashboard': LayoutGrid,
     'admin-dashboard': LayoutDashboard,
@@ -656,6 +656,7 @@ const MENU_SECTIONS: SidebarSectionDefinition[] = [
             { kind: 'module', module: 'interactive-anatomy' },
             { kind: 'module', module: 'document-scanner' },
             { kind: 'module', module: 'health-scanner' },
+            { kind: 'module', module: 'staff-attendance' },
             { kind: 'module', module: 'patient-evolution' },
             { kind: 'module', module: 'patient-tracking' },
             { kind: 'module', module: 'general-search' },
@@ -675,6 +676,22 @@ const mainNavItems = computed<NavItem[]>(() => {
                 if (entry.kind === 'module') {
                     assignedModules.add(entry.module);
                 }
+            }
+
+            if (visibleSet.has('staff-attendance')) {
+                items.push({
+                    title: section.title,
+                    icon: section.icon,
+                    visibilityKey: toSidebarSectionKey(section.title),
+                    items: [
+                        {
+                            title: moduleTitle('staff-attendance'),
+                            href: '/staff-attendance',
+                            icon: moduleIcon('staff-attendance'),
+                            visibilityKey: 'module:staff-attendance',
+                        },
+                    ],
+                });
             }
 
             continue;
@@ -903,9 +920,6 @@ const displayedNavItems = computed<NavItem[]>(() =>
 );
 
 const footerNavItems: NavItem[] = [];
-
-const { activePrimaryHex, activeThemeName, openCustomizer } =
-    useClinicalTheme();
 </script>
 
 <template>
@@ -938,24 +952,6 @@ const { activePrimaryHex, activeThemeName, openCustomizer } =
 
         <SidebarFooter>
             <RoleSwitcher />
-            <SidebarMenu v-if="isSuperuser">
-                <SidebarMenuItem>
-                    <SidebarMenuButton
-                        id="sidebar-theme-customizer-btn"
-                        type="button"
-                        :tooltip="`Tema clínico: ${activeThemeName}`"
-                        @click="openCustomizer"
-                    >
-                        <Palette aria-hidden="true" />
-                        <span>Tema clínico</span>
-                        <span
-                            class="clinic-theme-swatch-dot ms-auto"
-                            :style="{ backgroundColor: activePrimaryHex }"
-                            aria-hidden="true"
-                        />
-                    </SidebarMenuButton>
-                </SidebarMenuItem>
-            </SidebarMenu>
             <NavFooter
                 v-if="footerNavItems.length > 0"
                 :items="footerNavItems"

@@ -20,6 +20,8 @@
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="csrf-token" content="{{ csrf_token() }}">
+        <meta name="theme-color" content="#0d9488">
+        <link rel="manifest" href="/manifest.webmanifest">
 
         {{-- Inline script to apply clinical theme & system dark mode preference immediately before paint --}}
         <script>

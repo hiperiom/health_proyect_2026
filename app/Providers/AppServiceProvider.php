@@ -138,6 +138,8 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('viewInteractiveAnatomy', fn (User $user): bool => in_array('interactive-anatomy.read', $user->permissionSlugs(), true));
         Gate::define('viewDocumentScanner', fn (User $user): bool => in_array('document-scanner.read', $user->permissionSlugs(), true));
         Gate::define('viewHealthScanner', fn (User $user): bool => in_array('health-scanner.read', $user->permissionSlugs(), true));
+        Gate::define('viewStaffAttendance', fn (User $user): bool => in_array('staff-attendance.read', $user->permissionSlugs(), true));
+        Gate::define('manageStaffAttendance', fn (User $user): bool => in_array('staff-attendance.manage', $user->permissionSlugs(), true));
         Gate::define('viewWaitingRoom', fn (User $user): bool => in_array('waiting-room.read', $user->permissionSlugs(), true));
         Gate::define('viewPatientDashboard', fn (User $user): bool => in_array('patient-dashboard.read', $user->permissionSlugs(), true));
         Gate::define('viewMedicalConsultation', fn (User $user): bool => in_array('medical-consultation.read', $user->permissionSlugs(), true));

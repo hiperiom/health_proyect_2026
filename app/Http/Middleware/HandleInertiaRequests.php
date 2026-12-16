@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Contracts\RoleRedirectResolverInterface;
 use App\Contracts\SystemParameterServiceInterface;
 use App\Enums\ClinicalThemePreset;
+use App\Models\Ambulatory;
 use App\Models\HealthCenter;
 use App\Models\Module;
 use App\Models\Role;
@@ -120,6 +121,94 @@ class HandleInertiaRequests extends Middleware
         $activeRole = $user->activeRole ?? $user->primaryRole();
 
         return $activeRole?->slug === Role::SUPERUSER_SLUG;
+    }
+
+    /**
+     * Return active health centers and branches selectable by the acting user.
+     *
+     * @return array<int, array{
+     *     id: int,
+     *     name: string,
+     *     centerTypeLabel: string,
+     *     branches: array<int, array{id: int, name: string}>
+     * }>
+     */
+    private function availableFacilitiesForUser(?User $user, bool $isPatientRole, bool $hasFacilities): array
+    {
+        if ($user === null || $isPatientRole || ! $hasFacilities) {
+            return [];
+        }
+
+        $activeRole = $user->activeRole ?? $user->primaryRole();
+        $isActingAsDoctor = $activeRole?->slug === 'doctor';
+
+        if ($isActingAsDoctor) {
+            $doctor = $user->doctor()->where('is_active', true)->first() ?? $user->doctor()->first();
+
+            if ($doctor !== null) {
+                $assignedCenterIds = $doctor->healthCenters()
+                    ->where('health_centers.is_active', true)
+                    ->pluck('health_centers.id')
+                    ->map(static fn ($id): int => (int) $id)
+                    ->all();
+                $assignedBranchIds = $doctor->ambulatories()
+                    ->where('ambulatories.is_active', true)
+                    ->pluck('ambulatories.id')
+                    ->map(static fn ($id): int => (int) $id)
+                    ->all();
+
+                if ($assignedCenterIds === [] || $assignedBranchIds === []) {
+                    return [];
+                }
+
+                return HealthCenter::query()
+                    ->where('is_active', true)
+                    ->whereIn('id', $assignedCenterIds)
+                    ->whereHas('branches', fn ($q) => $q->where('is_active', true)->whereIn('id', $assignedBranchIds))
+                    ->with([
+                        'branches' => fn ($query) => $query
+                            ->where('is_active', true)
+                            ->whereIn('id', $assignedBranchIds)
+                            ->orderBy('name')
+                            ->select(['id', 'health_center_id', 'name']),
+                    ])
+                    ->orderBy('name')
+                    ->get(['id', 'name', 'center_type'])
+                    ->map(fn (HealthCenter $center): array => [
+                        'id' => $center->id,
+                        'name' => $center->name,
+                        'centerTypeLabel' => $center->center_type_label,
+                        'branches' => $center->branches->map(fn (Ambulatory $branch): array => [
+                            'id' => $branch->id,
+                            'name' => $branch->name,
+                        ])->values()->all(),
+                    ])
+                    ->values()
+                    ->all();
+            }
+        }
+
+        return HealthCenter::query()
+            ->where('is_active', true)
+            ->with([
+                'branches' => fn ($query) => $query
+                    ->where('is_active', true)
+                    ->orderBy('name')
+                    ->select(['id', 'health_center_id', 'name']),
+            ])
+            ->orderBy('name')
+            ->get(['id', 'name', 'center_type'])
+            ->map(fn (HealthCenter $center): array => [
+                'id' => $center->id,
+                'name' => $center->name,
+                'centerTypeLabel' => $center->center_type_label,
+                'branches' => $center->branches->map(fn (Ambulatory $branch): array => [
+                    'id' => $branch->id,
+                    'name' => $branch->name,
+                ])->values()->all(),
+            ])
+            ->values()
+            ->all();
     }
 
     /**
@@ -271,6 +360,7 @@ class HandleInertiaRequests extends Middleware
                     ] : null,
                 ] : null,
                 'hasFacilities' => $hasFacilities,
+                'availableFacilities' => $this->availableFacilitiesForUser($user, $isPatientRole, $hasFacilities),
                 'hasMultipleRoles' => (bool) (count($roles) > 1),
                 'isSuperuser' => $isSuperuser,
                 'homeUrl' => $user ? $this->roleRedirect->homeUrl($user) : route('dashboard'),

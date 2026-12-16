@@ -1,0 +1,26 @@
+{
+    "name": "MedicalApp · Control de Asistencia",
+    "short_name": "MedicalApp",
+    "description": "Sistema clínico (HIS/CRM) con control criptográfico de asistencia laboral y acceso mediante tótem QR.",
+    "start_url": "/staff-attendance/clock",
+    "scope": "/",
+    "display": "standalone",
+    "orientation": "portrait-primary",
+    "background_color": "#f1f6fa",
+    "theme_color": "#0d9488",
+    "lang": "es",
+    "icons": [
+        {
+            "src": "/favicon.svg",
+            "sizes": "any",
+            "type": "image/svg+xml",
+            "purpose": "any"
+        },
+        {
+            "src": "/apple-touch-icon.png",
+            "sizes": "180x180",
+            "type": "image/png",
+            "purpose": "any"
+        }
+    ]
+}

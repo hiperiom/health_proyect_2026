@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\ScannerController;
 use App\Http\Controllers\AppointmentOrganizer\AppointmentOrganizerController;
 use App\Http\Controllers\AssistanceDashboard\AssistanceDashboardController;
 use App\Http\Controllers\AssistanceStaff\AssistanceStaffController;
+use App\Http\Controllers\Attendance\StaffAttendancePageController;
 use App\Http\Controllers\AuditLogs\AuditLogController;
 use App\Http\Controllers\ClinicalTimeline\ClinicalTimelineController;
 use App\Http\Controllers\ConsultingRooms\ConsultingRoomsController;
@@ -255,6 +256,15 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleA
     ->name('health-scanner.')
     ->group(function () {
         Route::get('/', [ScannerController::class, 'index'])->name('index');
+    });
+
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+    ->prefix('staff-attendance')
+    ->name('staff-attendance.')
+    ->group(function (): void {
+        Route::get('/', [StaffAttendancePageController::class, 'index'])->name('index');
+        Route::get('/totem', [StaffAttendancePageController::class, 'totem'])->name('totem');
+        Route::get('/clock', [StaffAttendancePageController::class, 'clock'])->name('clock');
     });
 
 Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])

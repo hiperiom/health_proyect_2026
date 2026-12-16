@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Link, router, usePage } from '@inertiajs/vue3';
-import { Check, ChevronsUpDown, Hospital, Shield } from '@lucide/vue';
+import { router, usePage } from '@inertiajs/vue3';
+import { Check, ChevronsUpDown, Shield } from '@lucide/vue';
 import { computed } from 'vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -12,18 +12,6 @@ import {
 import type { RoleModel } from '@/types';
 
 type Role = RoleModel;
-
-type ActiveFacility = {
-    healthCenter: {
-        id: number;
-        name: string;
-        centerTypeLabel: string;
-    };
-    branch: {
-        id: number;
-        name: string;
-    } | null;
-} | null;
 
 type Auth = {
     user: {
@@ -40,8 +28,6 @@ type Auth = {
         name: string | null;
         slug: string | null;
     } | null;
-    activeFacility: ActiveFacility;
-    hasFacilities: boolean;
     hasMultipleRoles: boolean;
 };
 
@@ -49,8 +35,6 @@ const page = usePage<{ auth: Auth }>();
 
 const roles = computed<Role[]>(() => page.props.auth.roles ?? []);
 const activeRole = computed(() => page.props.auth.activeRole);
-const activeFacility = computed(() => page.props.auth.activeFacility);
-const hasFacilities = computed(() => Boolean(page.props.auth.hasFacilities));
 const hasMultipleRoles = computed(() => page.props.auth.hasMultipleRoles);
 
 function switchRole(roleId: number): void {
@@ -118,39 +102,5 @@ function switchRole(roleId: number): void {
             />
             <span class="text-truncate">Rol: {{ activeRole.name }}</span>
         </div>
-
-        <!-- Sede / Centro de Salud activo -->
-        <Link
-            v-if="hasFacilities"
-            href="/facility-selection"
-            class="clinic-sidebar-hide-collapsed clinic-facility-link"
-            title="Cambiar centro de salud o sucursal"
-        >
-            <Hospital
-                :size="14"
-                class="flex-shrink-0 text-primary"
-                aria-hidden="true"
-            />
-            <div class="min-w-0 flex-grow-1">
-                <p class="text-truncate fw-medium text-body mb-0">
-                    {{
-                        activeFacility?.branch?.name ??
-                        activeFacility?.healthCenter.name ??
-                        'Seleccionar sede'
-                    }}
-                </p>
-                <p
-                    v-if="activeFacility?.branch"
-                    class="text-truncate text-body-secondary clinic-text-xs mb-0"
-                >
-                    {{ activeFacility.healthCenter.name }}
-                </p>
-            </div>
-            <ChevronsUpDown
-                :size="14"
-                class="flex-shrink-0 opacity-75"
-                aria-hidden="true"
-            />
-        </Link>
     </div>
 </template>
