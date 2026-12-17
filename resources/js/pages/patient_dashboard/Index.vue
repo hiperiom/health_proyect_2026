@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, usePage } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import {
     AlertTriangle,
     ArrowLeft,
@@ -9,30 +9,41 @@ import {
     CalendarDays,
     Check,
     CheckCircle2,
-    ChevronDown,
+    ChevronLeft,
+    ChevronRight,
     Copy,
     ExternalLink,
     FileText,
     FlaskConical,
     FolderOpen,
-    GitFork,
     HeartHandshake,
     HeartPulse,
     History,
-    ListFilter,
+    Home,
+    Info,
+    Menu,
+    MessageSquare,
     Mic,
     Search,
     Shield,
+    ShieldAlert,
+    ShieldCheck,
+    Sparkles,
     Star,
     Stethoscope,
+    Tag,
     User,
+    UserPlus,
     Users,
     Video,
     X,
 } from '@lucide/vue';
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
+import type { Component } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import PatientAppointmentCard from '@/components/patient_dashboard/PatientAppointmentCard.vue';
+import PatientPromotionCard from '@/components/patient_dashboard/PatientPromotionCard.vue';
 import { Button } from '@/components/ui/button';
+import { RichTextContent } from '@/components/ui/rich-text';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
     Dialog,
@@ -44,38 +55,30 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuLabel,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import {
     Sheet,
     SheetContent,
     SheetDescription,
     SheetHeader,
     SheetTitle,
 } from '@/components/ui/sheet';
+import { useSidebar } from '@/components/ui/sidebar/utils';
 import { usePatientDashboardState } from '@/composables/usePatientDashboard';
 import { dashboard } from '@/routes';
 import { index as newAppointmentIndex } from '@/routes/new-appointment';
-import {
-    familyTree as patientFamilyTree,
-    index as patientDashboardIndex,
-} from '@/routes/patient-dashboard';
+import { index as patientDashboardIndex } from '@/routes/patient-dashboard';
 import { index as patientDocumentsIndex } from '@/routes/patient-dashboard/documents';
 import { index as patientHomeCareIndex } from '@/routes/patient-dashboard/home-care';
 import { index as patientRelativesIndex } from '@/routes/patient-dashboard/relatives';
 import { edit as editProfile } from '@/routes/profile';
 import { edit as editSecurity } from '@/routes/security';
 import type {
+    BookingPenaltyStatus,
     PatientAppointmentDetailMode,
     PatientAppointmentModality,
     PatientDashboardAppointment,
+    PatientDashboardPromotion,
 } from '@/types/patient_dashboard';
-import type { PatientRelativesSummary } from '@/types/patient_relatives';
+import type { BookingBeneficiaryOption } from '@/types/patient_relatives';
 
 defineOptions({
     layout: () => ({
@@ -107,20 +110,19 @@ const props = withDefaults(
         initialView?: 'active' | 'completed';
         documentsCount?: number;
         relativesCount?: number;
-        relativesSummary?: PatientRelativesSummary;
+        eligibleBeneficiaries?: BookingBeneficiaryOption[];
+        bookingPenalty?: BookingPenaltyStatus | null;
         appointments?: PatientDashboardAppointment[];
+        promotions?: PatientDashboardPromotion[];
     }>(),
     {
         initialView: 'active',
         documentsCount: 0,
         relativesCount: 0,
-        relativesSummary: () => ({
-            total: 0,
-            hasFather: false,
-            hasMother: false,
-            childrenCount: 0,
-        }),
+        eligibleBeneficiaries: () => [],
+        bookingPenalty: null,
         appointments: () => [],
+        promotions: () => [],
     },
 );
 
@@ -137,31 +139,79 @@ function canRateAppointment(appt: ActiveAppointment): boolean {
 }
 
 const page = usePage<PatientPageProps>();
-const { patientSearchQuery, healthSummaryOpen, clearSearch } =
-    usePatientDashboardState();
+const sidebarContext = useSidebar(null);
+const {
+    patientSearchQuery,
+    healthSummaryOpen,
+    mobileSearchOpen,
+    clearSearch,
+} = usePatientDashboardState();
 
 const userName = computed(
     () => page.props.auth?.user?.name?.trim() || 'Paciente',
-);
-const firstName = computed(
-    () => page.props.auth?.user?.name?.trim().split(/\s+/)[0] || 'Paciente',
 );
 const userEmail = computed(() => page.props.auth?.user?.email || '');
 const canBookAppointment = computed(() =>
     (page.props.auth?.accessibleModules ?? []).includes('new-appointment'),
 );
 
-const MODALITY_FILTER_OPTIONS: ReadonlyArray<{
-    id: 'all' | AppointmentModality;
-    label: string;
-}> = [
-    { id: 'all', label: 'Todas' },
-    { id: 'video', label: 'Videollamada' },
-    { id: 'presencial', label: 'Presencial' },
-    { id: 'laboratorio', label: 'Laboratorio' },
-];
+const hasManagedRelatives = computed(
+    () => props.eligibleBeneficiaries.length > 1,
+);
 
-const modalityFilter = ref<'all' | AppointmentModality>('all');
+/* ---- Modal de selección de beneficiario ("¿Para quién es esta cita?") ---- */
+const beneficiaryModalOpen = ref(false);
+const pendingModalModality = ref<'in_person' | 'video' | 'laboratory'>(
+    'in_person',
+);
+const selectedBeneficiaryId = ref<number | null>(null);
+
+const PENDING_MODALITY_LABELS: Record<
+    'in_person' | 'video' | 'laboratory',
+    string
+> = {
+    in_person: 'Consulta Presencial',
+    video: 'Videoconsulta',
+    laboratory: 'Orden de Laboratorio',
+};
+
+function openBeneficiaryPicker(
+    modality: 'in_person' | 'video' | 'laboratory',
+): void {
+    pendingModalModality.value = modality;
+    const defaultTarget =
+        props.eligibleBeneficiaries.find((b) => b.isSelf) ??
+        props.eligibleBeneficiaries[0] ??
+        null;
+    selectedBeneficiaryId.value = defaultTarget?.userId ?? null;
+    beneficiaryModalOpen.value = true;
+}
+
+const selectedBeneficiaryOption = computed<BookingBeneficiaryOption | null>(
+    () =>
+        props.eligibleBeneficiaries.find(
+            (b) => b.userId === selectedBeneficiaryId.value,
+        ) ?? null,
+);
+
+function proceedWithSelectedBeneficiary(): void {
+    if (!selectedBeneficiaryId.value) {
+        return;
+    }
+
+    beneficiaryModalOpen.value = false;
+
+    const query: Record<string, string | number> = {
+        appointment_type: pendingModalModality.value,
+    };
+
+    if (!selectedBeneficiaryOption.value?.isSelf) {
+        query.beneficiary_user_id = selectedBeneficiaryId.value;
+    }
+
+    router.visit(newAppointmentIndex({ query }).url);
+}
+
 const appointmentsView = ref<'active' | 'completed'>(props.initialView);
 
 function toggleCompletedView(): void {
@@ -195,34 +245,10 @@ const currentViewAppointments = computed(() =>
         : activeAppointments.value,
 );
 
-const activeModalityFilterLabel = computed(
-    () =>
-        MODALITY_FILTER_OPTIONS.find(
-            (opt) => opt.id === modalityFilter.value,
-        )?.label ?? 'Todas',
-);
-
-function modalityCount(id: 'all' | AppointmentModality): number {
-    if (id === 'all') {
-        return currentViewAppointments.value.length;
-    }
-
-    return currentViewAppointments.value.filter(
-        (item) => item.modality === id,
-    ).length;
-}
-
 const filteredAppointments = computed(() => {
     const query = patientSearchQuery.value.trim().toLowerCase();
 
     return currentViewAppointments.value.filter((item) => {
-        if (
-            modalityFilter.value !== 'all' &&
-            item.modality !== modalityFilter.value
-        ) {
-            return false;
-        }
-
         if (!query) {
             return true;
         }
@@ -415,6 +441,9 @@ type RescheduleDayOption = {
 const rescheduleSheetOpen = ref(false);
 const selectedForReschedule = ref<ActiveAppointment | null>(null);
 const selectedRescheduleDate = ref<string>('');
+const remoteRescheduleDays = ref<RescheduleDayOption[] | null>(null);
+const rescheduleOptionsLoading = ref(false);
+const rescheduleSubmitting = ref(false);
 
 const RESCHEDULE_WEEKDAYS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sá'];
 const RESCHEDULE_MONTHS = [
@@ -433,13 +462,17 @@ const RESCHEDULE_MONTHS = [
 ];
 
 const rescheduleDays = computed<RescheduleDayOption[]>(() => {
+    if (remoteRescheduleDays.value !== null) {
+        return remoteRescheduleDays.value;
+    }
+
     const appt = selectedForReschedule.value;
 
     if (!appt) {
         return [];
     }
 
-    // Disponibilidad por modalidad (0 = día copado o sin agenda para este tipo)
+    // Fallback local únicamente para pruebas SSR sin backend URL
     const modalityCapacityPattern: Record<AppointmentModality, number[]> = {
         video: [3, 0, 5, 2, 0, 4, 6, 0, 1, 4],
         presencial: [4, 2, 0, 6, 3, 0, 5, 2, 0, 3],
@@ -502,19 +535,93 @@ const selectedRescheduleDay = computed<RescheduleDayOption | null>(
         ) ?? null,
 );
 
-function openRescheduleSheet(appt: ActiveAppointment): void {
+async function openRescheduleSheet(appt: ActiveAppointment): Promise<void> {
+    if (appt.canCancelOrReschedule === false) {
+        showToast(
+            appt.modifyBlockedReason ??
+                'Solo puedes reprogramar hasta 24 horas antes del día de la consulta.',
+        );
+
+        return;
+    }
+
     selectedForReschedule.value = appt;
-    const firstAvailable = rescheduleDays.value.find(
-        (day) => day.availableTurns > 0,
-    );
-    selectedRescheduleDate.value = firstAvailable?.dateIso ?? '';
+    selectedRescheduleDate.value = '';
+    remoteRescheduleDays.value = null;
     rescheduleSheetOpen.value = true;
+
+    if (!appt.rescheduleOptionsUrl) {
+        const firstAvailable = rescheduleDays.value.find(
+            (day) => day.availableTurns > 0,
+        );
+        selectedRescheduleDate.value = firstAvailable?.dateIso ?? '';
+
+        return;
+    }
+
+    rescheduleOptionsLoading.value = true;
+
+    try {
+        const response = await fetch(appt.rescheduleOptionsUrl, {
+            headers: { Accept: 'application/json' },
+            credentials: 'same-origin',
+        });
+
+        if (response.ok) {
+            const payload = (await response.json()) as {
+                days?: RescheduleDayOption[];
+            };
+            remoteRescheduleDays.value = Array.isArray(payload.days)
+                ? payload.days
+                : [];
+            selectedRescheduleDate.value =
+                remoteRescheduleDays.value.find((d) => d.availableTurns > 0)
+                    ?.dateIso ?? '';
+        } else {
+            remoteRescheduleDays.value = [];
+        }
+    } catch {
+        remoteRescheduleDays.value = [];
+    } finally {
+        rescheduleOptionsLoading.value = false;
+    }
 }
 
 function confirmReschedule(): void {
     const day = selectedRescheduleDay.value;
 
-    if (!selectedForReschedule.value || !day || day.availableTurns <= 0) {
+    if (
+        !selectedForReschedule.value ||
+        !day ||
+        day.availableTurns <= 0 ||
+        rescheduleSubmitting.value
+    ) {
+        return;
+    }
+
+    if (selectedForReschedule.value.rescheduleUrl) {
+        rescheduleSubmitting.value = true;
+        router.post(
+            selectedForReschedule.value.rescheduleUrl,
+            { appointment_date: day.dateIso },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    rescheduleSheetOpen.value = false;
+                    showToast(`Cita reprogramada para el ${day.fullLabel}`);
+                },
+                onError: (errors) => {
+                    const msg =
+                        Object.values(errors)[0] ??
+                        'No se pudo reprogramar la cita.';
+                    showToast(msg);
+                },
+                onFinish: () => {
+                    rescheduleSubmitting.value = false;
+                },
+            },
+        );
+
         return;
     }
 
@@ -561,14 +668,57 @@ async function copyAddress(text: string): Promise<void> {
 /* ---- Destructive Dialog: Cancel Appointment (clinic-ui rule) ---- */
 const cancelDialogOpen = ref(false);
 const selectedForCancel = ref<ActiveAppointment | null>(null);
+const cancelReasonDraft = ref('');
+const cancelSubmitting = ref(false);
 
 function openCancelDialog(appt: ActiveAppointment): void {
+    if (appt.canCancelOrReschedule === false) {
+        showToast(
+            appt.modifyBlockedReason ??
+                'Solo puedes cancelar hasta 24 horas antes del día de la consulta.',
+        );
+
+        return;
+    }
+
     selectedForCancel.value = appt;
+    cancelReasonDraft.value = '';
     cancelDialogOpen.value = true;
 }
 
 function confirmCancelAppointment(): void {
-    if (!selectedForCancel.value) {
+    if (!selectedForCancel.value || cancelSubmitting.value) {
+        return;
+    }
+
+    if (selectedForCancel.value.cancelUrl) {
+        cancelSubmitting.value = true;
+        router.post(
+            selectedForCancel.value.cancelUrl,
+            {
+                cancellation_reason:
+                    cancelReasonDraft.value.trim() ||
+                    'Cancelada desde el Dashboard del paciente.',
+            },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    cancelDialogOpen.value = false;
+                    selectedForCancel.value = null;
+                    showToast('Cita cancelada correctamente y cupo liberado.');
+                },
+                onError: (errors) => {
+                    const msg =
+                        Object.values(errors)[0] ??
+                        'No fue posible cancelar esta cita.';
+                    showToast(msg);
+                },
+                onFinish: () => {
+                    cancelSubmitting.value = false;
+                },
+            },
+        );
+
         return;
     }
 
@@ -635,9 +785,159 @@ const toastText = ref('');
 const toastVisible = ref(false);
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
 
+/* ---- Mobile Navigation & Unavailable Section Alert ---- */
+const mobileSection = ref<'home' | 'promotions'>('home');
+const unavailableAlertMessage = ref<string | null>(null);
+
+function selectMobileHome(): void {
+    mobileSection.value = 'home';
+
+    if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+}
+
+function selectMobilePromotions(): void {
+    mobileSection.value = 'promotions';
+
+    if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+}
+
+function scrollToAppointments(): void {
+    mobileSection.value = 'home';
+
+    if (typeof document !== 'undefined') {
+        const target = document.getElementById('active-appointments-title');
+        target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+}
+
+function showUnavailableSectionAlert(sectionLabel: string): void {
+    const message = `La sección de ${sectionLabel} aún no está disponible.`;
+    unavailableAlertMessage.value = message;
+    showToast(message);
+}
+
+function openMobileSidebar(): void {
+    sidebarContext?.toggleSidebar();
+}
+
+/* ---- Top Horizontal Pills Carousel ---- */
+const pillsTrackRef = ref<HTMLElement | null>(null);
+const canScrollPillsPrev = ref(false);
+const canScrollPillsNext = ref(false);
+let pillsResizeObserver: ResizeObserver | null = null;
+
+function syncPillsOverflow(): void {
+    const el = pillsTrackRef.value;
+
+    if (!el) {
+        canScrollPillsPrev.value = false;
+        canScrollPillsNext.value = false;
+
+        return;
+    }
+
+    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+    canScrollPillsPrev.value = el.scrollLeft > 4;
+    canScrollPillsNext.value = maxScroll > 4 && el.scrollLeft < maxScroll - 4;
+}
+
+function scrollPillsBy(delta: number): void {
+    const el = pillsTrackRef.value;
+
+    if (!el) {
+        return;
+    }
+
+    const prefersReducedMotion =
+        typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    el.scrollBy({
+        left: delta,
+        behavior: prefersReducedMotion ? 'auto' : 'smooth',
+    });
+}
+
+onMounted(() => {
+    if (typeof window === 'undefined') {
+        return;
+    }
+
+    syncPillsOverflow();
+
+    if (typeof ResizeObserver !== 'undefined' && pillsTrackRef.value) {
+        pillsResizeObserver = new ResizeObserver(() => {
+            syncPillsOverflow();
+        });
+        pillsResizeObserver.observe(pillsTrackRef.value);
+    }
+
+    window.addEventListener('resize', syncPillsOverflow, { passive: true });
+});
+
+/* ---- Interactive Sheet: Promotion Detail ---- */
+const PROMOTION_ICON_MAP: Record<string, Component> = {
+    'heart-pulse': HeartPulse,
+    'flask-conical': FlaskConical,
+    stethoscope: Stethoscope,
+    video: Video,
+    'calendar-check': CalendarCheck2,
+    'shield-check': ShieldCheck,
+    sparkles: Sparkles,
+    tag: Tag,
+};
+
+const promotionSheetOpen = ref(false);
+const selectedPromotion = ref<PatientDashboardPromotion | null>(null);
+
+const selectedPromotionIcon = computed<Component>(() => {
+    const iconKey = selectedPromotion.value?.icon ?? 'heart-pulse';
+
+    return PROMOTION_ICON_MAP[iconKey] ?? HeartPulse;
+});
+
+function openPromotionSheet(promotion: PatientDashboardPromotion): void {
+    selectedPromotion.value = promotion;
+    promotionSheetOpen.value = true;
+}
+
+function resolveBookingModalityFromPromotion(
+    modality: string | null,
+): AppointmentModality {
+    if (modality === 'video') {
+        return 'video';
+    }
+
+    if (modality === 'laboratory') {
+        return 'laboratorio';
+    }
+
+    return 'presencial';
+}
+
+function openBookingFromPromotion(promotion: PatientDashboardPromotion): void {
+    promotionSheetOpen.value = false;
+    openBookingSheet(
+        resolveBookingModalityFromPromotion(promotion.appointmentModality),
+    );
+}
+
 onBeforeUnmount(() => {
     if (toastTimer) {
         clearTimeout(toastTimer);
+    }
+
+    if (pillsResizeObserver) {
+        pillsResizeObserver.disconnect();
+        pillsResizeObserver = null;
+    }
+
+    if (typeof window !== 'undefined') {
+        window.removeEventListener('resize', syncPillsOverflow);
     }
 });
 
@@ -656,12 +956,127 @@ function showToast(message: string): void {
 </script>
 
 <template>
-    <div class="container-xxl px-3 px-sm-4 py-4">
+    <div class="container-xxl px-3 px-sm-4 py-3 py-xl-4 patient-dashboard-page">
         <Head title="Dashboard Pacientes" />
 
-        <div class="d-flex flex-column gap-4">
-            <!-- Búsqueda rápida en móvil (en escritorio vive en la Topbar) -->
-            <div class="d-md-none position-relative">
+        <div class="d-flex flex-column gap-3 gap-xl-4">
+            <!-- Barra superior horizontal de píldoras (siempre visible, carrusel si desborda) -->
+            <div class="patient-pills-carousel">
+                <button
+                    v-if="canScrollPillsPrev"
+                    type="button"
+                    class="patient-pills-nav-btn is-prev"
+                    aria-label="Desplazar opciones a la izquierda"
+                    @click="scrollPillsBy(-200)"
+                >
+                    <ChevronLeft :size="15" aria-hidden="true" />
+                </button>
+
+                <nav
+                    ref="pillsTrackRef"
+                    class="patient-mobile-pills"
+                    aria-label="Accesos rápidos de paciente"
+                    @scroll="syncPillsOverflow"
+                >
+                    <button
+                        type="button"
+                        class="patient-mobile-pill clinic-text-sm"
+                        :class="{ 'is-active': mobileSection === 'home' }"
+                        @click="selectMobileHome"
+                    >
+                        <Home :size="15" aria-hidden="true" />
+                        <span>Inicio</span>
+                    </button>
+
+                    <Link
+                        id="patient-relatives-link-btn"
+                        :href="patientRelativesIndex()"
+                        class="patient-mobile-pill clinic-text-sm"
+                        aria-label="Gestionar mis familiares"
+                    >
+                        <Users :size="15" aria-hidden="true" />
+                        <span>Familiares</span>
+                        <span
+                            class="badge rounded-pill clinic-tabular patient-toolbar-count bg-secondary-subtle text-body-emphasis"
+                        >
+                            {{ props.relativesCount }}
+                        </span>
+                    </Link>
+
+                    <Link
+                        id="patient-documents-link-btn"
+                        :href="patientDocumentsIndex()"
+                        class="patient-mobile-pill clinic-text-sm"
+                        aria-label="Gestionar mis documentos PDF"
+                    >
+                        <FolderOpen :size="15" aria-hidden="true" />
+                        <span>Mis documentos</span>
+                        <span
+                            class="badge rounded-pill clinic-tabular patient-toolbar-count bg-secondary-subtle text-body-emphasis"
+                        >
+                            {{ props.documentsCount }}
+                        </span>
+                    </Link>
+
+                    <button
+                        type="button"
+                        class="patient-mobile-pill clinic-text-sm"
+                        @click="showUnavailableSectionAlert('Opiniones')"
+                    >
+                        <MessageSquare :size="15" aria-hidden="true" />
+                        <span>Opiniones</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        class="patient-mobile-pill clinic-text-sm"
+                        @click="showUnavailableSectionAlert('Precios')"
+                    >
+                        <Tag :size="15" aria-hidden="true" />
+                        <span>Precios</span>
+                    </button>
+                </nav>
+
+                <button
+                    v-if="canScrollPillsNext"
+                    type="button"
+                    class="patient-pills-nav-btn is-next"
+                    aria-label="Desplazar opciones a la derecha"
+                    @click="scrollPillsBy(200)"
+                >
+                    <ChevronRight :size="15" aria-hidden="true" />
+                </button>
+            </div>
+
+            <!-- Alerta no bloqueante para secciones aún no disponibles -->
+            <div
+                v-if="unavailableAlertMessage"
+                role="alert"
+                class="alert alert-warning clinic-glass-surface border border-warning-subtle rounded-4 d-flex align-items-center justify-content-between gap-2 py-2 px-3 mb-0"
+            >
+                <div class="d-flex align-items-center gap-2 clinic-text-sm">
+                    <Info
+                        :size="16"
+                        class="text-warning-emphasis flex-shrink-0"
+                        aria-hidden="true"
+                    />
+                    <span>{{ unavailableAlertMessage }}</span>
+                </div>
+                <button
+                    type="button"
+                    class="btn btn-sm btn-link text-body-secondary p-1"
+                    aria-label="Cerrar aviso"
+                    @click="unavailableAlertMessage = null"
+                >
+                    <X :size="15" aria-hidden="true" />
+                </button>
+            </div>
+
+            <!-- Búsqueda rápida en móvil (se despliega desde la lupa del Header o cuando hay consulta) -->
+            <div
+                v-if="mobileSearchOpen || patientSearchQuery"
+                class="d-md-none position-relative"
+            >
                 <Search
                     :size="16"
                     class="patient-mobile-search-icon"
@@ -687,183 +1102,199 @@ function showToast(message: string): void {
                 </button>
             </div>
 
-            <!-- SECCIÓN 1: AGENDAR NUEVA CITA (Protagonismo principal) -->
-            <section
-                aria-labelledby="booking-section-title"
-                class="d-flex flex-column gap-3"
-            >
-                <h2
-                    id="booking-section-title"
-                    class="clinic-text-section fw-semibold text-body mb-0"
+            <!-- LAYOUT PRINCIPAL DE ESCRITORIO: Columna Principal (9) + Promociones (3) -->
+            <div class="row g-4 align-items-start">
+                <div
+                    class="col-12 col-xl-9 flex-column gap-4"
+                    :class="
+                        mobileSection === 'promotions'
+                            ? 'd-none d-xl-flex'
+                            : 'd-flex'
+                    "
                 >
-                    Agendar Nueva Cita
-                </h2>
+                    <!-- SECCIÓN 1: AGENDAR NUEVA CITA (Banner compacto fiel al diseño) -->
+                    <section
+                        aria-labelledby="booking-section-title"
+                        class="d-flex flex-column gap-2 gap-md-3"
+                    >
+                        <h2
+                            id="booking-section-title"
+                            class="clinic-text-section fw-semibold text-body mb-0"
+                        >
+                            Agendar Nueva Cita
+                        </h2>
 
-                <div class="patient-booking-banner rounded-4 p-4 p-lg-5">
-                    <div class="d-flex flex-column gap-1 mb-4">
-                        <h1 class="clinic-text-page fw-semibold text-white mb-0">
-                            ¡Hola, {{ firstName }}! ¿Qué tipo de cita necesitas
-                            hoy?
-                        </h1>
-                        <p class="clinic-text-sm patient-banner-subtitle mb-0">
-                            Reserva en pocos pasos con tu especialista o
-                            laboratorio preferido.
-                        </p>
-                    </div>
-
-                    <div class="row g-3">
-                        <!-- Acción 1: Consulta Presencial -->
-                        <div class="col-12 col-md-4">
-                            <article
-                                class="patient-booking-tile h-100 d-flex flex-column justify-content-between gap-3 p-3 p-lg-4 rounded-3"
+                        <div
+                            class="patient-booking-banner rounded-4 p-3 p-lg-4"
+                        >
+                            <div
+                                class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-lg-between gap-3"
                             >
-                                <div class="d-flex align-items-center gap-3">
-                                    <span
-                                        class="patient-booking-tile-icon"
-                                        aria-hidden="true"
+                                <div class="d-flex flex-column gap-1">
+                                    <h1
+                                        class="clinic-text-page fw-bold text-white mb-0"
                                     >
-                                        <CalendarDays :size="20" />
-                                    </span>
-                                    <div class="min-w-0">
-                                        <h3
-                                            class="clinic-text-base fw-semibold text-white mb-0"
-                                        >
-                                            Consulta Presencial
-                                        </h3>
-                                        <p
-                                            class="clinic-text-xs patient-tile-desc mb-0"
-                                        >
-                                            Agendar en consultorio
-                                        </p>
-                                    </div>
+                                        ¿Qué cita necesitas hoy?
+                                    </h1>
+                                    <p
+                                        class="clinic-text-sm patient-banner-subtitle d-inline-flex align-items-center gap-2 mb-0"
+                                    >
+                                        <CalendarDays
+                                            :size="15"
+                                            aria-hidden="true"
+                                        />
+                                        <span>Reserva en pocos pasos</span>
+                                    </p>
                                 </div>
 
-                                <Link
-                                    v-if="canBookAppointment"
-                                    :href="
-                                        newAppointmentIndex({
-                                            query: {
-                                                appointment_type: 'in_person',
-                                            },
-                                        })
-                                    "
-                                    class="btn patient-tile-cta w-100 fw-semibold"
-                                >
-                                    Agendar ahora
-                                </Link>
-                                <button
-                                    v-else
-                                    type="button"
-                                    class="btn patient-tile-cta w-100 fw-semibold"
-                                    @click="openBookingSheet('presencial')"
-                                >
-                                    Agendar ahora
-                                </button>
-                            </article>
-                        </div>
-
-                        <!-- Acción 2: Videoconsulta -->
-                        <div class="col-12 col-md-4">
-                            <article
-                                class="patient-booking-tile h-100 d-flex flex-column justify-content-between gap-3 p-3 p-lg-4 rounded-3"
-                            >
-                                <div class="d-flex align-items-center gap-3">
-                                    <span
-                                        class="patient-booking-tile-icon"
-                                        aria-hidden="true"
+                                <div class="patient-booking-actions">
+                                    <!-- Acción 1: Presencial -->
+                                    <button
+                                        v-if="
+                                            canBookAppointment &&
+                                            hasManagedRelatives
+                                        "
+                                        type="button"
+                                        class="btn patient-tile-cta fw-semibold"
+                                        aria-label="Agendar consulta presencial"
+                                        @click="
+                                            openBeneficiaryPicker('in_person')
+                                        "
                                     >
-                                        <Video :size="20" />
-                                    </span>
-                                    <div class="min-w-0">
-                                        <h3
-                                            class="clinic-text-base fw-semibold text-white mb-0"
-                                        >
-                                            Videoconsulta
-                                        </h3>
-                                        <p
-                                            class="clinic-text-xs patient-tile-desc mb-0"
-                                        >
-                                            Consulta virtual desde casa
-                                        </p>
-                                    </div>
-                                </div>
-
-                                <Link
-                                    v-if="canBookAppointment"
-                                    :href="
-                                        newAppointmentIndex({
-                                            query: {
-                                                appointment_type: 'video',
-                                            },
-                                        })
-                                    "
-                                    class="btn patient-tile-cta w-100 fw-semibold"
-                                >
-                                    Reservar videollamada
-                                </Link>
-                                <button
-                                    v-else
-                                    type="button"
-                                    class="btn patient-tile-cta w-100 fw-semibold"
-                                    @click="openBookingSheet('video')"
-                                >
-                                    Reservar videollamada
-                                </button>
-                            </article>
-                        </div>
-
-                        <!-- Acción 3: Solicitud de Laboratorio -->
-                        <div class="col-12 col-md-4">
-                            <article
-                                class="patient-booking-tile h-100 d-flex flex-column justify-content-between gap-3 p-3 p-lg-4 rounded-3"
-                            >
-                                <div class="d-flex align-items-center gap-3">
-                                    <span
-                                        class="patient-booking-tile-icon"
-                                        aria-hidden="true"
+                                        <Calendar
+                                            :size="16"
+                                            aria-hidden="true"
+                                        />
+                                        <span>Presencial</span>
+                                    </button>
+                                    <Link
+                                        v-else-if="canBookAppointment"
+                                        :href="
+                                            newAppointmentIndex({
+                                                query: {
+                                                    appointment_type:
+                                                        'in_person',
+                                                },
+                                            })
+                                        "
+                                        class="btn patient-tile-cta fw-semibold"
+                                        aria-label="Agendar consulta presencial"
                                     >
-                                        <FlaskConical :size="20" />
-                                    </span>
-                                    <div class="min-w-0">
-                                        <h3
-                                            class="clinic-text-base fw-semibold text-white mb-0"
-                                        >
-                                            Solicitud de Laboratorio
-                                        </h3>
-                                        <p
-                                            class="clinic-text-xs patient-tile-desc mb-0"
-                                        >
-                                            Exámenes y análisis médicos
-                                        </p>
-                                    </div>
-                                </div>
+                                        <Calendar
+                                            :size="16"
+                                            aria-hidden="true"
+                                        />
+                                        <span>Presencial</span>
+                                    </Link>
+                                    <button
+                                        v-else
+                                        type="button"
+                                        class="btn patient-tile-cta fw-semibold"
+                                        aria-label="Agendar consulta presencial"
+                                        @click="openBookingSheet('presencial')"
+                                    >
+                                        <Calendar
+                                            :size="16"
+                                            aria-hidden="true"
+                                        />
+                                        <span>Presencial</span>
+                                    </button>
 
-                                <Link
-                                    v-if="canBookAppointment"
-                                    :href="
-                                        newAppointmentIndex({
-                                            query: {
-                                                appointment_type: 'laboratory',
-                                            },
-                                        })
-                                    "
-                                    class="btn patient-tile-cta w-100 fw-semibold"
-                                >
-                                    Solicitar orden
-                                </Link>
-                                <button
-                                    v-else
-                                    type="button"
-                                    class="btn patient-tile-cta w-100 fw-semibold"
-                                    @click="openBookingSheet('laboratorio')"
-                                >
-                                    Solicitar orden
-                                </button>
-                            </article>
+                                    <!-- Acción 2: Videoconsulta -->
+                                    <button
+                                        v-if="
+                                            canBookAppointment &&
+                                            hasManagedRelatives
+                                        "
+                                        type="button"
+                                        class="btn patient-tile-cta fw-semibold"
+                                        aria-label="Reservar videoconsulta"
+                                        @click="openBeneficiaryPicker('video')"
+                                    >
+                                        <Video :size="16" aria-hidden="true" />
+                                        <span>Videoconsulta</span>
+                                    </button>
+                                    <Link
+                                        v-else-if="canBookAppointment"
+                                        :href="
+                                            newAppointmentIndex({
+                                                query: {
+                                                    appointment_type: 'video',
+                                                },
+                                            })
+                                        "
+                                        class="btn patient-tile-cta fw-semibold"
+                                        aria-label="Reservar videoconsulta"
+                                    >
+                                        <Video :size="16" aria-hidden="true" />
+                                        <span>Videoconsulta</span>
+                                    </Link>
+                                    <button
+                                        v-else
+                                        type="button"
+                                        class="btn patient-tile-cta fw-semibold"
+                                        aria-label="Reservar videoconsulta"
+                                        @click="openBookingSheet('video')"
+                                    >
+                                        <Video :size="16" aria-hidden="true" />
+                                        <span>Videoconsulta</span>
+                                    </button>
+
+                                    <!-- Acción 3: Laboratorio -->
+                                    <button
+                                        v-if="
+                                            canBookAppointment &&
+                                            hasManagedRelatives
+                                        "
+                                        type="button"
+                                        class="btn patient-tile-cta fw-semibold"
+                                        aria-label="Solicitar orden de laboratorio"
+                                        @click="
+                                            openBeneficiaryPicker('laboratory')
+                                        "
+                                    >
+                                        <FlaskConical
+                                            :size="16"
+                                            aria-hidden="true"
+                                        />
+                                        <span>Laboratorio</span>
+                                    </button>
+                                    <Link
+                                        v-else-if="canBookAppointment"
+                                        :href="
+                                            newAppointmentIndex({
+                                                query: {
+                                                    appointment_type:
+                                                        'laboratory',
+                                                },
+                                            })
+                                        "
+                                        class="btn patient-tile-cta fw-semibold"
+                                        aria-label="Solicitar orden de laboratorio"
+                                    >
+                                        <FlaskConical
+                                            :size="16"
+                                            aria-hidden="true"
+                                        />
+                                        <span>Laboratorio</span>
+                                    </Link>
+                                    <button
+                                        v-else
+                                        type="button"
+                                        class="btn patient-tile-cta fw-semibold"
+                                        aria-label="Solicitar orden de laboratorio"
+                                        @click="openBookingSheet('laboratorio')"
+                                    >
+                                        <FlaskConical
+                                            :size="16"
+                                            aria-hidden="true"
+                                        />
+                                        <span>Laboratorio</span>
+                                    </button>
+                                </div>
+                            </div>
                         </div>
-                    </div>
-                </div>
-            </section>
+                    </section>
 
             <!-- SECCIÓN 2: TUS CITAS ACTIVAS / CONSULTAS FINALIZADAS -->
             <section
@@ -902,105 +1333,12 @@ function showToast(message: string): void {
                         </button>
                     </div>
 
-                    <!-- Barra compacta: Dropdown "Filtrar por" + Botón Consultas finalizadas -->
+                    <!-- Barra compacta: Botón Finalizadas -->
                     <div
                         class="d-flex flex-wrap align-items-center gap-2"
                         role="group"
                         aria-label="Controles de citas"
                     >
-                        <DropdownMenu>
-                            <DropdownMenuTrigger as-child>
-                                <button
-                                    id="patient-filter-dropdown-btn"
-                                    type="button"
-                                    class="btn btn-sm rounded-pill patient-toolbar-btn d-inline-flex align-items-center gap-2 clinic-text-sm"
-                                    :class="{
-                                        'is-active': modalityFilter !== 'all',
-                                    }"
-                                    aria-label="Filtrar por tipo de cita"
-                                >
-                                    <ListFilter
-                                        :size="15"
-                                        aria-hidden="true"
-                                    />
-                                    <span>Filtrar por</span>
-                                    <span
-                                        v-if="modalityFilter !== 'all'"
-                                        class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle clinic-text-xs"
-                                    >
-                                        {{ activeModalityFilterLabel }}
-                                    </span>
-                                    <ChevronDown
-                                        :size="15"
-                                        class="opacity-75"
-                                        aria-hidden="true"
-                                    />
-                                </button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent
-                                align="end"
-                                class="patient-filter-dropdown-menu"
-                            >
-                                <DropdownMenuLabel>
-                                    Tipo de cita
-                                </DropdownMenuLabel>
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem
-                                    v-for="option in MODALITY_FILTER_OPTIONS"
-                                    :key="option.id"
-                                    class="d-flex align-items-center justify-content-between gap-3"
-                                    @select="modalityFilter = option.id"
-                                >
-                                    <span
-                                        class="d-inline-flex align-items-center gap-2"
-                                    >
-                                        <CalendarDays
-                                            v-if="option.id === 'all'"
-                                            :size="14"
-                                            class="text-body-secondary flex-shrink-0"
-                                            aria-hidden="true"
-                                        />
-                                        <Video
-                                            v-else-if="option.id === 'video'"
-                                            :size="14"
-                                            class="text-primary flex-shrink-0"
-                                            aria-hidden="true"
-                                        />
-                                        <Calendar
-                                            v-else-if="
-                                                option.id === 'presencial'
-                                            "
-                                            :size="14"
-                                            class="text-info-emphasis flex-shrink-0"
-                                            aria-hidden="true"
-                                        />
-                                        <FlaskConical
-                                            v-else
-                                            :size="14"
-                                            class="text-warning-emphasis flex-shrink-0"
-                                            aria-hidden="true"
-                                        />
-                                        <span>{{ option.label }}</span>
-                                    </span>
-                                    <span
-                                        class="d-inline-flex align-items-center gap-2"
-                                    >
-                                        <span
-                                            class="clinic-text-xs text-body-secondary clinic-tabular"
-                                        >
-                                            {{ modalityCount(option.id) }}
-                                        </span>
-                                        <Check
-                                            v-if="modalityFilter === option.id"
-                                            :size="14"
-                                            class="text-primary flex-shrink-0"
-                                            aria-hidden="true"
-                                        />
-                                    </span>
-                                </DropdownMenuItem>
-                            </DropdownMenuContent>
-                        </DropdownMenu>
-
                         <button
                             id="patient-completed-consultations-btn"
                             type="button"
@@ -1018,7 +1356,7 @@ function showToast(message: string): void {
                             @click="toggleCompletedView"
                         >
                             <History :size="15" aria-hidden="true" />
-                            <span>Consultas finalizadas</span>
+                            <span>Finalizadas</span>
                             <span
                                 class="badge rounded-pill clinic-tabular patient-toolbar-count"
                                 :class="
@@ -1030,45 +1368,15 @@ function showToast(message: string): void {
                                 {{ completedAppointments.length }}
                             </span>
                         </button>
-
-                        <Link
-                            id="patient-documents-link-btn"
-                            :href="patientDocumentsIndex()"
-                            class="btn btn-sm rounded-pill patient-toolbar-btn d-inline-flex align-items-center gap-2 clinic-text-sm"
-                            aria-label="Gestionar mis documentos PDF"
-                        >
-                            <FolderOpen :size="15" aria-hidden="true" />
-                            <span>Mis documentos</span>
-                            <span
-                                class="badge rounded-pill clinic-tabular patient-toolbar-count bg-secondary-subtle text-body-emphasis"
-                            >
-                                {{ props.documentsCount }}
-                            </span>
-                        </Link>
-
-                        <Link
-                            id="patient-relatives-link-btn"
-                            :href="patientRelativesIndex()"
-                            class="btn btn-sm rounded-pill patient-toolbar-btn d-inline-flex align-items-center gap-2 clinic-text-sm"
-                            aria-label="Gestionar mis familiares"
-                        >
-                            <Users :size="15" aria-hidden="true" />
-                            <span>Mis familiares</span>
-                            <span
-                                class="badge rounded-pill clinic-tabular patient-toolbar-count bg-secondary-subtle text-body-emphasis"
-                            >
-                                {{ props.relativesCount }}
-                            </span>
-                        </Link>
                     </div>
                 </div>
 
                 <!-- Cuadrícula de tarjetas de citas -->
-                <div v-if="filteredAppointments.length > 0" class="row g-4">
+                <div v-if="filteredAppointments.length > 0" class="row g-3 g-xxl-4">
                     <div
                         v-for="appt in filteredAppointments"
                         :key="appt.id"
-                        class="col-12 col-md-6 col-xl-4"
+                        class="col-12 col-md-6 col-lg-4"
                     >
                         <PatientAppointmentCard
                             :appointment="appt"
@@ -1110,16 +1418,11 @@ function showToast(message: string): void {
                         class="d-flex flex-wrap justify-content-center gap-2"
                     >
                         <Button
-                            v-if="
-                                patientSearchQuery || modalityFilter !== 'all'
-                            "
+                            v-if="patientSearchQuery"
                             type="button"
                             variant="outline"
                             size="sm"
-                            @click="
-                                clearSearch();
-                                modalityFilter = 'all';
-                            "
+                            @click="clearSearch()"
                         >
                             {{
                                 appointmentsView === 'completed'
@@ -1157,113 +1460,68 @@ function showToast(message: string): void {
                     </div>
                 </div>
             </section>
-
-            <!-- SECCIÓN 3: MI GRUPO FAMILIAR Y ÁRBOL GENEALÓGICO -->
-            <section aria-labelledby="family-group-title" class="pb-4">
-                <div class="card clinic-glass-surface border-1 rounded-4">
-                    <div
-                        class="card-body p-4 d-flex flex-column flex-lg-row align-items-lg-center justify-content-lg-between gap-3"
-                    >
-                        <div class="d-flex flex-column gap-2">
-                            <div class="d-flex align-items-center gap-2">
-                                <span
-                                    class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle clinic-text-xs d-inline-flex align-items-center gap-1"
-                                >
-                                    <Users :size="13" aria-hidden="true" />
-                                    <span>Grupo Familiar</span>
-                                </span>
-                                <span
-                                    class="clinic-text-xs text-body-secondary clinic-tabular"
-                                >
-                                    {{ props.relativesCount }}
-                                    {{
-                                        props.relativesCount === 1
-                                            ? 'familiar registrado'
-                                            : 'familiares registrados'
-                                    }}
-                                </span>
-                            </div>
-
-                            <div>
-                                <h2
-                                    id="family-group-title"
-                                    class="clinic-text-section fw-semibold text-body mb-1"
-                                >
-                                    Mi Grupo Familiar
-                                </h2>
-                                <p
-                                    class="clinic-text-sm text-body-secondary mb-0"
-                                >
-                                    Registra a tu padre, madre e hijos y
-                                    consulta la estructura genealógica de tu
-                                    familia.
-                                </p>
-                            </div>
-
-                            <div class="d-flex flex-wrap gap-2 pt-1">
-                                <span
-                                    class="badge rounded-pill clinic-text-xs border"
-                                    :class="
-                                        props.relativesSummary.hasFather
-                                            ? 'bg-primary-subtle text-primary-emphasis border-primary-subtle'
-                                            : 'bg-secondary-subtle text-body-secondary border-secondary-subtle'
-                                    "
-                                >
-                                    Padre:
-                                    {{
-                                        props.relativesSummary.hasFather
-                                            ? 'Registrado'
-                                            : 'Pendiente'
-                                    }}
-                                </span>
-                                <span
-                                    class="badge rounded-pill clinic-text-xs border"
-                                    :class="
-                                        props.relativesSummary.hasMother
-                                            ? 'bg-info-subtle text-info-emphasis border-info-subtle'
-                                            : 'bg-secondary-subtle text-body-secondary border-secondary-subtle'
-                                    "
-                                >
-                                    Madre:
-                                    {{
-                                        props.relativesSummary.hasMother
-                                            ? 'Registrada'
-                                            : 'Pendiente'
-                                    }}
-                                </span>
-                                <span
-                                    class="badge rounded-pill clinic-text-xs bg-success-subtle text-success-emphasis border border-success-subtle clinic-tabular"
-                                >
-                                    Hijos:
-                                    {{ props.relativesSummary.childrenCount }}
-                                </span>
-                            </div>
-                        </div>
-
-                        <div
-                            class="d-flex flex-wrap align-items-center gap-2 flex-shrink-0"
-                        >
-                            <Link
-                                id="dashboard-manage-relatives-btn"
-                                :href="patientRelativesIndex()"
-                                class="btn btn-outline-primary d-inline-flex align-items-center gap-2"
-                            >
-                                <Users :size="16" aria-hidden="true" />
-                                <span>Gestionar familiares</span>
-                            </Link>
-
-                            <Link
-                                id="dashboard-family-tree-btn"
-                                :href="patientFamilyTree()"
-                                class="btn btn-primary d-inline-flex align-items-center gap-2"
-                            >
-                                <GitFork :size="16" aria-hidden="true" />
-                                <span>Ver árbol genealógico</span>
-                            </Link>
-                        </div>
-                    </div>
                 </div>
-            </section>
+
+                <!-- COLUMNA DERECHA: PROMOCIONES Y DESTACADOS -->
+                <aside
+                    aria-labelledby="promotions-section-title"
+                    class="col-12 col-xl-3 flex-column gap-3 patient-promos-rail"
+                    :class="
+                        mobileSection === 'promotions'
+                            ? 'd-flex'
+                            : 'd-none d-xl-flex'
+                    "
+                >
+                    <div
+                        class="d-flex align-items-center justify-content-between gap-2"
+                    >
+                        <h2
+                            id="promotions-section-title"
+                            class="clinic-text-section fw-semibold text-body mb-0"
+                        >
+                            Promociones y Destacados
+                        </h2>
+
+                        <button
+                            type="button"
+                            class="btn btn-link btn-sm p-0 text-decoration-none d-inline-flex d-xl-none align-items-center gap-1 clinic-text-sm fw-semibold text-primary"
+                            @click="selectMobileHome"
+                        >
+                            <ArrowLeft :size="14" aria-hidden="true" />
+                            <span>Inicio</span>
+                        </button>
+                    </div>
+
+                    <div
+                        v-if="props.promotions.length > 0"
+                        class="d-flex flex-column gap-3"
+                    >
+                        <PatientPromotionCard
+                            v-for="promo in props.promotions"
+                            :key="promo.id"
+                            :promotion="promo"
+                            @select="openPromotionSheet"
+                        />
+                    </div>
+
+                    <div
+                        v-else
+                        class="card clinic-glass-surface clinic-border-dashed rounded-4 p-4 text-center"
+                    >
+                        <Tag
+                            :size="24"
+                            class="text-body-secondary mx-auto mb-2 opacity-75"
+                            aria-hidden="true"
+                        />
+                        <p class="clinic-text-sm fw-semibold text-body mb-1">
+                            Sin promociones activas
+                        </p>
+                        <p class="clinic-text-xs text-body-secondary mb-0">
+                            Cuando existan campañas vigentes aparecerán aquí.
+                        </p>
+                    </div>
+                </aside>
+            </div>
         </div>
 
         <!-- PANEL LATERAL (Sheet): Nueva Reserva (clinic-ui regla 4.2 + pre-checklist 2.3) -->
@@ -1495,7 +1753,21 @@ function showToast(message: string): void {
                                 de llegada.
                             </p>
 
-                            <div class="row g-2">
+                            <div
+                                v-if="rescheduleOptionsLoading"
+                                class="rounded-3 clinic-glass-subtle p-4 text-center clinic-text-sm text-body-secondary"
+                            >
+                                Consultando fechas reales con cupos disponibles...
+                            </div>
+
+                            <div
+                                v-else-if="rescheduleDays.length === 0"
+                                class="rounded-3 clinic-glass-subtle clinic-border-dashed p-4 text-center clinic-text-sm text-body-secondary"
+                            >
+                                No hay otros días disponibles próximamente en la agenda de este médico.
+                            </div>
+
+                            <div v-else class="row g-2">
                                 <div
                                     v-for="day in rescheduleDays"
                                     :key="day.dateIso"
@@ -1590,10 +1862,16 @@ function showToast(message: string): void {
                         </Button>
                         <Button
                             type="button"
-                            :disabled="!selectedRescheduleDay"
+                            :disabled="
+                                !selectedRescheduleDay || rescheduleSubmitting
+                            "
                             @click="confirmReschedule"
                         >
-                            Confirmar nuevo día
+                            {{
+                                rescheduleSubmitting
+                                    ? 'Reprogramando...'
+                                    : 'Confirmar nuevo día'
+                            }}
                         </Button>
                     </div>
                 </div>
@@ -2082,22 +2360,376 @@ function showToast(message: string): void {
                     </DialogDescription>
                 </DialogHeader>
 
+                <div>
+                    <label
+                        for="cancel-appointment-reason"
+                        class="form-label clinic-text-xs fw-semibold text-body-secondary"
+                    >
+                        Motivo de cancelación (opcional)
+                    </label>
+                    <input
+                        id="cancel-appointment-reason"
+                        v-model="cancelReasonDraft"
+                        type="text"
+                        maxlength="255"
+                        placeholder="Ej. Reprogramación personal o cambio de fecha"
+                        class="form-control form-control-sm"
+                    />
+                </div>
+
                 <DialogFooter class="d-flex justify-content-end gap-2 mt-2">
                     <DialogClose as-child>
-                        <Button type="button" variant="outline">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            :disabled="cancelSubmitting"
+                        >
                             Mantener cita
                         </Button>
                     </DialogClose>
                     <Button
                         type="button"
                         variant="destructive"
+                        :disabled="cancelSubmitting"
                         @click="confirmCancelAppointment"
                     >
-                        Sí, cancelar cita
+                        {{
+                            cancelSubmitting
+                                ? 'Cancelando...'
+                                : 'Sí, cancelar cita'
+                        }}
                     </Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
+
+        <!-- MODAL: Selección de beneficiario ("¿Para quién es esta cita?") -->
+        <Dialog v-model:open="beneficiaryModalOpen">
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle
+                        class="clinic-text-title fw-semibold d-flex align-items-center gap-2"
+                    >
+                        <Users
+                            :size="18"
+                            class="text-primary"
+                            aria-hidden="true"
+                        />
+                        <span>¿Para quién es esta cita?</span>
+                    </DialogTitle>
+                    <DialogDescription class="clinic-text-sm text-body-secondary">
+                        Elige si la
+                        <strong class="text-body">{{
+                            PENDING_MODALITY_LABELS[pendingModalModality]
+                        }}</strong>
+                        es para ti, para un hijo menor o para un familiar con
+                        gestión delegada activa.
+                    </DialogDescription>
+                </DialogHeader>
+
+                <div class="d-flex flex-column gap-2 my-1">
+                    <button
+                        v-for="person in eligibleBeneficiaries"
+                        :key="person.userId"
+                        type="button"
+                        class="btn text-start p-3 rounded-3 border d-flex align-items-center justify-content-between gap-3"
+                        :class="
+                            selectedBeneficiaryId === person.userId
+                                ? 'border-primary bg-primary-subtle'
+                                : 'border-secondary-subtle clinic-glass-subtle'
+                        "
+                        @click="selectedBeneficiaryId = person.userId"
+                    >
+                        <div class="d-flex align-items-center gap-3 min-w-0">
+                            <span
+                                class="rounded-circle bg-primary text-white d-inline-flex align-items-center justify-content-center fw-bold flex-shrink-0"
+                                style="width: 2.35rem; height: 2.35rem"
+                                aria-hidden="true"
+                            >
+                                {{ person.initials }}
+                            </span>
+                            <div class="min-w-0">
+                                <div
+                                    class="d-flex flex-wrap align-items-center gap-2"
+                                >
+                                    <span
+                                        class="clinic-text-sm fw-semibold text-body text-truncate"
+                                    >
+                                        {{ person.fullName }}
+                                    </span>
+                                    <span
+                                        class="badge rounded-pill clinic-text-xs"
+                                        :class="
+                                            person.isSelf
+                                                ? 'bg-primary text-white'
+                                                : person.isMinor
+                                                  ? 'bg-info-subtle text-info-emphasis border border-info-subtle'
+                                                  : 'bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle'
+                                        "
+                                    >
+                                        {{
+                                            person.isSelf
+                                                ? 'Titular'
+                                                : person.isMinor
+                                                  ? 'Menor dependiente'
+                                                  : person.relationshipLabel
+                                        }}
+                                    </span>
+                                </div>
+                                <div
+                                    class="clinic-text-xs text-body-secondary clinic-tabular mt-1"
+                                >
+                                    <span v-if="person.formattedDni">
+                                        {{ person.formattedDni }} ·
+                                    </span>
+                                    <span v-if="person.age !== null">
+                                        {{ person.age }} años ·
+                                    </span>
+                                    <span>
+                                        {{ person.activeBookingsCount }} cita(s)
+                                        activa(s)
+                                    </span>
+                                </div>
+                                <div
+                                    v-if="person.isPenalized"
+                                    class="clinic-text-xs text-danger fw-medium mt-1 d-inline-flex align-items-center gap-1"
+                                >
+                                    <ShieldAlert :size="12" aria-hidden="true" />
+                                    <span>
+                                        Suspendido hasta
+                                        {{ person.penaltyUntilFormatted }}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <Check
+                            v-if="selectedBeneficiaryId === person.userId"
+                            :size="18"
+                            class="text-primary flex-shrink-0"
+                            aria-hidden="true"
+                        />
+                    </button>
+                </div>
+
+                <DialogFooter
+                    class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2"
+                >
+                    <Link
+                        :href="patientRelativesIndex()"
+                        class="btn btn-link btn-sm p-0 text-decoration-none d-inline-flex align-items-center gap-1 clinic-text-xs fw-semibold"
+                    >
+                        <UserPlus :size="14" aria-hidden="true" />
+                        <span>Registrar familiar o menor</span>
+                    </Link>
+
+                    <div class="d-flex gap-2">
+                        <DialogClose as-child>
+                            <Button type="button" variant="outline">
+                                Cancelar
+                            </Button>
+                        </DialogClose>
+                        <Button
+                            id="beneficiary-modal-continue-btn"
+                            type="button"
+                            :disabled="
+                                !selectedBeneficiaryId ||
+                                selectedBeneficiaryOption?.isPenalized
+                            "
+                            @click="proceedWithSelectedBeneficiary"
+                        >
+                            Continuar con la cita
+                        </Button>
+                    </div>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+
+        <!-- PANEL LATERAL (Sheet): Detalle de Promoción / Oferta -->
+        <Sheet v-model:open="promotionSheetOpen">
+            <SheetContent side="right" class="p-0">
+                <div
+                    v-if="selectedPromotion"
+                    class="d-flex flex-column h-100"
+                >
+                    <SheetHeader
+                        class="p-4 border-bottom border-secondary-subtle"
+                    >
+                        <div class="d-flex align-items-center gap-2 mb-2">
+                            <span
+                                class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle clinic-text-xs fw-semibold"
+                            >
+                                {{ selectedPromotion.badgeLabel }}
+                            </span>
+                        </div>
+                        <SheetTitle class="clinic-text-title fw-semibold mb-1">
+                            {{ selectedPromotion.title }}
+                        </SheetTitle>
+                        <SheetDescription
+                            class="clinic-text-sm text-body-secondary mb-0"
+                        >
+                            {{ selectedPromotion.description }}
+                        </SheetDescription>
+                    </SheetHeader>
+
+                    <div
+                        class="p-4 d-flex flex-column gap-4 flex-grow-1 overflow-y-auto"
+                    >
+                        <div
+                            class="rounded-3 clinic-glass-subtle p-3 d-flex align-items-center gap-3"
+                        >
+                            <span
+                                class="patient-promo-detail-icon"
+                                aria-hidden="true"
+                            >
+                                <component
+                                    :is="selectedPromotionIcon"
+                                    :size="22"
+                                />
+                            </span>
+                            <div class="min-w-0">
+                                <div
+                                    class="clinic-text-sm fw-semibold text-body"
+                                >
+                                    {{ selectedPromotion.title }}
+                                </div>
+                                <div
+                                    v-if="
+                                        selectedPromotion.startsAt ||
+                                        selectedPromotion.endsAt
+                                    "
+                                    class="clinic-text-xs text-body-secondary clinic-tabular"
+                                >
+                                    Vigencia:
+                                    {{
+                                        selectedPromotion.startsAt ?? 'Activa'
+                                    }}
+                                    —
+                                    {{
+                                        selectedPromotion.endsAt ??
+                                        'Hasta agotar cupos'
+                                    }}
+                                </div>
+                                <div
+                                    v-else
+                                    class="clinic-text-xs text-body-secondary"
+                                >
+                                    Beneficio vigente para pacientes
+                                </div>
+                            </div>
+                        </div>
+
+                        <div
+                            v-if="selectedPromotion.terms"
+                            class="rounded-3 border border-secondary-subtle clinic-glass-subtle p-3"
+                        >
+                            <div
+                                class="clinic-text-xs fw-semibold text-body-secondary text-uppercase mb-2"
+                            >
+                                Condiciones y detalles
+                            </div>
+                            <RichTextContent
+                                :content="selectedPromotion.terms"
+                                compact
+                                class="clinic-text-sm text-body mb-0"
+                            />
+                        </div>
+                    </div>
+
+                    <div class="crud-sheet-footer">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            @click="promotionSheetOpen = false"
+                        >
+                            Cerrar
+                        </Button>
+
+                        <Link
+                            v-if="canBookAppointment"
+                            :href="
+                                newAppointmentIndex({
+                                    query: selectedPromotion.appointmentModality
+                                        ? {
+                                              appointment_type:
+                                                  selectedPromotion.appointmentModality,
+                                          }
+                                        : {},
+                                })
+                            "
+                            class="btn btn-primary fw-semibold"
+                            @click="promotionSheetOpen = false"
+                        >
+                            {{ selectedPromotion.ctaLabel }}
+                        </Link>
+                        <Button
+                            v-else
+                            type="button"
+                            @click="openBookingFromPromotion(selectedPromotion)"
+                        >
+                            {{ selectedPromotion.ctaLabel }}
+                        </Button>
+                    </div>
+                </div>
+            </SheetContent>
+        </Sheet>
+
+        <!-- Barra de navegación inferior fija en móvil -->
+        <nav
+            class="patient-mobile-bottom-nav clinic-glass-shell d-xl-none"
+            aria-label="Navegación rápida de paciente"
+        >
+            <button
+                type="button"
+                class="patient-bottom-nav-item"
+                :class="{ 'is-active': mobileSection === 'home' }"
+                @click="selectMobileHome"
+            >
+                <Home :size="19" aria-hidden="true" />
+                <span>Inicio</span>
+            </button>
+
+            <button
+                type="button"
+                class="patient-bottom-nav-item"
+                @click="scrollToAppointments"
+            >
+                <CalendarDays :size="19" aria-hidden="true" />
+                <span>Mis Citas</span>
+            </button>
+
+            <Link
+                :href="patientDocumentsIndex()"
+                class="patient-bottom-nav-item"
+            >
+                <FileText :size="19" aria-hidden="true" />
+                <span>Documentos</span>
+            </Link>
+
+            <button
+                type="button"
+                class="patient-bottom-nav-item position-relative"
+                :class="{ 'is-active': mobileSection === 'promotions' }"
+                @click="selectMobilePromotions"
+            >
+                <Tag :size="19" aria-hidden="true" />
+                <span>Promociones</span>
+                <span
+                    v-if="props.promotions.length > 0"
+                    class="patient-bottom-nav-dot"
+                    aria-hidden="true"
+                />
+            </button>
+
+            <button
+                type="button"
+                class="patient-bottom-nav-item"
+                @click="openMobileSidebar"
+            >
+                <Menu :size="19" aria-hidden="true" />
+                <span>Menú</span>
+            </button>
+        </nav>
 
         <!-- Toast flotante accesible -->
         <Transition name="clinic-toast">
@@ -2115,11 +2747,209 @@ function showToast(message: string): void {
 </template>
 
 <style scoped>
-/* Sección 1: Banner principal verde teal profundo (#0F5C4D -> #136F5D) */
+.patient-dashboard-page {
+    padding-bottom: 5.5rem;
+}
+
+@media (min-width: 1200px) {
+    .patient-dashboard-page {
+        padding-bottom: 2rem;
+    }
+}
+
+/* Barra superior horizontal de píldoras (siempre visible, carrusel en overflow) */
+.patient-pills-carousel {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 0;
+}
+
+.patient-mobile-pills {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 0.5rem;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    padding-bottom: 0.15rem;
+    scroll-behavior: smooth;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+}
+
+.patient-mobile-pills::-webkit-scrollbar {
+    display: none;
+}
+
+.patient-pills-nav-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.9rem;
+    height: 1.9rem;
+    flex-shrink: 0;
+    padding: 0;
+    border-radius: 9999px;
+    border: 1px solid var(--clinic-glass-surface-border);
+    background-color: var(--clinic-glass-surface-bg);
+    color: var(--bs-body-color);
+    box-shadow: var(--clinic-shadow-2xs);
+    cursor: pointer;
+    transition:
+        background-color var(--clinic-duration-fast) var(--clinic-ease-out),
+        border-color var(--clinic-duration-fast) var(--clinic-ease-out),
+        color var(--clinic-duration-fast) var(--clinic-ease-out),
+        transform var(--clinic-duration-fast) var(--clinic-ease-out);
+}
+
+.patient-pills-nav-btn:hover {
+    border-color: rgba(var(--bs-primary-rgb), 0.4);
+    color: var(--bs-emphasis-color);
+}
+
+.patient-pills-nav-btn:active {
+    transform: scale(0.95);
+}
+
+.patient-pills-nav-btn:focus-visible {
+    outline: 0;
+    box-shadow: 0 0 0 var(--bs-focus-ring-width) var(--bs-focus-ring-color);
+}
+
+.patient-mobile-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-shrink: 0;
+    scroll-snap-align: start;
+    white-space: nowrap;
+    padding: 0.42rem 0.9rem;
+    border-radius: 9999px;
+    border: 1px solid var(--clinic-glass-surface-border);
+    background-color: var(--clinic-glass-surface-bg);
+    color: var(--bs-body-color);
+    font-weight: 500;
+    text-decoration: none;
+    box-shadow: var(--clinic-shadow-2xs);
+    transition:
+        background-color var(--clinic-duration-fast) var(--clinic-ease-out),
+        border-color var(--clinic-duration-fast) var(--clinic-ease-out),
+        color var(--clinic-duration-fast) var(--clinic-ease-out),
+        transform var(--clinic-duration-fast) var(--clinic-ease-out);
+}
+
+.patient-mobile-pill:hover {
+    border-color: rgba(var(--bs-primary-rgb), 0.4);
+    color: var(--bs-emphasis-color);
+}
+
+.patient-mobile-pill:active {
+    transform: scale(0.98);
+}
+
+.patient-mobile-pill:focus-visible {
+    outline: 0;
+    box-shadow: 0 0 0 var(--bs-focus-ring-width) var(--bs-focus-ring-color);
+}
+
+.patient-mobile-pill.is-active {
+    border-color: var(--clinic-banner-start);
+    background-color: var(--clinic-banner-start);
+    color: var(--clinic-primary-fg);
+}
+
+/* Columna derecha sticky en escritorio */
+@media (min-width: 1200px) {
+    .patient-promos-rail {
+        position: sticky;
+        top: calc(var(--clinic-header-height, 3.5rem) + 1rem);
+    }
+}
+
+.patient-promo-detail-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    flex-shrink: 0;
+    border-radius: var(--bs-border-radius-lg);
+    background-color: var(--bs-primary-bg-subtle);
+    border: 1px solid var(--bs-primary-border-subtle);
+    color: var(--bs-primary-text-emphasis);
+}
+
+/* Barra inferior fija en móvil */
+.patient-mobile-bottom-nav {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 1030;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.45rem 0.5rem max(0.55rem, env(safe-area-inset-bottom));
+    border-top: 1px solid var(--clinic-glass-shell-border);
+    background-color: var(--clinic-glass-overlay-bg);
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+}
+
+.patient-bottom-nav-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.2rem;
+    padding: 0.35rem 0.25rem;
+    border: 0;
+    border-radius: var(--bs-border-radius);
+    background: transparent;
+    color: var(--bs-secondary-color);
+    font-size: 0.72rem;
+    font-weight: 500;
+    text-decoration: none;
+    cursor: pointer;
+    transition:
+        color var(--clinic-duration-fast) var(--clinic-ease-out),
+        background-color var(--clinic-duration-fast) var(--clinic-ease-out);
+}
+
+.patient-bottom-nav-item:hover {
+    color: var(--bs-body-color);
+}
+
+.patient-bottom-nav-item:focus-visible {
+    outline: 0;
+    box-shadow: 0 0 0 var(--bs-focus-ring-width) var(--bs-focus-ring-color);
+}
+
+.patient-bottom-nav-item.is-active {
+    color: var(--bs-primary-text-emphasis);
+    font-weight: 600;
+}
+
+.patient-bottom-nav-dot {
+    position: absolute;
+    top: 0.3rem;
+    right: calc(50% - 0.85rem);
+    width: 0.42rem;
+    height: 0.42rem;
+    border-radius: 9999px;
+    background-color: var(--bs-primary);
+}
+
+/* Sección 1: Banner compacto verde teal profundo (#0A5C4B -> #0D6E59) */
 .patient-booking-banner {
-    background: linear-gradient(135deg, #0f5c4d 0%, #136f5d 56%, #0c5244 100%);
+    background: linear-gradient(135deg, #0a5847 0%, #0f6b57 58%, #094f40 100%);
     border: 1px solid rgba(255, 255, 255, 0.14);
-    box-shadow: 0 12px 32px rgba(15, 92, 77, 0.18);
+    box-shadow: 0 12px 32px rgba(10, 88, 71, 0.18);
     color: #ffffff;
 }
 
@@ -2127,49 +2957,56 @@ function showToast(message: string): void {
     color: rgba(255, 255, 255, 0.86);
 }
 
-.patient-booking-tile {
-    background-color: rgba(255, 255, 255, 0.11);
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    transition:
-        background-color var(--clinic-duration-fast) var(--clinic-ease-out),
-        border-color var(--clinic-duration-fast) var(--clinic-ease-out),
-        transform var(--clinic-duration-fast) var(--clinic-ease-out);
+.patient-booking-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.6rem;
 }
 
-.patient-booking-tile:hover {
-    background-color: rgba(255, 255, 255, 0.16);
-    border-color: rgba(255, 255, 255, 0.32);
-    transform: translateY(-2px);
-}
-
-.patient-booking-tile-icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 2.5rem;
-    height: 2.5rem;
-    flex-shrink: 0;
-    border-radius: var(--bs-border-radius);
-    background-color: rgba(255, 255, 255, 0.16);
-    color: #ffffff;
-}
-
-.patient-tile-desc {
-    color: rgba(255, 255, 255, 0.82);
+@media (min-width: 992px) {
+    .patient-booking-actions {
+        display: flex;
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: 0.65rem;
+        flex-shrink: 0;
+    }
 }
 
 .patient-tile-cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
     background-color: #ffffff;
-    border-color: transparent;
-    color: #0f5c4d;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: var(--bs-border-radius-lg);
+    color: #0b4f41;
     font-size: var(--clinic-text-sm);
-    padding: 0.5rem 1rem;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+    padding: 0.6rem 0.65rem;
+    white-space: nowrap;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+    transition:
+        background-color var(--clinic-duration-fast) var(--clinic-ease-out),
+        color var(--clinic-duration-fast) var(--clinic-ease-out),
+        transform var(--clinic-duration-fast) var(--clinic-ease-out),
+        box-shadow var(--clinic-duration-fast) var(--clinic-ease-out);
+}
+
+@media (min-width: 992px) {
+    .patient-tile-cta {
+        padding: 0.62rem 1.05rem;
+    }
 }
 
 .patient-tile-cta:hover {
     background-color: #ecfdf5;
-    color: #0b473c;
+    color: #073b30;
+    transform: translateY(-1px);
+}
+
+.patient-tile-cta:active {
+    transform: scale(0.98);
 }
 
 .patient-tile-cta:focus-visible {
@@ -2182,9 +3019,9 @@ function showToast(message: string): void {
 :global(.dark) .patient-booking-banner {
     background: linear-gradient(
         135deg,
-        rgba(13, 66, 58, 0.86) 0%,
-        rgba(15, 76, 67, 0.8) 54%,
-        rgba(14, 42, 52, 0.88) 100%
+        rgba(13, 66, 58, 0.88) 0%,
+        rgba(15, 76, 67, 0.82) 54%,
+        rgba(14, 42, 52, 0.9) 100%
     );
     border-color: rgba(49, 196, 179, 0.28);
     backdrop-filter: blur(16px) saturate(135%);
@@ -2200,32 +3037,9 @@ function showToast(message: string): void {
     color: #c7e6e1;
 }
 
-:global([data-bs-theme='dark']) .patient-booking-tile,
-:global(.dark) .patient-booking-tile {
-    background-color: rgba(8, 22, 30, 0.42);
-    border-color: rgba(153, 239, 228, 0.16);
-}
-
-:global([data-bs-theme='dark']) .patient-booking-tile:hover,
-:global(.dark) .patient-booking-tile:hover {
-    background-color: rgba(8, 28, 36, 0.56);
-    border-color: rgba(49, 196, 179, 0.42);
-}
-
-:global([data-bs-theme='dark']) .patient-booking-tile-icon,
-:global(.dark) .patient-booking-tile-icon {
-    background-color: rgba(49, 196, 179, 0.16);
-    color: #8be6db;
-}
-
-:global([data-bs-theme='dark']) .patient-tile-desc,
-:global(.dark) .patient-tile-desc {
-    color: #b7d7d3;
-}
-
 :global([data-bs-theme='dark']) .patient-tile-cta,
 :global(.dark) .patient-tile-cta {
-    background-color: var(--bs-primary);
+    background-color: rgba(248, 250, 252, 0.94);
     border-color: transparent;
     color: #08201e;
     box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
@@ -2233,7 +3047,7 @@ function showToast(message: string): void {
 
 :global([data-bs-theme='dark']) .patient-tile-cta:hover,
 :global(.dark) .patient-tile-cta:hover {
-    background-color: #4ad6c6;
+    background-color: #ffffff;
     color: #061816;
 }
 
@@ -2243,6 +3057,12 @@ function showToast(message: string): void {
 }
 
 @media (prefers-reduced-transparency: reduce) {
+    .patient-mobile-bottom-nav {
+        background-color: var(--clinic-surface);
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+
     :global([data-bs-theme='dark']) .patient-booking-banner,
     :global(.dark) .patient-booking-banner {
         background: linear-gradient(135deg, #0d423a 0%, #0f4c43 55%, #0e2a34 100%);
@@ -2298,10 +3118,6 @@ function showToast(message: string): void {
 .patient-toolbar-count.is-on-primary {
     background-color: rgba(255, 255, 255, 0.22);
     color: var(--bs-white);
-}
-
-:global(.patient-filter-dropdown-menu) {
-    min-width: 14rem;
 }
 
 .patient-provider-avatar {
@@ -2469,13 +3285,19 @@ function showToast(message: string): void {
 
 .patient-toast {
     position: fixed;
-    bottom: 1.5rem;
+    bottom: 5rem;
     left: 50%;
     z-index: 1080;
     transform: translateX(-50%);
     background-color: var(--bs-emphasis-color);
     color: var(--bs-body-bg);
     box-shadow: var(--clinic-shadow-overlay);
+}
+
+@media (min-width: 1200px) {
+    .patient-toast {
+        bottom: 1.5rem;
+    }
 }
 
 .clinic-toast-enter-active,
@@ -2492,7 +3314,14 @@ function showToast(message: string): void {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .patient-booking-tile,
+    .patient-mobile-pills {
+        scroll-behavior: auto;
+    }
+
+    .patient-pills-nav-btn,
+    .patient-mobile-pill,
+    .patient-bottom-nav-item,
+    .patient-tile-cta,
     .patient-toolbar-btn,
     .patient-star-btn,
     .clinic-toast-enter-active,
@@ -2500,7 +3329,10 @@ function showToast(message: string): void {
         transition: none;
     }
 
-    .patient-booking-tile:hover,
+    .patient-pills-nav-btn:active,
+    .patient-mobile-pill:active,
+    .patient-tile-cta:hover,
+    .patient-tile-cta:active,
     .patient-toolbar-btn:active,
     .patient-star-btn:hover {
         transform: none;

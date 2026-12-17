@@ -1,17 +1,20 @@
 <script setup lang="ts">
-import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import {
     ArrowLeft,
     Baby,
     Calendar,
     Check,
     Copy,
+    Eye,
+    FileUp,
     GitFork,
     IdCard,
     Mail,
     MapPin,
     Phone,
     Search,
+    ShieldCheck,
     Trash2,
     UserCheck,
     UserPlus,
@@ -23,6 +26,7 @@ import { toast } from 'vue-sonner';
 import Heading from '@/components/Heading.vue';
 import RelativeFormSheet from '@/components/patient_dashboard/RelativeFormSheet.vue';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
     Dialog,
     DialogClose,
@@ -67,16 +71,24 @@ defineOptions({
     }),
 });
 
-const props = defineProps<{
-    relatives: PatientRelativeItem[];
-    summary: PatientRelativesSummary;
-    availableRelationships: FamilyRelationshipOption[];
-    availableNacionalities: SelectOption[];
-    availableGenders: SelectOption[];
-    availableStates: GeoStateOption[];
-    availableMunicipalities: GeoMunicipalityOption[];
-    today: string;
-}>();
+const props = withDefaults(
+    defineProps<{
+        relatives: PatientRelativeItem[];
+        summary: PatientRelativesSummary;
+        availableRelationships: FamilyRelationshipOption[];
+        availableNacionalities: SelectOption[];
+        availableGenders: SelectOption[];
+        availableDelegationReasons?: SelectOption[];
+        availableStates: GeoStateOption[];
+        availableMunicipalities: GeoMunicipalityOption[];
+        today: string;
+        titularPhone?: string | null;
+    }>(),
+    {
+        availableDelegationReasons: () => [],
+        titularPhone: null,
+    },
+);
 
 const page = usePage();
 const temporaryPassword = ref<string | null>(
@@ -144,7 +156,7 @@ const filteredRelatives = computed<PatientRelativeItem[]>(() => {
         return [
             item.fullName,
             item.formattedDni ?? '',
-            item.email,
+            item.email ?? '',
             item.relationshipLabel,
         ]
             .join(' ')
@@ -206,6 +218,65 @@ function relationshipBadgeClass(type: FamilyRelationshipValue): string {
 const parentsRegisteredCount = computed(
     () => (props.summary.hasFather ? 1 : 0) + (props.summary.hasMother ? 1 : 0),
 );
+
+const delegationTarget = ref<PatientRelativeItem | null>(null);
+const delegationForm = useForm({
+    enable_delegation: true,
+    delegation_reason: '',
+    delegation_notes: '',
+    sworn_declaration_accepted: false,
+    support_document: null as File | null,
+});
+
+function openDelegationDialog(item: PatientRelativeItem): void {
+    delegationTarget.value = item;
+    delegationForm.reset();
+    delegationForm.clearErrors();
+    delegationForm.enable_delegation = true;
+    delegationForm.delegation_reason = item.delegationReason ?? '';
+    delegationForm.delegation_notes = item.delegationNotes ?? '';
+    delegationForm.sworn_declaration_accepted = false;
+    delegationForm.support_document = null;
+}
+
+function handleDelegationFileChange(event: Event): void {
+    const target = event.target as HTMLInputElement | null;
+    delegationForm.support_document = target?.files?.[0] ?? null;
+}
+
+function submitDelegationActivation(): void {
+    if (!delegationTarget.value || delegationForm.processing) {
+        return;
+    }
+
+    delegationForm.transform((data) => ({
+        ...data,
+        _method: 'PATCH',
+    })).post(`/patient-dashboard/relatives/${delegationTarget.value.id}/delegation`, {
+        forceFormData: true,
+        preserveScroll: true,
+        onSuccess: () => {
+            delegationTarget.value = null;
+            toast.success('Gestión delegada actualizada correctamente.');
+        },
+        onError: () => {
+            toast.error('Verifica los datos de delegación antes de continuar.');
+        },
+    });
+}
+
+function revokeDelegation(item: PatientRelativeItem): void {
+    router.patch(
+        `/patient-dashboard/relatives/${item.id}/delegation`,
+        { enable_delegation: false },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                toast.success('Gestión delegada revocada.');
+            },
+        },
+    );
+}
 </script>
 
 <template>
@@ -497,16 +568,34 @@ const parentsRegisteredCount = computed(
                                     </span>
 
                                     <div class="min-w-0">
-                                        <span
-                                            class="badge rounded-pill clinic-text-xs mb-1"
-                                            :class="
-                                                relationshipBadgeClass(
-                                                    item.relationshipType,
-                                                )
-                                            "
+                                        <div
+                                            class="d-flex flex-wrap align-items-center gap-1 mb-1"
                                         >
-                                            {{ item.relationshipLabel }}
-                                        </span>
+                                            <span
+                                                class="badge rounded-pill clinic-text-xs"
+                                                :class="
+                                                    relationshipBadgeClass(
+                                                        item.relationshipType,
+                                                    )
+                                                "
+                                            >
+                                                {{ item.relationshipLabel }}
+                                            </span>
+                                            <span
+                                                v-if="item.isMinor"
+                                                class="badge rounded-pill bg-info-subtle text-info-emphasis border border-info-subtle clinic-text-xs"
+                                            >
+                                                Menor tutelado
+                                            </span>
+                                            <span
+                                                v-else-if="
+                                                    item.canManageAppointments
+                                                "
+                                                class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle clinic-text-xs"
+                                            >
+                                                Gestión delegada
+                                            </span>
+                                        </div>
                                         <h2
                                             class="clinic-text-title fw-semibold text-body mb-0 text-truncate"
                                         >
@@ -569,7 +658,10 @@ const parentsRegisteredCount = computed(
                                     />
                                     <dt class="visually-hidden">Correo</dt>
                                     <dd class="mb-0 text-truncate">
-                                        {{ item.email }}
+                                        {{
+                                            item.email ??
+                                            'Cuenta tutelada sin correo'
+                                        }}
                                     </dd>
                                 </div>
 
@@ -612,10 +704,36 @@ const parentsRegisteredCount = computed(
                                         }}
                                     </dd>
                                 </div>
+                                <div
+                                    v-if="item.delegationReasonLabel"
+                                    class="d-flex flex-wrap align-items-center gap-2 clinic-text-xs"
+                                >
+                                    <ShieldCheck
+                                        :size="14"
+                                        class="text-primary flex-shrink-0"
+                                        aria-hidden="true"
+                                    />
+                                    <span>{{
+                                        item.delegationReasonLabel
+                                    }}</span>
+                                    <a
+                                        v-if="
+                                            item.hasSupportDocument &&
+                                            item.supportDocumentUrl
+                                        "
+                                        :href="item.supportDocumentUrl"
+                                        target="_blank"
+                                        rel="noopener"
+                                        class="btn btn-sm btn-link p-0 text-decoration-none d-inline-flex align-items-center gap-1 clinic-text-xs"
+                                    >
+                                        <Eye :size="12" aria-hidden="true" />
+                                        <span>Ver respaldo</span>
+                                    </a>
+                                </div>
                             </dl>
 
                             <div
-                                class="pt-3 mt-auto border-top border-secondary-subtle d-flex align-items-center justify-content-between gap-2"
+                                class="pt-3 mt-auto border-top border-secondary-subtle d-flex flex-wrap align-items-center justify-content-between gap-2"
                             >
                                 <span
                                     v-if="item.genderLabel"
@@ -624,14 +742,43 @@ const parentsRegisteredCount = computed(
                                     {{ item.genderLabel }}
                                 </span>
 
-                                <button
-                                    type="button"
-                                    class="btn btn-sm btn-outline-danger rounded-pill d-inline-flex align-items-center gap-1 ms-auto"
-                                    @click="confirmUnlink(item)"
-                                >
-                                    <Trash2 :size="14" aria-hidden="true" />
-                                    <span>Desvincular</span>
-                                </button>
+                                <div class="d-flex flex-wrap gap-2 ms-auto">
+                                    <button
+                                        v-if="
+                                            !item.isMinor &&
+                                            !item.canManageAppointments
+                                        "
+                                        type="button"
+                                        class="btn btn-sm btn-outline-primary rounded-pill d-inline-flex align-items-center gap-1"
+                                        @click="openDelegationDialog(item)"
+                                    >
+                                        <ShieldCheck
+                                            :size="14"
+                                            aria-hidden="true"
+                                        />
+                                        <span>Gestionar citas</span>
+                                    </button>
+                                    <button
+                                        v-else-if="
+                                            !item.isMinor &&
+                                            item.canManageAppointments
+                                        "
+                                        type="button"
+                                        class="btn btn-sm btn-outline-secondary rounded-pill d-inline-flex align-items-center gap-1"
+                                        @click="revokeDelegation(item)"
+                                    >
+                                        <span>Revocar delegación</span>
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        class="btn btn-sm btn-outline-danger rounded-pill d-inline-flex align-items-center gap-1"
+                                        @click="confirmUnlink(item)"
+                                    >
+                                        <Trash2 :size="14" aria-hidden="true" />
+                                        <span>Desvincular</span>
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     </article>
@@ -700,10 +847,155 @@ const parentsRegisteredCount = computed(
         :available-relationships="availableRelationships"
         :available-nacionalities="availableNacionalities"
         :available-genders="availableGenders"
+        :available-delegation-reasons="availableDelegationReasons"
         :available-states="availableStates"
         :available-municipalities="availableMunicipalities"
         :today="today"
+        :titular-phone="titularPhone"
     />
+
+    <!-- Modal de activación de gestión delegada para familiar adulto existente -->
+    <Dialog
+        :open="delegationTarget !== null"
+        @update:open="
+            if (!$event) {
+                delegationTarget = null;
+            }
+        "
+    >
+        <DialogContent>
+            <DialogHeader>
+                <DialogTitle class="d-flex align-items-center gap-2">
+                    <ShieldCheck
+                        :size="18"
+                        class="text-primary"
+                        aria-hidden="true"
+                    />
+                    <span>Activar gestión delegada de citas</span>
+                </DialogTitle>
+                <DialogDescription>
+                    Habilita la solicitud y gestión de citas médicas en nombre de
+                    <strong>{{ delegationTarget?.fullName }}</strong> cuando
+                    presente incapacidad o dificultad de autogestión.
+                </DialogDescription>
+            </DialogHeader>
+
+            <form
+                class="d-flex flex-column gap-3"
+                @submit.prevent="submitDelegationActivation"
+            >
+                <div>
+                    <label
+                        for="delegation-modal-reason"
+                        class="form-label clinic-text-sm fw-semibold"
+                    >
+                        Motivo <span class="text-danger">*</span>
+                    </label>
+                    <select
+                        id="delegation-modal-reason"
+                        v-model="delegationForm.delegation_reason"
+                        class="form-select"
+                        :class="{
+                            'is-invalid': delegationForm.errors.delegation_reason,
+                        }"
+                        required
+                    >
+                        <option value="">Selecciona el motivo</option>
+                        <option
+                            v-for="reason in availableDelegationReasons"
+                            :key="reason.value"
+                            :value="reason.value"
+                        >
+                            {{ reason.label }}
+                        </option>
+                    </select>
+                    <div
+                        v-if="delegationForm.errors.delegation_reason"
+                        class="invalid-feedback"
+                    >
+                        {{ delegationForm.errors.delegation_reason }}
+                    </div>
+                </div>
+
+                <div>
+                    <label
+                        for="delegation-modal-notes"
+                        class="form-label clinic-text-sm fw-semibold"
+                    >
+                        Observación (opcional)
+                    </label>
+                    <textarea
+                        id="delegation-modal-notes"
+                        v-model="delegationForm.delegation_notes"
+                        rows="2"
+                        maxlength="500"
+                        class="form-control"
+                    />
+                </div>
+
+                <div>
+                    <label
+                        for="delegation-modal-file"
+                        class="form-label clinic-text-sm fw-semibold d-flex align-items-center gap-1"
+                    >
+                        <FileUp :size="14" aria-hidden="true" />
+                        <span>Documento de respaldo (opcional · máx. 5 MB)</span>
+                    </label>
+                    <input
+                        id="delegation-modal-file"
+                        type="file"
+                        accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                        class="form-control form-control-sm"
+                        @change="handleDelegationFileChange"
+                    />
+                </div>
+
+                <label
+                    for="delegation-modal-sworn"
+                    class="d-flex align-items-start gap-2 clinic-text-xs text-body mb-0 cursor-pointer"
+                >
+                    <Checkbox
+                        id="delegation-modal-sworn"
+                        v-model:model-value="
+                            delegationForm.sworn_declaration_accepted
+                        "
+                        class="mt-1 flex-shrink-0"
+                    />
+                    <span>
+                        <strong>Declaración jurada:</strong> Confirmo estar
+                        autorizado como familiar o cuidador responsable para
+                        gestionar citas médicas en nombre de este paciente.
+                    </span>
+                </label>
+
+                <DialogFooter class="gap-2 pt-2">
+                    <DialogClose as-child>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            :disabled="delegationForm.processing"
+                        >
+                            Cancelar
+                        </Button>
+                    </DialogClose>
+                    <Button
+                        type="submit"
+                        :disabled="
+                            delegationForm.processing ||
+                            !delegationForm.delegation_reason ||
+                            !delegationForm.sworn_declaration_accepted
+                        "
+                    >
+                        {{
+                            delegationForm.processing
+                                ? 'Guardando...'
+                                : 'Activar delegación'
+                        }}
+                    </Button>
+                </DialogFooter>
+            </form>
+        </DialogContent>
+    </Dialog>
 
     <!-- Confirmación destructiva de desvinculación -->
     <Dialog

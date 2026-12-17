@@ -24,6 +24,8 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { RichTextContent, RichTextEditor } from '@/components/ui/rich-text';
+import { richTextToPlainText } from '@/lib/richText';
 import {
     Select,
     SelectContent,
@@ -270,7 +272,7 @@ function submitMedication(): void {
 
 function submitEvolution(): void {
     const rec = currentSelectedRecord();
-    if (!rec || evolutionNote.value.trim().length < 5) {
+    if (!rec || richTextToPlainText(evolutionNote.value).length < 5) {
         return;
     }
 
@@ -324,7 +326,10 @@ function submitRestock(): void {
 }
 
 function submitHandover(): void {
-    if (!props.activeShift || handoverNotes.value.trim().length < 5) {
+    if (
+        !props.activeShift ||
+        richTextToPlainText(handoverNotes.value).length < 5
+    ) {
         return;
     }
 
@@ -793,7 +798,11 @@ function submitHandover(): void {
                             }}</span>
                             <span class="tabular-nums">{{ entry.created_at }}</span>
                         </div>
-                        <p class="text-xs text-foreground">{{ entry.note }}</p>
+                        <RichTextContent
+                            :content="entry.note"
+                            compact
+                            class="text-xs text-foreground"
+                        />
                     </div>
                 </div>
 
@@ -802,14 +811,14 @@ function submitHandover(): void {
                         <Label for="nc-evo-note" class="text-xs">
                             Nueva nota de evolución *
                         </Label>
-                        <textarea
+                        <RichTextEditor
                             id="nc-evo-note"
                             name="note"
                             v-model="evolutionNote"
-                            rows="3"
-                            placeholder="Describe estado general, respuesta a medicación, curación o balance hídrico..."
-                            class="crud-textarea text-xs"
+                            compact
+                            min-height="84px"
                             required
+                            placeholder="Describe estado general, respuesta a medicación, curación o balance hídrico..."
                         />
                     </div>
 
@@ -1006,14 +1015,14 @@ function submitHandover(): void {
                     <Label for="nc-handover-notes" class="text-xs">
                         Nota de entrega SBAR *
                     </Label>
-                    <textarea
+                    <RichTextEditor
                         id="nc-handover-notes"
                         name="handover_notes"
                         v-model="handoverNotes"
-                        rows="3"
-                        placeholder="Situación, antecedentes críticos, camas pendientes y recomendaciones para el turno siguiente..."
-                        class="crud-textarea text-xs"
+                        compact
+                        min-height="88px"
                         required
+                        placeholder="Situación, antecedentes críticos, camas pendientes y recomendaciones para el turno siguiente..."
                     />
                 </div>
 

@@ -10,6 +10,7 @@ use App\Http\Requests\Roles\UpdateRoleRequest;
 use App\Models\Module;
 use App\Models\Permission;
 use App\Models\Role;
+use App\Support\SvgSanitizer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -80,7 +81,13 @@ class RoleController extends Controller
 
     public function store(StoreRoleRequest $request): RedirectResponse
     {
-        $role = Role::create($request->validated());
+        $data = $request->validated();
+
+        if (array_key_exists('icon_svg', $data)) {
+            $data['icon_svg'] = SvgSanitizer::sanitize(is_string($data['icon_svg']) ? $data['icon_svg'] : null);
+        }
+
+        Role::create($data);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Rol creado exitosamente.')]);
 
@@ -110,7 +117,13 @@ class RoleController extends Controller
     public function update(UpdateRoleRequest $request, string $item): RedirectResponse
     {
         $role = Role::query()->findOrFail($item);
-        $role->update($request->validated());
+        $data = $request->validated();
+
+        if (array_key_exists('icon_svg', $data)) {
+            $data['icon_svg'] = SvgSanitizer::sanitize(is_string($data['icon_svg']) ? $data['icon_svg'] : null);
+        }
+
+        $role->update($data);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Rol actualizado exitosamente.')]);
 

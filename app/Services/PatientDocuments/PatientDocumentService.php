@@ -3,6 +3,7 @@
 namespace App\Services\PatientDocuments;
 
 use App\Contracts\PatientDocumentServiceInterface;
+use App\Contracts\SystemParameterServiceInterface;
 use App\Models\AppointmentBooking;
 use App\Models\PatientDocument;
 use App\Models\User;
@@ -15,6 +16,10 @@ use Throwable;
 class PatientDocumentService implements PatientDocumentServiceInterface
 {
     private const PRIVATE_DISK = 'local';
+
+    public function __construct(
+        protected SystemParameterServiceInterface $systemParameters,
+    ) {}
 
     /**
      * {@inheritDoc}
@@ -69,16 +74,187 @@ class PatientDocumentService implements PatientDocumentServiceInterface
         $baseQuery = PatientDocument::query()->where('patient_user_id', $patient->id);
 
         $totalDocuments = (clone $baseQuery)->count();
-        $totalSizeBytes = (int) ((clone $baseQuery)->sum('size_bytes') ?? 0);
+        $totalSizeBytes = (int) (clone $baseQuery)->sum('size_bytes');
         $fromAppointmentsCount = (clone $baseQuery)->whereNotNull('appointment_booking_id')->count();
         $standaloneCount = max(0, $totalDocuments - $fromAppointmentsCount);
+        $usage = $this->buildUsageMetrics($totalSizeBytes);
 
         return [
             'totalDocuments' => $totalDocuments,
             'totalSizeBytes' => $totalSizeBytes,
             'fromAppointmentsCount' => $fromAppointmentsCount,
             'standaloneCount' => $standaloneCount,
+            'quotaMb' => $usage['quotaMb'],
+            'quotaBytes' => $usage['quotaBytes'],
+            'remainingBytes' => $usage['remainingBytes'],
+            'usagePercent' => $usage['usagePercent'],
         ];
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function storageUsageForPatient(User $patient): array
+    {
+        $usedBytes = (int) PatientDocument::query()
+            ->where('patient_user_id', $patient->id)
+            ->sum('size_bytes');
+
+        return $this->buildUsageMetrics($usedBytes);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function listOldestForPatient(User $patient, ?int $limit = null): array
+    {
+        $query = PatientDocument::query()
+            ->where('patient_user_id', $patient->id)
+            ->with('appointmentBooking:id,code,specialty_name,appointment_date')
+            ->orderBy('created_at')
+            ->orderBy('id');
+
+        if ($limit !== null && $limit > 0) {
+            $query->limit($limit);
+        }
+
+        $documents = $query->get();
+        $oldest = [];
+
+        foreach ($documents as $document) {
+            $booking = $document->appointmentBooking;
+            $sizeBytes = (int) $document->size_bytes;
+
+            $oldest[] = [
+                'id' => (int) $document->id,
+                'description' => (string) $document->description,
+                'documentDate' => $document->document_date?->format('Y-m-d'),
+                'documentDateFormatted' => $document->document_date?->translatedFormat('d M Y'),
+                'originalName' => (string) $document->original_name,
+                'sizeBytes' => $sizeBytes,
+                'sizeFormatted' => $this->formatBytes($sizeBytes),
+                'createdAt' => $document->created_at?->toIso8601String(),
+                'createdAtFormatted' => $document->created_at?->translatedFormat('d M Y · h:i A'),
+                'source' => $booking !== null ? 'appointment' : 'manual',
+                'previewUrl' => route('new-appointment.documents.preview', $document),
+                'appointment' => $booking !== null ? [
+                    'id' => (int) $booking->id,
+                    'code' => (string) $booking->code,
+                    'specialtyName' => (string) $booking->specialty_name,
+                ] : null,
+            ];
+        }
+
+        return $oldest;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function deleteManyForPatient(User $patient, array $documentIds): array
+    {
+        $normalizedIds = array_values(array_unique(array_filter(
+            array_map('intval', $documentIds),
+            static fn (int $id): bool => $id > 0,
+        )));
+
+        if ($normalizedIds === []) {
+            return [
+                'deletedIds' => [],
+                'deletedCount' => 0,
+                'freedBytes' => 0,
+            ];
+        }
+
+        $documents = PatientDocument::query()
+            ->where('patient_user_id', $patient->id)
+            ->whereIn('id', $normalizedIds)
+            ->get();
+
+        $deletedIds = [];
+        $freedBytes = 0;
+
+        foreach ($documents as $document) {
+            $deletedIds[] = (int) $document->id;
+            $freedBytes += max(0, (int) $document->size_bytes);
+            $this->delete($document);
+        }
+
+        return [
+            'deletedIds' => $deletedIds,
+            'deletedCount' => count($deletedIds),
+            'freedBytes' => $freedBytes,
+        ];
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function listForPatientHistory(User $patient): array
+    {
+        $documents = PatientDocument::query()
+            ->where('patient_user_id', $patient->id)
+            ->with('appointmentBooking:id,code,specialty_name,appointment_date')
+            ->orderByDesc('document_date')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->get();
+
+        $history = [];
+
+        foreach ($documents as $document) {
+            $booking = $document->appointmentBooking;
+            $sizeBytes = (int) $document->size_bytes;
+
+            $history[] = [
+                'id' => (int) $document->id,
+                'description' => (string) $document->description,
+                'documentDate' => $document->document_date?->format('Y-m-d'),
+                'documentDateFormatted' => $document->document_date?->translatedFormat('d M Y'),
+                'originalName' => (string) $document->original_name,
+                'sizeBytes' => $sizeBytes,
+                'sizeFormatted' => $this->formatBytes($sizeBytes),
+                'source' => $booking !== null ? 'appointment' : 'manual',
+                'previewUrl' => route('new-appointment.documents.preview', $document),
+                'appointment' => $booking !== null ? [
+                    'id' => (int) $booking->id,
+                    'code' => (string) $booking->code,
+                    'specialtyName' => (string) $booking->specialty_name,
+                ] : null,
+            ];
+        }
+
+        return $history;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function attachExistingToBooking(User $patient, AppointmentBooking $booking, array $documentIds): array
+    {
+        $normalizedIds = array_values(array_unique(array_filter(
+            array_map('intval', $documentIds),
+            static fn (int $id): bool => $id > 0,
+        )));
+
+        if ($normalizedIds === []) {
+            return [];
+        }
+
+        $documents = PatientDocument::query()
+            ->where('patient_user_id', $patient->id)
+            ->whereIn('id', $normalizedIds)
+            ->get();
+
+        if ($documents->isEmpty()) {
+            return [];
+        }
+
+        $booking->attachedDocuments()->syncWithoutDetaching(
+            $documents->pluck('id')->all(),
+        );
+
+        return array_values($documents->all());
     }
 
     /**
@@ -100,7 +276,7 @@ class PatientDocumentService implements PatientDocumentServiceInterface
         }
 
         try {
-            return PatientDocument::query()->create([
+            $document = PatientDocument::query()->create([
                 'patient_user_id' => $patient->id,
                 'appointment_booking_id' => $booking?->id,
                 'uploaded_by_user_id' => $actor?->id ?? $patient->id,
@@ -112,6 +288,12 @@ class PatientDocumentService implements PatientDocumentServiceInterface
                 'mime_type' => 'application/pdf',
                 'size_bytes' => (int) ($file->getSize() ?? 0),
             ]);
+
+            if ($booking !== null) {
+                $booking->attachedDocuments()->syncWithoutDetaching([$document->id]);
+            }
+
+            return $document;
         } catch (Throwable $exception) {
             Storage::disk(self::PRIVATE_DISK)->delete($storedPath);
 
@@ -202,5 +384,50 @@ class PatientDocumentService implements PatientDocumentServiceInterface
         $cleaned = preg_replace('/[^\pL\pN._\- ]+/u', '_', $base) ?: 'informe.pdf';
 
         return Str::limit($cleaned, 255, '');
+    }
+
+    public function formatBytes(int $bytes): string
+    {
+        if ($bytes < 1024) {
+            return "{$bytes} B";
+        }
+
+        if ($bytes < 1024 * 1024) {
+            return number_format($bytes / 1024, 1, '.', '').' KB';
+        }
+
+        return number_format($bytes / (1024 * 1024), 2, '.', '').' MB';
+    }
+
+    /**
+     * @return array{
+     *     usedBytes: int,
+     *     usedFormatted: string,
+     *     quotaMb: int,
+     *     quotaBytes: int,
+     *     quotaFormatted: string,
+     *     remainingBytes: int,
+     *     remainingFormatted: string,
+     *     usagePercent: float
+     * }
+     */
+    private function buildUsageMetrics(int $usedBytes): array
+    {
+        $safeUsedBytes = max(0, $usedBytes);
+        $quotaMb = $this->systemParameters->getUserPrivateStorageQuotaMb();
+        $quotaBytes = max(1, $this->systemParameters->getUserPrivateStorageQuotaBytes());
+        $remainingBytes = max(0, $quotaBytes - $safeUsedBytes);
+        $usagePercent = min(100.0, round(($safeUsedBytes / $quotaBytes) * 100, 1));
+
+        return [
+            'usedBytes' => $safeUsedBytes,
+            'usedFormatted' => $this->formatBytes($safeUsedBytes),
+            'quotaMb' => $quotaMb,
+            'quotaBytes' => $quotaBytes,
+            'quotaFormatted' => "{$quotaMb} MB",
+            'remainingBytes' => $remainingBytes,
+            'remainingFormatted' => $this->formatBytes($remainingBytes),
+            'usagePercent' => $usagePercent,
+        ];
     }
 }

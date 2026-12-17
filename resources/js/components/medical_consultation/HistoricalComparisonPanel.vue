@@ -8,6 +8,7 @@ import {
 } from '@lucide/vue';
 import { ref } from 'vue';
 import { Button } from '@/components/ui/button';
+import { RichTextContent } from '@/components/ui/rich-text';
 import type { HistoricalConsultation } from '@/types/medical_consultation';
 
 defineProps<{
@@ -307,11 +308,15 @@ function shortDoctorName(fullName: string): string {
                     >
                         Motivo de Consulta
                     </div>
-                    <p
+                    <div
                         class="rounded-lg bg-muted/40 p-3 text-xs leading-relaxed text-foreground"
                     >
-                        {{ selectedEpisode.motivo || 'Sin registro' }}
-                    </p>
+                        <RichTextContent
+                            :content="selectedEpisode.motivo"
+                            empty-text="Sin registro"
+                            compact
+                        />
+                    </div>
                 </div>
 
                 <!-- Enfermedad Actual -->
@@ -321,11 +326,15 @@ function shortDoctorName(fullName: string): string {
                     >
                         Enfermedad Actual
                     </div>
-                    <p
+                    <div
                         class="rounded-lg bg-muted/40 p-3 text-xs leading-relaxed text-foreground"
                     >
-                        {{ selectedEpisode.enfermedad || 'Sin registro' }}
-                    </p>
+                        <RichTextContent
+                            :content="selectedEpisode.enfermedad"
+                            empty-text="Sin registro"
+                            compact
+                        />
+                    </div>
                 </div>
 
                 <!-- Examen Físico -->
@@ -335,11 +344,15 @@ function shortDoctorName(fullName: string): string {
                     >
                         Examen Físico
                     </div>
-                    <p
+                    <div
                         class="rounded-lg bg-muted/40 p-3 text-xs leading-relaxed text-foreground"
                     >
-                        {{ selectedEpisode.examen || 'Sin registro' }}
-                    </p>
+                        <RichTextContent
+                            :content="selectedEpisode.examen"
+                            empty-text="Sin registro"
+                            compact
+                        />
+                    </div>
                 </div>
 
                 <!-- Impresión Diagnóstica -->
@@ -407,11 +420,15 @@ function shortDoctorName(fullName: string): string {
                     >
                         Plan de Tratamiento
                     </div>
-                    <p
+                    <div
                         class="rounded-lg bg-muted/40 p-3 text-xs leading-relaxed text-foreground"
                     >
-                        {{ selectedEpisode.plan || 'Sin registro' }}
-                    </p>
+                        <RichTextContent
+                            :content="selectedEpisode.plan"
+                            empty-text="Sin registro"
+                            compact
+                        />
+                    </div>
                 </div>
             </div>
         </div>

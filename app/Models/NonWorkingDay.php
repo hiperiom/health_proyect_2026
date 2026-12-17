@@ -8,7 +8,19 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
 
+/**
+ * @property int $id
+ * @property Carbon|null $date
+ * @property string $title
+ * @property NonWorkingDayType $type
+ * @property int|null $medical_specialty_id
+ * @property int|null $doctor_id
+ * @property bool $is_recurring
+ * @property string|null $notes
+ * @property int|null $created_by_user_id
+ */
 #[Fillable([
     'date',
     'title',

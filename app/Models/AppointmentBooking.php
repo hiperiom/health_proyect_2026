@@ -2,16 +2,69 @@
 
 namespace App\Models;
 
+use App\Enums\AppointmentBookingStatus;
+use App\Enums\AppointmentFinalizationOutcome;
 use App\Enums\AppointmentModality;
+use Database\Factories\AppointmentBookingFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
 
+/**
+ * @property int $id
+ * @property string $code
+ * @property int $patient_user_id
+ * @property int|null $booked_by_user_id
+ * @property int|null $parent_booking_id
+ * @property int|null $root_booking_id
+ * @property int $sequence_number
+ * @property int|null $health_center_id
+ * @property int|null $ambulatory_id
+ * @property string|null $outpatient_center
+ * @property string|null $outpatient_location
+ * @property int|null $medical_specialty_id
+ * @property string|null $specialty_name
+ * @property int|null $doctor_id
+ * @property int|null $appointment_slot_id
+ * @property AppointmentModality|null $appointment_modality
+ * @property int|null $queue_number
+ * @property string|null $doctor_name
+ * @property string|null $doctor_specialty_label
+ * @property Carbon|null $appointment_date
+ * @property string|null $appointment_time
+ * @property string|null $consultation_reason
+ * @property array<int, mixed>|null $lab_exams
+ * @property string $status
+ * @property AppointmentFinalizationOutcome|null $finalization_outcome
+ * @property string|null $referral_notes
+ * @property Carbon|null $confirmed_at
+ * @property int|null $confirmed_by_user_id
+ * @property Carbon|null $cancelled_at
+ * @property int|null $cancelled_by_user_id
+ * @property string|null $cancellation_reason
+ * @property Carbon|null $expired_at
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ * @property Carbon|null $deleted_at
+ * @property-read User|null $patient
+ * @property-read User|null $bookedBy
+ * @property-read self|null $parentBooking
+ * @property-read self|null $rootBooking
+ * @property-read HealthCenter|null $healthCenter
+ * @property-read Ambulatory|null $ambulatory
+ * @property-read AppointmentSlot|null $appointmentSlot
+ * @property-read MedicalSpecialty|null $specialty
+ * @property-read Doctor|null $doctor
+ */
 class AppointmentBooking extends Model
 {
+    /** @use HasFactory<AppointmentBookingFactory> */
     use HasFactory;
+
     use SoftDeletes;
 
     protected $table = 'appointment_bookings';
@@ -19,6 +72,10 @@ class AppointmentBooking extends Model
     protected $fillable = [
         'code',
         'patient_user_id',
+        'booked_by_user_id',
+        'parent_booking_id',
+        'root_booking_id',
+        'sequence_number',
         'health_center_id',
         'ambulatory_id',
         'outpatient_center',
@@ -36,6 +93,14 @@ class AppointmentBooking extends Model
         'consultation_reason',
         'lab_exams',
         'status',
+        'finalization_outcome',
+        'referral_notes',
+        'confirmed_at',
+        'confirmed_by_user_id',
+        'cancelled_at',
+        'cancelled_by_user_id',
+        'cancellation_reason',
+        'expired_at',
     ];
 
     /**
@@ -44,11 +109,27 @@ class AppointmentBooking extends Model
     protected function casts(): array
     {
         return [
+            'patient_user_id' => 'integer',
+            'booked_by_user_id' => 'integer',
+            'parent_booking_id' => 'integer',
+            'root_booking_id' => 'integer',
+            'sequence_number' => 'integer',
             'appointment_date' => 'date',
             'appointment_modality' => AppointmentModality::class,
+            'finalization_outcome' => AppointmentFinalizationOutcome::class,
             'queue_number' => 'integer',
             'lab_exams' => 'array',
+            'confirmed_at' => 'datetime',
+            'confirmed_by_user_id' => 'integer',
+            'cancelled_at' => 'datetime',
+            'cancelled_by_user_id' => 'integer',
+            'expired_at' => 'datetime',
         ];
+    }
+
+    public function statusEnum(): AppointmentBookingStatus
+    {
+        return AppointmentBookingStatus::resolve((string) $this->status);
     }
 
     /**
@@ -57,6 +138,62 @@ class AppointmentBooking extends Model
     public function patient(): BelongsTo
     {
         return $this->belongsTo(User::class, 'patient_user_id');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function bookedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'booked_by_user_id');
+    }
+
+    /**
+     * @return BelongsTo<self, $this>
+     */
+    public function parentBooking(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'parent_booking_id');
+    }
+
+    /**
+     * @return BelongsTo<self, $this>
+     */
+    public function rootBooking(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'root_booking_id');
+    }
+
+    /**
+     * @return HasMany<self, $this>
+     */
+    public function followUpBookings(): HasMany
+    {
+        return $this->hasMany(self::class, 'parent_booking_id');
+    }
+
+    /**
+     * @return HasMany<AppointmentBookingStatusHistory, $this>
+     */
+    public function statusHistories(): HasMany
+    {
+        return $this->hasMany(AppointmentBookingStatusHistory::class, 'appointment_booking_id')->orderBy('created_at')->orderBy('id');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function confirmedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'confirmed_by_user_id');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function cancelledBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by_user_id');
     }
 
     /**
@@ -105,5 +242,18 @@ class AppointmentBooking extends Model
     public function documents(): HasMany
     {
         return $this->hasMany(PatientDocument::class, 'appointment_booking_id');
+    }
+
+    /**
+     * @return BelongsToMany<PatientDocument, $this>
+     */
+    public function attachedDocuments(): BelongsToMany
+    {
+        return $this->belongsToMany(
+            PatientDocument::class,
+            'appointment_booking_patient_document',
+            'appointment_booking_id',
+            'patient_document_id',
+        )->withTimestamps();
     }
 }

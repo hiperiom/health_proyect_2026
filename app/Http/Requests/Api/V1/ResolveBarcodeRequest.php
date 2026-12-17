@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace App\Http\Requests\Api\V1;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Gate;
 
 class ResolveBarcodeRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user() !== null;
+        $user = $this->user();
+
+        return $user !== null && Gate::forUser($user)->allows('viewHealthScanner');
     }
 
     protected function prepareForValidation(): void

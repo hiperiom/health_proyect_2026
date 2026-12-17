@@ -14,6 +14,8 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
+import { RichTextEditor } from '@/components/ui/rich-text';
+import { richTextToPlainText } from '@/lib/richText';
 import {
     Select,
     SelectContent,
@@ -57,7 +59,7 @@ watch(
 );
 
 function submitHandover(): void {
-    if (!props.shift || handoverNotes.value.trim().length < 5) {
+    if (!props.shift || richTextToPlainText(handoverNotes.value).length < 5) {
         return;
     }
 
@@ -181,14 +183,14 @@ function submitHandover(): void {
                         Resumen SBAR (Situación, Antecedentes, Evaluación,
                         Recomendación) *
                     </Label>
-                    <textarea
+                    <RichTextEditor
                         id="ss-handover-notes"
                         name="handover_notes"
                         v-model="handoverNotes"
-                        rows="3"
-                        placeholder="Describe novedades críticas por cama, vías IV, glucemias, medicación pendiente y seguimiento..."
-                        class="crud-textarea text-xs"
+                        compact
+                        min-height="96px"
                         required
+                        placeholder="Describe novedades críticas por cama, vías IV, glucemias, medicación pendiente y seguimiento..."
                     />
                 </div>
 

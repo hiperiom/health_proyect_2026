@@ -18,6 +18,7 @@ import {
 } from '@lucide/vue';
 import { ref, watch } from 'vue';
 import { Button } from '@/components/ui/button';
+import { RichTextContent } from '@/components/ui/rich-text';
 import {
     Sheet,
     SheetClose,
@@ -229,7 +230,9 @@ function riskLabel(level: TrackedPatient['riskLevel']): string {
                             </div>
                             <div>
                                 <p class="text-xs text-muted-foreground">Motivo de consulta</p>
-                                <p class="mt-0.5 text-foreground">{{ patient.chiefComplaint }}</p>
+                                <div class="mt-0.5 text-foreground">
+                                    <RichTextContent :content="patient.chiefComplaint" compact />
+                                </div>
                             </div>
                             <div>
                                 <p class="text-xs text-muted-foreground">Impresión diagnóstica</p>

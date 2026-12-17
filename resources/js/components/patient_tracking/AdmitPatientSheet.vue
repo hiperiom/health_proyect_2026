@@ -3,6 +3,8 @@ import { reactive, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { RichTextEditor } from '@/components/ui/rich-text';
+import { isRichTextEmpty } from '@/lib/richText';
 import {
     Select,
     SelectContent,
@@ -109,8 +111,9 @@ function submit(): void {
         admissionType: 'Ingreso directo',
         attendingDoctor: 'Médico de guardia',
         admissionDate: 'Hace un momento',
-        chiefComplaint:
-            form.chiefComplaint.trim() || 'Evaluación médica inicial.',
+        chiefComplaint: isRichTextEmpty(form.chiefComplaint)
+            ? 'Evaluación médica inicial.'
+            : form.chiefComplaint.trim(),
         diagnosis: 'En evaluación diagnóstica',
         vitals: {
             bp: '120/80 mmHg',
@@ -312,12 +315,13 @@ function submit(): void {
 
                 <div class="grid gap-2">
                     <Label for="admit-complaint">Motivo de ingreso</Label>
-                    <textarea
+                    <RichTextEditor
                         id="admit-complaint"
                         name="chief_complaint"
                         v-model="form.chiefComplaint"
+                        compact
+                        min-height="76px"
                         placeholder="Describe brevemente el motivo de ingreso..."
-                        class="crud-textarea min-h-[76px]"
                     />
                 </div>
 

@@ -13,6 +13,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
+import { RichTextEditor } from '@/components/ui/rich-text';
 import {
     Select,
     SelectContent,
@@ -127,12 +128,11 @@ function submit(): void {
                     <Label for="ep_st_summary">
                         Epicrisis / Resumen de evolución o alta
                     </Label>
-                    <textarea
+                    <RichTextEditor
                         id="ep_st_summary"
-                        v-model="form.discharge_summary"
                         name="discharge_summary"
-                        rows="3"
-                        class="crud-textarea"
+                        v-model="form.discharge_summary"
+                        min-height="110px"
                         placeholder="Resumen clínico de cierre, recomendaciones y signos de alarma..."
                     />
                 </div>

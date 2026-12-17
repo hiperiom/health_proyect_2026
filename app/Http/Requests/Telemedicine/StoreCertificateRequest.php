@@ -28,7 +28,7 @@ class StoreCertificateRequest extends FormRequest
             'start_date' => ['required', 'date'],
             'cie10_code' => ['nullable', 'string', 'max:20'],
             'diagnosis' => ['nullable', 'string', 'max:255'],
-            'observations' => ['nullable', 'string', 'max:1500'],
+            'observations' => ['nullable', 'string', 'max:5000'],
         ];
     }
 }

@@ -6,7 +6,9 @@
 /public/hot
 /public/storage
 /storage/*.key
+/storage/framework/testing/
 /storage/pail
+/.mcp.json
 /resources/js/actions
 /resources/js/routes
 /resources/js/wayfinder

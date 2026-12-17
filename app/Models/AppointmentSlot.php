@@ -9,7 +9,30 @@ use App\Enums\SlotVisibility;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
 
+/**
+ * @property int $id
+ * @property int $appointment_schedule_id
+ * @property int $health_center_id
+ * @property int $ambulatory_id
+ * @property int $medical_specialty_id
+ * @property int $doctor_id
+ * @property int|null $consulting_room_id
+ * @property string|null $consulting_room
+ * @property Carbon $slot_date
+ * @property string $start_time
+ * @property string $end_time
+ * @property SlotType $slot_type
+ * @property AppointmentModality|null $appointment_modality
+ * @property int|null $queue_number
+ * @property SlotVisibility $visibility
+ * @property int $capacity
+ * @property SlotStatus $status
+ * @property string|null $patient_name
+ * @property string|null $notes
+ * @property-read AppointmentSchedule|null $schedule
+ */
 #[Fillable([
     'appointment_schedule_id',
     'health_center_id',

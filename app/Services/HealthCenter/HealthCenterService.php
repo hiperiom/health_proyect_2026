@@ -6,6 +6,7 @@ use App\Contracts\HealthCenterServiceInterface;
 use App\Models\Ambulatory;
 use App\Models\HealthCenter;
 use App\Services\Doctor\FacilitySpecialtySyncService;
+use App\Support\RichTextSanitizer;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -103,7 +104,7 @@ class HealthCenterService implements HealthCenterServiceInterface
                 'tax_id' => $data['tax_id'] ?? null,
                 'phone' => $data['phone'] ?? null,
                 'email' => $data['email'] ?? null,
-                'description' => $data['description'] ?? null,
+                'description' => RichTextSanitizer::sanitize(is_string($data['description'] ?? null) ? $data['description'] : null),
                 'google_maps_url' => $data['google_maps_url'] ?? null,
                 'is_active' => (bool) ($data['is_active'] ?? true),
                 'image' => $image !== null
@@ -144,7 +145,7 @@ class HealthCenterService implements HealthCenterServiceInterface
                 'tax_id' => $data['tax_id'] ?? null,
                 'phone' => $data['phone'] ?? null,
                 'email' => $data['email'] ?? null,
-                'description' => $data['description'] ?? null,
+                'description' => RichTextSanitizer::sanitize(is_string($data['description'] ?? null) ? $data['description'] : null),
                 'google_maps_url' => $data['google_maps_url'] ?? null,
                 'is_active' => (bool) ($data['is_active'] ?? $item->is_active),
                 'image' => $nextImage,

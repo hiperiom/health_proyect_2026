@@ -18,6 +18,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Models\UsersProfile;
 use App\Support\MrnGenerator;
+use App\Support\RichTextSanitizer;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -196,9 +197,9 @@ class MedicalRecordService implements MedicalRecordServiceInterface
                 'blood_type' => $payload['blood_type'] ?? null,
                 'allergies' => $this->sanitizeStringList($payload['allergies'] ?? []),
                 'chronic_medications' => $this->sanitizeStringList($payload['chronic_medications'] ?? []),
-                'medical_history' => $this->nullableTrim($payload['medical_history'] ?? null),
-                'surgical_history' => $this->nullableTrim($payload['surgical_history'] ?? null),
-                'family_history' => $this->nullableTrim($payload['family_history'] ?? null),
+                'medical_history' => $this->nullableRichText($payload['medical_history'] ?? null),
+                'surgical_history' => $this->nullableRichText($payload['surgical_history'] ?? null),
+                'family_history' => $this->nullableRichText($payload['family_history'] ?? null),
                 'emergency_contact_name' => $this->nullableTrim($payload['emergency_contact_name'] ?? null),
                 'emergency_contact_phone' => $this->nullableTrim($payload['emergency_contact_phone'] ?? null),
                 'emergency_contact_relationship' => $this->nullableTrim($payload['emergency_contact_relationship'] ?? null),
@@ -223,13 +224,13 @@ class MedicalRecordService implements MedicalRecordServiceInterface
                 ? $this->sanitizeStringList($payload['chronic_medications'] ?? [])
                 : $record->chronic_medications,
             'medical_history' => array_key_exists('medical_history', $payload)
-                ? $this->nullableTrim($payload['medical_history'])
+                ? $this->nullableRichText($payload['medical_history'])
                 : $record->medical_history,
             'surgical_history' => array_key_exists('surgical_history', $payload)
-                ? $this->nullableTrim($payload['surgical_history'])
+                ? $this->nullableRichText($payload['surgical_history'])
                 : $record->surgical_history,
             'family_history' => array_key_exists('family_history', $payload)
-                ? $this->nullableTrim($payload['family_history'])
+                ? $this->nullableRichText($payload['family_history'])
                 : $record->family_history,
             'emergency_contact_name' => array_key_exists('emergency_contact_name', $payload)
                 ? $this->nullableTrim($payload['emergency_contact_name'])
@@ -443,10 +444,10 @@ class MedicalRecordService implements MedicalRecordServiceInterface
                 'medical_specialty_id' => $episode->medical_specialty_id,
                 'doctor_id' => $episode->attending_doctor_id,
                 'ambulatory_id' => $episode->ambulatory_id,
-                'subjective' => $this->nullableTrim($payload['subjective'] ?? null),
-                'objective' => $this->nullableTrim($payload['objective'] ?? null),
-                'assessment' => $this->nullableTrim($payload['assessment'] ?? null),
-                'plan' => $this->nullableTrim($payload['plan'] ?? null),
+                'subjective' => $this->nullableRichText($payload['subjective'] ?? null),
+                'objective' => $this->nullableRichText($payload['objective'] ?? null),
+                'assessment' => $this->nullableRichText($payload['assessment'] ?? null),
+                'plan' => $this->nullableRichText($payload['plan'] ?? null),
                 'vitals' => $this->sanitizeVitals($payload['vitals'] ?? null),
                 'diagnosis_code' => $episode->primary_diagnosis_code,
                 'diagnosis_name' => $episode->primary_diagnosis_name,
@@ -476,7 +477,7 @@ class MedicalRecordService implements MedicalRecordServiceInterface
         }
 
         if (array_key_exists('discharge_summary', $payload)) {
-            $episode->discharge_summary = $this->nullableTrim($payload['discharge_summary']);
+            $episode->discharge_summary = $this->nullableRichText($payload['discharge_summary']);
         }
 
         $episode->closed_at = $newStatus === ClinicalEpisodeStatus::Resolved ? now() : null;
@@ -510,15 +511,15 @@ class MedicalRecordService implements MedicalRecordServiceInterface
                 'medical_specialty_id' => $payload['medical_specialty_id'] ?? $episode?->medical_specialty_id,
                 'doctor_id' => $payload['doctor_id'] ?? $episode?->attending_doctor_id,
                 'ambulatory_id' => $payload['ambulatory_id'] ?? $episode?->ambulatory_id,
-                'subjective' => $this->nullableTrim($payload['subjective'] ?? null),
-                'objective' => $this->nullableTrim($payload['objective'] ?? null),
-                'assessment' => $this->nullableTrim($payload['assessment'] ?? null),
-                'plan' => $this->nullableTrim($payload['plan'] ?? null),
+                'subjective' => $this->nullableRichText($payload['subjective'] ?? null),
+                'objective' => $this->nullableRichText($payload['objective'] ?? null),
+                'assessment' => $this->nullableRichText($payload['assessment'] ?? null),
+                'plan' => $this->nullableRichText($payload['plan'] ?? null),
                 'vitals' => $this->sanitizeVitals($payload['vitals'] ?? null),
                 'diagnosis_code' => $this->nullableTrim($payload['diagnosis_code'] ?? null),
                 'diagnosis_name' => $this->nullableTrim($payload['diagnosis_name'] ?? null),
                 'lab_test_name' => $this->nullableTrim($payload['lab_test_name'] ?? null),
-                'lab_result_summary' => $this->nullableTrim($payload['lab_result_summary'] ?? null),
+                'lab_result_summary' => $this->nullableRichText($payload['lab_result_summary'] ?? null),
                 'lab_reference_range' => $this->nullableTrim($payload['lab_reference_range'] ?? null),
                 'lab_flag' => $payload['lab_flag'] ?? ($type === ClinicalActivityType::LabExam ? 'normal' : null),
                 'performed_by_user_id' => $actor->id,
@@ -602,7 +603,7 @@ class MedicalRecordService implements MedicalRecordServiceInterface
                 'doctor_id' => $doctor?->id,
                 'ambulatory_id' => $ambulatory?->id,
                 'appointment_booking_id' => $booking->id,
-                'assessment' => $this->nullableTrim($payload['clinical_notes'] ?? null)
+                'assessment' => $this->nullableRichText($payload['clinical_notes'] ?? null)
                     ?? trim((string) $payload['consultation_reason']),
                 'plan' => sprintf(
                     'Cita confirmada %s · %s con %s (%s) el %s a las %s en %s.',
@@ -749,5 +750,14 @@ class MedicalRecordService implements MedicalRecordServiceInterface
         $trimmed = trim((string) $value);
 
         return $trimmed !== '' ? $trimmed : null;
+    }
+
+    protected function nullableRichText(mixed $value): ?string
+    {
+        if (! is_string($value)) {
+            return null;
+        }
+
+        return RichTextSanitizer::sanitize($value);
     }
 }

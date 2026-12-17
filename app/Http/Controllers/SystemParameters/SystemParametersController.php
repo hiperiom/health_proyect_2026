@@ -49,6 +49,27 @@ class SystemParametersController extends Controller
             );
         }
 
+        if (array_key_exists('user_private_storage_quota_mb', $validated)) {
+            $this->service->updateUserPrivateStorageQuotaMb(
+                (int) $validated['user_private_storage_quota_mb'],
+                $user,
+            );
+        }
+
+        if (array_key_exists('auto_confirm_appointments', $validated)) {
+            $this->service->updateAutoConfirmAppointments(
+                (bool) $validated['auto_confirm_appointments'],
+                $user,
+            );
+        }
+
+        if (array_key_exists('no_show_penalty_enabled', $validated)) {
+            $this->service->updateNoShowPenaltyEnabled(
+                (bool) $validated['no_show_penalty_enabled'],
+                $user,
+            );
+        }
+
         Inertia::flash('toast', [
             'type' => 'success',
             'message' => 'Parámetros del sistema actualizados correctamente.',

@@ -39,6 +39,8 @@ class ScannerController extends Controller
      */
     public function resolve(ResolveBarcodeRequest $request): JsonResponse
     {
+        Gate::authorize('viewHealthScanner');
+
         $codigo = (string) $request->validated('codigo');
         $result = $this->resolver->resolve($codigo);
 

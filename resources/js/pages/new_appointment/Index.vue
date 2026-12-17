@@ -19,10 +19,12 @@ import {
     Info,
     RotateCcw,
     Search,
+    ShieldAlert,
     ShieldPlus,
     Sparkles,
     Star,
     Stethoscope,
+    User,
     Users,
     Video,
     X,
@@ -63,8 +65,14 @@ import type {
     BranchOption,
     DoctorAvailabilityResponse,
     DoctorAvailableSlot,
+    FreeStorageSpaceResponse,
     HealthCenterOption,
+    PatientHistoryDocumentOption,
+    PatientOldestDocumentOption,
+    PatientStorageQuota,
 } from '@/types/new_appointment';
+import type { BookingPenaltyStatus } from '@/types/patient_dashboard';
+import type { BookingBeneficiaryOption } from '@/types/patient_relatives';
 
 defineOptions({
     layout: () => ({
@@ -86,6 +94,24 @@ const props = defineProps<{
     today: string;
     canCreate: boolean;
     maxDocumentFileSizeMb?: number;
+    existingDocuments?: PatientHistoryDocumentOption[];
+    storageQuota?: PatientStorageQuota | null;
+    canFreeStorageSpace?: boolean;
+    oldestDocuments?: PatientOldestDocumentOption[];
+    freeStorageSpaceUrl?: string | null;
+    beneficiary?: BookingBeneficiaryOption | null;
+    eligibleBeneficiaries?: BookingBeneficiaryOption[];
+    activeSpecialtyBookings?: Record<
+        number,
+        {
+            bookingId: number;
+            code: string;
+            appointmentDate: string | null;
+            statusLabel: string;
+        }
+    >;
+    bookingPenalty?: BookingPenaltyStatus | null;
+    autoConfirmAppointments?: boolean;
     initialSelection: {
         health_center_id: number | null;
         ambulatory_id: number | null;
@@ -390,6 +416,57 @@ const selectedSlot = ref<DoctorAvailableSlot | null>(null);
 
 const consultationReason = ref<string>('');
 const attachedDocuments = ref<AppointmentDocumentDraft[]>([]);
+const storageQuotaState = ref<PatientStorageQuota | null>(
+    props.storageQuota ?? null,
+);
+const existingDocumentsState = ref<PatientHistoryDocumentOption[]>(
+    props.existingDocuments ?? [],
+);
+const oldestDocumentsState = ref<PatientOldestDocumentOption[]>(
+    props.oldestDocuments ?? [],
+);
+
+watch(
+    () => props.storageQuota,
+    (next) => {
+        storageQuotaState.value = next ?? null;
+    },
+);
+
+watch(
+    () => props.existingDocuments,
+    (next) => {
+        existingDocumentsState.value = next ?? [];
+    },
+);
+
+watch(
+    () => props.oldestDocuments,
+    (next) => {
+        oldestDocumentsState.value = next ?? [];
+    },
+);
+
+function handleStorageFreed(payload: FreeStorageSpaceResponse): void {
+    storageQuotaState.value = payload.storageQuota;
+    existingDocumentsState.value = payload.existingDocuments;
+    oldestDocumentsState.value = payload.oldestDocuments;
+
+    if (payload.deletedIds.length > 0) {
+        const deletedSet = new Set(payload.deletedIds);
+        attachedDocuments.value = attachedDocuments.value.filter(
+            (doc) =>
+                !(
+                    doc.source === 'history' &&
+                    typeof doc.existingDocumentId === 'number' &&
+                    deletedSet.has(doc.existingDocumentId)
+                ),
+        );
+    }
+
+    delete validationErrors.value.storage_quota;
+    delete validationErrors.value.documents;
+}
 const healthCenterSearch = ref<string>('');
 const branchSearch = ref<string>('');
 const specialtySearch = ref<string>('');
@@ -707,8 +784,40 @@ const isFormComplete = computed<boolean>(
         consultationReason.value.trim().length >= 3,
 );
 
+function isSpecialtyBlocked(specialtyId: number): boolean {
+    return Boolean(props.activeSpecialtyBookings?.[specialtyId]);
+}
+
+function specialtyActiveInfo(specialtyId: number): {
+    bookingId: number;
+    code: string;
+    appointmentDate: string | null;
+    statusLabel: string;
+} | null {
+    return props.activeSpecialtyBookings?.[specialtyId] ?? null;
+}
+
+function switchBeneficiary(userId: number): void {
+    if (!props.beneficiary || props.beneficiary.userId === userId) {
+        return;
+    }
+
+    router.visit(
+        newAppointmentIndexRoute({
+            query: {
+                appointment_type: selectedModality.value,
+                beneficiary_user_id: userId,
+            },
+        }).url,
+    );
+}
+
 const isConfirmDisabled = computed<boolean>(
-    () => !props.canCreate || isSubmitting.value || !isFormComplete.value,
+    () =>
+        !props.canCreate ||
+        Boolean(props.bookingPenalty?.isPenalized) ||
+        isSubmitting.value ||
+        !isFormComplete.value,
 );
 
 const hasDraftData = computed(
@@ -936,6 +1045,17 @@ function selectBranch(branch: BranchOption): void {
 }
 
 function selectSpecialty(spec: AppointmentSpecialtyOption): void {
+    const blocked = specialtyActiveInfo(spec.id);
+
+    if (blocked) {
+        validationErrors.value.medical_specialty_id = `Ya existe una cita activa en ${spec.name} (${blocked.code}). Finalízala o cancélala antes de agendar otra.`;
+        toast.warning('Especialidad con cita activa', {
+            description: validationErrors.value.medical_specialty_id,
+        });
+
+        return;
+    }
+
     if (selectedSpecialtyId.value !== spec.id) {
         const nextReasons =
             spec.consultation_reasons && spec.consultation_reasons.length > 0
@@ -1048,6 +1168,16 @@ function handleReasonKeydown(event: KeyboardEvent): void {
 }
 
 function validateBeforeSummary(): boolean {
+    if (props.bookingPenalty?.isPenalized) {
+        const until =
+            props.bookingPenalty.penaltyUntilFormatted ?? 'próximo mes';
+        toast.error('Agendamiento suspendido temporalmente', {
+            description: `Este usuario tiene una suspensión activa hasta el ${until} por 3 inasistencias seguidas.`,
+        });
+
+        return false;
+    }
+
     const errors: Record<string, string> = {};
 
     if (!selectedHealthCenter.value) {
@@ -1081,28 +1211,58 @@ function validateBeforeSummary(): boolean {
         errors.documents = 'Puedes adjuntar un máximo de 3 informes PDF.';
     }
 
-    attachedDocuments.value.forEach((doc, index) => {
+    let uploadIndex = 0;
+
+    attachedDocuments.value.forEach((doc) => {
+        if (doc.source === 'history') {
+            if (!doc.existingDocumentId) {
+                errors.existing_document_ids =
+                    'Uno de los documentos del historial no es válido.';
+            }
+
+            return;
+        }
+
         if (!doc.file) {
-            errors[`documents.${index}.file`] =
+            errors[`documents.${uploadIndex}.file`] =
                 'Adjunta un archivo PDF válido.';
         } else if (doc.file.size > maxFileSizeBytes.value) {
-            errors[`documents.${index}.file`] =
+            errors[`documents.${uploadIndex}.file`] =
                 `El archivo PDF no debe superar los ${maxFileSizeMb.value} MB.`;
         }
 
         if (doc.description.trim().length < 3) {
-            errors[`documents.${index}.description`] =
+            errors[`documents.${uploadIndex}.description`] =
                 'Ingresa una descripción (mínimo 3 caracteres).';
         }
 
         if (!doc.documentDate) {
-            errors[`documents.${index}.document_date`] =
+            errors[`documents.${uploadIndex}.document_date`] =
                 'Selecciona la fecha del informe.';
         } else if (doc.documentDate > props.today) {
-            errors[`documents.${index}.document_date`] =
+            errors[`documents.${uploadIndex}.document_date`] =
                 'La fecha del informe no puede ser futura.';
         }
+
+        uploadIndex += 1;
     });
+
+    const totalNewUploadBytes = attachedDocuments.value.reduce(
+        (sum, doc) =>
+            doc.source === 'upload' ? sum + Math.max(0, doc.fileSize) : sum,
+        0,
+    );
+
+    if (
+        storageQuotaState.value &&
+        totalNewUploadBytes > 0 &&
+        storageQuotaState.value.usedBytes + totalNewUploadBytes >
+            storageQuotaState.value.quotaBytes
+    ) {
+        const quotaMessage = `No es posible crear la cita porque los archivos adjuntos superan tu cuota máxima de almacenamiento privado de ${storageQuotaState.value.quotaMb} MB.`;
+        errors.storage_quota = quotaMessage;
+        errors.documents = quotaMessage;
+    }
 
     validationErrors.value = errors;
 
@@ -1121,11 +1281,15 @@ function validateBeforeSummary(): boolean {
             appointment_time: 'step-horario',
             consultation_reason: 'step-motivo',
             documents: 'step-documentos',
+            storage_quota: 'step-documentos',
+            existing_document_ids: 'step-documentos',
         };
         const firstKey = Object.keys(errors)[0];
-        const targetId = firstKey.startsWith('documents.')
-            ? 'step-documentos'
-            : sectionByKey[firstKey];
+        const targetId =
+            firstKey.startsWith('documents.') ||
+            firstKey.startsWith('existing_document_ids.')
+                ? 'step-documentos'
+                : sectionByKey[firstKey];
 
         if (targetId) {
             document
@@ -1249,15 +1413,28 @@ function confirmAppointment(): void {
 
     isSubmitting.value = true;
 
-    const documentsPayload = attachedDocuments.value.map((doc) => ({
-        description: doc.description.trim(),
-        document_date: doc.documentDate,
-        file: doc.file,
-    }));
+    const documentsPayload = attachedDocuments.value
+        .filter((doc) => doc.source === 'upload')
+        .map((doc) => ({
+            description: doc.description.trim(),
+            document_date: doc.documentDate,
+            file: doc.file,
+        }));
+
+    const existingDocumentIds = attachedDocuments.value
+        .filter(
+            (doc): doc is AppointmentDocumentDraft & { existingDocumentId: number } =>
+                doc.source === 'history' &&
+                typeof doc.existingDocumentId === 'number',
+        )
+        .map((doc) => doc.existingDocumentId);
 
     router.post(
         newAppointmentStoreRoute.url(),
         {
+            ...(props.beneficiary && !props.beneficiary.isSelf
+                ? { beneficiary_user_id: props.beneficiary.userId }
+                : {}),
             health_center_id: selectedHealthCenter.value.id,
             ambulatory_id: selectedBranch.value.id,
             medical_specialty_id: selectedSpecialty.value.id,
@@ -1269,6 +1446,9 @@ function confirmAppointment(): void {
             consultation_reason: consultationReason.value.trim(),
             ...(documentsPayload.length > 0
                 ? { documents: documentsPayload }
+                : {}),
+            ...(existingDocumentIds.length > 0
+                ? { existing_document_ids: existingDocumentIds }
                 : {}),
         },
         {
@@ -1422,6 +1602,110 @@ function confirmAppointment(): void {
                             class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle"
                         >
                             Orden de llegada
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Contexto de paciente beneficiario y alerta de penalización -->
+                <div
+                    v-if="
+                        (beneficiary && !beneficiary.isSelf) ||
+                        (eligibleBeneficiaries &&
+                            eligibleBeneficiaries.length > 1) ||
+                        bookingPenalty?.isPenalized
+                    "
+                    class="mt-3 pt-3 border-top border-secondary-subtle d-flex flex-column gap-2"
+                >
+                    <div
+                        v-if="
+                            (beneficiary && !beneficiary.isSelf) ||
+                            (eligibleBeneficiaries &&
+                                eligibleBeneficiaries.length > 1)
+                        "
+                        class="d-flex flex-wrap align-items-center justify-content-between gap-2 rounded-3 clinic-glass-subtle px-3 py-2 border border-secondary-subtle"
+                    >
+                        <div class="d-flex align-items-center gap-2">
+                            <User
+                                :size="16"
+                                class="text-primary flex-shrink-0"
+                                aria-hidden="true"
+                            />
+                            <div class="clinic-text-xs">
+                                <span class="text-body-secondary">
+                                    Cita para:
+                                </span>
+                                <strong class="text-body ms-1">
+                                    {{ beneficiary?.fullName }}
+                                </strong>
+                                <span
+                                    v-if="
+                                        beneficiary && !beneficiary.isSelf
+                                    "
+                                    class="badge rounded-pill bg-info-subtle text-info-emphasis border border-info-subtle ms-2"
+                                >
+                                    {{ beneficiary.relationshipLabel }}
+                                </span>
+                            </div>
+                        </div>
+
+                        <div
+                            v-if="
+                                eligibleBeneficiaries &&
+                                eligibleBeneficiaries.length > 1
+                            "
+                            class="d-flex align-items-center gap-2"
+                        >
+                            <label
+                                for="new-appointment-beneficiary-select"
+                                class="clinic-text-xs text-body-secondary mb-0"
+                            >
+                                Cambiar paciente:
+                            </label>
+                            <select
+                                id="new-appointment-beneficiary-select"
+                                :value="beneficiary?.userId"
+                                class="form-select form-select-sm clinic-text-xs"
+                                style="width: auto"
+                                @change="
+                                    switchBeneficiary(
+                                        Number(
+                                            ($event.target as HTMLSelectElement)
+                                                .value,
+                                        ),
+                                    )
+                                "
+                            >
+                                <option
+                                    v-for="option in eligibleBeneficiaries"
+                                    :key="option.userId"
+                                    :value="option.userId"
+                                >
+                                    {{ option.fullName }} ({{
+                                        option.isSelf
+                                            ? 'Titular'
+                                            : option.relationshipLabel
+                                    }})
+                                </option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div
+                        v-if="bookingPenalty?.isPenalized"
+                        role="alert"
+                        class="alert bg-danger-subtle text-danger-emphasis border border-danger-subtle rounded-3 py-2 px-3 mb-0 d-flex align-items-center gap-2 clinic-text-sm"
+                    >
+                        <ShieldAlert
+                            :size="17"
+                            class="flex-shrink-0"
+                            aria-hidden="true"
+                        />
+                        <span>
+                            Agendamiento bloqueado hasta el
+                            <strong>{{
+                                bookingPenalty.penaltyUntilFormatted
+                            }}</strong>
+                            por acumular 3 inasistencias consecutivas.
                         </span>
                     </div>
                 </div>
@@ -2271,11 +2555,18 @@ function confirmAppointment(): void {
                             :key="spec.id"
                             type="button"
                             role="option"
+                            :disabled="isSpecialtyBlocked(spec.id)"
                             :aria-selected="selectedSpecialtyId === spec.id"
                             class="new-appt-option-card new-appt-option-card-specialty rounded-3 text-center"
                             :class="{
                                 'is-selected': selectedSpecialtyId === spec.id,
+                                'opacity-50': isSpecialtyBlocked(spec.id),
                             }"
+                            :title="
+                                specialtyActiveInfo(spec.id)
+                                    ? `Ya existe una cita activa (${specialtyActiveInfo(spec.id)?.code})`
+                                    : undefined
+                            "
                             @click="selectSpecialty(spec)"
                         >
                             <span
@@ -2308,7 +2599,11 @@ function confirmAppointment(): void {
                                 <p
                                     class="clinic-text-xs text-body-secondary text-truncate mb-0"
                                 >
-                                    {{ spec.subtitle }}
+                                    {{
+                                        specialtyActiveInfo(spec.id)
+                                            ? `Cita activa · ${specialtyActiveInfo(spec.id)?.code}`
+                                            : spec.subtitle
+                                    }}
                                 </p>
                             </div>
                         </button>
@@ -2814,11 +3109,18 @@ function confirmAppointment(): void {
             <!-- =============================================================== -->
             <AppointmentDocumentsSection
                 v-model="attachedDocuments"
+                :existing-documents="existingDocumentsState"
                 :today="today"
                 :validation-errors="validationErrors"
                 :disabled="isSubmitting"
                 :max-file-size-mb="maxFileSizeMb"
+                :storage-quota="storageQuotaState"
+                :can-free-storage-space="Boolean(canFreeStorageSpace)"
+                :oldest-documents="oldestDocumentsState"
+                :free-storage-space-url="freeStorageSpaceUrl ?? null"
+                :beneficiary-user-id="beneficiary?.userId ?? null"
                 @clear-error="delete validationErrors[$event]"
+                @storage-freed="handleStorageFreed"
             />
             </div>
         </div>

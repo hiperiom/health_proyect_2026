@@ -9,15 +9,19 @@ use App\Contracts\PatientRelativeServiceInterface;
 use App\Enums\FamilyRelationshipType;
 use App\Enums\Gender;
 use App\Enums\Nacionality;
+use App\Enums\RelativeDelegationReason;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\PatientDashboard\StorePatientRelativeRequest;
+use App\Http\Requests\PatientDashboard\UpdatePatientRelativeDelegationRequest;
 use App\Models\PatientRelative;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PatientRelativesController extends Controller
 {
@@ -32,10 +36,12 @@ class PatientRelativesController extends Controller
 
         /** @var User $user */
         $user = $request->user();
+        $user->loadMissing('usersProfile:id,user_id,phone_mobile');
 
         return Inertia::render('patient_relatives/Index', [
             'relatives' => $this->relativeService->listForPatient($user),
             'summary' => $this->relativeService->summaryForPatient($user),
+            'titularPhone' => $user->usersProfile->first()?->phone_mobile,
             ...$this->sharedFormCatalogs(),
         ]);
     }
@@ -45,16 +51,79 @@ class PatientRelativesController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        $result = $this->relativeService->registerRelative($user, $request->validated());
+        $result = $this->relativeService->registerRelative(
+            patient: $user,
+            data: $request->validated(),
+            supportDocument: $request->file('support_document'),
+            ipAddress: $request->ip(),
+        );
 
         Inertia::flash('toast', [
             'type' => 'success',
             'title' => 'Familiar registrado',
             'message' => 'El familiar fue creado y vinculado correctamente a tu grupo familiar.',
         ]);
-        Inertia::flash('temporary_password', $result['temporaryPassword']);
+
+        if ($result['temporaryPassword'] !== null) {
+            Inertia::flash('temporary_password', $result['temporaryPassword']);
+        }
 
         return back();
+    }
+
+    public function updateDelegation(UpdatePatientRelativeDelegationRequest $request, PatientRelative $relative): RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        $updated = $this->relativeService->updateDelegation(
+            patient: $user,
+            relative: $relative,
+            data: $request->validated(),
+            supportDocument: $request->file('support_document'),
+            ipAddress: $request->ip(),
+        );
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'title' => $updated->canManageAppointments() ? 'Gestión delegada activada' : 'Gestión delegada revocada',
+            'message' => $updated->canManageAppointments()
+                ? 'Ya puedes solicitar y administrar citas en nombre de este familiar.'
+                : 'Se deshabilitó la gestión delegada de citas para este familiar.',
+        ]);
+
+        return back();
+    }
+
+    public function showSupportDocument(Request $request, PatientRelative $relative): StreamedResponse
+    {
+        Gate::authorize('viewAny', PatientRelative::class);
+
+        /** @var User $user */
+        $user = $request->user();
+
+        abort_unless((int) $relative->user_id === (int) $user->id, 403);
+
+        $disk = $relative->support_document_disk ?: 'local';
+        $path = (string) ($relative->support_document_path ?? '');
+
+        abort_unless(
+            $path !== '' && Storage::disk($disk)->exists($path),
+            404,
+            'El documento de respaldo no se encuentra disponible.',
+        );
+
+        $safeName = preg_replace(
+            '/[^A-Za-z0-9._\- ]+/',
+            '_',
+            basename(trim((string) ($relative->support_document_original_name ?: 'respaldo-delegacion.pdf')))
+        ) ?: 'respaldo-delegacion.pdf';
+
+        return Storage::disk($disk)->response($path, $safeName, [
+            'Content-Disposition' => 'inline; filename="'.$safeName.'"',
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, no-store',
+        ]);
     }
 
     public function destroy(Request $request, PatientRelative $relative): RedirectResponse
@@ -93,6 +162,7 @@ class PatientRelativesController extends Controller
      *     availableRelationships: list<array{value: string, label: string, uniquePerPatient: bool}>,
      *     availableNacionalities: list<array{value: string, label: string}>,
      *     availableGenders: list<array{value: string, label: string}>,
+     *     availableDelegationReasons: list<array{value: string, label: string}>,
      *     availableStates: array<int, array{id: int, name: string}>,
      *     availableMunicipalities: array<int, array{id: int, name: string, state_id: int|null}>,
      *     today: string
@@ -123,6 +193,7 @@ class PatientRelativesController extends Controller
                 ],
                 Gender::cases()
             ),
+            'availableDelegationReasons' => RelativeDelegationReason::options(),
             'availableStates' => $this->geoCache->allStates(),
             'availableMunicipalities' => $this->geoCache->allMunicipalities(),
             'today' => now()->toDateString(),

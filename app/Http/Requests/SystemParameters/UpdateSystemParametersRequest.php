@@ -25,6 +25,10 @@ class UpdateSystemParametersRequest extends FormRequest
             $merge['appointment_max_file_size_mb'] = trim($this->input('appointment_max_file_size_mb'));
         }
 
+        if ($this->has('user_private_storage_quota_mb') && is_string($this->input('user_private_storage_quota_mb'))) {
+            $merge['user_private_storage_quota_mb'] = trim($this->input('user_private_storage_quota_mb'));
+        }
+
         if ($merge !== []) {
             $this->merge($merge);
         }
@@ -50,6 +54,21 @@ class UpdateSystemParametersRequest extends FormRequest
                 'min:'.SystemParameter::MIN_APPOINTMENT_MAX_FILE_SIZE_MB,
                 'max:'.SystemParameter::MAX_APPOINTMENT_MAX_FILE_SIZE_MB,
             ],
+            'user_private_storage_quota_mb' => [
+                'sometimes',
+                'required',
+                'integer',
+                'min:'.SystemParameter::MIN_USER_PRIVATE_STORAGE_QUOTA_MB,
+                'max:'.SystemParameter::MAX_USER_PRIVATE_STORAGE_QUOTA_MB,
+            ],
+            'auto_confirm_appointments' => [
+                'sometimes',
+                'boolean',
+            ],
+            'no_show_penalty_enabled' => [
+                'sometimes',
+                'boolean',
+            ],
         ];
     }
 
@@ -68,6 +87,12 @@ class UpdateSystemParametersRequest extends FormRequest
             'appointment_max_file_size_mb.integer' => 'El peso máximo por archivo debe ser un número entero en megabytes.',
             'appointment_max_file_size_mb.min' => 'El peso máximo por archivo debe ser de al menos :min MB.',
             'appointment_max_file_size_mb.max' => 'El peso máximo por archivo no puede superar los :max MB.',
+            'user_private_storage_quota_mb.required' => 'La cuota máxima de almacenamiento privado por usuario es obligatoria.',
+            'user_private_storage_quota_mb.integer' => 'La cuota máxima de almacenamiento privado debe ser un número entero en megabytes.',
+            'user_private_storage_quota_mb.min' => 'La cuota máxima de almacenamiento privado debe ser de al menos :min MB.',
+            'user_private_storage_quota_mb.max' => 'La cuota máxima de almacenamiento privado no puede superar los :max MB.',
+            'auto_confirm_appointments.boolean' => 'La confirmación automática de citas debe ser verdadero o falso.',
+            'no_show_penalty_enabled.boolean' => 'La penalización por inasistencias debe ser verdadero o falso.',
         ];
     }
 
@@ -79,6 +104,9 @@ class UpdateSystemParametersRequest extends FormRequest
         return [
             'app_name' => 'nombre de la aplicación',
             'appointment_max_file_size_mb' => 'peso máximo por archivo en citas',
+            'user_private_storage_quota_mb' => 'cuota máxima de almacenamiento privado por usuario',
+            'auto_confirm_appointments' => 'confirmación automática de citas',
+            'no_show_penalty_enabled' => 'penalización por inasistencias consecutivas',
         ];
     }
 }

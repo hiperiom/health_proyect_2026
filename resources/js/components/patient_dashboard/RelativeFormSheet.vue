@@ -4,14 +4,17 @@ import {
     AlertCircle,
     Baby,
     CheckCircle2,
+    FileUp,
     MapPin,
     Phone,
+    ShieldCheck,
     UserCheck,
     UserPlus,
 } from '@lucide/vue';
-import { computed, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { toast } from 'vue-sonner';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
     Sheet,
     SheetClose,
@@ -31,22 +34,33 @@ import type {
     SelectOption,
 } from '@/types/patient_relatives';
 
-const props = defineProps<{
-    open: boolean;
-    defaultRelationship?: FamilyRelationshipValue | null;
-    summary: PatientRelativesSummary;
-    availableRelationships: FamilyRelationshipOption[];
-    availableNacionalities: SelectOption[];
-    availableGenders: SelectOption[];
-    availableStates: GeoStateOption[];
-    availableMunicipalities: GeoMunicipalityOption[];
-    today: string;
-}>();
+const props = withDefaults(
+    defineProps<{
+        open: boolean;
+        defaultRelationship?: FamilyRelationshipValue | null;
+        summary: PatientRelativesSummary;
+        availableRelationships: FamilyRelationshipOption[];
+        availableNacionalities: SelectOption[];
+        availableGenders: SelectOption[];
+        availableDelegationReasons?: SelectOption[];
+        availableStates: GeoStateOption[];
+        availableMunicipalities: GeoMunicipalityOption[];
+        today: string;
+        titularPhone?: string | null;
+    }>(),
+    {
+        defaultRelationship: null,
+        availableDelegationReasons: () => [],
+        titularPhone: null,
+    },
+);
 
 const emit = defineEmits<{
     'update:open': [value: boolean];
     created: [];
 }>();
+
+const supportFileInputRef = ref<HTMLInputElement | null>(null);
 
 const form = useForm({
     relationship_type: 'hijo' as FamilyRelationshipValue,
@@ -62,6 +76,11 @@ const form = useForm({
     state_id: '',
     municipality_id: '',
     address: '',
+    enable_delegation: false,
+    delegation_reason: '',
+    delegation_notes: '',
+    sworn_declaration_accepted: false,
+    support_document: null as File | null,
 });
 
 function isRelationshipTaken(type: FamilyRelationshipValue): boolean {
@@ -103,8 +122,62 @@ watch(
         form.relationship_type = resolveInitialRelationship();
         form.nacionality = props.availableNacionalities[0]?.value ?? 'V';
         form.gender = props.availableGenders[0]?.value ?? 'M';
+        form.enable_delegation = false;
+        form.delegation_reason = '';
+        form.delegation_notes = '';
+        form.sworn_declaration_accepted = false;
+        form.support_document = null;
+
+        if (supportFileInputRef.value) {
+            supportFileInputRef.value.value = '';
+        }
     },
 );
+
+const calculatedAge = computed<number | null>(() => {
+    if (!form.birth_date) {
+        return null;
+    }
+
+    const birth = new Date(`${form.birth_date}T00:00:00`);
+    const refDate = new Date(`${props.today}T00:00:00`);
+
+    if (Number.isNaN(birth.getTime()) || Number.isNaN(refDate.getTime())) {
+        return null;
+    }
+
+    let age = refDate.getFullYear() - birth.getFullYear();
+    const monthDiff = refDate.getMonth() - birth.getMonth();
+
+    if (
+        monthDiff < 0 ||
+        (monthDiff === 0 && refDate.getDate() < birth.getDate())
+    ) {
+        age -= 1;
+    }
+
+    return Math.max(0, age);
+});
+
+const isMinorChild = computed<boolean>(
+    () =>
+        form.relationship_type === 'hijo' &&
+        calculatedAge.value !== null &&
+        calculatedAge.value < 18,
+);
+
+watch(isMinorChild, (minor) => {
+    if (minor) {
+        form.enable_delegation = false;
+        form.sworn_declaration_accepted = false;
+    }
+});
+
+function handleSupportFileChange(event: Event): void {
+    const target = event.target as HTMLInputElement | null;
+    form.support_document = target?.files?.[0] ?? null;
+    form.clearErrors('support_document');
+}
 
 const filteredMunicipalities = computed<GeoMunicipalityOption[]>(() => {
     if (!form.state_id) {
@@ -161,17 +234,42 @@ function sanitizeDniInput(event: Event): void {
     form.dni = target.value.replace(/\D+/g, '');
 }
 
-const canSubmit = computed(
-    () =>
-        !form.processing &&
-        !isRelationshipTaken(form.relationship_type) &&
+const canSubmit = computed(() => {
+    if (form.processing || isRelationshipTaken(form.relationship_type)) {
+        return false;
+    }
+
+    const hasBaseIdentity =
         form.first_name.trim() !== '' &&
         form.last_name.trim() !== '' &&
+        form.birth_date !== '';
+
+    if (!hasBaseIdentity) {
+        return false;
+    }
+
+    if (isMinorChild.value) {
+        return true;
+    }
+
+    const hasAdultFields =
         form.dni.trim() !== '' &&
-        form.birth_date !== '' &&
         form.email.trim() !== '' &&
-        form.phone_mobile.trim() !== '',
-);
+        form.phone_mobile.trim() !== '';
+
+    if (!hasAdultFields) {
+        return false;
+    }
+
+    if (form.enable_delegation) {
+        return (
+            form.delegation_reason.trim() !== '' &&
+            form.sworn_declaration_accepted === true
+        );
+    }
+
+    return true;
+});
 
 function submitForm(): void {
     if (isRelationshipTaken(form.relationship_type)) {
@@ -179,6 +277,7 @@ function submitForm(): void {
     }
 
     form.post(storeRelativeRoute().url, {
+        forceFormData: form.support_document !== null,
         preserveScroll: true,
         onSuccess: () => {
             toast.success('Familiar registrado correctamente.');
@@ -396,7 +495,16 @@ function submitForm(): void {
                                     class="form-label clinic-text-sm fw-semibold"
                                 >
                                     Cédula / Documento
-                                    <span class="text-danger">*</span>
+                                    <span
+                                        v-if="!isMinorChild"
+                                        class="text-danger"
+                                    >*</span>
+                                    <span
+                                        v-else
+                                        class="clinic-text-xs fw-normal text-body-secondary"
+                                    >
+                                        (Opcional en menores de 18 años)
+                                    </span>
                                 </label>
                                 <input
                                     id="relative-dni"
@@ -404,8 +512,12 @@ function submitForm(): void {
                                     type="text"
                                     inputmode="numeric"
                                     maxlength="20"
-                                    required
-                                    placeholder="Solo dígitos (ej. 18452310)"
+                                    :required="!isMinorChild"
+                                    :placeholder="
+                                        isMinorChild
+                                            ? 'Opcional si aún no posee cédula'
+                                            : 'Solo dígitos (ej. 18452310)'
+                                    "
                                     class="form-control clinic-tabular"
                                     :class="{ 'is-invalid': form.errors.dni }"
                                     @input="sanitizeDniInput"
@@ -481,6 +593,26 @@ function submitForm(): void {
                         </div>
                     </section>
 
+                    <!-- Aviso automático para hijos menores (< 18 años) -->
+                    <div
+                        v-if="isMinorChild"
+                        class="alert bg-info-subtle text-info-emphasis border border-info-subtle rounded-3 p-3 mb-0 d-flex align-items-start gap-2 clinic-text-xs"
+                    >
+                        <Baby
+                            :size="16"
+                            class="flex-shrink-0 mt-1"
+                            aria-hidden="true"
+                        />
+                        <div>
+                            <strong class="d-block mb-1">
+                                Hijo menor de edad ({{ calculatedAge }} años · Cuenta tutelada)
+                            </strong>
+                            <span>
+                                Al ser menor de 18 años en Venezuela, la cédula y el correo electrónico son opcionales y el teléfono puede heredarse del representante. Sus citas se gestionarán directamente desde tu cuenta sin acceso de sesión independiente hasta su mayoría de edad.
+                            </span>
+                        </div>
+                    </div>
+
                     <!-- Contacto -->
                     <section class="d-flex flex-column gap-3">
                         <h3
@@ -496,14 +628,23 @@ function submitForm(): void {
                                 class="form-label clinic-text-sm fw-semibold"
                             >
                                 Correo electrónico
-                                <span class="text-danger">*</span>
+                                <span
+                                    v-if="!isMinorChild"
+                                    class="text-danger"
+                                >*</span>
+                                <span
+                                    v-else
+                                    class="clinic-text-xs fw-normal text-body-secondary"
+                                >
+                                    (Opcional en menores de 18 años)
+                                </span>
                             </label>
                             <input
                                 id="relative-email"
                                 v-model="form.email"
                                 type="email"
                                 maxlength="255"
-                                required
+                                :required="!isMinorChild"
                                 autocomplete="email"
                                 placeholder="familiar@correo.com"
                                 class="form-control"
@@ -524,15 +665,28 @@ function submitForm(): void {
                                     class="form-label clinic-text-sm fw-semibold"
                                 >
                                     Teléfono móvil
-                                    <span class="text-danger">*</span>
+                                    <span
+                                        v-if="!isMinorChild"
+                                        class="text-danger"
+                                    >*</span>
+                                    <span
+                                        v-else
+                                        class="clinic-text-xs fw-normal text-body-secondary"
+                                    >
+                                        (Heredable)
+                                    </span>
                                 </label>
                                 <input
                                     id="relative-phone-mobile"
                                     v-model="form.phone_mobile"
                                     type="tel"
                                     maxlength="30"
-                                    required
-                                    placeholder="0414-0000000"
+                                    :required="!isMinorChild"
+                                    :placeholder="
+                                        isMinorChild && titularPhone
+                                            ? `Si se omite: ${titularPhone}`
+                                            : '0414-0000000'
+                                    "
                                     class="form-control clinic-tabular"
                                     :class="{
                                         'is-invalid': form.errors.phone_mobile,
@@ -683,6 +837,166 @@ function submitForm(): void {
                         </div>
                     </section>
 
+                    <!-- Gestión delegada para familiares adultos con incapacidad o limitación -->
+                    <section
+                        v-if="!isMinorChild"
+                        class="d-flex flex-column gap-3 rounded-3 border border-secondary-subtle clinic-glass-subtle p-3"
+                    >
+                        <div
+                            class="d-flex align-items-start justify-content-between gap-2"
+                        >
+                            <div class="d-flex align-items-start gap-2">
+                                <ShieldCheck
+                                    :size="18"
+                                    class="text-primary flex-shrink-0 mt-1"
+                                    aria-hidden="true"
+                                />
+                                <div>
+                                    <label
+                                        for="relative-enable-delegation"
+                                        class="form-label clinic-text-sm fw-semibold mb-0"
+                                    >
+                                        Solicitar citas en nombre de este
+                                        familiar
+                                    </label>
+                                    <p
+                                        class="clinic-text-xs text-body-secondary mb-0"
+                                    >
+                                        Actívalo si presenta incapacidad, es
+                                        adulto mayor o tiene limitación para
+                                        autogestionar sus citas.
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div class="form-check form-switch m-0 pt-1">
+                                <input
+                                    id="relative-enable-delegation"
+                                    v-model="form.enable_delegation"
+                                    type="checkbox"
+                                    role="switch"
+                                    class="form-check-input"
+                                />
+                            </div>
+                        </div>
+
+                        <div
+                            v-if="form.enable_delegation"
+                            class="d-flex flex-column gap-3 pt-2 border-top border-secondary-subtle"
+                        >
+                            <div>
+                                <label
+                                    for="relative-delegation-reason"
+                                    class="form-label clinic-text-sm fw-semibold"
+                                >
+                                    Motivo de la limitación / delegación
+                                    <span class="text-danger">*</span>
+                                </label>
+                                <select
+                                    id="relative-delegation-reason"
+                                    v-model="form.delegation_reason"
+                                    class="form-select"
+                                    :class="{
+                                        'is-invalid':
+                                            form.errors.delegation_reason,
+                                    }"
+                                >
+                                    <option value="">
+                                        Selecciona el motivo
+                                    </option>
+                                    <option
+                                        v-for="reason in availableDelegationReasons"
+                                        :key="reason.value"
+                                        :value="reason.value"
+                                    >
+                                        {{ reason.label }}
+                                    </option>
+                                </select>
+                                <div
+                                    v-if="form.errors.delegation_reason"
+                                    class="invalid-feedback"
+                                >
+                                    {{ form.errors.delegation_reason }}
+                                </div>
+                            </div>
+
+                            <div>
+                                <label
+                                    for="relative-delegation-notes"
+                                    class="form-label clinic-text-sm fw-semibold"
+                                >
+                                    Observación adicional (opcional)
+                                </label>
+                                <textarea
+                                    id="relative-delegation-notes"
+                                    v-model="form.delegation_notes"
+                                    rows="2"
+                                    maxlength="500"
+                                    placeholder="Breve detalle de la asistencia requerida"
+                                    class="form-control"
+                                />
+                            </div>
+
+                            <div>
+                                <label
+                                    for="relative-support-document"
+                                    class="form-label clinic-text-sm fw-semibold d-flex align-items-center gap-1"
+                                >
+                                    <FileUp :size="14" aria-hidden="true" />
+                                    <span>
+                                        Documento de respaldo (opcional · PDF,
+                                        JPG o PNG · máx. 5 MB)
+                                    </span>
+                                </label>
+                                <input
+                                    id="relative-support-document"
+                                    ref="supportFileInputRef"
+                                    type="file"
+                                    accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                                    class="form-control form-control-sm"
+                                    :class="{
+                                        'is-invalid':
+                                            form.errors.support_document,
+                                    }"
+                                    @change="handleSupportFileChange"
+                                />
+                                <div
+                                    v-if="form.errors.support_document"
+                                    class="invalid-feedback"
+                                >
+                                    {{ form.errors.support_document }}
+                                </div>
+                            </div>
+
+                            <label
+                                for="relative-sworn-declaration"
+                                class="d-flex align-items-start gap-2 clinic-text-xs text-body mb-0 cursor-pointer"
+                            >
+                                <Checkbox
+                                    id="relative-sworn-declaration"
+                                    v-model:model-value="
+                                        form.sworn_declaration_accepted
+                                    "
+                                    class="mt-1 flex-shrink-0"
+                                />
+                                <span>
+                                    <strong>Declaración jurada:</strong>
+                                    Confirmo estar autorizado como familiar o
+                                    cuidador responsable para solicitar citas
+                                    médicas en nombre de este paciente debido a
+                                    su dificultad de autogestión.
+                                </span>
+                            </label>
+                            <div
+                                v-if="form.errors.sworn_declaration_accepted"
+                                class="text-danger clinic-text-xs"
+                                role="alert"
+                            >
+                                {{ form.errors.sworn_declaration_accepted }}
+                            </div>
+                        </div>
+                    </section>
+
                     <div
                         class="rounded-3 border border-secondary-subtle clinic-glass-subtle p-3 d-flex align-items-start gap-2 clinic-text-xs text-body-secondary"
                     >
@@ -692,9 +1006,11 @@ function submitForm(): void {
                             aria-hidden="true"
                         />
                         <span>
-                            El familiar se creará con rol de
-                            <strong>Paciente</strong> y una contraseña temporal
-                            segura para su acceso al sistema.
+                            {{
+                                isMinorChild
+                                    ? 'El menor quedará registrado con cuenta tutelada de Paciente (sin credenciales de ingreso directo) vinculado a tu grupo familiar.'
+                                    : 'El familiar se creará con rol de Paciente y una contraseña temporal segura para su acceso al sistema.'
+                            }}
                         </span>
                     </div>
                 </div>

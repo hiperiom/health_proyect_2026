@@ -22,6 +22,7 @@ import InputError from '@/components/InputError.vue';
 import TableSkeletonRows from '@/components/TableSkeletonRows.vue';
 import type { TableSkeletonColumn } from '@/components/TableSkeletonRows.vue';
 import { Button } from '@/components/ui/button';
+import { RichTextEditor } from '@/components/ui/rich-text';
 import {
     Dialog,
     DialogClose,
@@ -994,13 +995,13 @@ function deleteItem(): void {
                         <!-- Descripción -->
                         <div class="space-y-1.5">
                             <Label for="hc-description">Descripción</Label>
-                            <textarea
+                            <RichTextEditor
                                 id="hc-description"
-                                v-model="form.description"
                                 name="description"
-                                rows="3"
+                                v-model="form.description"
+                                min-height="104px"
+                                :invalid="Boolean(form.errors.description)"
                                 placeholder="Servicios, nivel de complejidad y alcance asistencial..."
-                                class="crud-textarea resize-y bg-background"
                             />
                             <InputError :message="form.errors.description" />
                         </div>

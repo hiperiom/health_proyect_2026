@@ -211,4 +211,10 @@ return [
     ['name' => 'Create', 'slug' => 'non-working-days.create', 'module' => 'non-working-days', 'description' => 'Register new non-working days, holidays, and administrative blocks'],
     ['name' => 'Update', 'slug' => 'non-working-days.update', 'module' => 'non-working-days', 'description' => 'Update existing non-working days'],
     ['name' => 'Delete', 'slug' => 'non-working-days.delete', 'module' => 'non-working-days', 'description' => 'Delete non-working days'],
+
+    // Promociones y Ofertas
+    ['name' => 'View',   'slug' => 'patient-promotions.read',   'module' => 'patient-promotions', 'description' => 'View the patient promotions catalog and details'],
+    ['name' => 'Create', 'slug' => 'patient-promotions.create', 'module' => 'patient-promotions', 'description' => 'Create new patient promotions and featured offers'],
+    ['name' => 'Update', 'slug' => 'patient-promotions.update', 'module' => 'patient-promotions', 'description' => 'Update existing patient promotions and toggle active state'],
+    ['name' => 'Delete', 'slug' => 'patient-promotions.delete', 'module' => 'patient-promotions', 'description' => 'Delete patient promotions'],
 ];

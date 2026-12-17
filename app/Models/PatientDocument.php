@@ -6,8 +6,24 @@ use Database\Factories\PatientDocumentFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
 
+/**
+ * @property int $id
+ * @property int $patient_user_id
+ * @property int|null $appointment_booking_id
+ * @property int|null $uploaded_by_user_id
+ * @property string $description
+ * @property Carbon|null $document_date
+ * @property string $original_name
+ * @property string $stored_path
+ * @property string $disk
+ * @property string $mime_type
+ * @property int $size_bytes
+ * @property-read AppointmentBooking|null $appointmentBooking
+ */
 class PatientDocument extends Model
 {
     /** @use HasFactory<PatientDocumentFactory> */
@@ -63,5 +79,18 @@ class PatientDocument extends Model
     public function uploadedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'uploaded_by_user_id');
+    }
+
+    /**
+     * @return BelongsToMany<AppointmentBooking, $this>
+     */
+    public function attachedBookings(): BelongsToMany
+    {
+        return $this->belongsToMany(
+            AppointmentBooking::class,
+            'appointment_booking_patient_document',
+            'patient_document_id',
+            'appointment_booking_id',
+        )->withTimestamps();
     }
 }

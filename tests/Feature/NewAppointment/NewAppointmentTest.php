@@ -1,9 +1,15 @@
 <?php
 
+use App\Contracts\AppointmentLifecycleServiceInterface;
 use App\Contracts\SystemParameterServiceInterface;
+use App\Enums\AppointmentBookingStatus;
 use App\Enums\AppointmentModality;
+use App\Enums\FamilyRelationshipType;
 use App\Enums\ModuleType;
 use App\Enums\NonWorkingDayType;
+use App\Enums\RelativeDelegationReason;
+use App\Enums\RelativeDelegationStatus;
+use App\Enums\RelativeManagementMode;
 use App\Enums\SchedulePeriod;
 use App\Enums\ScheduleShiftPreset;
 use App\Enums\SlotStatus;
@@ -11,6 +17,7 @@ use App\Enums\SlotType;
 use App\Enums\SlotVisibility;
 use App\Models\Ambulatory;
 use App\Models\AppointmentBooking;
+use App\Models\AppointmentBookingStatusHistory;
 use App\Models\AppointmentSchedule;
 use App\Models\AppointmentSlot;
 use App\Models\Doctor;
@@ -19,6 +26,7 @@ use App\Models\MedicalSpecialty;
 use App\Models\Module;
 use App\Models\NonWorkingDay;
 use App\Models\PatientDocument;
+use App\Models\PatientRelative;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
@@ -398,7 +406,10 @@ it('validates the full cascading chain, books an available slot, and prevents do
     expect($chain['openSlot']->fresh()->status)->toBe(SlotStatus::Booked);
 
     // 4. Attempting to double-book the exact same slot fails
-    $this->actingAs($patient)
+    $otherPatient = User::factory()->create(['active_role_id' => $patient->active_role_id]);
+    $otherPatient->roles()->attach($patient->active_role_id);
+
+    $this->actingAs($otherPatient)
         ->post('/new-appointment', [
             'health_center_id' => $chain['center']->id,
             'ambulatory_id' => $chain['branch']->id,
@@ -1354,4 +1365,746 @@ it('enforces the configurable max file size from system parameters in new-appoin
 
     expect(PatientDocument::query()->where('patient_user_id', $patient->id)->count())->toBe(1);
     app(SystemParameterServiceInterface::class)->forgetCache();
+});
+
+it('lists only own document history in new-appointment and lets patient preview and reuse existing pdfs mixed with new uploads', function (): void {
+    Storage::fake('local');
+
+    $chain = createAppointmentPlanningChain();
+    $patientRole = Role::query()->where('slug', 'paciente')->firstOrFail();
+
+    $patient = User::factory()->create(['active_role_id' => $patientRole->id]);
+    $patient->roles()->sync([$patientRole->id]);
+
+    $otherPatient = User::factory()->create(['active_role_id' => $patientRole->id]);
+    $otherPatient->roles()->sync([$patientRole->id]);
+
+    $previousBooking = AppointmentBooking::query()->create([
+        'code' => 'CIT-PREV-001',
+        'patient_user_id' => $patient->id,
+        'outpatient_center' => 'Sucursal Central',
+        'outpatient_location' => 'Clínica Principal',
+        'specialty_name' => 'Medicina Interna',
+        'doctor_name' => 'Dra. Elena Rostova',
+        'appointment_date' => now()->subDays(10)->toDateString(),
+        'appointment_time' => '10:00',
+        'consultation_reason' => 'Control previo',
+        'status' => 'completed',
+    ]);
+
+    $ownHistoryPath = "patient-documents/{$patient->id}/historial-ecg.pdf";
+    Storage::disk('local')->put($ownHistoryPath, '%PDF-1.4 ecg history content');
+
+    $ownHistoryDoc = PatientDocument::factory()->create([
+        'patient_user_id' => $patient->id,
+        'appointment_booking_id' => $previousBooking->id,
+        'uploaded_by_user_id' => $patient->id,
+        'description' => 'Electrocardiograma previo',
+        'document_date' => now()->subDays(10)->toDateString(),
+        'original_name' => 'historial-ecg.pdf',
+        'stored_path' => $ownHistoryPath,
+        'disk' => 'local',
+        'size_bytes' => 102_400,
+    ]);
+
+    $otherHistoryPath = "patient-documents/{$otherPatient->id}/ajeno.pdf";
+    Storage::disk('local')->put($otherHistoryPath, '%PDF-1.4 private other pdf');
+
+    $otherHistoryDoc = PatientDocument::factory()->create([
+        'patient_user_id' => $otherPatient->id,
+        'uploaded_by_user_id' => $otherPatient->id,
+        'description' => 'Documento ajeno',
+        'stored_path' => $otherHistoryPath,
+        'disk' => 'local',
+    ]);
+
+    // 1. Index returns only own history documents
+    $this->actingAs($patient)
+        ->get('/new-appointment')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('new_appointment/Index')
+            ->has('existingDocuments', 1)
+            ->where('existingDocuments.0.id', $ownHistoryDoc->id)
+            ->where('existingDocuments.0.description', 'Electrocardiograma previo')
+            ->where('existingDocuments.0.appointment.code', 'CIT-PREV-001')
+        );
+
+    // 2. Preview endpoint allows own PDF and blocks IDOR
+    $previewResponse = $this->actingAs($patient)
+        ->get("/new-appointment/documents/{$ownHistoryDoc->id}/preview")
+        ->assertOk();
+
+    expect($previewResponse->headers->get('content-type'))->toContain('application/pdf')
+        ->and($previewResponse->headers->get('content-disposition'))->toContain('inline')
+        ->and($previewResponse->headers->get('x-content-type-options'))->toBe('nosniff');
+
+    $this->actingAs($patient)
+        ->get("/new-appointment/documents/{$otherHistoryDoc->id}/preview")
+        ->assertForbidden();
+
+    // 3. Reject attaching another patient's document ID
+    $this->actingAs($patient)
+        ->post('/new-appointment', [
+            'health_center_id' => $chain['center']->id,
+            'ambulatory_id' => $chain['branch']->id,
+            'medical_specialty_id' => $chain['specialty']->id,
+            'doctor_id' => $chain['doctor']->id,
+            'appointment_slot_id' => $chain['openSlot']->id,
+            'appointment_date' => $chain['openDate'],
+            'appointment_time' => '09:00',
+            'consultation_reason' => 'Revisión cardiológica',
+            'existing_document_ids' => [$otherHistoryDoc->id],
+        ])
+        ->assertSessionHasErrors('existing_document_ids.0');
+
+    // 4. Reject combined total > 3 (2 new + 2 reused)
+    $secondHistoryDoc = PatientDocument::factory()->create([
+        'patient_user_id' => $patient->id,
+        'uploaded_by_user_id' => $patient->id,
+        'description' => 'Perfil lipídico previo',
+        'stored_path' => $ownHistoryPath,
+        'disk' => 'local',
+    ]);
+
+    $this->actingAs($patient)
+        ->post('/new-appointment', [
+            'health_center_id' => $chain['center']->id,
+            'ambulatory_id' => $chain['branch']->id,
+            'medical_specialty_id' => $chain['specialty']->id,
+            'doctor_id' => $chain['doctor']->id,
+            'appointment_slot_id' => $chain['openSlot']->id,
+            'appointment_date' => $chain['openDate'],
+            'appointment_time' => '09:00',
+            'consultation_reason' => 'Revisión cardiológica',
+            'existing_document_ids' => [$ownHistoryDoc->id, $secondHistoryDoc->id],
+            'documents' => [
+                [
+                    'description' => 'Nuevo informe 1',
+                    'document_date' => now()->toDateString(),
+                    'file' => UploadedFile::fake()->create('nuevo-1.pdf', 150, 'application/pdf'),
+                ],
+                [
+                    'description' => 'Nuevo informe 2',
+                    'document_date' => now()->toDateString(),
+                    'file' => UploadedFile::fake()->create('nuevo-2.pdf', 150, 'application/pdf'),
+                ],
+            ],
+        ])
+        ->assertSessionHasErrors('documents');
+
+    // 5. Book appointment mixing 1 new PDF + 1 reused history PDF without duplicating history row
+    $this->actingAs($patient)
+        ->post('/new-appointment', [
+            'health_center_id' => $chain['center']->id,
+            'ambulatory_id' => $chain['branch']->id,
+            'medical_specialty_id' => $chain['specialty']->id,
+            'doctor_id' => $chain['doctor']->id,
+            'appointment_slot_id' => $chain['openSlot']->id,
+            'appointment_date' => $chain['openDate'],
+            'appointment_time' => '09:00',
+            'consultation_reason' => 'Evaluación con informes mixtos',
+            'existing_document_ids' => [$ownHistoryDoc->id],
+            'documents' => [
+                [
+                    'description' => 'Analítica reciente',
+                    'document_date' => now()->toDateString(),
+                    'file' => UploadedFile::fake()->create('analitica-reciente.pdf', 220, 'application/pdf'),
+                ],
+            ],
+        ])
+        ->assertRedirect();
+
+    $newBooking = AppointmentBooking::query()
+        ->where('patient_user_id', $patient->id)
+        ->where('consultation_reason', 'Evaluación con informes mixtos')
+        ->firstOrFail();
+
+    // No duplicate PatientDocument created for the reused one, and original appointment_booking_id preserved
+    expect(PatientDocument::query()->where('patient_user_id', $patient->id)->count())->toBe(3)
+        ->and($ownHistoryDoc->fresh()->appointment_booking_id)->toBe($previousBooking->id)
+        ->and($newBooking->attachedDocuments()->count())->toBe(2);
+
+    // Patient dashboard shows 2 attached documents for $newBooking (1 direct + 1 reused, no double count)
+    $this->actingAs($patient)
+        ->get('/patient-dashboard')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('patient_dashboard/Index')
+            ->where('appointments.0.bookingId', $newBooking->id)
+            ->where('appointments.0.documentsCount', 2)
+        );
+});
+
+it('enforces per-user private storage quota in new-appointment and lets only patients free space from oldest files', function (): void {
+    Storage::fake('local');
+
+    $chain = createAppointmentPlanningChain();
+    $patientRole = Role::query()->where('slug', 'paciente')->firstOrFail();
+    $superuserRole = Role::query()->where('slug', Role::SUPERUSER_SLUG)->firstOrFail();
+
+    $patient = User::factory()->create(['active_role_id' => $patientRole->id]);
+    $patient->roles()->sync([$patientRole->id]);
+
+    $otherPatient = User::factory()->create(['active_role_id' => $patientRole->id]);
+    $otherPatient->roles()->sync([$patientRole->id]);
+
+    $superuser = User::factory()->create(['active_role_id' => $superuserRole->id]);
+    $superuser->roles()->sync([$superuserRole->id]);
+
+    $params = app(SystemParameterServiceInterface::class);
+    $params->updateUserPrivateStorageQuotaMb(1, $superuser);
+
+    $oldestPath = "patient-documents/{$patient->id}/antiguo-1.pdf";
+    $newerPath = "patient-documents/{$patient->id}/reciente-2.pdf";
+    $otherPath = "patient-documents/{$otherPatient->id}/ajeno.pdf";
+    Storage::disk('local')->put($oldestPath, '%PDF-1.4 oldest');
+    Storage::disk('local')->put($newerPath, '%PDF-1.4 newer');
+    Storage::disk('local')->put($otherPath, '%PDF-1.4 other');
+
+    $oldestDoc = PatientDocument::factory()->create([
+        'patient_user_id' => $patient->id,
+        'uploaded_by_user_id' => $patient->id,
+        'description' => 'Informe antiguo 2024',
+        'stored_path' => $oldestPath,
+        'disk' => 'local',
+        'size_bytes' => 500 * 1024,
+        'created_at' => now()->subDays(20),
+    ]);
+
+    $newerDoc = PatientDocument::factory()->create([
+        'patient_user_id' => $patient->id,
+        'uploaded_by_user_id' => $patient->id,
+        'description' => 'Informe reciente 2025',
+        'stored_path' => $newerPath,
+        'disk' => 'local',
+        'size_bytes' => 400 * 1024,
+        'created_at' => now()->subDays(2),
+    ]);
+
+    $otherDoc = PatientDocument::factory()->create([
+        'patient_user_id' => $otherPatient->id,
+        'uploaded_by_user_id' => $otherPatient->id,
+        'description' => 'Archivo ajeno',
+        'stored_path' => $otherPath,
+        'disk' => 'local',
+        'size_bytes' => 500 * 1024,
+    ]);
+
+    // 1. Patient receives storageQuota + oldestDocuments ordered oldest-first + canFreeStorageSpace = true
+    $this->actingAs($patient)
+        ->get('/new-appointment')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('new_appointment/Index')
+            ->where('storageQuota.quotaMb', 1)
+            ->where('storageQuota.usedBytes', 900 * 1024)
+            ->where('canFreeStorageSpace', true)
+            ->has('oldestDocuments', 2)
+            ->where('oldestDocuments.0.id', $oldestDoc->id)
+            ->where('oldestDocuments.1.id', $newerDoc->id)
+        );
+
+    // 2. Non-patient role (superuser) sees quota metadata but NEVER oldest-file cleanup options
+    $this->actingAs($superuser)
+        ->get('/new-appointment')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('new_appointment/Index')
+            ->where('canFreeStorageSpace', false)
+            ->has('oldestDocuments', 0)
+            ->where('freeStorageSpaceUrl', null)
+        );
+
+    // 3. Uploading a 300 KB PDF (900 + 300 > 1024 KB) blocks booking creation with quota error
+    $this->actingAs($patient)
+        ->post('/new-appointment', [
+            'health_center_id' => $chain['center']->id,
+            'ambulatory_id' => $chain['branch']->id,
+            'medical_specialty_id' => $chain['specialty']->id,
+            'doctor_id' => $chain['doctor']->id,
+            'appointment_slot_id' => $chain['openSlot']->id,
+            'appointment_date' => $chain['openDate'],
+            'appointment_time' => '09:00',
+            'consultation_reason' => 'Control excediendo cuota',
+            'documents' => [
+                [
+                    'description' => 'Estudio que excede cuota',
+                    'document_date' => now()->toDateString(),
+                    'file' => UploadedFile::fake()->create('excede.pdf', 300, 'application/pdf'),
+                ],
+            ],
+        ])
+        ->assertSessionHasErrors(['documents', 'storage_quota']);
+
+    expect(
+        AppointmentBooking::query()
+            ->where('patient_user_id', $patient->id)
+            ->where('consultation_reason', 'Control excediendo cuota')
+            ->exists()
+    )->toBeFalse();
+
+    // 4. Reusing an existing history document adds 0 bytes and still succeeds even near quota
+    $this->actingAs($patient)
+        ->post('/new-appointment', [
+            'health_center_id' => $chain['center']->id,
+            'ambulatory_id' => $chain['branch']->id,
+            'medical_specialty_id' => $chain['specialty']->id,
+            'doctor_id' => $chain['doctor']->id,
+            'appointment_slot_id' => $chain['openSlot']->id,
+            'appointment_date' => $chain['openDate'],
+            'appointment_time' => '09:00',
+            'consultation_reason' => 'Reutilizando historial cerca de cuota',
+            'existing_document_ids' => [$newerDoc->id],
+        ])
+        ->assertRedirect();
+
+    // 5. Non-patient roles are forbidden from calling free-space endpoint
+    $this->actingAs($superuser)
+        ->deleteJson('/new-appointment/documents/free-space', [
+            'document_ids' => [$oldestDoc->id],
+        ])
+        ->assertForbidden();
+
+    // 6. Patient deletes oldest file (anti-IDOR ignores $otherDoc->id), freeing 500 KB
+    $freeResponse = $this->actingAs($patient)
+        ->deleteJson('/new-appointment/documents/free-space', [
+            'document_ids' => [$oldestDoc->id, $otherDoc->id],
+        ])
+        ->assertOk();
+
+    expect($freeResponse->json('deletedIds'))->toBe([$oldestDoc->id])
+        ->and($freeResponse->json('deletedCount'))->toBe(1)
+        ->and($freeResponse->json('freedBytes'))->toBe(500 * 1024)
+        ->and($freeResponse->json('storageQuota.usedBytes'))->toBe(400 * 1024);
+
+    Storage::disk('local')->assertMissing($oldestPath);
+    Storage::disk('local')->assertExists($otherPath);
+    expect(PatientDocument::query()->find($otherDoc->id))->not->toBeNull();
+
+    // Complete Step 4's active specialty booking so Step 7 can book again in the same specialty
+    AppointmentBooking::query()
+        ->where('patient_user_id', $patient->id)
+        ->where('consultation_reason', 'Reutilizando historial cerca de cuota')
+        ->update(['status' => AppointmentBookingStatus::Completed->value]);
+
+    // 7. After freeing space (400 + 300 = 700 <= 1024 KB), booking with the 300 KB PDF succeeds
+    $secondOpenSlot = AppointmentSlot::query()->create([
+        'appointment_schedule_id' => $chain['schedule']->id,
+        'medical_specialty_id' => $chain['specialty']->id,
+        'doctor_id' => $chain['doctor']->id,
+        'consulting_room' => 'Consultorio 204',
+        'slot_date' => $chain['openDate'],
+        'start_time' => '11:00',
+        'end_time' => '11:30',
+        'slot_type' => SlotType::Attention,
+        'visibility' => SlotVisibility::Public,
+        'queue_number' => 3,
+        'capacity' => 1,
+        'status' => SlotStatus::Available,
+    ]);
+
+    $this->actingAs($patient)
+        ->post('/new-appointment', [
+            'health_center_id' => $chain['center']->id,
+            'ambulatory_id' => $chain['branch']->id,
+            'medical_specialty_id' => $chain['specialty']->id,
+            'doctor_id' => $chain['doctor']->id,
+            'appointment_slot_id' => $secondOpenSlot->id,
+            'appointment_date' => $chain['openDate'],
+            'appointment_time' => '11:00',
+            'consultation_reason' => 'Cita creada tras liberar espacio',
+            'documents' => [
+                [
+                    'description' => 'Estudio tras liberar cuota',
+                    'document_date' => now()->toDateString(),
+                    'file' => UploadedFile::fake()->create('nuevo-libre.pdf', 300, 'application/pdf'),
+                ],
+            ],
+        ])
+        ->assertRedirect();
+
+    expect(
+        AppointmentBooking::query()
+            ->where('patient_user_id', $patient->id)
+            ->where('consultation_reason', 'Cita creada tras liberar espacio')
+            ->exists()
+    )->toBeTrue();
+
+    $params->forgetCache();
+});
+
+if (! function_exists('createPatientUserWithNewAppointmentPermissions')) {
+    function createPatientUserWithNewAppointmentPermissions(): User
+    {
+        $role = createRoleWithNewAppointmentPermissions('paciente', 'Paciente', [
+            'new-appointment.read',
+            'new-appointment.create',
+        ]);
+
+        $user = User::factory()->create([
+            'active_role_id' => $role->id,
+        ]);
+        $user->roles()->attach($role->id);
+
+        return $user;
+    }
+}
+
+it('books appointments for a dependent minor and delegated adult while blocking unauthorized or revoked relatives', function (): void {
+    $chain = createAppointmentPlanningChain();
+    $owner = createPatientUserWithNewAppointmentPermissions();
+
+    $secondSlot = AppointmentSlot::query()->create([
+        'appointment_schedule_id' => $chain['schedule']->id,
+        'health_center_id' => $chain['center']->id,
+        'ambulatory_id' => $chain['branch']->id,
+        'medical_specialty_id' => $chain['specialty']->id,
+        'doctor_id' => $chain['doctor']->id,
+        'consulting_room' => $chain['openSlot']->consulting_room,
+        'slot_date' => $chain['openDate'],
+        'start_time' => '10:00',
+        'end_time' => '10:30',
+        'slot_type' => SlotType::Attention->value,
+        'appointment_modality' => AppointmentModality::InPerson->value,
+        'queue_number' => 2,
+        'visibility' => SlotVisibility::Public->value,
+        'capacity' => 1,
+        'status' => SlotStatus::Available->value,
+    ]);
+
+    $minor = User::factory()->create([
+        'name' => 'Lucas Menor',
+        'email' => null,
+        'is_dependent_account' => true,
+    ]);
+    PatientRelative::query()->create([
+        'user_id' => $owner->id,
+        'relative_user_id' => $minor->id,
+        'relationship_type' => FamilyRelationshipType::Child->value,
+        'management_mode' => RelativeManagementMode::MinorDependent->value,
+        'delegation_status' => RelativeDelegationStatus::Active->value,
+    ]);
+
+    $delegatedMother = User::factory()->create(['name' => 'Rosa Madre']);
+    PatientRelative::query()->create([
+        'user_id' => $owner->id,
+        'relative_user_id' => $delegatedMother->id,
+        'relationship_type' => FamilyRelationshipType::Mother->value,
+        'management_mode' => RelativeManagementMode::DelegatedAdult->value,
+        'delegation_status' => RelativeDelegationStatus::Active->value,
+        'delegation_reason' => RelativeDelegationReason::OlderAdult->value,
+        'sworn_declaration_accepted' => true,
+        'sworn_declaration_accepted_at' => now(),
+    ]);
+
+    $revokedFather = User::factory()->create(['name' => 'Pedro Revocado']);
+    PatientRelative::query()->create([
+        'user_id' => $owner->id,
+        'relative_user_id' => $revokedFather->id,
+        'relationship_type' => FamilyRelationshipType::Father->value,
+        'management_mode' => RelativeManagementMode::LinkedOnly->value,
+        'delegation_status' => RelativeDelegationStatus::Revoked->value,
+    ]);
+
+    $stranger = User::factory()->create();
+
+    $this->actingAs($owner)
+        ->get("/new-appointment?beneficiary_user_id={$minor->id}")
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('beneficiary.userId', $minor->id)
+            ->has('eligibleBeneficiaries', 3)
+        );
+
+    $this->actingAs($owner)
+        ->post('/new-appointment', [
+            'beneficiary_user_id' => $minor->id,
+            'health_center_id' => $chain['center']->id,
+            'ambulatory_id' => $chain['branch']->id,
+            'medical_specialty_id' => $chain['specialty']->id,
+            'doctor_id' => $chain['doctor']->id,
+            'appointment_slot_id' => $chain['openSlot']->id,
+            'appointment_date' => $chain['openDate'],
+            'appointment_time' => '09:00',
+            'consultation_reason' => 'Control pediátrico del menor',
+        ])
+        ->assertRedirect();
+
+    $minorBooking = AppointmentBooking::query()
+        ->where('patient_user_id', $minor->id)
+        ->firstOrFail();
+
+    expect($minorBooking->booked_by_user_id)->toBe($owner->id);
+
+    $this->actingAs($owner)
+        ->post('/new-appointment', [
+            'beneficiary_user_id' => $delegatedMother->id,
+            'health_center_id' => $chain['center']->id,
+            'ambulatory_id' => $chain['branch']->id,
+            'medical_specialty_id' => $chain['specialty']->id,
+            'doctor_id' => $chain['doctor']->id,
+            'appointment_slot_id' => $secondSlot->id,
+            'appointment_date' => $chain['openDate'],
+            'appointment_time' => '10:00',
+            'consultation_reason' => 'Control adulto mayor',
+        ])
+        ->assertRedirect();
+
+    expect(AppointmentBooking::query()
+        ->where('patient_user_id', $delegatedMother->id)
+        ->where('booked_by_user_id', $owner->id)
+        ->exists())->toBeTrue();
+
+    $thirdSlot = AppointmentSlot::query()->create([
+        'appointment_schedule_id' => $chain['schedule']->id,
+        'health_center_id' => $chain['center']->id,
+        'ambulatory_id' => $chain['branch']->id,
+        'medical_specialty_id' => $chain['specialty']->id,
+        'doctor_id' => $chain['doctor']->id,
+        'consulting_room' => $chain['openSlot']->consulting_room,
+        'slot_date' => $chain['openDate'],
+        'start_time' => '11:00',
+        'end_time' => '11:30',
+        'slot_type' => SlotType::Attention->value,
+        'appointment_modality' => AppointmentModality::InPerson->value,
+        'queue_number' => 3,
+        'visibility' => SlotVisibility::Public->value,
+        'capacity' => 1,
+        'status' => SlotStatus::Available->value,
+    ]);
+
+    foreach ([$revokedFather, $stranger] as $unauthorizedBeneficiary) {
+        $this->actingAs($owner)
+            ->post('/new-appointment', [
+                'beneficiary_user_id' => $unauthorizedBeneficiary->id,
+                'health_center_id' => $chain['center']->id,
+                'ambulatory_id' => $chain['branch']->id,
+                'medical_specialty_id' => $chain['specialty']->id,
+                'doctor_id' => $chain['doctor']->id,
+                'appointment_slot_id' => $thirdSlot->id,
+                'appointment_date' => $chain['openDate'],
+                'appointment_time' => '11:00',
+                'consultation_reason' => 'Intento no autorizado',
+            ])
+            ->assertForbidden();
+    }
+});
+
+it('enforces max one active appointment per specialty across modalities and reallows after terminal status', function (): void {
+    $chain = createAppointmentPlanningChain();
+    $patient = createPatientUserWithNewAppointmentPermissions();
+
+    $extraSlot = AppointmentSlot::query()->create([
+        'appointment_schedule_id' => $chain['schedule']->id,
+        'health_center_id' => $chain['center']->id,
+        'ambulatory_id' => $chain['branch']->id,
+        'medical_specialty_id' => $chain['specialty']->id,
+        'doctor_id' => $chain['doctor']->id,
+        'consulting_room' => $chain['openSlot']->consulting_room,
+        'slot_date' => $chain['openDate'],
+        'start_time' => '10:30',
+        'end_time' => '11:00',
+        'slot_type' => SlotType::Attention->value,
+        'appointment_modality' => AppointmentModality::Video->value,
+        'queue_number' => 2,
+        'visibility' => SlotVisibility::Public->value,
+        'capacity' => 1,
+        'status' => SlotStatus::Available->value,
+    ]);
+
+    $otherSpecialty = MedicalSpecialty::factory()->create(['name' => 'Dermatología', 'is_active' => true]);
+    $otherSlot = AppointmentSlot::query()->create([
+        'appointment_schedule_id' => $chain['schedule']->id,
+        'health_center_id' => $chain['center']->id,
+        'ambulatory_id' => $chain['branch']->id,
+        'medical_specialty_id' => $otherSpecialty->id,
+        'doctor_id' => $chain['doctor']->id,
+        'consulting_room' => 'Consultorio Derm',
+        'slot_date' => $chain['openDate'],
+        'start_time' => '11:00',
+        'end_time' => '11:30',
+        'slot_type' => SlotType::Attention->value,
+        'appointment_modality' => AppointmentModality::InPerson->value,
+        'queue_number' => 3,
+        'visibility' => SlotVisibility::Public->value,
+        'capacity' => 1,
+        'status' => SlotStatus::Available->value,
+    ]);
+
+    $this->actingAs($patient)
+        ->post('/new-appointment', [
+            'health_center_id' => $chain['center']->id,
+            'ambulatory_id' => $chain['branch']->id,
+            'medical_specialty_id' => $chain['specialty']->id,
+            'doctor_id' => $chain['doctor']->id,
+            'appointment_slot_id' => $chain['openSlot']->id,
+            'appointment_date' => $chain['openDate'],
+            'appointment_time' => '09:00',
+            'consultation_reason' => 'Primera cita en especialidad',
+        ])
+        ->assertRedirect();
+
+    // Duplicate booking in same specialty via different modality is blocked
+    $this->actingAs($patient)
+        ->post('/new-appointment', [
+            'health_center_id' => $chain['center']->id,
+            'ambulatory_id' => $chain['branch']->id,
+            'medical_specialty_id' => $chain['specialty']->id,
+            'doctor_id' => $chain['doctor']->id,
+            'appointment_slot_id' => $extraSlot->id,
+            'appointment_modality' => AppointmentModality::Video->value,
+            'appointment_date' => $chain['openDate'],
+            'appointment_time' => '10:30',
+            'consultation_reason' => 'Duplicada en videoconsulta',
+        ])
+        ->assertSessionHasErrors('medical_specialty_id');
+
+    // Different specialty succeeds
+    $this->actingAs($patient)
+        ->post('/new-appointment', [
+            'health_center_id' => $chain['center']->id,
+            'ambulatory_id' => $chain['branch']->id,
+            'medical_specialty_id' => $otherSpecialty->id,
+            'doctor_id' => $chain['doctor']->id,
+            'appointment_slot_id' => $otherSlot->id,
+            'appointment_date' => $chain['openDate'],
+            'appointment_time' => '11:00',
+            'consultation_reason' => 'Consulta en otra especialidad',
+        ])
+        ->assertRedirect();
+
+    // Once first booking finishes or is cancelled, booking same specialty again succeeds
+    AppointmentBooking::query()
+        ->where('patient_user_id', $patient->id)
+        ->where('medical_specialty_id', $chain['specialty']->id)
+        ->update(['status' => AppointmentBookingStatus::Completed->value]);
+
+    $this->actingAs($patient)
+        ->post('/new-appointment', [
+            'health_center_id' => $chain['center']->id,
+            'ambulatory_id' => $chain['branch']->id,
+            'medical_specialty_id' => $chain['specialty']->id,
+            'doctor_id' => $chain['doctor']->id,
+            'appointment_slot_id' => $extraSlot->id,
+            'appointment_modality' => AppointmentModality::Video->value,
+            'appointment_date' => $chain['openDate'],
+            'appointment_time' => '10:30',
+            'consultation_reason' => 'Nueva cita tras finalizar anterior',
+        ])
+        ->assertRedirect();
+});
+
+it('creates pending_confirmation bookings with immutable history when auto confirm is off and expires overdue bookings via command', function (): void {
+    $params = app(SystemParameterServiceInterface::class);
+    $paramActor = User::factory()->create();
+    $params->updateAutoConfirmAppointments(false, $paramActor);
+
+    try {
+        $chain = createAppointmentPlanningChain();
+        $patient = createPatientUserWithNewAppointmentPermissions();
+
+        $this->actingAs($patient)
+            ->post('/new-appointment', [
+                'health_center_id' => $chain['center']->id,
+                'ambulatory_id' => $chain['branch']->id,
+                'medical_specialty_id' => $chain['specialty']->id,
+                'doctor_id' => $chain['doctor']->id,
+                'appointment_slot_id' => $chain['openSlot']->id,
+                'appointment_date' => $chain['openDate'],
+                'appointment_time' => '09:00',
+                'consultation_reason' => 'Cita pendiente de confirmación',
+            ])
+            ->assertRedirect();
+
+        $booking = AppointmentBooking::query()
+            ->where('patient_user_id', $patient->id)
+            ->latest('id')
+            ->firstOrFail();
+
+        expect($booking->status)->toBe(AppointmentBookingStatus::PendingConfirmation->value)
+            ->and($booking->confirmed_at)->toBeNull()
+            ->and(AppointmentBookingStatusHistory::query()
+                ->where('appointment_booking_id', $booking->id)
+                ->where('event_type', 'created')
+                ->where('to_status', AppointmentBookingStatus::PendingConfirmation->value)
+                ->exists())->toBeTrue();
+
+        $booking->update([
+            'appointment_date' => now()->subDay()->toDateString(),
+        ]);
+
+        $this->artisan('appointments:expire-unconfirmed')->assertSuccessful();
+
+        $booking->refresh();
+        expect($booking->status)->toBe(AppointmentBookingStatus::Expired->value)
+            ->and($booking->expired_at)->not->toBeNull()
+            ->and(AppointmentBookingStatusHistory::query()
+                ->where('appointment_booking_id', $booking->id)
+                ->where('event_type', 'expired')
+                ->where('from_status', AppointmentBookingStatus::PendingConfirmation->value)
+                ->where('to_status', AppointmentBookingStatus::Expired->value)
+                ->exists())->toBeTrue();
+    } finally {
+        $params->updateAutoConfirmAppointments(true, $paramActor);
+        $params->forgetCache();
+    }
+});
+
+it('applies one month booking penalty after three consecutive no_show bookings and respects disabling penalty parameter', function (): void {
+    $params = app(SystemParameterServiceInterface::class);
+    $paramActor = User::factory()->create();
+    $params->updateNoShowPenaltyEnabled(true, $paramActor);
+
+    try {
+        $chain = createAppointmentPlanningChain();
+        $patient = createPatientUserWithNewAppointmentPermissions();
+
+        foreach ([15, 10, 5] as $daysAgo) {
+            AppointmentBooking::factory()->create([
+                'patient_user_id' => $patient->id,
+                'booked_by_user_id' => $patient->id,
+                'medical_specialty_id' => $chain['specialty']->id,
+                'appointment_date' => now()->subDays($daysAgo)->toDateString(),
+                'status' => AppointmentBookingStatus::NoShow->value,
+            ]);
+        }
+
+        $penaltyUntil = app(AppointmentLifecycleServiceInterface::class)
+            ->applyNoShowPenaltyIfNeeded($patient);
+
+        expect($penaltyUntil)->not->toBeNull()
+            ->and($patient->refresh()->booking_penalty_until?->isFuture())->toBeTrue();
+
+        $this->actingAs($patient)
+            ->post('/new-appointment', [
+                'health_center_id' => $chain['center']->id,
+                'ambulatory_id' => $chain['branch']->id,
+                'medical_specialty_id' => $chain['specialty']->id,
+                'doctor_id' => $chain['doctor']->id,
+                'appointment_slot_id' => $chain['openSlot']->id,
+                'appointment_date' => $chain['openDate'],
+                'appointment_time' => '09:00',
+                'consultation_reason' => 'Bloqueado por ausencias',
+            ])
+            ->assertSessionHasErrors('beneficiary_user_id');
+
+        $params->updateNoShowPenaltyEnabled(false, $paramActor);
+
+        $this->actingAs($patient)
+            ->post('/new-appointment', [
+                'health_center_id' => $chain['center']->id,
+                'ambulatory_id' => $chain['branch']->id,
+                'medical_specialty_id' => $chain['specialty']->id,
+                'doctor_id' => $chain['doctor']->id,
+                'appointment_slot_id' => $chain['openSlot']->id,
+                'appointment_date' => $chain['openDate'],
+                'appointment_time' => '09:00',
+                'consultation_reason' => 'Desbloqueado por parámetro',
+            ])
+            ->assertRedirect();
+    } finally {
+        $params->updateNoShowPenaltyEnabled(true, $paramActor);
+        $params->forgetCache();
+    }
 });

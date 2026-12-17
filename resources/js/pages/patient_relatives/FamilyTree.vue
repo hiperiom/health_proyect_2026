@@ -56,6 +56,7 @@ defineProps<{
     availableRelationships: FamilyRelationshipOption[];
     availableNacionalities: SelectOption[];
     availableGenders: SelectOption[];
+    availableDelegationReasons?: SelectOption[];
     availableStates: GeoStateOption[];
     availableMunicipalities: GeoMunicipalityOption[];
     today: string;
@@ -544,6 +545,7 @@ function openRegisterFor(role: FamilyRelationshipValue | null): void {
         :available-relationships="availableRelationships"
         :available-nacionalities="availableNacionalities"
         :available-genders="availableGenders"
+        :available-delegation-reasons="availableDelegationReasons ?? []"
         :available-states="availableStates"
         :available-municipalities="availableMunicipalities"
         :today="today"

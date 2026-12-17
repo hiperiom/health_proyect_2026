@@ -25,6 +25,8 @@ import { computed, ref } from 'vue';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { RichTextContent } from '@/components/ui/rich-text';
+import { richTextToPlainText } from '@/lib/richText';
 import {
     Select,
     SelectContent,
@@ -114,10 +116,12 @@ const filteredEvents = computed(() => {
             (ev.diagnosis_name?.toLowerCase().includes(q) ?? false) ||
             (ev.doctor_name?.toLowerCase().includes(q) ?? false) ||
             (ev.specialty_name?.toLowerCase().includes(q) ?? false) ||
-            (ev.assessment?.toLowerCase().includes(q) ?? false) ||
-            (ev.plan?.toLowerCase().includes(q) ?? false) ||
+            (richTextToPlainText(ev.subjective).toLowerCase().includes(q)) ||
+            (richTextToPlainText(ev.objective).toLowerCase().includes(q)) ||
+            (richTextToPlainText(ev.assessment).toLowerCase().includes(q)) ||
+            (richTextToPlainText(ev.plan).toLowerCase().includes(q)) ||
             (ev.lab?.test_name?.toLowerCase().includes(q) ?? false) ||
-            (ev.lab?.result_summary?.toLowerCase().includes(q) ?? false)
+            (richTextToPlainText(ev.lab?.result_summary).toLowerCase().includes(q))
         );
     });
 
@@ -948,12 +952,14 @@ function hasDetailedBody(ev: TimelineEventItem): boolean {
                                                             }}
                                                         </span>
                                                     </div>
-                                                    <p class="text-foreground">
-                                                        {{
+                                                    <RichTextContent
+                                                        :content="
                                                             ev.lab
                                                                 .result_summary
-                                                        }}
-                                                    </p>
+                                                        "
+                                                        compact
+                                                        class="text-foreground"
+                                                    />
                                                     <p
                                                         v-if="
                                                             ev.lab
@@ -1031,12 +1037,12 @@ function hasDetailedBody(ev: TimelineEventItem): boolean {
                                                             }}
                                                         </span>
                                                     </div>
-                                                    <p
+                                                    <RichTextContent
                                                         v-if="ev.assessment"
+                                                        :content="ev.assessment"
+                                                        compact
                                                         class="text-muted-foreground"
-                                                    >
-                                                        {{ ev.assessment }}
-                                                    </p>
+                                                    />
                                                 </div>
 
                                                 <!-- Bloque SOAP / Evolución -->
@@ -1050,11 +1056,11 @@ function hasDetailedBody(ev: TimelineEventItem): boolean {
                                                         >
                                                             Subjetivo (S)
                                                         </p>
-                                                        <p
+                                                        <RichTextContent
+                                                            :content="ev.subjective"
+                                                            compact
                                                             class="mt-0.5 leading-relaxed text-foreground"
-                                                        >
-                                                            {{ ev.subjective }}
-                                                        </p>
+                                                        />
                                                     </div>
                                                     <div v-if="ev.objective">
                                                         <p
@@ -1062,11 +1068,11 @@ function hasDetailedBody(ev: TimelineEventItem): boolean {
                                                         >
                                                             Objetivo (O)
                                                         </p>
-                                                        <p
+                                                        <RichTextContent
+                                                            :content="ev.objective"
+                                                            compact
                                                             class="mt-0.5 leading-relaxed text-foreground"
-                                                        >
-                                                            {{ ev.objective }}
-                                                        </p>
+                                                        />
                                                     </div>
                                                     <div v-if="ev.assessment">
                                                         <p
@@ -1074,11 +1080,11 @@ function hasDetailedBody(ev: TimelineEventItem): boolean {
                                                         >
                                                             Evaluación (A)
                                                         </p>
-                                                        <p
+                                                        <RichTextContent
+                                                            :content="ev.assessment"
+                                                            compact
                                                             class="mt-0.5 leading-relaxed text-foreground"
-                                                        >
-                                                            {{ ev.assessment }}
-                                                        </p>
+                                                        />
                                                     </div>
                                                     <div v-if="ev.plan">
                                                         <p
@@ -1086,11 +1092,11 @@ function hasDetailedBody(ev: TimelineEventItem): boolean {
                                                         >
                                                             Plan / Conducta (P)
                                                         </p>
-                                                        <p
+                                                        <RichTextContent
+                                                            :content="ev.plan"
+                                                            compact
                                                             class="mt-0.5 leading-relaxed text-foreground"
-                                                        >
-                                                            {{ ev.plan }}
-                                                        </p>
+                                                        />
                                                     </div>
                                                 </div>
                                             </div>

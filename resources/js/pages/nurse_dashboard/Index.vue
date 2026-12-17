@@ -18,6 +18,7 @@ import {
 import { computed, onBeforeUnmount, ref } from 'vue';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
+import { RichTextEditor } from '@/components/ui/rich-text';
 import {
     Select,
     SelectContent,
@@ -690,12 +691,13 @@ const NURSING_SHORTCUTS = [
                         Situación, antecedentes, evaluación y recomendaciones
                         para el relevo.
                     </p>
-                    <textarea
+                    <RichTextEditor
                         id="nurse-sbar-note"
                         name="sbar_note"
                         v-model="sbarNote"
-                        rows="4"
-                        class="crud-textarea resize-y bg-background text-xs"
+                        compact
+                        min-height="104px"
+                        placeholder="Situación, antecedentes, evaluación y recomendaciones..."
                     />
                 </section>
 

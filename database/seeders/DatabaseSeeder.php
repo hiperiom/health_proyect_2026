@@ -65,6 +65,7 @@ class DatabaseSeeder extends Seeder
         $this->call(NonWorkingDaySeeder::class);
         $this->call(DoctorSeeder::class);
         $this->call(PatientRelativeSeeder::class);
+        $this->call(PatientPromotionSeeder::class);
     }
 
     /**

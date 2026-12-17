@@ -14,6 +14,7 @@ import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { RichTextEditor } from '@/components/ui/rich-text';
 import {
     Select,
     SelectContent,
@@ -620,12 +621,12 @@ function submit(): void {
                         <Label for="ehr_medical_history">
                             Antecedentes personales patológicos
                         </Label>
-                        <textarea
+                        <RichTextEditor
                             id="ehr_medical_history"
-                            v-model="form.medical_history"
                             name="medical_history"
-                            rows="2"
-                            class="crud-textarea"
+                            v-model="form.medical_history"
+                            compact
+                            min-height="80px"
                             placeholder="Hipertensión, diabetes, asma, patologías crónicas..."
                         />
                     </div>
@@ -635,12 +636,12 @@ function submit(): void {
                             <Label for="ehr_surgical_history">
                                 Antecedentes quirúrgicos
                             </Label>
-                            <textarea
+                            <RichTextEditor
                                 id="ehr_surgical_history"
-                                v-model="form.surgical_history"
                                 name="surgical_history"
-                                rows="2"
-                                class="crud-textarea"
+                                v-model="form.surgical_history"
+                                compact
+                                min-height="80px"
                                 placeholder="Cirugías previas y año..."
                             />
                         </div>
@@ -648,12 +649,12 @@ function submit(): void {
                             <Label for="ehr_family_history">
                                 Antecedentes familiares
                             </Label>
-                            <textarea
+                            <RichTextEditor
                                 id="ehr_family_history"
-                                v-model="form.family_history"
                                 name="family_history"
-                                rows="2"
-                                class="crud-textarea"
+                                v-model="form.family_history"
+                                compact
+                                min-height="80px"
                                 placeholder="Cardiopatías, cáncer, diabetes familiar..."
                             />
                         </div>

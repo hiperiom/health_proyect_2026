@@ -268,3 +268,132 @@ it('validates the new-appointment max file size input strictly', function (mixed
     'non numeric' => 'abc',
     'decimal' => 2.5,
 ]);
+
+it('allows superuser and administrator to update the per-user private storage quota and invalidates cache via observer', function (string $roleSlug): void {
+    $this->seed(DatabaseSeeder::class);
+
+    $actor = createSystemParametersUser($roleSlug);
+    $service = app(SystemParameterServiceInterface::class);
+
+    expect($service->getUserPrivateStorageQuotaMb())->toBe(250)
+        ->and($service->getUserPrivateStorageQuotaBytes())->toBe(250 * 1024 * 1024)
+        ->and(Cache::has(SystemParameterService::CACHE_KEY_USER_PRIVATE_STORAGE_QUOTA_MB))->toBeTrue();
+
+    $this->actingAs($actor)
+        ->from('/system-parameters')
+        ->patch('/system-parameters', [
+            'app_name' => 'MedicalApp',
+            'user_private_storage_quota_mb' => 500,
+        ])
+        ->assertRedirect('/system-parameters');
+
+    $record = SystemParameter::query()
+        ->where('key', SystemParameter::KEY_USER_PRIVATE_STORAGE_QUOTA_MB)
+        ->first();
+
+    expect($record)->not->toBeNull()
+        ->and($record?->value)->toBe('500')
+        ->and($record?->group)->toBe(SystemParameter::GROUP_STORAGE)
+        ->and($record?->updated_by)->toBe($actor->id)
+        ->and(Cache::has(SystemParameterService::CACHE_KEY_USER_PRIVATE_STORAGE_QUOTA_MB))->toBeFalse()
+        ->and($service->getUserPrivateStorageQuotaMb())->toBe(500)
+        ->and($service->getUserPrivateStorageQuotaBytes())->toBe(500 * 1024 * 1024);
+
+    $this->actingAs($actor)
+        ->get('/system-parameters')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('system_parameters/Index')
+            ->where('parameters.user_private_storage_quota_mb', 500)
+            ->where('parameters.default_user_private_storage_quota_mb', 250)
+            ->where('parameters.min_user_private_storage_quota_mb', 1)
+            ->where('parameters.max_user_private_storage_quota_mb', 10240)
+            ->where('parameters.is_custom_user_private_storage_quota_mb', true)
+        );
+
+    $record?->delete();
+
+    expect(Cache::has(SystemParameterService::CACHE_KEY_USER_PRIVATE_STORAGE_QUOTA_MB))->toBeFalse()
+        ->and($service->getUserPrivateStorageQuotaMb())->toBe(250);
+})->with([Role::SUPERUSER_SLUG, 'administrador']);
+
+it('validates the per-user private storage quota input strictly', function (mixed $invalidQuota): void {
+    $this->seed(DatabaseSeeder::class);
+
+    $superuser = createSystemParametersUser(Role::SUPERUSER_SLUG);
+
+    $this->actingAs($superuser)
+        ->from('/system-parameters')
+        ->patch('/system-parameters', [
+            'app_name' => 'MedicalApp',
+            'user_private_storage_quota_mb' => $invalidQuota,
+        ])
+        ->assertRedirect('/system-parameters')
+        ->assertSessionHasErrors('user_private_storage_quota_mb');
+
+    expect(SystemParameter::query()->where('key', SystemParameter::KEY_USER_PRIVATE_STORAGE_QUOTA_MB)->exists())->toBeFalse();
+})->with([
+    'empty' => '',
+    'zero' => 0,
+    'negative' => -1,
+    'above max' => 10241,
+    'non numeric' => 'abc',
+    'decimal' => 250.5,
+]);
+
+it('displays auto confirm appointments and no show penalty defaults and updates them cleanly', function (): void {
+    $superUser = createSystemParametersUser('superusuario', ['system_parameters.view', 'system_parameters.update']);
+
+    $this->actingAs($superUser)
+        ->get('/system-parameters')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('parameters.auto_confirm_appointments', true)
+            ->where('parameters.no_show_penalty_enabled', true)
+        );
+
+    $this->actingAs($superUser)
+        ->patch('/system-parameters', [
+            'app_name' => 'MedicalApp Clínica',
+            'auto_confirm_appointments' => false,
+            'no_show_penalty_enabled' => false,
+        ])
+        ->assertRedirect('/system-parameters');
+
+    $service = app(SystemParameterServiceInterface::class);
+
+    expect($service->isAutoConfirmAppointmentsEnabled())->toBeFalse()
+        ->and($service->isNoShowPenaltyEnabled())->toBeFalse()
+        ->and(SystemParameter::query()->where('key', SystemParameter::KEY_AUTO_CONFIRM_APPOINTMENTS)->value('value'))->toBe('0')
+        ->and(SystemParameter::query()->where('key', SystemParameter::KEY_NO_SHOW_PENALTY_ENABLED)->value('value'))->toBe('0');
+});
+
+it('invalidates auto confirm and no show penalty cache when system parameter model is saved', function (): void {
+    $service = app(SystemParameterServiceInterface::class);
+
+    expect($service->isAutoConfirmAppointmentsEnabled())->toBeTrue()
+        ->and($service->isNoShowPenaltyEnabled())->toBeTrue()
+        ->and(Cache::has(SystemParameterService::CACHE_KEY_AUTO_CONFIRM_APPOINTMENTS))->toBeTrue()
+        ->and(Cache::has(SystemParameterService::CACHE_KEY_NO_SHOW_PENALTY_ENABLED))->toBeTrue();
+
+    SystemParameter::query()->updateOrCreate(
+        ['key' => SystemParameter::KEY_AUTO_CONFIRM_APPOINTMENTS],
+        [
+            'group' => SystemParameter::GROUP_GENERAL,
+            'label' => 'Confirmación automática de citas',
+            'value' => '0',
+        ]
+    );
+
+    SystemParameter::query()->updateOrCreate(
+        ['key' => SystemParameter::KEY_NO_SHOW_PENALTY_ENABLED],
+        [
+            'group' => SystemParameter::GROUP_GENERAL,
+            'label' => 'Penalización por inasistencias consecutivas',
+            'value' => '0',
+        ]
+    );
+
+    expect($service->isAutoConfirmAppointmentsEnabled())->toBeFalse()
+        ->and($service->isNoShowPenaltyEnabled())->toBeFalse();
+});

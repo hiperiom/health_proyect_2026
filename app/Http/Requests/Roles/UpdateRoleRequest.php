@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Roles;
 
+use App\Support\SvgSanitizer;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -12,6 +13,9 @@ class UpdateRoleRequest extends FormRequest
         return true;
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     public function rules(): array
     {
         $roleId = $this->route('item');
@@ -27,7 +31,16 @@ class UpdateRoleRequest extends FormRequest
             ],
             'color_class' => ['nullable', 'string', 'max:255'],
             'text_class' => ['nullable', 'string', 'max:255'],
-            'icon_svg' => ['nullable', 'string'],
+            'icon_svg' => [
+                'nullable',
+                'string',
+                'max:4096',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (is_string($value) && ! SvgSanitizer::isSafeOrEmpty($value)) {
+                        $fail('El icono SVG contiene etiquetas o atributos no permitidos.');
+                    }
+                },
+            ],
             'description' => ['nullable', 'string'],
         ];
     }

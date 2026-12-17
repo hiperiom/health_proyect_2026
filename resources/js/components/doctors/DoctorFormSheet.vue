@@ -26,6 +26,7 @@ import {
 } from '@/components/ui/collapsible';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { RichTextEditor } from '@/components/ui/rich-text';
 import {
     Select,
     SelectContent,
@@ -1777,12 +1778,12 @@ const todayIso = new Date().toISOString().slice(0, 10);
                             <Label for="doctor-bio">
                                 Descripción personal / Biografía profesional
                             </Label>
-                            <textarea
+                            <RichTextEditor
                                 id="doctor-bio"
                                 name="bio"
                                 v-model="form.bio"
+                                min-height="112px"
                                 placeholder="Resumen de trayectoria clínica, enfoque de atención y experiencia del doctor..."
-                                class="crud-textarea min-h-[104px]"
                             />
                             <InputError :message="form.errors.bio" />
                         </div>

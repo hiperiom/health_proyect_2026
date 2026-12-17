@@ -1,5 +1,6 @@
 <?php
 
+use App\Contracts\SystemParameterServiceInterface;
 use App\Enums\ModuleType;
 use App\Models\AppointmentBooking;
 use App\Models\Module;
@@ -200,4 +201,45 @@ it('validates pdf mime type, 5 mb max size, description, and non-future date on 
             'file' => $nonPdf,
         ])
         ->assertSessionHasErrors(['file']);
+});
+
+it('enforces the configured per-user private storage quota on patient document uploads', function (): void {
+    Storage::fake('local');
+
+    $patient = createUserWithPatientDashboardRole();
+    $superuserRole = Role::query()->where('slug', Role::SUPERUSER_SLUG)->firstOrFail();
+    $superuser = User::factory()->create(['active_role_id' => $superuserRole->id]);
+    $superuser->roles()->sync([$superuserRole->id]);
+
+    $params = app(SystemParameterServiceInterface::class);
+    $params->updateUserPrivateStorageQuotaMb(1, $superuser);
+
+    PatientDocument::factory()->create([
+        'patient_user_id' => $patient->id,
+        'uploaded_by_user_id' => $patient->id,
+        'size_bytes' => 900 * 1024,
+        'disk' => 'local',
+    ]);
+
+    $this->actingAs($patient)
+        ->get('/patient-dashboard/documents')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('patient_documents/Index')
+            ->where('storageQuota.quotaMb', 1)
+            ->where('storageQuota.usedBytes', 900 * 1024)
+        );
+
+    $overflowPdf = UploadedFile::fake()->create('excede-cuota.pdf', 300, 'application/pdf');
+
+    $this->actingAs($patient)
+        ->post('/patient-dashboard/documents', [
+            'description' => 'Informe que excede cuota',
+            'document_date' => now()->toDateString(),
+            'file' => $overflowPdf,
+        ])
+        ->assertSessionHasErrors('file');
+
+    expect(PatientDocument::query()->where('patient_user_id', $patient->id)->count())->toBe(1);
+    $params->forgetCache();
 });

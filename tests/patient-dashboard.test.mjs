@@ -149,6 +149,37 @@ const REAL_APPOINTMENTS_FIXTURE = [
     },
 ];
 
+const REAL_PROMOTIONS_FIXTURE = [
+    {
+        id: 1,
+        title: 'Chequeo Cardiológico Integral',
+        description: 'Consulta + Electrocardiograma',
+        badgeLabel: '20% DCTO',
+        icon: 'heart-pulse',
+        ctaLabel: 'Aprovechar oferta',
+        ctaVariant: 'primary',
+        appointmentModality: 'in_person',
+        terms: 'Aplica previa reserva presencial.',
+        startsAt: null,
+        endsAt: null,
+        isFeatured: true,
+    },
+    {
+        id: 2,
+        title: 'Perfil de Laboratorio Completo',
+        description: 'Hematología, glicemia y perfil lipídico',
+        badgeLabel: '30% DCTO',
+        icon: 'flask-conical',
+        ctaLabel: 'Solicitar examen',
+        ctaVariant: 'outline',
+        appointmentModality: 'laboratory',
+        terms: 'Requiere ayuno de 8 horas.',
+        startsAt: null,
+        endsAt: null,
+        isFeatured: false,
+    },
+];
+
 async function renderDashboard(auth, extraProps = {}) {
     const result = await createInertiaApp({
         page: {
@@ -175,18 +206,27 @@ test('patient dashboard renders real appointments across all active card designs
         {
             documentsCount: 4,
             appointments: REAL_APPOINTMENTS_FIXTURE,
+            promotions: REAL_PROMOTIONS_FIXTURE,
         },
     );
 
-    assert.match(html, /¡Hola, Ana! ¿Qué tipo de cita necesitas hoy\?/);
+    assert.match(html, /¿Qué cita necesitas hoy\?/);
+    assert.match(html, /Reserva en pocos pasos/);
     assert.match(html, /Agendar Nueva Cita/);
-    assert.match(html, /Consulta Presencial/);
+    assert.match(html, /Presencial/);
     assert.match(html, /Videoconsulta/);
-    assert.match(html, /Solicitud de Laboratorio/);
+    assert.match(html, /Laboratorio/);
     assert.match(html, /\/new-appointment\?appointment_type=in_person/);
     assert.match(html, /\/new-appointment\?appointment_type=video/);
     assert.match(html, /\/new-appointment\?appointment_type=laboratory/);
     assert.match(html, /Tus Citas Activas/);
+    assert.match(html, /Promociones y Destacados/);
+    assert.match(html, /Chequeo Cardiológico Integral/);
+    assert.match(html, /20% DCTO/);
+    assert.match(html, /Aprovechar oferta/);
+    assert.match(html, /Perfil de Laboratorio Completo/);
+    assert.match(html, /30% DCTO/);
+    assert.match(html, /Solicitar examen/);
 
     // Real active cards for all 3 modalities
     assert.match(html, /CIT-2026-0101/);
@@ -211,22 +251,29 @@ test('patient dashboard renders real appointments across all active card designs
     assert.doesNotMatch(html, /Calificar atención médica/);
     assert.doesNotMatch(html, /Calificar servicio de laboratorio/);
 
-    // Toolbar controls
-    assert.match(html, /id="patient-filter-dropdown-btn"/);
-    assert.match(html, /Filtrar por/);
+    // Toolbar & top menu controls
+    assert.doesNotMatch(html, /id="patient-filter-dropdown-btn"/);
+    assert.doesNotMatch(html, /Filtrar por/);
     assert.match(html, /id="patient-completed-consultations-btn"/);
-    assert.match(html, /Consultas finalizadas/);
+    assert.match(html, /Finalizadas/);
+    assert.doesNotMatch(html, /Consultas finalizadas/);
     assert.match(html, /id="patient-documents-link-btn"/);
     assert.match(html, /Mis documentos/);
     assert.match(html, /href="\/patient-dashboard\/documents"/);
     assert.match(html, />\s*4\s*</);
 
-    const filterPos = html.indexOf('id="patient-filter-dropdown-btn"');
+    const relativesPos = html.indexOf('id="patient-relatives-link-btn"');
+    const docsPos = html.indexOf('id="patient-documents-link-btn"');
+    const bookingPos = html.indexOf('id="booking-section-title"');
     const completedPos = html.indexOf(
         'id="patient-completed-consultations-btn"',
     );
-    const docsPos = html.indexOf('id="patient-documents-link-btn"');
-    assert.ok(filterPos >= 0 && completedPos > filterPos && docsPos > completedPos);
+    assert.ok(
+        relativesPos >= 0 &&
+            docsPos > relativesPos &&
+            bookingPos > docsPos &&
+            completedPos > bookingPos,
+    );
 });
 
 test('patient dashboard displays service rating only in completed consultations view', async () => {
@@ -274,13 +321,25 @@ test('patient dashboard renders empty state cleanly with zero hardcoded fake app
     assert.doesNotMatch(html, /Exámenes de Sangre Completos/);
 });
 
-test('patient dashboard falls back to modal trigger when new-appointment route is unavailable', async () => {
+test('patient dashboard falls back to modal trigger when new-appointment route is unavailable and renders mobile navigation', async () => {
     const html = await renderDashboard({
         user: null,
         accessibleModules: [],
     });
 
-    assert.match(html, /¡Hola, Paciente! ¿Qué tipo de cita necesitas hoy\?/);
+    assert.match(html, /¿Qué cita necesitas hoy\?/);
     assert.doesNotMatch(html, /href="\/new-appointment"/);
-    assert.match(html, /Agendar ahora/);
+    assert.match(html, /Presencial/);
+    assert.match(html, /Videoconsulta/);
+    assert.match(html, /Laboratorio/);
+
+    // Mobile top pill strip & bottom navigation bar
+    assert.match(html, /Inicio/);
+    assert.match(html, /Familiares/);
+    assert.match(html, /Opiniones/);
+    assert.match(html, /Precios/);
+    assert.match(html, /Mis Citas/);
+    assert.match(html, /Documentos/);
+    assert.match(html, /Promociones/);
+    assert.match(html, /Menú/);
 });

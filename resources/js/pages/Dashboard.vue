@@ -36,6 +36,7 @@ import {
     SlidersHorizontal,
     Smile,
     Stethoscope,
+    Tag,
     Ticket,
     UserCheck,
     UserCog,
@@ -264,6 +265,7 @@ const MODULE_ICONS: Record<string, Component> = {
     'hospital-rooms': BedDouble,
     'non-working-days': CalendarOff,
     'system-parameters': SlidersHorizontal,
+    'patient-promotions': Tag,
 };
 
 const MODULE_DESCRIPTIONS: Record<string, string> = {
@@ -341,6 +343,8 @@ const MODULE_DESCRIPTIONS: Record<string, string> = {
         'Configuración general del sistema, identidad y nombre de la aplicación',
     'non-working-days':
         'Calendario de días festivos, vacaciones médicas y bloqueos administrativos',
+    'patient-promotions':
+        'Administración de promociones y ofertas destacadas para pacientes',
 };
 
 const quickModules = computed(() =>

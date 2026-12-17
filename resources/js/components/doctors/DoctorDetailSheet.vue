@@ -12,6 +12,7 @@ import {
 import { computed } from 'vue';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
+import { RichTextContent } from '@/components/ui/rich-text';
 import {
     Sheet,
     SheetClose,
@@ -498,7 +499,7 @@ function handleEdit(): void {
                             v-if="item.bio"
                             class="mt-1.5 border-l-2 border-primary/40 pl-3 text-sm leading-relaxed text-foreground/90"
                         >
-                            {{ item.bio }}
+                            <RichTextContent :content="item.bio" compact />
                         </blockquote>
                         <p
                             v-else

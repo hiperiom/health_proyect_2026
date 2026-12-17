@@ -9,3 +9,7 @@ Schedule::call(function () {
         ->where('expires_at', '<', now())
         ->delete();
 })->daily()->description('Delete expired team invitations');
+
+Schedule::command('appointments:expire-unconfirmed')
+    ->hourly()
+    ->description('Expire unconfirmed appointments whose consultation date has passed');

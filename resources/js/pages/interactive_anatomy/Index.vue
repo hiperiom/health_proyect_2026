@@ -26,6 +26,7 @@ import MaleAnatomySvg from '@/components/interactive_anatomy/MaleAnatomySvg.vue'
 import ObservationDialog from '@/components/interactive_anatomy/ObservationDialog.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { RichTextContent } from '@/components/ui/rich-text';
 import {
     ANATOMY_CATEGORIES,
     ANATOMY_REGIONS,
@@ -826,21 +827,29 @@ function severityLabel(severity: ObservationSeverity): string {
                                 </button>
                             </div>
 
-                            <p
+                            <div
                                 class="mt-2 text-xs leading-relaxed text-foreground/90"
                             >
-                                {{ obs.description }}
-                            </p>
+                                <RichTextContent
+                                    :content="obs.description"
+                                    compact
+                                />
+                            </div>
 
-                            <p
+                            <div
                                 v-if="obs.recommendations"
                                 class="mt-1.5 border-t border-border/70 pt-1.5 text-[11px] text-muted-foreground"
                             >
-                                <strong class="font-semibold text-foreground/80">
+                                <strong
+                                    class="mb-0.5 block font-semibold text-foreground/80"
+                                >
                                     Recomendación:
                                 </strong>
-                                {{ obs.recommendations }}
-                            </p>
+                                <RichTextContent
+                                    :content="obs.recommendations"
+                                    compact
+                                />
+                            </div>
                         </article>
                     </div>
                 </section>

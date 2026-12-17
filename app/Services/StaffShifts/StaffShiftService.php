@@ -7,6 +7,7 @@ use App\Models\NursingAlert;
 use App\Models\NursingCareRecord;
 use App\Models\StaffShift;
 use App\Models\User;
+use App\Support\RichTextSanitizer;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -148,7 +149,9 @@ class StaffShiftService implements StaffShiftServiceInterface
             'assigned_beds' => $this->normalizeBeds($payload['assigned_beds'] ?? []),
             'status' => (string) ($payload['status'] ?? 'scheduled'),
             'is_on_call' => (bool) ($payload['is_on_call'] ?? false),
-            'handover_notes' => isset($payload['handover_notes']) ? trim((string) $payload['handover_notes']) : null,
+            'handover_notes' => isset($payload['handover_notes'])
+                ? RichTextSanitizer::sanitize((string) $payload['handover_notes'])
+                : null,
         ]);
     }
 
@@ -169,7 +172,9 @@ class StaffShiftService implements StaffShiftServiceInterface
             'assigned_beds' => array_key_exists('assigned_beds', $payload) ? $this->normalizeBeds($payload['assigned_beds']) : $shift->assigned_beds,
             'status' => (string) ($payload['status'] ?? $shift->status),
             'is_on_call' => array_key_exists('is_on_call', $payload) ? (bool) $payload['is_on_call'] : $shift->is_on_call,
-            'handover_notes' => array_key_exists('handover_notes', $payload) ? trim((string) $payload['handover_notes']) : $shift->handover_notes,
+            'handover_notes' => array_key_exists('handover_notes', $payload)
+                ? RichTextSanitizer::sanitize((string) ($payload['handover_notes'] ?? ''))
+                : $shift->handover_notes,
         ]);
 
         $shift->save();
@@ -196,7 +201,7 @@ class StaffShiftService implements StaffShiftServiceInterface
                 : null;
             $transferOpenRounds = (bool) ($payload['transfer_open_rounds'] ?? false);
 
-            $shift->handover_notes = trim((string) $payload['handover_notes']);
+            $shift->handover_notes = RichTextSanitizer::sanitize((string) $payload['handover_notes']) ?? '';
             $shift->handed_over_to_shift_id = $targetShiftId;
             $shift->handover_at = now();
             $shift->status = $targetShiftId ? 'completed' : 'handover';

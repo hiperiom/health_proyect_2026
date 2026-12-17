@@ -13,6 +13,8 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { RichTextEditor } from '@/components/ui/rich-text';
+import { isRichTextEmpty } from '@/lib/richText';
 import {
     Select,
     SelectContent,
@@ -88,7 +90,7 @@ function handleSubmit(): void {
         return;
     }
 
-    if (!form.description.trim()) {
+    if (isRichTextEmpty(form.description)) {
         errorMessage.value = 'Por favor ingresa una descripción clínica.';
         return;
     }
@@ -104,7 +106,9 @@ function handleSubmit(): void {
         severity: form.severity,
         date: form.date || todayIso(),
         description: form.description.trim(),
-        recommendations: form.recommendations.trim(),
+        recommendations: isRichTextEmpty(form.recommendations)
+            ? ''
+            : form.recommendations.trim(),
     });
 
     emit('update:open', false);
@@ -198,23 +202,24 @@ function handleSubmit(): void {
                         Descripción clínica
                         <span class="text-destructive">*</span>
                     </Label>
-                    <textarea
+                    <RichTextEditor
                         id="obs-description"
                         v-model="form.description"
-                        rows="3"
+                        compact
+                        min-height="88px"
+                        required
                         placeholder="Describe los hallazgos clínicos, síntomas o localización exacta..."
-                        class="flex min-h-[88px] w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground shadow-xs placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
                     />
                 </div>
 
                 <div class="space-y-1.5">
                     <Label for="obs-recommendations">Recomendaciones</Label>
-                    <textarea
+                    <RichTextEditor
                         id="obs-recommendations"
                         v-model="form.recommendations"
-                        rows="2"
+                        compact
+                        min-height="72px"
                         placeholder="Indicaciones, estudios complementarios o tratamiento sugerido..."
-                        class="flex min-h-[68px] w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground shadow-xs placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
                     />
                 </div>
 

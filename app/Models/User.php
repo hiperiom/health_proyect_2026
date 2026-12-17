@@ -24,9 +24,11 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
 /**
  * @property int $id
  * @property string $name
- * @property string $email
+ * @property ?string $email
  * @property Carbon|null $email_verified_at
  * @property UserStatus|null $status
+ * @property bool $is_dependent_account
+ * @property Carbon|null $booking_penalty_until
  * @property string $password
  * @property string|null $two_factor_secret
  * @property string|null $two_factor_recovery_codes
@@ -45,7 +47,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property-read HealthCenter|null $activeHealthCenter
  * @property-read Ambulatory|null $activeAmbulatory
  */
-#[Fillable(['name', 'email', 'status', 'password', 'password_updated', 'active_role_id', 'active_health_center_id', 'active_ambulatory_id', 'theme_settings'])]
+#[Fillable(['name', 'email', 'status', 'is_dependent_account', 'booking_penalty_until', 'password', 'password_updated', 'active_role_id', 'active_health_center_id', 'active_ambulatory_id', 'theme_settings'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
 class User extends Authenticatable implements PasskeyUser
 {
@@ -63,6 +65,8 @@ class User extends Authenticatable implements PasskeyUser
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'password_updated' => 'boolean',
+            'is_dependent_account' => 'boolean',
+            'booking_penalty_until' => 'datetime',
             'two_factor_confirmed_at' => 'datetime',
             'status' => UserStatus::class,
             'active_health_center_id' => 'integer',

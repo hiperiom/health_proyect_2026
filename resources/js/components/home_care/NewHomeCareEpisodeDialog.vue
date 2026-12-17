@@ -13,6 +13,8 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { RichTextEditor } from '@/components/ui/rich-text';
+import { isRichTextEmpty } from '@/lib/richText';
 import {
     Select,
     SelectContent,
@@ -98,7 +100,7 @@ watch(
 );
 
 function handleSubmit(): void {
-    if (!form.patientName.trim() || !form.chiefComplaint.trim()) {
+    if (!form.patientName.trim() || isRichTextEmpty(form.chiefComplaint)) {
         return;
     }
 
@@ -238,14 +240,14 @@ function handleSubmit(): void {
                     <Label for="hc-new-complaint">
                         Motivo de atención domiciliaria *
                     </Label>
-                    <textarea
+                    <RichTextEditor
                         id="hc-new-complaint"
                         name="chief_complaint"
                         v-model="form.chiefComplaint"
+                        compact
+                        min-height="74px"
                         required
-                        rows="2"
                         placeholder="Describe los síntomas reportados o el objetivo del seguimiento en casa..."
-                        class="crud-textarea min-h-[70px] bg-background"
                     />
                 </div>
 

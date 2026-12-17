@@ -44,9 +44,11 @@ export type PatientRelativeItem = {
     formattedDni: string | null;
     birthDate: string | null;
     age: number | null;
+    isMinor: boolean;
+    isDependentAccount: boolean;
     gender: string | null;
     genderLabel: string | null;
-    email: string;
+    email: string | null;
     phoneMobile: string | null;
     phoneLandline: string | null;
     stateId: number | null;
@@ -55,7 +57,34 @@ export type PatientRelativeItem = {
     municipalityName: string | null;
     address: string | null;
     photoUrl: string | null;
+    managementMode: string;
+    delegationStatus: string;
+    delegationReason: string | null;
+    delegationReasonLabel: string | null;
+    delegationNotes: string | null;
+    hasSupportDocument: boolean;
+    supportDocumentName: string | null;
+    supportDocumentUrl: string | null;
+    canManageAppointments: boolean;
     createdAt: string | null;
+};
+
+export type BookingBeneficiaryOption = {
+    userId: number;
+    relativeId: number | null;
+    isSelf: boolean;
+    fullName: string;
+    initials: string;
+    relationshipType: string;
+    relationshipLabel: string;
+    isMinor: boolean;
+    age: number | null;
+    formattedDni: string | null;
+    managementMode: string;
+    delegationReasonLabel: string | null;
+    activeBookingsCount: number;
+    isPenalized: boolean;
+    penaltyUntilFormatted: string | null;
 };
 
 export type FamilyTreeNodeRole = 'father' | 'mother' | 'self' | 'child';
@@ -72,7 +101,7 @@ export type FamilyTreePersonNode = {
     age: number | null;
     genderLabel: string | null;
     phoneMobile: string | null;
-    email: string;
+    email: string | null;
     photoUrl: string | null;
 };
 

@@ -15,6 +15,8 @@ import InputError from '@/components/InputError.vue';
 import TableSkeletonRows from '@/components/TableSkeletonRows.vue';
 import type { TableSkeletonColumn } from '@/components/TableSkeletonRows.vue';
 import { Button } from '@/components/ui/button';
+import { RichTextEditor } from '@/components/ui/rich-text';
+import { richTextToPlainText } from '@/lib/richText';
 import {
     Dialog,
     DialogClose,
@@ -481,9 +483,14 @@ const pageNumbers = computed<number[]>(() => {
                             <td class="max-w-xs">
                                 <p
                                     class="truncate text-sm text-muted-foreground"
-                                    :title="room.description ?? ''"
+                                    :title="
+                                        richTextToPlainText(room.description)
+                                    "
                                 >
-                                    {{ room.description || '—' }}
+                                    {{
+                                        richTextToPlainText(room.description) ||
+                                        '—'
+                                    }}
                                 </p>
                             </td>
                             <td>
@@ -698,12 +705,13 @@ const pageNumbers = computed<number[]>(() => {
                         <Label for="room-description">
                             Descripción / Equipamiento
                         </Label>
-                        <textarea
+                        <RichTextEditor
                             id="room-description"
                             name="description"
                             v-model="form.description"
+                            min-height="96px"
+                            :invalid="Boolean(form.errors.description)"
                             placeholder="Ej. Consulta general equipada con camilla, tensiómetro y balanza..."
-                            class="crud-textarea min-h-[88px]"
                         />
                         <InputError :message="form.errors.description" />
                     </div>

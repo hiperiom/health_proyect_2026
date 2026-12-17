@@ -27,6 +27,8 @@ import EditIpsSummarySheet from '@/components/medical_records/EditIpsSummaryShee
 import EpisodeStatusDialog from '@/components/medical_records/EpisodeStatusDialog.vue';
 import SpecialistReferralDialog from '@/components/medical_records/SpecialistReferralDialog.vue';
 import { Button } from '@/components/ui/button';
+import { RichTextContent } from '@/components/ui/rich-text';
+import { richTextToPlainText } from '@/lib/richText';
 import { dashboard } from '@/routes';
 import type {
     ClinicalActivityItem,
@@ -659,9 +661,9 @@ function formatDateTime(iso: string | null): string {
                         <p class="font-semibold text-primary">
                             Epicrisis / Resumen de egreso:
                         </p>
-                        <p class="mt-0.5 text-foreground">
-                            {{ ep.discharge_summary }}
-                        </p>
+                        <div class="mt-0.5 text-foreground">
+                            <RichTextContent :content="ep.discharge_summary" compact />
+                        </div>
                     </div>
 
                     <!-- Evoluciones y actividades del episodio -->
@@ -770,9 +772,9 @@ function formatDateTime(iso: string | null): string {
                                             {{ labFlagLabel(act.lab_flag) }}
                                         </span>
                                     </div>
-                                    <p class="mt-1 text-foreground">
-                                        {{ act.lab_result_summary }}
-                                    </p>
+                                    <div class="mt-1 text-foreground">
+                                        <RichTextContent :content="act.lab_result_summary" compact />
+                                    </div>
                                     <p
                                         v-if="act.lab_reference_range"
                                         class="mt-0.5 text-[11px] text-muted-foreground"
@@ -828,22 +830,22 @@ function formatDateTime(iso: string | null): string {
                                     "
                                     class="mt-2 grid grid-cols-1 gap-1.5 text-muted-foreground sm:grid-cols-2"
                                 >
-                                    <p v-if="act.subjective">
+                                    <div v-if="act.subjective" class="space-y-0.5">
                                         <strong class="text-foreground">S:</strong>
-                                        {{ act.subjective }}
-                                    </p>
-                                    <p v-if="act.objective">
+                                        <RichTextContent :content="act.subjective" compact />
+                                    </div>
+                                    <div v-if="act.objective" class="space-y-0.5">
                                         <strong class="text-foreground">O:</strong>
-                                        {{ act.objective }}
-                                    </p>
-                                    <p v-if="act.assessment">
+                                        <RichTextContent :content="act.objective" compact />
+                                    </div>
+                                    <div v-if="act.assessment" class="space-y-0.5">
                                         <strong class="text-foreground">A:</strong>
-                                        {{ act.assessment }}
-                                    </p>
-                                    <p v-if="act.plan">
+                                        <RichTextContent :content="act.assessment" compact />
+                                    </div>
+                                    <div v-if="act.plan" class="space-y-0.5">
                                         <strong class="text-foreground">P:</strong>
-                                        {{ act.plan }}
-                                    </p>
+                                        <RichTextContent :content="act.plan" compact />
+                                    </div>
                                 </div>
                             </li>
                         </ul>
@@ -952,14 +954,16 @@ function formatDateTime(iso: string | null): string {
                         v-if="act.lab_result_summary"
                         class="mt-1.5 text-foreground"
                     >
-                        {{ act.lab_result_summary }}
+                        {{ richTextToPlainText(act.lab_result_summary) }}
                     </p>
                     <p
                         v-else-if="act.assessment || act.plan"
                         class="mt-1.5 text-muted-foreground"
                     >
-                        {{ act.assessment }}
-                        <span v-if="act.plan"> · Plan: {{ act.plan }}</span>
+                        {{ richTextToPlainText(act.assessment) }}
+                        <span v-if="act.plan">
+                            · Plan: {{ richTextToPlainText(act.plan) }}</span
+                        >
                     </p>
                 </div>
             </div>
@@ -1017,11 +1021,11 @@ function formatDateTime(iso: string | null): string {
                             {{ labFlagLabel(lab.lab_flag) }}
                         </span>
                     </div>
-                    <p
+                    <div
                         class="rounded-lg border border-border bg-muted/25 p-2.5 text-foreground"
                     >
-                        {{ lab.lab_result_summary }}
-                    </p>
+                        <RichTextContent :content="lab.lab_result_summary" compact />
+                    </div>
                     <p
                         v-if="lab.lab_reference_range"
                         class="text-[11px] text-muted-foreground"
@@ -1126,9 +1130,12 @@ function formatDateTime(iso: string | null): string {
                         </div>
                     </div>
 
-                    <p class="leading-relaxed text-muted-foreground">
-                        {{ refItem.assessment || refItem.plan }}
-                    </p>
+                    <div class="leading-relaxed text-muted-foreground">
+                        <RichTextContent
+                            :content="refItem.assessment || refItem.plan"
+                            compact
+                        />
+                    </div>
                 </article>
             </div>
         </section>
@@ -1150,14 +1157,15 @@ function formatDateTime(iso: string | null): string {
                             >
                                 Antecedentes personales patológicos
                             </h3>
-                            <p
+                            <div
                                 class="mt-1 rounded-lg bg-muted/35 p-3 text-sm text-foreground"
                             >
-                                {{
-                                    record.medical_history ||
-                                    'Sin antecedentes patológicos registrados.'
-                                }}
-                            </p>
+                                <RichTextContent
+                                    :content="record.medical_history"
+                                    empty-text="Sin antecedentes patológicos registrados."
+                                    compact
+                                />
+                            </div>
                         </div>
                         <div>
                             <h3
@@ -1165,14 +1173,15 @@ function formatDateTime(iso: string | null): string {
                             >
                                 Antecedentes quirúrgicos
                             </h3>
-                            <p
+                            <div
                                 class="mt-1 rounded-lg bg-muted/35 p-3 text-sm text-foreground"
                             >
-                                {{
-                                    record.surgical_history ||
-                                    'Sin antecedentes quirúrgicos registrados.'
-                                }}
-                            </p>
+                                <RichTextContent
+                                    :content="record.surgical_history"
+                                    empty-text="Sin antecedentes quirúrgicos registrados."
+                                    compact
+                                />
+                            </div>
                         </div>
                         <div>
                             <h3
@@ -1180,14 +1189,15 @@ function formatDateTime(iso: string | null): string {
                             >
                                 Antecedentes familiares
                             </h3>
-                            <p
+                            <div
                                 class="mt-1 rounded-lg bg-muted/35 p-3 text-sm text-foreground"
                             >
-                                {{
-                                    record.family_history ||
-                                    'Sin antecedentes familiares registrados.'
-                                }}
-                            </p>
+                                <RichTextContent
+                                    :content="record.family_history"
+                                    empty-text="Sin antecedentes familiares registrados."
+                                    compact
+                                />
+                            </div>
                         </div>
                     </div>
                 </div>

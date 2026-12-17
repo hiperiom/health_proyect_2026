@@ -31,6 +31,10 @@ export interface PatientDocumentStats {
     totalSizeBytes: number;
     fromAppointmentsCount: number;
     standaloneCount: number;
+    quotaMb?: number;
+    quotaBytes?: number;
+    remainingBytes?: number;
+    usagePercent?: number;
 }
 
 export interface PatientDocumentFilters {

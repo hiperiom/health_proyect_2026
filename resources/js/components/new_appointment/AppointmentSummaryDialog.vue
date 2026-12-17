@@ -223,6 +223,12 @@ const formattedDate = computed(() => {
                                             aria-hidden="true"
                                         />
                                         <span>{{ doc.description }}</span>
+                                        <span
+                                            v-if="doc.source === 'history'"
+                                            class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle clinic-text-xs"
+                                        >
+                                            Historial
+                                        </span>
                                     </span>
                                     <span
                                         class="clinic-text-xs text-body-secondary clinic-tabular"

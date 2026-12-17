@@ -141,7 +141,7 @@ services:
     container_name: medicalapp_postgres
     restart: unless-stopped
     ports:
-      - "${DB_EXTERNAL_PORT:-5432}:5432"
+      - "127.0.0.1:${DB_EXTERNAL_PORT:-5433}:5432"
     environment:
       POSTGRES_DB: ${DOCKER_DB_DATABASE:-medicalapp}
       POSTGRES_USER: ${DOCKER_DB_USERNAME:-medicalapp}
@@ -163,7 +163,7 @@ services:
     container_name: medicalapp_pgadmin
     restart: unless-stopped
     ports:
-      - "${PGADMIN_PORT:-5051}:80"
+      - "127.0.0.1:${PGADMIN_PORT:-5051}:80"
     environment:
       PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:-admin@medicalapp.com}
       PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:-admin1234}
@@ -183,7 +183,7 @@ services:
     restart: unless-stopped
     command: redis-server --appendonly yes
     ports:
-      - "${REDIS_EXTERNAL_PORT:-6379}:6379"
+      - "127.0.0.1:${REDIS_EXTERNAL_PORT:-6379}:6379"
     volumes:
       - redis_data:/data
     healthcheck:

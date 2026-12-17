@@ -18,6 +18,8 @@ import InputError from '@/components/InputError.vue';
 import TableSkeletonRows from '@/components/TableSkeletonRows.vue';
 import type { TableSkeletonColumn } from '@/components/TableSkeletonRows.vue';
 import { Button } from '@/components/ui/button';
+import { RichTextEditor } from '@/components/ui/rich-text';
+import { richTextToPlainText } from '@/lib/richText';
 import {
     Dialog,
     DialogClose,
@@ -730,12 +732,13 @@ const startTour = () => {
 
                         <div class="grid gap-2">
                             <Label for="parish-description">Descripción</Label>
-                            <textarea
+                            <RichTextEditor
                                 id="parish-description"
                                 name="description"
                                 v-model="form.description"
+                                min-height="96px"
+                                :invalid="Boolean(form.errors.description)"
                                 placeholder="Descripción o referencia geográfica de la parroquia..."
-                                class="crud-textarea"
                             />
                             <InputError :message="form.errors.description" />
                         </div>
@@ -893,7 +896,9 @@ const startTour = () => {
                             class="crud-table-cell max-w-md text-muted-foreground"
                         >
                             <p class="line-clamp-2">
-                                {{ item.description || '—' }}
+                                {{
+                                    richTextToPlainText(item.description) || '—'
+                                }}
                             </p>
                         </td>
                         <td class="crud-table-cell">

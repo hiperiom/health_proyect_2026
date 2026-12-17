@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { RichTextEditor } from '@/components/ui/rich-text';
 import {
     Select,
     SelectContent,
@@ -359,13 +360,13 @@ function submitForm(): void {
                     <Label for="ss-notes" class="text-xs">
                         Observaciones iniciales / Consignas
                     </Label>
-                    <textarea
+                    <RichTextEditor
                         id="ss-notes"
                         name="handover_notes"
                         v-model="handoverNotes"
-                        rows="2"
+                        compact
+                        min-height="78px"
                         placeholder="Indicaciones de cobertura, contingencias o notas de turno..."
-                        class="crud-textarea text-xs"
                     />
                 </div>
 

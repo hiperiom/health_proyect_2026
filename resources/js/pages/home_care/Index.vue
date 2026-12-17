@@ -17,6 +17,7 @@ import HomeCareConversationCard from '@/components/home_care/HomeCareConversatio
 import NewHomeCareEpisodeDialog from '@/components/home_care/NewHomeCareEpisodeDialog.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { richTextToPlainText } from '@/lib/richText';
 import {
     Select,
     SelectContent,
@@ -163,7 +164,7 @@ const filteredEpisodes = computed<HomeCareEpisode[]>(() => {
             ep.patientName.toLowerCase().includes(q) ||
             ep.documentId.toLowerCase().includes(q) ||
             ep.code.toLowerCase().includes(q) ||
-            ep.chiefComplaint.toLowerCase().includes(q) ||
+            richTextToPlainText(ep.chiefComplaint).toLowerCase().includes(q) ||
             ep.parish.toLowerCase().includes(q) ||
             ep.diagnoses.some(
                 (d) =>

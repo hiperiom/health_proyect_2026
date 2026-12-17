@@ -4,6 +4,7 @@ namespace App\Http\Requests\MedicalRecord;
 
 use App\Enums\ClinicalActivityType;
 use App\Models\MedicalRecord;
+use App\Support\RichTextSanitizer;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -15,6 +16,17 @@ class StoreClinicalActivityRequest extends FormRequest
 
         return $record instanceof MedicalRecord
             && ($this->user()?->can('create', MedicalRecord::class) ?? false);
+    }
+
+    protected function prepareForValidation(): void
+    {
+        foreach (['subjective', 'objective', 'assessment', 'plan', 'lab_result_summary'] as $field) {
+            $value = $this->input($field);
+
+            if (is_string($value) && RichTextSanitizer::sanitize($value) === null) {
+                $this->merge([$field => null]);
+            }
+        }
     }
 
     /**
@@ -40,10 +52,10 @@ class StoreClinicalActivityRequest extends FormRequest
             'medical_specialty_id' => ['nullable', 'integer', 'exists:medical_specialties,id'],
             'doctor_id' => ['nullable', 'integer', 'exists:doctors,id'],
             'ambulatory_id' => ['nullable', 'integer', 'exists:ambulatories,id'],
-            'subjective' => ['nullable', 'string', 'max:3000'],
-            'objective' => ['nullable', 'string', 'max:3000'],
-            'assessment' => ['nullable', 'string', 'max:3000'],
-            'plan' => ['nullable', 'string', 'max:3000'],
+            'subjective' => ['nullable', 'string', 'max:8000'],
+            'objective' => ['nullable', 'string', 'max:8000'],
+            'assessment' => ['nullable', 'string', 'max:8000'],
+            'plan' => ['nullable', 'string', 'max:8000'],
             'vitals' => ['nullable', 'array'],
             'vitals.blood_pressure' => ['nullable', 'string', 'max:25'],
             'vitals.heart_rate' => ['nullable', 'numeric', 'min:20', 'max:260'],
@@ -54,7 +66,7 @@ class StoreClinicalActivityRequest extends FormRequest
             'diagnosis_code' => ['nullable', 'string', 'max:30'],
             'diagnosis_name' => ['nullable', 'string', 'max:191'],
             'lab_test_name' => [Rule::requiredIf($isLab), 'nullable', 'string', 'max:160'],
-            'lab_result_summary' => [Rule::requiredIf($isLab), 'nullable', 'string', 'max:3000'],
+            'lab_result_summary' => [Rule::requiredIf($isLab), 'nullable', 'string', 'max:8000'],
             'lab_reference_range' => ['nullable', 'string', 'max:120'],
             'lab_flag' => ['nullable', 'string', Rule::in(['normal', 'abnormal', 'critical'])],
             'occurred_at' => ['nullable', 'date'],

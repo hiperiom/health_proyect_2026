@@ -1,19 +1,60 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Middleware;
 
 use App\Jobs\WriteAuditLogJob;
 use Closure;
 use Illuminate\Http\Request;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\File\File;
+use Symfony\Component\HttpFoundation\Response;
 
 class AuditLogMiddleware
 {
-    public function handle(Request $request, Closure $next)
+    /**
+     * Sensitive input/query key fragments redacted recursively before logging.
+     *
+     * @var list<string>
+     */
+    private const SENSITIVE_KEY_FRAGMENTS = [
+        'password',
+        'passwd',
+        'pass',
+        'pin',
+        'otp',
+        'token',
+        'secret',
+        'signature',
+        'private_key',
+        'public_key',
+        'recovery_code',
+        'nonce',
+        'authorization',
+        'api_key',
+        'cookie',
+    ];
+
+    public function handle(Request $request, Closure $next): Response
     {
+        /** @var Response $response */
         $response = $next($request);
+
+        $statusCode = $response->getStatusCode();
+
+        if (in_array($statusCode, [401, 403, 429], true)) {
+            Log::channel('security')->warning('http.suspicious_response', [
+                'status' => $statusCode,
+                'user_id' => Auth::id(),
+                'ip' => $request->ip(),
+                'method' => $request->method(),
+                'path' => $request->path(),
+                'route' => $request->route()?->getName(),
+                'user_agent' => $request->userAgent(),
+            ]);
+        }
 
         WriteAuditLogJob::dispatch([
             'user_id' => Auth::id(),
@@ -23,10 +64,9 @@ class AuditLogMiddleware
             'payload' => [
                 'method' => $request->method(),
                 'path' => $request->path(),
-                'query' => $request->query(),
-                'body' => $this->sanitizeRequestData(
-                    Arr::except($request->input(), ['password', 'password_confirmation', 'token', 'openvidu_token'])
-                ),
+                'status' => $statusCode,
+                'query' => $this->sanitizeRequestData($request->query()),
+                'body' => $this->sanitizeRequestData($request->input()),
             ],
             'ip_address' => $request->ip(),
             'performed_at' => now()->utc()->toIso8601String(),
@@ -36,8 +76,8 @@ class AuditLogMiddleware
     }
 
     /**
-     * Recursively strip uploaded files and any other non-serializable
-     * value from the request input so the audit job can be queued.
+     * Recursively strip uploaded files and redact sensitive keys from request data
+     * so secrets/tokens/PINs are never persisted into audit logs.
      *
      * @param  array<mixed>  $data
      * @return array<mixed>
@@ -47,6 +87,12 @@ class AuditLogMiddleware
         $sanitized = [];
 
         foreach ($data as $key => $value) {
+            if ($this->isSensitiveKey((string) $key)) {
+                $sanitized[$key] = '[REDACTED]';
+
+                continue;
+            }
+
             if ($value instanceof File) {
                 continue;
             }
@@ -63,6 +109,19 @@ class AuditLogMiddleware
         }
 
         return $sanitized;
+    }
+
+    protected function isSensitiveKey(string $key): bool
+    {
+        $normalized = strtolower($key);
+
+        foreach (self::SENSITIVE_KEY_FRAGMENTS as $fragment) {
+            if (str_contains($normalized, $fragment)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     protected function detectAction(string $method): string

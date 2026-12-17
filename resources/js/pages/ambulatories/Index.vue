@@ -21,6 +21,8 @@ import TableSkeletonRows from '@/components/TableSkeletonRows.vue';
 import type { TableSkeletonColumn } from '@/components/TableSkeletonRows.vue';
 import AmbulatoryDetailSheet from '@/components/ambulatories/AmbulatoryDetailSheet.vue';
 import { Button } from '@/components/ui/button';
+import { RichTextEditor } from '@/components/ui/rich-text';
+import { richTextToPlainText } from '@/lib/richText';
 import {
     Dialog,
     DialogClose,
@@ -613,7 +615,10 @@ function deleteItem(): void {
                             <p
                                 class="line-clamp-2 text-xs leading-relaxed text-muted-foreground"
                             >
-                                {{ record.description || 'Sin descripción' }}
+                                {{
+                                    richTextToPlainText(record.description) ||
+                                    'Sin descripción'
+                                }}
                             </p>
                         </td>
 
@@ -873,13 +878,13 @@ function deleteItem(): void {
                             <Label for="ambulatory-description">
                                 Descripción
                             </Label>
-                            <textarea
+                            <RichTextEditor
                                 id="ambulatory-description"
                                 name="description"
                                 v-model="form.description"
-                                rows="3"
+                                min-height="104px"
+                                :invalid="Boolean(form.errors.description)"
                                 placeholder="Servicios disponibles, horarios y referencias de acceso..."
-                                class="crud-textarea resize-y bg-background"
                             />
                             <InputError :message="form.errors.description" />
                         </div>

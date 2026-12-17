@@ -3,7 +3,11 @@
 namespace App\Services\NewAppointment;
 
 use App\Contracts\AppointmentBookingRegistrationServiceInterface;
+use App\Contracts\AppointmentLifecycleServiceInterface;
 use App\Contracts\PatientDocumentServiceInterface;
+use App\Contracts\PatientRelativeServiceInterface;
+use App\Contracts\SystemParameterServiceInterface;
+use App\Enums\AppointmentBookingStatus;
 use App\Enums\AppointmentModality;
 use App\Enums\SlotStatus;
 use App\Enums\SlotType;
@@ -16,6 +20,7 @@ use App\Models\HealthCenter;
 use App\Models\MedicalSpecialty;
 use App\Models\NonWorkingDay;
 use App\Models\User;
+use App\Support\RichTextSanitizer;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -27,6 +32,9 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
 {
     public function __construct(
         protected PatientDocumentServiceInterface $patientDocuments,
+        protected SystemParameterServiceInterface $systemParameters,
+        protected AppointmentLifecycleServiceInterface $lifecycleService,
+        protected PatientRelativeServiceInterface $relativeService,
     ) {}
 
     /**
@@ -368,10 +376,13 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
             }
         }
 
-        // Load existing non-cancelled bookings for this doctor across the scan window.
+        // Load existing non-cancelled/non-expired bookings for this doctor across the scan window.
         $existingBookings = AppointmentBooking::query()
             ->where('doctor_id', $doctorId)
-            ->where('status', '!=', 'cancelled')
+            ->whereNotIn('status', [
+                AppointmentBookingStatus::Cancelled->value,
+                AppointmentBookingStatus::Expired->value,
+            ])
             ->whereDate('appointment_date', '>=', $scanStart->toDateString())
             ->whereDate('appointment_date', '<=', $scanEnd->toDateString())
             ->get(['appointment_slot_id', 'appointment_date', 'appointment_time', 'appointment_modality']);
@@ -599,7 +610,22 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
      */
     public function registerBooking(User $user, array $payload, array $examFiles = [], array $documentFiles = []): AppointmentBooking
     {
-        return DB::transaction(function () use ($user, $payload, $examFiles, $documentFiles): AppointmentBooking {
+        $beneficiaryId = isset($payload['beneficiary_user_id']) && $payload['beneficiary_user_id'] !== ''
+            ? (int) $payload['beneficiary_user_id']
+            : null;
+        $beneficiary = $this->relativeService->resolveAuthorizedBeneficiary($user, $beneficiaryId);
+
+        return DB::transaction(function () use ($user, $beneficiary, $payload, $examFiles, $documentFiles): AppointmentBooking {
+            $penalty = $this->lifecycleService->isBeneficiaryPenalized($beneficiary);
+
+            if ($penalty['isPenalized']) {
+                $until = $penalty['penaltyUntilFormatted'] ?? 'próximo mes';
+
+                throw ValidationException::withMessages([
+                    'appointment_date' => "No es posible agendar citas para este paciente hasta el {$until} por acumular 3 inasistencias consecutivas.",
+                ]);
+            }
+
             $healthCenter = HealthCenter::query()
                 ->where('is_active', true)
                 ->find((int) $payload['health_center_id']);
@@ -630,6 +656,19 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
             if ($specialty === null) {
                 throw ValidationException::withMessages([
                     'medical_specialty_id' => 'La especialidad seleccionada no está habilitada para esta sucursal o se encuentra inactiva.',
+                ]);
+            }
+
+            $existingSpecialtyBooking = AppointmentBooking::query()
+                ->where('patient_user_id', $beneficiary->id)
+                ->where('medical_specialty_id', $specialty->id)
+                ->whereIn('status', AppointmentBookingStatus::activeValues())
+                ->lockForUpdate()
+                ->first();
+
+            if ($existingSpecialtyBooking !== null) {
+                throw ValidationException::withMessages([
+                    'medical_specialty_id' => "Ya existe una cita activa en {$specialty->name} ({$existingSpecialtyBooking->code}). Debes finalizarla o cancelarla antes de solicitar otra en la misma especialidad.",
                 ]);
             }
 
@@ -704,7 +743,10 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
             $dayBookings = AppointmentBooking::query()
                 ->where('doctor_id', $doctor->id)
                 ->whereDate('appointment_date', $dateStr)
-                ->where('status', '!=', 'cancelled')
+                ->whereNotIn('status', [
+                    AppointmentBookingStatus::Cancelled->value,
+                    AppointmentBookingStatus::Expired->value,
+                ])
                 ->get(['appointment_slot_id', 'appointment_time', 'appointment_modality']);
 
             $slotBookingCounts = [];
@@ -899,12 +941,21 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
             $resolvedQueueNumber = $slot->queue_number ?? ((int) AppointmentBooking::query()
                 ->where('doctor_id', $doctor->id)
                 ->whereDate('appointment_date', $dateStr)
-                ->where('status', '!=', 'cancelled')
+                ->whereNotIn('status', [
+                    AppointmentBookingStatus::Cancelled->value,
+                    AppointmentBookingStatus::Expired->value,
+                ])
                 ->count() + 1);
+
+            $initialStatus = $this->systemParameters->isAutoConfirmAppointmentsEnabled()
+                ? AppointmentBookingStatus::Confirmed
+                : AppointmentBookingStatus::PendingConfirmation;
 
             $booking = AppointmentBooking::query()->create([
                 'code' => $code,
-                'patient_user_id' => $user->id,
+                'patient_user_id' => $beneficiary->id,
+                'booked_by_user_id' => $user->id,
+                'sequence_number' => 1,
                 'health_center_id' => $healthCenter->id,
                 'ambulatory_id' => $branch->id,
                 'outpatient_center' => $branch->name,
@@ -921,24 +972,35 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
                 'appointment_time' => $normalizedSlotTime,
                 'consultation_reason' => trim((string) $payload['consultation_reason']),
                 'lab_exams' => $storedExams,
-                'status' => 'confirmed',
+                'status' => $initialStatus->value,
+                'confirmed_at' => $initialStatus === AppointmentBookingStatus::Confirmed ? now() : null,
             ]);
+
+            $this->lifecycleService->recordInitialCreation($booking, $user);
 
             // Mark slot as booked once its capacity is reached so Organizador de Citas reflects it.
             if (($alreadyBooked + 1) >= $slot->capacity) {
                 $slot->update([
                     'status' => SlotStatus::Booked,
-                    'patient_name' => $user->name,
+                    'patient_name' => $beneficiary->name,
                 ]);
             }
 
             if (is_array($payload['documents'] ?? null) && $payload['documents'] !== []) {
                 $this->patientDocuments->storeManyForBooking(
-                    patient: $user,
+                    patient: $beneficiary,
                     booking: $booking,
                     documents: $payload['documents'],
                     files: $documentFiles,
                     actor: $user,
+                );
+            }
+
+            if (is_array($payload['existing_document_ids'] ?? null) && $payload['existing_document_ids'] !== []) {
+                $this->patientDocuments->attachExistingToBooking(
+                    patient: $beneficiary,
+                    booking: $booking,
+                    documentIds: array_values(array_map('intval', $payload['existing_document_ids'])),
                 );
             }
 
@@ -960,7 +1022,7 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
                 'id' => $center->id,
                 'name' => $center->name,
                 'subtitle' => $center->center_type_label,
-                'description' => $center->description,
+                'description' => RichTextSanitizer::toPlainText($center->description) ?: null,
                 'image' => $center->image_url,
                 'branches_count' => (int) ($center->branches_count ?? 0),
             ])
@@ -1043,8 +1105,8 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
                 'health_center_id' => $branch->health_center_id,
                 'health_center_name' => $branch->healthCenter?->name,
                 'name' => $branch->name,
-                'subtitle' => $branch->description
-                    ? Str::limit($branch->description, 44)
+                'subtitle' => ($plainBranchDesc = RichTextSanitizer::toPlainText($branch->description)) !== ''
+                    ? Str::limit($plainBranchDesc, 44)
                     : ($branch->healthCenter?->name ?? 'Sucursal operativa'),
                 'image' => $branch->image_url,
                 'specialty_ids' => $branch->medicalSpecialties
@@ -1109,7 +1171,11 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
                 $meta = self::SPECIALTY_META[mb_strtolower(trim($spec->name))] ?? [
                     'icon' => 'stethoscope',
                     'tone' => 'teal',
-                    'subtitle' => Str::words((string) ($spec->description ?: 'Consulta médica'), 3, '…'),
+                    'subtitle' => Str::words(
+                        RichTextSanitizer::toPlainText($spec->description) ?: 'Consulta médica',
+                        3,
+                        '…',
+                    ),
                 ];
 
                 return [

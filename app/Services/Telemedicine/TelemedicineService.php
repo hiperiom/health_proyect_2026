@@ -7,6 +7,7 @@ use App\Contracts\TelemedicineServiceInterface;
 use App\Models\Role;
 use App\Models\TelemedicineSession;
 use App\Models\User;
+use App\Support\RichTextSanitizer;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -38,7 +39,7 @@ class TelemedicineService implements TelemedicineServiceInterface
 
     public function saveClinicalNotes(TelemedicineSession $session, string $notes): TelemedicineSession
     {
-        $session->clinical_notes = $notes;
+        $session->clinical_notes = RichTextSanitizer::sanitize($notes) ?? '';
 
         if ($session->status === 'scheduled') {
             $session->status = 'active';
@@ -105,7 +106,7 @@ class TelemedicineService implements TelemedicineServiceInterface
             'doctor_name' => $doctor->name,
             'priority' => $payload['priority'],
             'studies' => array_values(array_unique(array_map('trim', $payload['studies']))),
-            'observations' => trim((string) ($payload['observations'] ?? '')),
+            'observations' => RichTextSanitizer::sanitize((string) ($payload['observations'] ?? '')) ?? '',
         ];
 
         array_unshift($existing, $record);
@@ -149,7 +150,7 @@ class TelemedicineService implements TelemedicineServiceInterface
             'end_date' => $endDate->format('Y-m-d'),
             'cie10_code' => strtoupper(trim((string) ($payload['cie10_code'] ?? ''))),
             'diagnosis' => trim((string) ($payload['diagnosis'] ?? '')),
-            'observations' => trim((string) ($payload['observations'] ?? '')),
+            'observations' => RichTextSanitizer::sanitize((string) ($payload['observations'] ?? '')) ?? '',
         ];
 
         array_unshift($existing, $record);

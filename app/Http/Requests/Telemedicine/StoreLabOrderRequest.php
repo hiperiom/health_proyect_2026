@@ -26,7 +26,7 @@ class StoreLabOrderRequest extends FormRequest
             'priority' => ['required', 'string', 'in:rutina,urgente'],
             'studies' => ['required', 'array', 'min:1', 'max:25'],
             'studies.*' => ['required', 'string', 'max:180'],
-            'observations' => ['nullable', 'string', 'max:1500'],
+            'observations' => ['nullable', 'string', 'max:5000'],
         ];
     }
 }

@@ -84,6 +84,7 @@ const props = defineProps<{
 const page = usePage();
 const userPermissions = computed<string[]>(() => {
     const auth = page.props.auth as { user?: { permissions?: string[] } } | undefined;
+
     return auth?.user?.permissions ?? [];
 });
 
@@ -138,6 +139,7 @@ watch(search, () => {
     if (debounceTimer) {
         clearTimeout(debounceTimer);
     }
+
     debounceTimer = setTimeout(() => {
         fetchRecords();
     }, 320);
@@ -175,6 +177,7 @@ function formatDate(iso: string | null): string {
     if (!iso) {
         return '—';
     }
+
     try {
         return new Date(iso).toLocaleDateString('es-VE', {
             day: '2-digit',
@@ -184,6 +187,14 @@ function formatDate(iso: string | null): string {
     } catch {
         return iso;
     }
+}
+
+function formatPaginationLabel(rawLabel: string): string {
+    return rawLabel
+        .replace(/&laquo;/g, '«')
+        .replace(/&raquo;/g, '»')
+        .replace(/<[^>]*>/g, '')
+        .trim();
 }
 </script>
 
@@ -574,7 +585,7 @@ function formatDate(iso: string | null): string {
                             class="h-7 px-2.5 text-xs tabular-nums"
                         >
                             <Link :href="link.url" preserve-scroll>
-                                <span v-html="link.label" />
+                                <span>{{ formatPaginationLabel(link.label) }}</span>
                             </Link>
                         </Button>
                     </template>

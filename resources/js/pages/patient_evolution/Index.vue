@@ -28,6 +28,7 @@ import {
 import { reactive, ref } from 'vue';
 import Heading from '@/components/Heading.vue';
 import NewEvolutionEntryDialog from '@/components/patient_evolution/NewEvolutionEntryDialog.vue';
+import { RichTextContent } from '@/components/ui/rich-text';
 import { Button } from '@/components/ui/button';
 import {
     Select,
@@ -931,13 +932,17 @@ function handleNewEntryCreated(
                                                 />
                                                 Motivo de Consulta
                                             </p>
-                                            <p
+                                            <div
                                                 class="rounded-lg bg-muted/45 px-3.5 py-2.5 text-xs leading-relaxed text-muted-foreground"
                                             >
-                                                {{
-                                                    entry.content.motivoConsulta
-                                                }}
-                                            </p>
+                                                <RichTextContent
+                                                    :content="
+                                                        entry.content
+                                                            .motivoConsulta
+                                                    "
+                                                    compact
+                                                />
+                                            </div>
                                         </div>
 
                                         <!-- Antecedentes -->
@@ -953,11 +958,17 @@ function handleNewEntryCreated(
                                                 />
                                                 Antecedentes
                                             </p>
-                                            <p
+                                            <div
                                                 class="rounded-lg bg-muted/45 px-3.5 py-2.5 text-xs leading-relaxed text-muted-foreground"
                                             >
-                                                {{ entry.content.antecedentes }}
-                                            </p>
+                                                <RichTextContent
+                                                    :content="
+                                                        entry.content
+                                                            .antecedentes
+                                                    "
+                                                    compact
+                                                />
+                                            </div>
                                         </div>
 
                                         <!-- Enfermedad Actual -->
@@ -975,14 +986,17 @@ function handleNewEntryCreated(
                                                 />
                                                 Enfermedad Actual
                                             </p>
-                                            <p
+                                            <div
                                                 class="rounded-lg bg-muted/45 px-3.5 py-2.5 text-xs leading-relaxed text-muted-foreground"
                                             >
-                                                {{
-                                                    entry.content
-                                                        .enfermedadActual
-                                                }}
-                                            </p>
+                                                <RichTextContent
+                                                    :content="
+                                                        entry.content
+                                                            .enfermedadActual
+                                                    "
+                                                    compact
+                                                />
+                                            </div>
                                         </div>
 
                                         <!-- Examen Físico -->
@@ -998,11 +1012,17 @@ function handleNewEntryCreated(
                                                 />
                                                 Examen Físico
                                             </p>
-                                            <p
+                                            <div
                                                 class="rounded-lg bg-muted/45 px-3.5 py-2.5 text-xs leading-relaxed text-muted-foreground"
                                             >
-                                                {{ entry.content.examenFisico }}
-                                            </p>
+                                                <RichTextContent
+                                                    :content="
+                                                        entry.content
+                                                            .examenFisico
+                                                    "
+                                                    compact
+                                                />
+                                            </div>
                                         </div>
 
                                         <!-- Problema de Ingreso -->
@@ -1041,11 +1061,16 @@ function handleNewEntryCreated(
                                                 />
                                                 Resumen
                                             </p>
-                                            <p
-                                                class="rounded-lg bg-muted/45 px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-line text-muted-foreground"
+                                            <div
+                                                class="rounded-lg bg-muted/45 px-3.5 py-2.5 text-xs leading-relaxed text-muted-foreground"
                                             >
-                                                {{ entry.content.summary }}
-                                            </p>
+                                                <RichTextContent
+                                                    :content="
+                                                        entry.content.summary
+                                                    "
+                                                    compact
+                                                />
+                                            </div>
                                         </div>
 
                                         <!-- Nota de Evolución / Plan -->
@@ -1065,11 +1090,16 @@ function handleNewEntryCreated(
                                                         : 'Nota de Evolución'
                                                 }}
                                             </p>
-                                            <p
-                                                class="rounded-lg bg-muted/45 px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-line text-muted-foreground"
+                                            <div
+                                                class="rounded-lg bg-muted/45 px-3.5 py-2.5 text-xs leading-relaxed text-muted-foreground"
                                             >
-                                                {{ entry.content.text }}
-                                            </p>
+                                                <RichTextContent
+                                                    :content="
+                                                        entry.content.text
+                                                    "
+                                                    compact
+                                                />
+                                            </div>
                                         </div>
 
                                         <!-- Archivos Adjuntos -->

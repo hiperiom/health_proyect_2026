@@ -6,6 +6,7 @@ use App\Contracts\GeoCatalogCacheInterface;
 use App\Contracts\ParishServiceInterface;
 use App\Http\Resources\Parish\ParishResource;
 use App\Models\Parish;
+use App\Support\RichTextSanitizer;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 
@@ -121,7 +122,7 @@ class ParishService implements ParishServiceInterface
     {
         return DB::transaction(fn (): Parish => Parish::query()->create([
             'name' => $data['name'],
-            'description' => $data['description'] ?? null,
+            'description' => RichTextSanitizer::sanitize(is_string($data['description'] ?? null) ? $data['description'] : null),
             'value' => $data['value'] ?? null,
             'municipality_id' => (int) $data['municipality_id'],
             'is_active' => array_key_exists('is_active', $data) ? (bool) $data['is_active'] : true,
@@ -136,7 +137,7 @@ class ParishService implements ParishServiceInterface
         return DB::transaction(function () use ($item, $data): Parish {
             $payload = [
                 'name' => $data['name'],
-                'description' => $data['description'] ?? null,
+                'description' => RichTextSanitizer::sanitize(is_string($data['description'] ?? null) ? $data['description'] : null),
                 'value' => $data['value'] ?? null,
                 'municipality_id' => (int) $data['municipality_id'],
             ];

@@ -47,6 +47,7 @@ import {
     store as storeDocumentRoute,
     update as updateDocumentRoute,
 } from '@/routes/patient-dashboard/documents';
+import type { PatientStorageQuota } from '@/types/new_appointment';
 import type {
     PaginatedPatientDocuments,
     PatientDocumentFilters,
@@ -73,6 +74,7 @@ defineOptions({
 const props = defineProps<{
     documents: PaginatedPatientDocuments;
     stats: PatientDocumentStats;
+    storageQuota?: PatientStorageQuota | null;
     filters: PatientDocumentFilters;
     today: string;
     maxFileSizeMb: number;
@@ -119,6 +121,32 @@ function formatBytes(bytes: number): string {
 const formattedTotalSize = computed(() =>
     formatBytes(props.stats.totalSizeBytes ?? 0),
 );
+
+const quotaProgressPercent = computed<number>(() => {
+    const quotaBytes =
+        props.storageQuota?.quotaBytes ?? props.stats.quotaBytes ?? 0;
+
+    if (quotaBytes <= 0) {
+        return 0;
+    }
+
+    const used =
+        props.storageQuota?.usedBytes ?? props.stats.totalSizeBytes ?? 0;
+
+    return Math.min(100, Math.round((used / quotaBytes) * 100));
+});
+
+const quotaBarClass = computed<string>(() => {
+    if (quotaProgressPercent.value >= 100) {
+        return 'bg-danger';
+    }
+
+    if (quotaProgressPercent.value >= 80) {
+        return 'bg-warning';
+    }
+
+    return 'bg-success';
+});
 
 function applyFilters(page?: number): void {
     isLoadingList.value = true;
@@ -214,6 +242,7 @@ function handleUploadFileSelect(event: Event): void {
     if (!isPdf) {
         uploadClientError.value = 'Solo se permiten archivos en formato PDF.';
         uploadForm.file = null;
+
         if (uploadInputRef.value) {
             uploadInputRef.value.value = '';
         }
@@ -224,6 +253,24 @@ function handleUploadFileSelect(event: Event): void {
     if (file.size <= 0 || file.size > maxBytes) {
         uploadClientError.value = `El archivo PDF no debe superar los ${props.maxFileSizeMb} MB.`;
         uploadForm.file = null;
+
+        if (uploadInputRef.value) {
+            uploadInputRef.value.value = '';
+        }
+
+        return;
+    }
+
+    const quotaBytes =
+        props.storageQuota?.quotaBytes ?? props.stats.quotaBytes ?? null;
+    const usedBytes =
+        props.storageQuota?.usedBytes ?? props.stats.totalSizeBytes ?? 0;
+    const quotaMb = props.storageQuota?.quotaMb ?? props.stats.quotaMb ?? 250;
+
+    if (quotaBytes !== null && usedBytes + file.size > quotaBytes) {
+        uploadClientError.value = `No es posible subir el archivo porque supera tu cuota máxima de almacenamiento privado de ${quotaMb} MB (en uso: ${formattedTotalSize.value}). Elimina archivos antiguos para liberar espacio.`;
+        uploadForm.file = null;
+
         if (uploadInputRef.value) {
             uploadInputRef.value.value = '';
         }
@@ -455,7 +502,7 @@ function confirmDeleteDocument(): void {
                             >
                                 <HardDrive :size="20" />
                             </span>
-                            <div class="min-w-0">
+                            <div class="min-w-0 flex-grow-1">
                                 <div
                                     class="clinic-text-xs fw-medium text-body-secondary"
                                 >
@@ -465,6 +512,40 @@ function confirmDeleteDocument(): void {
                                     class="clinic-text-section fw-semibold text-body clinic-tabular"
                                 >
                                     {{ formattedTotalSize }}
+                                    <span
+                                        v-if="
+                                            storageQuota?.quotaMb ??
+                                            stats.quotaMb
+                                        "
+                                        class="clinic-text-sm fw-normal text-body-secondary"
+                                    >
+                                        /
+                                        {{
+                                            storageQuota?.quotaMb ??
+                                            stats.quotaMb
+                                        }}
+                                        MB
+                                    </span>
+                                </div>
+                                <div
+                                    v-if="
+                                        storageQuota?.quotaBytes ??
+                                        stats.quotaBytes
+                                    "
+                                    class="progress docs-quota-progress mt-1"
+                                    role="progressbar"
+                                    :aria-valuenow="quotaProgressPercent"
+                                    aria-valuemin="0"
+                                    aria-valuemax="100"
+                                    aria-label="Porcentaje de cuota de almacenamiento privado usado"
+                                >
+                                    <div
+                                        class="progress-bar"
+                                        :class="quotaBarClass"
+                                        :style="{
+                                            width: `${quotaProgressPercent}%`,
+                                        }"
+                                    />
                                 </div>
                             </div>
                         </div>
@@ -1208,6 +1289,11 @@ function confirmDeleteDocument(): void {
 .docs-stat-icon {
     width: 2.75rem;
     height: 2.75rem;
+}
+
+.docs-quota-progress {
+    height: 0.35rem;
+    background-color: var(--bs-secondary-bg);
 }
 
 .docs-pdf-badge {

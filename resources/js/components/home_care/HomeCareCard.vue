@@ -9,6 +9,7 @@ import {
 } from '@lucide/vue';
 import { computed } from 'vue';
 import { calculateNews2 } from '@/data/homeCareMock';
+import { richTextToPlainText } from '@/lib/richText';
 import type { HomeCareEpisode } from '@/types/home_care';
 
 const props = defineProps<{
@@ -100,7 +101,10 @@ const latestDiagnosis = computed(
 
         <!-- Motivo o diagnóstico activo -->
         <p class="mt-2 line-clamp-2 text-xs leading-relaxed text-foreground/85">
-            {{ latestDiagnosis ?? episode.chiefComplaint }}
+            {{
+                latestDiagnosis ??
+                richTextToPlainText(episode.chiefComplaint)
+            }}
         </p>
 
         <!-- Telemetría compacta (3 signos clave en tabular-nums) -->

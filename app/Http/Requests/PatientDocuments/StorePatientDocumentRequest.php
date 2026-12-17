@@ -2,8 +2,11 @@
 
 namespace App\Http\Requests\PatientDocuments;
 
+use App\Contracts\PatientDocumentServiceInterface;
 use App\Models\PatientDocument;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Validation\Validator;
 
 class StorePatientDocumentRequest extends FormRequest
 {
@@ -21,6 +24,39 @@ class StorePatientDocumentRequest extends FormRequest
             'description' => ['required', 'string', 'min:3', 'max:255'],
             'document_date' => ['required', 'date', 'before_or_equal:today'],
             'file' => ['required', 'file', 'mimes:pdf', 'mimetypes:application/pdf', 'max:5120'],
+        ];
+    }
+
+    /**
+     * @return array<int, callable(Validator): void>
+     */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                $file = $this->file('file');
+                $user = $this->user();
+
+                if (! $file instanceof UploadedFile || $user === null) {
+                    return;
+                }
+
+                $incomingBytes = max(0, (int) $file->getSize());
+
+                if ($incomingBytes <= 0) {
+                    return;
+                }
+
+                $documentsService = app(PatientDocumentServiceInterface::class);
+                $usage = $documentsService->storageUsageForPatient($user);
+
+                if (($usage['usedBytes'] + $incomingBytes) > $usage['quotaBytes']) {
+                    $validator->errors()->add(
+                        'file',
+                        "No es posible subir el archivo porque supera tu cuota máxima de almacenamiento privado de {$usage['quotaMb']} MB (en uso: {$usage['usedFormatted']}). Elimina archivos antiguos para liberar espacio."
+                    );
+                }
+            },
         ];
     }
 

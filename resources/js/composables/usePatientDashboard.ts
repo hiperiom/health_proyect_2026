@@ -2,6 +2,7 @@ import { ref } from 'vue';
 
 const patientSearchQuery = ref('');
 const healthSummaryOpen = ref(false);
+const mobileSearchOpen = ref(false);
 
 export function usePatientDashboardState() {
     function openHealthSummary(): void {
@@ -12,6 +13,10 @@ export function usePatientDashboardState() {
         healthSummaryOpen.value = false;
     }
 
+    function toggleMobileSearch(): void {
+        mobileSearchOpen.value = !mobileSearchOpen.value;
+    }
+
     function clearSearch(): void {
         patientSearchQuery.value = '';
     }
@@ -19,8 +24,10 @@ export function usePatientDashboardState() {
     return {
         patientSearchQuery,
         healthSummaryOpen,
+        mobileSearchOpen,
         openHealthSummary,
         closeHealthSummary,
+        toggleMobileSearch,
         clearSearch,
     };
 }

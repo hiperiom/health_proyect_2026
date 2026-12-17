@@ -24,6 +24,8 @@ import ConsultationResourceDialog from '@/components/medical_consultation/Consul
 import HistoricalComparisonPanel from '@/components/medical_consultation/HistoricalComparisonPanel.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { RichTextEditor } from '@/components/ui/rich-text';
+import { isRichTextEmpty } from '@/lib/richText';
 import {
     CONSULTATION_PATIENT,
     CONSULTATION_RESOURCES,
@@ -330,11 +332,19 @@ function saveConsultation(): void {
         spec: 'Consulta Actual',
         badge: 'Nueva',
         vitals: { ...vitals },
-        motivo: form.motivo.trim() || 'Consulta médica general.',
-        enfermedad: form.enfermedad.trim() || 'Sin enfermedad actual detallada.',
-        examen: form.examen.trim() || 'Examen físico dentro de parámetros esperados.',
+        motivo: isRichTextEmpty(form.motivo)
+            ? 'Consulta médica general.'
+            : form.motivo.trim(),
+        enfermedad: isRichTextEmpty(form.enfermedad)
+            ? 'Sin enfermedad actual detallada.'
+            : form.enfermedad.trim(),
+        examen: isRichTextEmpty(form.examen)
+            ? 'Examen físico dentro de parámetros esperados.'
+            : form.examen.trim(),
         diag: diagnoses.value.map((d) => ({ ...d })),
-        plan: form.plan.trim() || 'Seguimiento ambulatorio según evolución.',
+        plan: isRichTextEmpty(form.plan)
+            ? 'Seguimiento ambulatorio según evolución.'
+            : form.plan.trim(),
     };
 
     episodes.value.unshift(newEpisode);
@@ -716,13 +726,13 @@ function saveConsultation(): void {
                         >
                             Motivo de Consulta
                         </label>
-                        <textarea
+                        <RichTextEditor
                             id="current-motivo"
                             name="motivo"
                             v-model="form.motivo"
-                            rows="3"
+                            compact
+                            min-height="90px"
                             placeholder="Describa brevemente el motivo de la consulta actual..."
-                            class="crud-textarea resize-y bg-background"
                         />
                     </div>
 
@@ -734,13 +744,13 @@ function saveConsultation(): void {
                         >
                             Enfermedad Actual
                         </label>
-                        <textarea
+                        <RichTextEditor
                             id="current-enfermedad"
                             name="enfermedad"
                             v-model="form.enfermedad"
-                            rows="3"
+                            compact
+                            min-height="90px"
                             placeholder="Describa aquí el problema de salud actual..."
-                            class="crud-textarea resize-y bg-background"
                         />
                     </div>
 
@@ -752,13 +762,13 @@ function saveConsultation(): void {
                         >
                             Examen Físico
                         </label>
-                        <textarea
+                        <RichTextEditor
                             id="current-examen"
                             name="examen"
                             v-model="form.examen"
-                            rows="3"
+                            compact
+                            min-height="90px"
                             placeholder="Describa brevemente los hallazgos positivos del examen físico..."
-                            class="crud-textarea resize-y bg-background"
                         />
                     </div>
 
@@ -914,13 +924,13 @@ function saveConsultation(): void {
                         >
                             Plan de Tratamiento
                         </label>
-                        <textarea
+                        <RichTextEditor
                             id="current-plan"
                             name="plan"
                             v-model="form.plan"
-                            rows="3"
+                            compact
+                            min-height="90px"
                             placeholder="Describa el plan de tratamiento, medicamentos y seguimiento..."
-                            class="crud-textarea resize-y bg-background"
                         />
                     </div>
                 </div>

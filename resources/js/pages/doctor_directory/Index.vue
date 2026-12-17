@@ -16,6 +16,7 @@ import DoctorDirectoryCard from '@/components/doctor_directory/DoctorDirectoryCa
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { richTextToPlainText } from '@/lib/richText';
 import {
     Select,
     SelectContent,
@@ -317,7 +318,7 @@ onBeforeUnmount(() => {
                                 v-if="center.description"
                                 class="mt-1 line-clamp-2 text-sm text-muted-foreground"
                             >
-                                {{ center.description }}
+                                {{ richTextToPlainText(center.description) }}
                             </p>
                             <p class="mt-2 text-xs text-muted-foreground">
                                 {{ center.branches_count }}
@@ -409,7 +410,7 @@ onBeforeUnmount(() => {
                                 v-if="branch.description"
                                 class="mt-1 line-clamp-2 text-sm text-muted-foreground"
                             >
-                                {{ branch.description }}
+                                {{ richTextToPlainText(branch.description) }}
                             </p>
                             <p
                                 class="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground"

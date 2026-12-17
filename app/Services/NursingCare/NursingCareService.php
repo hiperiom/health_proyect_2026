@@ -8,6 +8,7 @@ use App\Models\NursingCareRecord;
 use App\Models\NursingInventoryItem;
 use App\Models\StaffShift;
 use App\Models\User;
+use App\Support\RichTextSanitizer;
 use Illuminate\Support\Str;
 
 class NursingCareService implements NursingCareServiceInterface
@@ -324,7 +325,7 @@ class NursingCareService implements NursingCareServiceInterface
         $notes = is_array($record->evolution_notes) ? $record->evolution_notes : [];
         array_unshift($notes, [
             'id' => 'ev-'.Str::uuid()->toString(),
-            'note' => trim($note),
+            'note' => RichTextSanitizer::sanitize($note) ?? '',
             'created_at' => now()->format('d/m h:i A'),
             'author' => $actor->name,
         ]);

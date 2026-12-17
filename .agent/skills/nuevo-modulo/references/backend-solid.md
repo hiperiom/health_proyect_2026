@@ -38,7 +38,7 @@ class {Singular} extends Model
 
 ## 2. Policy (`app/Policies/{Singular}Policy.php`)
 
-Valida permisos efectivos del **rol activo** (`$user->permissionSlugs()`), que ya resuelve automáticamente el caso `superusuario`:
+Valida permisos efectivos del **rol activo** (`$user->permissionSlugs()`), que ya resuelve automáticamente el caso `superusuario`. Cuando el recurso pertenezca a un usuario/paciente específico, agrega la validación de propiedad (`$item->user_id === $user->id`) para prevenir **IDOR**:
 
 ```php
 <?php
@@ -108,6 +108,12 @@ class Store{Singular}Request extends FormRequest
 En `Update{Singular}Request`:
 - `authorize()` verifica `$this->user()?->can('update', $this->route('item')) ?? false`.
 - Reglas únicas usan `Rule::unique('{table}', 'name')->ignore($this->route('item'))`.
+
+> **Reglas de seguridad en Requests y Servicios:**
+> - Nunca uses `return true;` en `authorize()` para endpoints de `routes/api.php` (siempre verifica `Gate::forUser($user)->allows(...)` o `$user->can(...)`).
+> - Pasa siempre `$request->validated()` al servicio (nunca `$request->all()`).
+> - Si el módulo acepta un icono SVG, valida con `App\Support\SvgSanitizer::isSafeOrEmpty()` y sanea con `SvgSanitizer::sanitize()` antes de guardar.
+> - En consultas SQL crudas con términos de búsqueda usa siempre bindings `?` (nunca interpolación directa). Ver [security-checklist.md](./security-checklist.md).
 
 ---
 
@@ -278,19 +284,21 @@ class {Plural}Controller extends Controller
 
 ---
 
-## 7. Rutas (`routes/web.php`)
+## 7. Rutas (`routes/web.php` y `routes/api.php`)
 
-Importar el controlador en la parte superior del archivo y registrar con ambos middlewares de seguridad multi-rol:
+Importar el controlador en la parte superior del archivo, registrar con los middlewares de seguridad multi-rol, aplicar rate limiting (`throttle:admin` / `throttle:lookup`) en módulos administrativos/consultas y restringir parámetros nuevos con `Route::pattern(...)` o `->whereNumber(...)`:
 
 ```php
-Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+Route::middleware(['auth', 'verified', 'throttle:admin', EnsureRoleSelection::class, EnsureModuleAccess::class])
     ->prefix('{kebab}')
     ->name('{kebab}.')
     ->group(function () {
         Route::get('/', [{Plural}Controller::class, 'index'])->name('index');
         Route::post('/', [{Plural}Controller::class, 'store'])->name('store');
-        Route::get('/{item}/edit', [{Plural}Controller::class, 'edit'])->name('edit');
-        Route::patch('/{item}', [{Plural}Controller::class, 'update'])->name('update');
-        Route::delete('/{item}', [{Plural}Controller::class, 'destroy'])->name('destroy');
+        Route::get('/{item}/edit', [{Plural}Controller::class, 'edit'])->whereNumber('item')->name('edit');
+        Route::patch('/{item}', [{Plural}Controller::class, 'update'])->whereNumber('item')->name('update');
+        Route::delete('/{item}', [{Plural}Controller::class, 'destroy'])->whereNumber('item')->name('destroy');
     });
 ```
+
+Si el módulo añade endpoints JSON en `routes/api.php`, protegerlos siempre con `['web', 'auth', 'verified']`, un limitador `throttle:*` específico y autorización explícita en el controlador/request. Ver [security-checklist.md](./security-checklist.md).

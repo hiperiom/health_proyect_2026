@@ -3,20 +3,27 @@
 namespace App\Http\Controllers\NewAppointment;
 
 use App\Contracts\AppointmentBookingRegistrationServiceInterface;
+use App\Contracts\AppointmentLifecycleServiceInterface;
+use App\Contracts\PatientDocumentServiceInterface;
+use App\Contracts\PatientRelativeServiceInterface;
 use App\Contracts\RoleRedirectResolverInterface;
 use App\Contracts\SystemParameterServiceInterface;
+use App\Enums\AppointmentBookingStatus;
 use App\Enums\AppointmentModality;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\NewAppointment\StoreAppointmentBookingRequest;
 use App\Models\AppointmentBooking;
+use App\Models\PatientDocument;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class NewAppointmentController extends Controller
 {
@@ -24,6 +31,9 @@ class NewAppointmentController extends Controller
         protected AppointmentBookingRegistrationServiceInterface $registrationService,
         protected RoleRedirectResolverInterface $roleRedirect,
         protected SystemParameterServiceInterface $systemParameters,
+        protected PatientDocumentServiceInterface $patientDocuments,
+        protected PatientRelativeServiceInterface $relativeService,
+        protected AppointmentLifecycleServiceInterface $lifecycleService,
     ) {}
 
     public function index(Request $request): Response
@@ -37,14 +47,51 @@ class NewAppointmentController extends Controller
             'doctor_id' => ['nullable', 'integer', 'min:1'],
             'appointment_type' => ['nullable', 'string', Rule::in(AppointmentModality::values())],
             'appointment_modality' => ['nullable', 'string', Rule::in(AppointmentModality::values())],
+            'beneficiary_user_id' => ['nullable', 'integer', 'min:1'],
         ]);
 
         /** @var User $user */
         $user = $request->user();
+        $requestedBeneficiaryId = isset($selection['beneficiary_user_id'])
+            ? (int) $selection['beneficiary_user_id']
+            : null;
+        $beneficiary = $this->relativeService->resolveAuthorizedBeneficiary($user, $requestedBeneficiaryId);
+
         $initialModality = $selection['appointment_modality']
             ?? $selection['appointment_type']
             ?? AppointmentModality::InPerson->value;
         $catalog = $this->registrationService->getRegistrationCatalog($user, (string) $initialModality);
+
+        $activeRole = $user->activeRole ?? $user->primaryRole();
+        $canFreeStorageSpace = $activeRole?->slug === 'paciente';
+
+        $eligibleBeneficiaries = $canFreeStorageSpace
+            ? $this->relativeService->listEligibleBeneficiariesForBooking($user)
+            : [];
+
+        $beneficiaryOption = collect($eligibleBeneficiaries)->firstWhere('userId', $beneficiary->id);
+
+        $activeSpecialtyBookings = [];
+        $activeBookingsList = AppointmentBooking::query()
+            ->where('patient_user_id', $beneficiary->id)
+            ->whereNotNull('medical_specialty_id')
+            ->whereIn('status', AppointmentBookingStatus::activeValues())
+            ->get(['id', 'code', 'medical_specialty_id', 'appointment_date', 'status']);
+
+        foreach ($activeBookingsList as $item) {
+            if ($item->medical_specialty_id === null) {
+                continue;
+            }
+
+            $activeSpecialtyBookings[(int) $item->medical_specialty_id] = [
+                'bookingId' => (int) $item->id,
+                'code' => (string) $item->code,
+                'appointmentDate' => $item->appointment_date !== null
+                    ? $item->appointment_date->translatedFormat('d M Y')
+                    : null,
+                'statusLabel' => $item->statusEnum()->label(),
+            ];
+        }
 
         return Inertia::render('new_appointment/Index', [
             ...$catalog,
@@ -52,6 +99,36 @@ class NewAppointmentController extends Controller
             'today' => now()->toDateString(),
             'canCreate' => $user->can('create', AppointmentBooking::class),
             'maxDocumentFileSizeMb' => $this->systemParameters->getAppointmentMaxFileSizeMb(),
+            'existingDocuments' => $this->patientDocuments->listForPatientHistory($beneficiary),
+            'storageQuota' => $this->patientDocuments->storageUsageForPatient($beneficiary),
+            'canFreeStorageSpace' => $canFreeStorageSpace,
+            'oldestDocuments' => $canFreeStorageSpace
+                ? $this->patientDocuments->listOldestForPatient($beneficiary)
+                : [],
+            'freeStorageSpaceUrl' => $canFreeStorageSpace
+                ? route('new-appointment.documents.free-space')
+                : null,
+            'beneficiary' => $beneficiaryOption ?? [
+                'userId' => $beneficiary->id,
+                'relativeId' => null,
+                'isSelf' => (int) $beneficiary->id === (int) $user->id,
+                'fullName' => $beneficiary->name,
+                'initials' => mb_strtoupper(mb_substr(trim($beneficiary->name), 0, 2)),
+                'relationshipType' => 'titular',
+                'relationshipLabel' => 'Para mí (Titular)',
+                'isMinor' => false,
+                'age' => null,
+                'formattedDni' => null,
+                'managementMode' => 'self',
+                'delegationReasonLabel' => null,
+                'activeBookingsCount' => 0,
+                'isPenalized' => false,
+                'penaltyUntilFormatted' => null,
+            ],
+            'eligibleBeneficiaries' => $eligibleBeneficiaries,
+            'activeSpecialtyBookings' => $activeSpecialtyBookings,
+            'bookingPenalty' => $this->lifecycleService->isBeneficiaryPenalized($beneficiary),
+            'autoConfirmAppointments' => $this->systemParameters->isAutoConfirmAppointmentsEnabled(),
             'initialSelection' => [
                 'health_center_id' => isset($selection['health_center_id'])
                     ? (int) $selection['health_center_id']
@@ -148,5 +225,82 @@ class NewAppointmentController extends Controller
                 'paciente' => 'patient-dashboard.index',
             ],
         );
+    }
+
+    public function previewDocument(Request $request, PatientDocument $document): StreamedResponse
+    {
+        Gate::authorize('viewAny', AppointmentBooking::class);
+
+        /** @var User $user */
+        $user = $request->user();
+
+        abort_unless(
+            $this->relativeService->canManageBeneficiary($user, (int) $document->patient_user_id),
+            403,
+        );
+
+        $disk = $document->disk ?: 'local';
+
+        abort_unless(
+            $document->stored_path !== '' && Storage::disk($disk)->exists($document->stored_path),
+            404,
+            'El archivo PDF no se encuentra disponible.',
+        );
+
+        $safeName = $this->resolveSafePdfFilename($document->original_name);
+
+        return Storage::disk($disk)->response($document->stored_path, $safeName, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="'.$safeName.'"',
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
+    public function freeStorageSpace(Request $request): JsonResponse
+    {
+        Gate::authorize('viewAny', AppointmentBooking::class);
+
+        /** @var User $user */
+        $user = $request->user();
+        $activeRole = $user->activeRole ?? $user->primaryRole();
+
+        abort_unless(
+            $activeRole?->slug === 'paciente',
+            403,
+            'Solo los pacientes pueden liberar espacio eliminando sus documentos antiguos.',
+        );
+
+        $validated = $request->validate([
+            'document_ids' => ['required', 'array', 'min:1', 'max:50'],
+            'document_ids.*' => ['required', 'integer', 'distinct'],
+            'beneficiary_user_id' => ['nullable', 'integer', 'exists:users,id'],
+        ]);
+
+        $beneficiaryId = isset($validated['beneficiary_user_id'])
+            ? (int) $validated['beneficiary_user_id']
+            : null;
+        $targetPatient = $this->relativeService->resolveAuthorizedBeneficiary($user, $beneficiaryId);
+
+        $documentIds = array_values(array_map('intval', $validated['document_ids']));
+        $result = $this->patientDocuments->deleteManyForPatient($targetPatient, $documentIds);
+
+        return response()->json([
+            ...$result,
+            'storageQuota' => $this->patientDocuments->storageUsageForPatient($targetPatient),
+            'existingDocuments' => $this->patientDocuments->listForPatientHistory($targetPatient),
+            'oldestDocuments' => $this->patientDocuments->listOldestForPatient($targetPatient),
+        ]);
+    }
+
+    private function resolveSafePdfFilename(string $filename): string
+    {
+        $sanitized = preg_replace('/[^A-Za-z0-9._\- ]+/', '_', basename(trim($filename))) ?: 'informe-medico.pdf';
+
+        if (! str_ends_with(strtolower($sanitized), '.pdf')) {
+            $sanitized .= '.pdf';
+        }
+
+        return $sanitized;
     }
 }

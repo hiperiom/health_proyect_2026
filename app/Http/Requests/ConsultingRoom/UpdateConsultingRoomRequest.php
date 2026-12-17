@@ -51,7 +51,7 @@ class UpdateConsultingRoomRequest extends FormRequest
             ],
             'floor' => ['nullable', 'string', 'max:60'],
             'wing' => ['nullable', 'string', 'max:80'],
-            'description' => ['nullable', 'string', 'max:500'],
+            'description' => ['nullable', 'string', 'max:5000'],
             'is_active' => ['sometimes', 'boolean'],
         ];
     }

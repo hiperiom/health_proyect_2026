@@ -62,6 +62,7 @@ class PatientDocumentsController extends Controller
                 ],
             ],
             'stats' => $this->documentsService->statsForPatient($user),
+            'storageQuota' => $this->documentsService->storageUsageForPatient($user),
             'filters' => $normalizedFilters,
             'today' => now()->toDateString(),
             'maxFileSizeMb' => 5,

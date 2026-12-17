@@ -3,6 +3,9 @@
 declare(strict_types=1);
 
 use App\Enums\FamilyRelationshipType;
+use App\Enums\RelativeDelegationReason;
+use App\Enums\RelativeDelegationStatus;
+use App\Enums\RelativeManagementMode;
 use App\Enums\UserStatus;
 use App\Models\Municipality;
 use App\Models\PatientRelative;
@@ -10,7 +13,9 @@ use App\Models\Role;
 use App\Models\State;
 use App\Models\User;
 use App\Models\UsersProfile;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
 function makePatientUserForRelatives(): User
@@ -266,4 +271,161 @@ it('allows owner to unlink relative preserving user account and forbids other pa
 
     expect(PatientRelative::query()->whereKey($relative->id)->exists())->toBeFalse()
         ->and(User::query()->whereKey($childUser->id)->exists())->toBeTrue();
+});
+
+it('registers a minor child without dni email or phone inheriting representative phone and blocks direct login', function (): void {
+    Notification::fake();
+
+    $owner = makePatientUserForRelatives();
+    $ownerProfile = UsersProfile::query()->create([
+        'user_id' => $owner->id,
+        'created_by_user_id' => $owner->id,
+        'first_name' => 'Titular',
+        'last_name' => 'Prueba',
+        'nacionality' => 'V',
+        'dni' => '17654321',
+        'birth_date' => '1986-04-12',
+        'gender' => 'M',
+        'phone_mobile' => '+58 412 9001122',
+    ]);
+
+    $this->actingAs($owner)
+        ->from('/patient-dashboard/relatives')
+        ->post('/patient-dashboard/relatives', [
+            'relationship_type' => FamilyRelationshipType::Child->value,
+            'first_name' => 'Mateo',
+            'last_name' => 'Pérez',
+            'nacionality' => 'V',
+            'birth_date' => now()->subYears(10)->toDateString(),
+            'gender' => 'M',
+            'dni' => '',
+            'email' => '',
+            'phone_mobile' => '',
+        ])
+        ->assertRedirect('/patient-dashboard/relatives');
+
+    $relative = PatientRelative::query()
+        ->where('user_id', $owner->id)
+        ->with('relative.usersProfile')
+        ->latest('id')
+        ->firstOrFail();
+
+    expect($relative->management_mode)->toBe(RelativeManagementMode::MinorDependent)
+        ->and($relative->delegation_status)->toBe(RelativeDelegationStatus::Active)
+        ->and($relative->relative?->email)->toBeNull()
+        ->and($relative->relative?->is_dependent_account)->toBeTrue();
+
+    $childProfile = $relative->relative?->usersProfile()->first();
+    expect($childProfile)->not->toBeNull()
+        ->and($childProfile->dni)->toBeNull()
+        ->and($childProfile->phone_mobile)->toBe($ownerProfile->phone_mobile);
+
+    Notification::assertNothingSentTo($relative->relative);
+
+    // Even if a dependent account receives an email/password, Fortify blocks authentication.
+    $this->post('/logout');
+    $this->app['auth']->forgetGuards();
+
+    $dependentWithEmail = User::factory()->create([
+        'email' => 'menor.bloqueado@example.com',
+        'password' => bcrypt('Secret1234!'),
+        'is_dependent_account' => true,
+    ]);
+
+    $this->post('/login', [
+        'email' => $dependentWithEmail->email,
+        'password' => 'Secret1234!',
+    ])->assertSessionHasErrors('email');
+
+    $this->assertGuest();
+});
+
+it('registers an adult relative with sworn delegation and optional private support document', function (): void {
+    Storage::fake('local');
+
+    $owner = makePatientUserForRelatives();
+    $intruder = makePatientUserForRelatives();
+    $pdf = UploadedFile::fake()->create('informe_incapacidad.pdf', 120, 'application/pdf');
+
+    $this->actingAs($owner)
+        ->from('/patient-dashboard/relatives')
+        ->post('/patient-dashboard/relatives', [
+            'relationship_type' => FamilyRelationshipType::Mother->value,
+            'email' => 'madre.delegada@example.com',
+            'first_name' => 'Elena',
+            'last_name' => 'Rivas',
+            'nacionality' => 'V',
+            'dni' => '99887766',
+            'birth_date' => '1950-05-12',
+            'gender' => 'F',
+            'phone_mobile' => '+58 412 5550199',
+            'enable_delegation' => true,
+            'delegation_reason' => RelativeDelegationReason::OlderAdult->value,
+            'delegation_notes' => 'Adulto mayor sin acceso digital habitual.',
+            'sworn_declaration_accepted' => true,
+            'support_document' => $pdf,
+        ])
+        ->assertRedirect('/patient-dashboard/relatives');
+
+    $relative = PatientRelative::query()
+        ->where('user_id', $owner->id)
+        ->where('relationship_type', FamilyRelationshipType::Mother->value)
+        ->firstOrFail();
+
+    expect($relative->management_mode)->toBe(RelativeManagementMode::DelegatedAdult)
+        ->and($relative->delegation_status)->toBe(RelativeDelegationStatus::Active)
+        ->and($relative->delegation_reason)->toBe(RelativeDelegationReason::OlderAdult)
+        ->and($relative->sworn_declaration_accepted_at)->not->toBeNull()
+        ->and($relative->support_document_path)->not->toBeNull();
+
+    Storage::disk('local')->assertExists((string) $relative->support_document_path);
+
+    $this->actingAs($owner)
+        ->get("/patient-dashboard/relatives/{$relative->id}/support-document")
+        ->assertOk();
+
+    $this->actingAs($intruder)
+        ->get("/patient-dashboard/relatives/{$relative->id}/support-document")
+        ->assertForbidden();
+});
+
+it('allows owner to revoke and reactivate adult delegation via patch endpoint', function (): void {
+    $owner = makePatientUserForRelatives();
+    $fatherUser = User::factory()->create(['email' => 'padre.toggle@example.com']);
+
+    $relative = PatientRelative::query()->create([
+        'user_id' => $owner->id,
+        'relative_user_id' => $fatherUser->id,
+        'relationship_type' => FamilyRelationshipType::Father->value,
+        'management_mode' => RelativeManagementMode::DelegatedAdult->value,
+        'delegation_status' => RelativeDelegationStatus::Active->value,
+        'delegation_reason' => RelativeDelegationReason::PhysicalDisability->value,
+        'sworn_declaration_accepted' => true,
+        'sworn_declaration_accepted_at' => now(),
+    ]);
+
+    $this->actingAs($owner)
+        ->from('/patient-dashboard/relatives')
+        ->patch("/patient-dashboard/relatives/{$relative->id}/delegation", [
+            'enable_delegation' => false,
+        ])
+        ->assertRedirect('/patient-dashboard/relatives');
+
+    $relative->refresh();
+    expect($relative->management_mode)->toBe(RelativeManagementMode::LinkedOnly)
+        ->and($relative->delegation_status)->toBe(RelativeDelegationStatus::Revoked);
+
+    $this->actingAs($owner)
+        ->from('/patient-dashboard/relatives')
+        ->patch("/patient-dashboard/relatives/{$relative->id}/delegation", [
+            'enable_delegation' => true,
+            'delegation_reason' => RelativeDelegationReason::DigitalGap->value,
+            'sworn_declaration_accepted' => true,
+        ])
+        ->assertRedirect('/patient-dashboard/relatives');
+
+    $relative->refresh();
+    expect($relative->management_mode)->toBe(RelativeManagementMode::DelegatedAdult)
+        ->and($relative->delegation_status)->toBe(RelativeDelegationStatus::Active)
+        ->and($relative->delegation_reason)->toBe(RelativeDelegationReason::DigitalGap);
 });

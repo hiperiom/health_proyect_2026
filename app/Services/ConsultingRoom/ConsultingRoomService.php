@@ -4,6 +4,7 @@ namespace App\Services\ConsultingRoom;
 
 use App\Contracts\ConsultingRoomServiceInterface;
 use App\Models\ConsultingRoom;
+use App\Support\RichTextSanitizer;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 
@@ -59,7 +60,7 @@ class ConsultingRoomService implements ConsultingRoomServiceInterface
                 'name' => trim((string) $data['name']),
                 'floor' => isset($data['floor']) && trim((string) $data['floor']) !== '' ? trim((string) $data['floor']) : null,
                 'wing' => isset($data['wing']) && trim((string) $data['wing']) !== '' ? trim((string) $data['wing']) : null,
-                'description' => isset($data['description']) && trim((string) $data['description']) !== '' ? trim((string) $data['description']) : null,
+                'description' => isset($data['description']) ? RichTextSanitizer::sanitize((string) $data['description']) : null,
                 'is_active' => (bool) ($data['is_active'] ?? true),
             ]);
         });
@@ -76,7 +77,7 @@ class ConsultingRoomService implements ConsultingRoomServiceInterface
                 'name' => trim((string) $data['name']),
                 'floor' => isset($data['floor']) && trim((string) $data['floor']) !== '' ? trim((string) $data['floor']) : null,
                 'wing' => isset($data['wing']) && trim((string) $data['wing']) !== '' ? trim((string) $data['wing']) : null,
-                'description' => isset($data['description']) && trim((string) $data['description']) !== '' ? trim((string) $data['description']) : null,
+                'description' => isset($data['description']) ? RichTextSanitizer::sanitize((string) $data['description']) : null,
                 'is_active' => array_key_exists('is_active', $data) ? (bool) $data['is_active'] : $item->is_active,
             ]);
 

@@ -6,6 +6,7 @@ import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { RichTextEditor } from '@/components/ui/rich-text';
 import {
     Select,
     SelectContent,
@@ -243,12 +244,13 @@ function submit(): void {
                         <Label for="act_lab_result">
                             Resultado / Hallazgos *
                         </Label>
-                        <textarea
+                        <RichTextEditor
                             id="act_lab_result"
-                            v-model="form.lab_result_summary"
                             name="lab_result_summary"
-                            rows="2"
-                            class="crud-textarea"
+                            v-model="form.lab_result_summary"
+                            compact
+                            min-height="80px"
+                            :invalid="Boolean(form.errors.lab_result_summary)"
                             placeholder="Ej. Hb 13.4 g/dL · Leucocitos 7.200/µL · Plaquetas 245.000/µL"
                         />
                         <InputError :message="form.errors.lab_result_summary" />
@@ -405,42 +407,46 @@ function submit(): void {
                     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <div class="space-y-1.5">
                             <Label for="act_s">Subjetivo (S)</Label>
-                            <textarea
+                            <RichTextEditor
                                 id="act_s"
-                                v-model="form.subjective"
                                 name="subjective"
-                                rows="2"
-                                class="crud-textarea"
+                                v-model="form.subjective"
+                                compact
+                                min-height="76px"
+                                placeholder="Síntomas referidos..."
                             />
                         </div>
                         <div class="space-y-1.5">
                             <Label for="act_o">Objetivo (O)</Label>
-                            <textarea
+                            <RichTextEditor
                                 id="act_o"
-                                v-model="form.objective"
                                 name="objective"
-                                rows="2"
-                                class="crud-textarea"
+                                v-model="form.objective"
+                                compact
+                                min-height="76px"
+                                placeholder="Hallazgos al examen físico..."
                             />
                         </div>
                         <div class="space-y-1.5">
                             <Label for="act_a">Evaluación (A)</Label>
-                            <textarea
+                            <RichTextEditor
                                 id="act_a"
-                                v-model="form.assessment"
                                 name="assessment"
-                                rows="2"
-                                class="crud-textarea"
+                                v-model="form.assessment"
+                                compact
+                                min-height="76px"
+                                placeholder="Impresión o análisis clínico..."
                             />
                         </div>
                         <div class="space-y-1.5">
                             <Label for="act_p">Plan / Indicaciones (P)</Label>
-                            <textarea
+                            <RichTextEditor
                                 id="act_p"
-                                v-model="form.plan"
                                 name="plan"
-                                rows="2"
-                                class="crud-textarea"
+                                v-model="form.plan"
+                                compact
+                                min-height="76px"
+                                placeholder="Plan terapéutico e indicaciones..."
                             />
                         </div>
                     </div>

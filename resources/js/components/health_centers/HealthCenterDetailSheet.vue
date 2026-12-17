@@ -12,6 +12,7 @@ import {
 import { computed } from 'vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { RichTextContent } from '@/components/ui/rich-text';
 import {
     Sheet,
     SheetClose,
@@ -225,14 +226,15 @@ function formatDate(iso: string | null | undefined): string {
                     >
                         Descripción
                     </h4>
-                    <p
+                    <div
                         class="rounded-lg bg-muted/30 p-3 text-sm leading-relaxed text-foreground"
                     >
-                        {{
-                            healthCenter.description ||
-                            'Sin descripción registrada.'
-                        }}
-                    </p>
+                        <RichTextContent
+                            :content="healthCenter.description"
+                            empty-text="Sin descripción registrada."
+                            compact
+                        />
+                    </div>
                 </div>
 
                 <!-- Ubicación en Google Maps -->

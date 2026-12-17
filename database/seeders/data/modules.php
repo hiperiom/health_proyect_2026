@@ -54,4 +54,5 @@ return [
     ['name' => 'admin-dashboard', 'display_name' => 'Dashboard Administrador', 'type' => 'consulta', 'description' => 'Centro de mando operativo para administradores institucionales (red de salud, equipo clínico, consultorios, citas, guardias y alertas) sin herramientas de gobernanza del Superusuario.'],
     ['name' => 'system-parameters', 'display_name' => 'Parámetros del Sistema', 'type' => 'actualizacion', 'description' => 'Configuración general del sistema, incluyendo identidad y nombre de la aplicación.'],
     ['name' => 'non-working-days', 'display_name' => 'Calendario de Días No Laborables', 'type' => 'crud', 'description' => 'Administración del calendario de días festivos, vacaciones médicas y bloqueos administrativos no laborables.'],
+    ['name' => 'patient-promotions', 'display_name' => 'Promociones y Ofertas', 'type' => 'crud', 'description' => 'Administración de promociones, campañas preventivas y ofertas destacadas mostradas en el Dashboard de Pacientes.'],
 ];

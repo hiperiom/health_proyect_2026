@@ -65,6 +65,19 @@ export type PatientDashboardAppointment = {
     modality: PatientAppointmentModality;
     status: PatientAppointmentViewStatus;
     rawStatus?: string;
+    statusLabel?: string;
+    statusTone?: string;
+    isForRelative?: boolean;
+    beneficiaryUserId?: number;
+    beneficiaryName?: string | null;
+    beneficiaryRelationship?: string | null;
+    sequenceNumber?: number;
+    parentBookingId?: number | null;
+    canCancelOrReschedule?: boolean;
+    modifyBlockedReason?: string | null;
+    cancelUrl?: string;
+    rescheduleOptionsUrl?: string;
+    rescheduleUrl?: string;
     badgeLabel: string;
     title: string;
     provider: string;
@@ -84,4 +97,25 @@ export type PatientDashboardAppointment = {
     instructions?: string[];
     rating?: number | null;
     ratingComment?: string;
+};
+
+export type BookingPenaltyStatus = {
+    isPenalized: boolean;
+    penaltyUntil: string | null;
+    penaltyUntilFormatted: string | null;
+};
+
+export type PatientDashboardPromotion = {
+    id: number;
+    title: string;
+    description: string;
+    badgeLabel: string;
+    icon: string;
+    ctaLabel: string;
+    ctaVariant: 'primary' | 'outline';
+    appointmentModality: string | null;
+    terms: string | null;
+    startsAt: string | null;
+    endsAt: string | null;
+    isFeatured: boolean;
 };

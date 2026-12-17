@@ -23,6 +23,8 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { RichTextEditor } from '@/components/ui/rich-text';
+import { isRichTextEmpty } from '@/lib/richText';
 import {
     Select,
     SelectContent,
@@ -192,29 +194,29 @@ function save(): void {
     }
 
     if (selectedType.value === 'historia_inicial') {
-        if (form.motivoConsulta.trim()) {
+        if (!isRichTextEmpty(form.motivoConsulta)) {
             content.motivoConsulta = form.motivoConsulta.trim();
         }
-        if (form.antecedentes.trim()) {
+        if (!isRichTextEmpty(form.antecedentes)) {
             content.antecedentes = form.antecedentes.trim();
         }
-        if (form.enfermedadActual.trim()) {
+        if (!isRichTextEmpty(form.enfermedadActual)) {
             content.enfermedadActual = form.enfermedadActual.trim();
         }
-        if (form.examenFisico.trim()) {
+        if (!isRichTextEmpty(form.examenFisico)) {
             content.examenFisico = form.examenFisico.trim();
         }
     } else if (
         selectedType.value === 'evolucion' ||
         selectedType.value === 'plan'
     ) {
-        content.text =
-            form.text.trim() ||
-            'Registro clínico agregado desde la evolución del paciente.';
+        content.text = isRichTextEmpty(form.text)
+            ? 'Registro clínico agregado desde la evolución del paciente.'
+            : form.text.trim();
     } else {
-        content.summary =
-            form.summary.trim() ||
-            'Resultados e indicaciones registradas en el episodio activo.';
+        content.summary = isRichTextEmpty(form.summary)
+            ? 'Resultados e indicaciones registradas en el episodio activo.'
+            : form.summary.trim();
         if (attachments.value.length > 0) {
             content.attachments = [...attachments.value];
         }
@@ -407,44 +409,48 @@ function save(): void {
                                 <Label for="ev-motivo" class="text-xs">
                                     Motivo de Consulta
                                 </Label>
-                                <textarea
+                                <RichTextEditor
                                     id="ev-motivo"
                                     v-model="form.motivoConsulta"
+                                    compact
+                                    min-height="72px"
                                     placeholder="Describa el motivo principal..."
-                                    class="crud-textarea min-h-[72px]"
                                 />
                             </div>
                             <div class="grid gap-1.5">
                                 <Label for="ev-antecedentes" class="text-xs">
                                     Antecedentes Personales y Familiares
                                 </Label>
-                                <textarea
+                                <RichTextEditor
                                     id="ev-antecedentes"
                                     v-model="form.antecedentes"
+                                    compact
+                                    min-height="72px"
                                     placeholder="Enfermedades previas, cirugías, antecedentes hereditarios..."
-                                    class="crud-textarea min-h-[72px]"
                                 />
                             </div>
                             <div class="grid gap-1.5">
                                 <Label for="ev-actual" class="text-xs">
                                     Enfermedad Actual
                                 </Label>
-                                <textarea
+                                <RichTextEditor
                                     id="ev-actual"
                                     v-model="form.enfermedadActual"
+                                    compact
+                                    min-height="72px"
                                     placeholder="Describa la sintomatología y evolución actual..."
-                                    class="crud-textarea min-h-[72px]"
                                 />
                             </div>
                             <div class="grid gap-1.5">
                                 <Label for="ev-fisico" class="text-xs">
                                     Examen Físico
                                 </Label>
-                                <textarea
+                                <RichTextEditor
                                     id="ev-fisico"
                                     v-model="form.examenFisico"
+                                    compact
+                                    min-height="72px"
                                     placeholder="Hallazgos positivos y negativos del examen físico..."
-                                    class="crud-textarea min-h-[72px]"
                                 />
                             </div>
                         </div>
@@ -465,15 +471,16 @@ function save(): void {
                                         : 'Nota de Evolución del Paciente'
                                 }}
                             </Label>
-                            <textarea
+                            <RichTextEditor
                                 id="ev-note"
                                 v-model="form.text"
+                                compact
+                                min-height="110px"
                                 :placeholder="
                                     selectedType === 'plan'
                                         ? 'Detalle el plan de tratamiento, indicaciones y seguimientos...'
                                         : 'Describa la evolución, cambios en el estado y respuesta al tratamiento...'
                                 "
-                                class="crud-textarea min-h-[110px]"
                             />
                         </div>
                     </template>
@@ -491,11 +498,12 @@ function save(): void {
                                               : 'Resumen de Resultados'
                                     }}
                                 </Label>
-                                <textarea
+                                <RichTextEditor
                                     id="ev-summary"
                                     v-model="form.summary"
+                                    compact
+                                    min-height="96px"
                                     placeholder="Describa hallazgos, dosis o resultados relevantes..."
-                                    class="crud-textarea min-h-[96px]"
                                 />
                             </div>
 

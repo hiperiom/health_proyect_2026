@@ -19,6 +19,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { RichTextContent, RichTextEditor } from '@/components/ui/rich-text';
 import {
     Select,
     SelectContent,
@@ -694,14 +695,13 @@ async function deleteCertificate(certificateId: string): Promise<void> {
                         </span>
                     </div>
 
-                    <textarea
+                    <RichTextEditor
                         id="tlm-clinical-notes"
                         name="clinical_notes"
                         v-model="clinicalNotes"
-                        rows="6"
+                        min-height="140px"
                         :readonly="!session.can_manage_clinical_data"
                         placeholder="Redacta aquí la anamnesis, hallazgos y evolución de la teleconsulta..."
-                        class="crud-textarea min-h-[140px] resize-y bg-background text-xs leading-relaxed"
                         @input="handleNotesInput"
                     />
 
@@ -1076,13 +1076,13 @@ async function deleteCertificate(certificateId: string): Promise<void> {
                             <Label for="tlm-lab-obs" class="text-[11px]">
                                 Observaciones clínicas
                             </Label>
-                            <textarea
+                            <RichTextEditor
                                 id="tlm-lab-obs"
                                 name="lab_observations"
                                 v-model="labObservations"
-                                rows="2"
+                                compact
+                                min-height="72px"
                                 placeholder="Ayuno de 12 horas, sospecha clínica..."
-                                class="crud-textarea min-h-[64px] bg-background text-xs"
                             />
                         </div>
                     </div>
@@ -1155,12 +1155,12 @@ async function deleteCertificate(certificateId: string): Promise<void> {
                         <p class="text-foreground">
                             {{ order.studies.join(' · ') }}
                         </p>
-                        <p
+                        <div
                             v-if="order.observations"
                             class="text-[11px] text-muted-foreground"
                         >
-                            {{ order.observations }}
-                        </p>
+                            <RichTextContent :content="order.observations" compact />
+                        </div>
                     </article>
                 </div>
             </div>
@@ -1268,13 +1268,13 @@ async function deleteCertificate(certificateId: string): Promise<void> {
                         <Label for="tlm-cert-obs" class="text-[11px]">
                             Observaciones
                         </Label>
-                        <textarea
+                        <RichTextEditor
                             id="tlm-cert-obs"
                             name="cert_observations"
                             v-model="certObservations"
-                            rows="2"
+                            compact
+                            min-height="72px"
                             placeholder="Indicaciones laborales, escolares o de control..."
-                            class="crud-textarea min-h-[64px] bg-background text-xs"
                         />
                     </div>
 

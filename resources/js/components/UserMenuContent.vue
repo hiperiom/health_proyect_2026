@@ -9,6 +9,7 @@ import {
     LogOut,
     Palette,
     Settings,
+    Shield,
     User,
 } from '@lucide/vue';
 import { computed, ref } from 'vue';
@@ -22,7 +23,7 @@ import UserInfo from '@/components/UserInfo.vue';
 import { useClinicalTheme } from '@/composables/useClinicalTheme';
 import { logout } from '@/routes';
 import { edit } from '@/routes/profile';
-import type { User as UserType } from '@/types';
+import type { RoleModel, User as UserType } from '@/types';
 
 type FacilityBranch = {
     id: number;
@@ -56,11 +57,20 @@ type ActiveFacility = {
     } | null;
 } | null;
 
+type ActiveRole = {
+    id: number | null;
+    name: string | null;
+    slug: string | null;
+} | null;
+
 type MenuAuth = {
     isSuperuser?: boolean;
     activeFacility?: ActiveFacility;
     hasFacilities?: boolean;
     availableFacilities?: AvailableFacilityCenter[];
+    roles?: RoleModel[];
+    activeRole?: ActiveRole;
+    hasMultipleRoles?: boolean;
 };
 
 type Props = {
@@ -76,6 +86,18 @@ const hasFacilities = computed(() => Boolean(page.props.auth?.hasFacilities));
 const isSuperuser = computed(() => Boolean(page.props.auth?.isSuperuser));
 const availableFacilities = computed<AvailableFacilityCenter[]>(
     () => page.props.auth?.availableFacilities ?? [],
+);
+
+const roles = computed<RoleModel[]>(() => page.props.auth?.roles ?? []);
+const activeRole = computed<ActiveRole>(() => page.props.auth?.activeRole ?? null);
+const hasMultipleRoles = computed(() =>
+    Boolean(page.props.auth?.hasMultipleRoles),
+);
+const showRoleSection = computed(
+    () => hasMultipleRoles.value || Boolean(activeRole.value?.name),
+);
+const showContextSection = computed(
+    () => showRoleSection.value || hasFacilities.value || isSuperuser.value,
 );
 
 const facilityOptions = computed<FacilityOption[]>(() => {
@@ -112,9 +134,40 @@ const hasMultipleCenters = computed(() => availableFacilities.value.length > 1);
 
 const isFacilityListOpen = ref(false);
 const isSwitchingFacility = ref(false);
+const isRoleListOpen = ref(false);
+const isSwitchingRole = ref(false);
 
 const { activePrimaryHex, activeThemeName, openCustomizer } =
     useClinicalTheme();
+
+function toggleRoleList(): void {
+    isRoleListOpen.value = !isRoleListOpen.value;
+}
+
+function isRoleActive(role: RoleModel): boolean {
+    return activeRole.value?.id === role.id;
+}
+
+function switchRole(roleId: number): void {
+    if (isSwitchingRole.value || activeRole.value?.id === roleId) {
+        return;
+    }
+
+    router.post(
+        '/switch-role',
+        { role_id: roleId },
+        {
+            preserveScroll: true,
+            preserveState: false,
+            onStart: () => {
+                isSwitchingRole.value = true;
+            },
+            onFinish: () => {
+                isSwitchingRole.value = false;
+            },
+        },
+    );
+}
 
 function toggleFacilityList(): void {
     isFacilityListOpen.value = !isFacilityListOpen.value;
@@ -199,8 +252,80 @@ const handleLogout = () => {
             </span>
         </DropdownMenuItem>
     </DropdownMenuGroup>
-    <DropdownMenuSeparator v-if="hasFacilities || isSuperuser" />
-    <DropdownMenuGroup v-if="hasFacilities || isSuperuser">
+    <DropdownMenuSeparator v-if="showContextSection" />
+    <DropdownMenuGroup v-if="showContextSection">
+        <DropdownMenuItem
+            v-if="hasMultipleRoles"
+            class="d-flex align-items-center gap-2 w-100"
+            :aria-expanded="isRoleListOpen"
+            title="Cambiar rol activo"
+            @select.prevent="toggleRoleList"
+        >
+            <Shield
+                :size="16"
+                class="flex-shrink-0 text-primary"
+                aria-hidden="true"
+            />
+            <div class="min-w-0 flex-grow-1">
+                <div class="text-truncate fw-medium">
+                    {{ activeRole?.name ?? 'Seleccionar rol' }}
+                </div>
+                <div class="text-truncate text-body-secondary clinic-text-xs">
+                    Cambiar rol
+                </div>
+            </div>
+            <ChevronDown
+                v-if="isRoleListOpen"
+                :size="14"
+                class="flex-shrink-0 opacity-75"
+                aria-hidden="true"
+            />
+            <ChevronRight
+                v-else
+                :size="14"
+                class="flex-shrink-0 opacity-75"
+                aria-hidden="true"
+            />
+        </DropdownMenuItem>
+
+        <div
+            v-if="hasMultipleRoles && isRoleListOpen"
+            class="user-menu-sublist ps-3 pe-1 py-1 d-flex flex-column gap-1"
+        >
+            <DropdownMenuItem
+                v-for="role in roles"
+                :key="role.id"
+                :disabled="isSwitchingRole"
+                class="d-flex align-items-center gap-2 rounded-2 py-1 px-2"
+                :class="{
+                    'bg-body-secondary fw-semibold': isRoleActive(role),
+                }"
+                @select.prevent="switchRole(role.id)"
+            >
+                <Check
+                    :size="14"
+                    class="flex-shrink-0 text-primary"
+                    :class="{ 'opacity-0': !isRoleActive(role) }"
+                    aria-hidden="true"
+                />
+                <span class="text-truncate clinic-text-xs">
+                    {{ role.name }}
+                </span>
+            </DropdownMenuItem>
+        </div>
+
+        <div
+            v-if="!hasMultipleRoles && activeRole?.name"
+            class="d-flex align-items-center gap-2 px-2 py-1 text-body-secondary clinic-text-xs"
+        >
+            <Shield
+                :size="14"
+                class="flex-shrink-0 text-primary"
+                aria-hidden="true"
+            />
+            <span class="text-truncate">Rol: {{ activeRole.name }}</span>
+        </div>
+
         <DropdownMenuItem
             v-if="hasFacilities"
             class="d-flex align-items-center gap-2 w-100"
@@ -244,7 +369,7 @@ const handleLogout = () => {
 
         <div
             v-if="hasFacilities && isFacilityListOpen"
-            class="user-menu-facility-list ps-3 pe-1 py-1 d-flex flex-column gap-1"
+            class="user-menu-sublist ps-3 pe-1 py-1 d-flex flex-column gap-1"
         >
             <DropdownMenuItem
                 v-for="option in facilityOptions"
@@ -321,7 +446,7 @@ const handleLogout = () => {
 </template>
 
 <style scoped>
-.user-menu-facility-list {
+.user-menu-sublist {
     max-height: 12rem;
     overflow-y: auto;
     border-left: 2px solid var(--bs-border-color);

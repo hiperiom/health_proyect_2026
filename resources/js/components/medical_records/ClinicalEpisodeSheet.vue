@@ -7,6 +7,7 @@ import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { RichTextEditor } from '@/components/ui/rich-text';
 import {
     Select,
     SelectContent,
@@ -356,45 +357,45 @@ function submit(): void {
                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div class="space-y-1.5">
                         <Label for="ep_subjective">Subjetivo (S)</Label>
-                        <textarea
+                        <RichTextEditor
                             id="ep_subjective"
-                            v-model="form.subjective"
                             name="subjective"
-                            rows="2"
-                            class="crud-textarea"
+                            v-model="form.subjective"
+                            compact
+                            min-height="76px"
                             placeholder="Síntomas referidos..."
                         />
                     </div>
                     <div class="space-y-1.5">
                         <Label for="ep_objective">Objetivo (O)</Label>
-                        <textarea
+                        <RichTextEditor
                             id="ep_objective"
-                            v-model="form.objective"
                             name="objective"
-                            rows="2"
-                            class="crud-textarea"
+                            v-model="form.objective"
+                            compact
+                            min-height="76px"
                             placeholder="Examen físico inicial..."
                         />
                     </div>
                     <div class="space-y-1.5">
                         <Label for="ep_assessment">Evaluación (A)</Label>
-                        <textarea
+                        <RichTextEditor
                             id="ep_assessment"
-                            v-model="form.assessment"
                             name="assessment"
-                            rows="2"
-                            class="crud-textarea"
+                            v-model="form.assessment"
+                            compact
+                            min-height="76px"
                             placeholder="Impresión diagnóstica..."
                         />
                     </div>
                     <div class="space-y-1.5">
                         <Label for="ep_plan">Plan / Conducta (P)</Label>
-                        <textarea
+                        <RichTextEditor
                             id="ep_plan"
-                            v-model="form.plan"
                             name="plan"
-                            rows="2"
-                            class="crud-textarea"
+                            v-model="form.plan"
+                            compact
+                            min-height="76px"
                             placeholder="Tratamiento, estudios, interconsultas..."
                         />
                     </div>

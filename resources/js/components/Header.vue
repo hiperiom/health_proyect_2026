@@ -24,6 +24,7 @@ import {
     onMounted,
     watch,
 } from 'vue';
+import AppLogo from '@/components/AppLogo.vue';
 import Breadcrumbs from '@/components/Breadcrumbs.vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -75,8 +76,12 @@ type HeaderAuthProps = {
 const page = usePage<HeaderAuthProps>();
 const { resolvedAppearance, updateAppearance } = useAppearance();
 const { formProgress, setAutoFormProgress } = useFormProgressState();
-const { patientSearchQuery, openHealthSummary, clearSearch } =
-    usePatientDashboardState();
+const {
+    patientSearchQuery,
+    openHealthSummary,
+    toggleMobileSearch,
+    clearSearch,
+} = usePatientDashboardState();
 
 const progressAriaLabel = computed(
     () =>
@@ -293,8 +298,18 @@ function toggleAppearance(): void {
     <header class="app-header-bar">
         <div class="d-flex align-items-center gap-2 min-w-0">
             <SidebarTrigger aria-label="Alternar barra lateral" />
-            <Separator orientation="vertical" class="clinic-header-sep me-1" />
-            <Breadcrumbs :breadcrumbs="resolvedBreadcrumbs" />
+            <Separator
+                orientation="vertical"
+                class="clinic-header-sep me-1"
+                :class="{ 'd-none d-md-block': isPatientDashboard }"
+            />
+            <div v-if="isPatientDashboard" class="d-md-none min-w-0">
+                <AppLogo />
+            </div>
+            <Breadcrumbs
+                :breadcrumbs="resolvedBreadcrumbs"
+                :class="{ 'd-none d-md-flex': isPatientDashboard }"
+            />
         </div>
 
         <div class="d-flex align-items-center gap-2">
@@ -349,6 +364,23 @@ function toggleAppearance(): void {
                         <X :size="14" aria-hidden="true" />
                     </button>
                 </div>
+
+                <!-- Botón búsqueda rápida en móvil -->
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    class="rounded-circle d-md-none"
+                    aria-label="Buscar médicos o citas"
+                    title="Buscar"
+                    @click="toggleMobileSearch"
+                >
+                    <Search
+                        :size="17"
+                        class="text-body-secondary"
+                        aria-hidden="true"
+                    />
+                </Button>
 
                 <!-- Notificaciones -->
                 <DropdownMenu>

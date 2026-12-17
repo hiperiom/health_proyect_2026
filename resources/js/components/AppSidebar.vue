@@ -51,6 +51,7 @@ import {
     SlidersHorizontal,
     Smile,
     Stethoscope,
+    Tag,
     Ticket,
     Truck,
     UserCheck,
@@ -66,7 +67,6 @@ import AppLogo from '@/components/AppLogo.vue';
 import NavFooter from '@/components/NavFooter.vue';
 import NavMain from '@/components/NavMain.vue';
 import NavUser from '@/components/NavUser.vue';
-import RoleSwitcher from '@/components/RoleSwitcher.vue';
 import ThemeCustomizerSheet from '@/components/ThemeCustomizerSheet.vue';
 import {
     Sidebar,
@@ -247,6 +247,7 @@ const MODULE_ICON_MAP: Record<string, Component> = {
     'hospital-rooms': BedDouble,
     'non-working-days': CalendarOff,
     'system-parameters': SlidersHorizontal,
+    'patient-promotions': Tag,
 };
 
 const moduleIcon = (moduleName: string): Component =>
@@ -661,6 +662,7 @@ const MENU_SECTIONS: SidebarSectionDefinition[] = [
             { kind: 'module', module: 'patient-tracking' },
             { kind: 'module', module: 'general-search' },
             { kind: 'module', module: 'medical-consultation' },
+            { kind: 'module', module: 'patient-promotions' },
         ],
     },
 ];
@@ -951,7 +953,6 @@ const footerNavItems: NavItem[] = [];
         </SidebarContent>
 
         <SidebarFooter>
-            <RoleSwitcher />
             <NavFooter
                 v-if="footerNavItems.length > 0"
                 :items="footerNavItems"

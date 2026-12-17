@@ -12,6 +12,7 @@ import {
     MessageSquare,
     Star,
     Stethoscope,
+    User,
     Video,
 } from '@lucide/vue';
 import { computed, ref } from 'vue';
@@ -59,10 +60,26 @@ const shouldShowLocation = computed(
 const hasAttachedDocuments = computed(
     () => (props.appointment.documentsCount ?? 0) > 0,
 );
+
+const isModificationLocked = computed(
+    () => props.appointment.canCancelOrReschedule === false,
+);
+
+const modificationDisabledTitle = computed(
+    () =>
+        props.appointment.modifyBlockedReason ??
+        'Solo puedes modificar o cancelar hasta 24 horas antes del día de la consulta.',
+);
+
+const liveStatusBadgeClass = computed(() => {
+    const tone = props.appointment.statusTone ?? 'primary';
+
+    return `bg-${tone}-subtle text-${tone}-emphasis border border-${tone}-subtle`;
+});
 </script>
 
 <template>
-    <article class="card patient-appt-card h-100 d-flex flex-column p-4">
+    <article class="card patient-appt-card h-100 d-flex flex-column p-3 p-xxl-4">
         <!-- Badge de modalidad y estado o código real -->
         <div
             class="d-flex align-items-center justify-content-between gap-2 mb-3"
@@ -92,11 +109,43 @@ const hasAttachedDocuments = computed(
                 <CheckCircle2 :size="12" aria-hidden="true" />
                 <span>Finalizada</span>
             </span>
-            <span
-                v-else-if="props.appointment.code"
-                class="badge rounded-pill bg-secondary-subtle text-body-secondary border border-secondary-subtle clinic-tabular"
+            <div
+                v-else
+                class="d-inline-flex flex-wrap align-items-center justify-content-end gap-1"
             >
-                {{ props.appointment.code }}
+                <span
+                    v-if="props.appointment.statusLabel"
+                    class="badge rounded-pill clinic-text-xs"
+                    :class="liveStatusBadgeClass"
+                >
+                    {{ props.appointment.statusLabel }}
+                </span>
+                <span
+                    v-if="props.appointment.code"
+                    class="badge rounded-pill bg-secondary-subtle text-body-secondary border border-secondary-subtle clinic-tabular"
+                >
+                    {{ props.appointment.code }}
+                </span>
+            </div>
+        </div>
+
+        <div
+            v-if="
+                props.appointment.isForRelative &&
+                props.appointment.beneficiaryName
+            "
+            class="mb-2"
+        >
+            <span
+                class="badge rounded-pill bg-info-subtle text-info-emphasis border border-info-subtle d-inline-flex align-items-center gap-1 clinic-text-xs"
+            >
+                <User :size="12" aria-hidden="true" />
+                <span>
+                    Para: {{ props.appointment.beneficiaryName }}
+                    <span v-if="props.appointment.beneficiaryRelationship">
+                        ({{ props.appointment.beneficiaryRelationship }})
+                    </span>
+                </span>
             </span>
         </div>
 
@@ -333,6 +382,12 @@ const hasAttachedDocuments = computed(
                 <button
                     type="button"
                     class="btn btn-link btn-sm text-decoration-none fw-semibold text-primary px-2"
+                    :disabled="isModificationLocked"
+                    :title="
+                        isModificationLocked
+                            ? modificationDisabledTitle
+                            : undefined
+                    "
                     @click="emit('reschedule', props.appointment)"
                 >
                     Reprogramar
@@ -340,6 +395,12 @@ const hasAttachedDocuments = computed(
                 <button
                     type="button"
                     class="btn btn-link btn-sm text-decoration-none fw-semibold text-danger px-2"
+                    :disabled="isModificationLocked"
+                    :title="
+                        isModificationLocked
+                            ? modificationDisabledTitle
+                            : undefined
+                    "
                     @click="emit('cancel', props.appointment)"
                 >
                     Cancelar
@@ -352,17 +413,29 @@ const hasAttachedDocuments = computed(
             v-else
             class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-3 border-top border-secondary-subtle mt-auto"
         >
-            <div class="d-flex align-items-center gap-2">
+            <div class="d-flex flex-wrap align-items-center gap-2">
                 <button
                     type="button"
-                    class="btn btn-sm btn-outline-secondary"
+                    class="btn btn-sm btn-outline-secondary patient-appt-action-btn"
+                    :disabled="isModificationLocked"
+                    :title="
+                        isModificationLocked
+                            ? modificationDisabledTitle
+                            : undefined
+                    "
                     @click="emit('reschedule', props.appointment)"
                 >
                     Reprogramar
                 </button>
                 <button
                     type="button"
-                    class="btn btn-sm btn-outline-secondary"
+                    class="btn btn-sm btn-outline-secondary patient-appt-action-btn"
+                    :disabled="isModificationLocked"
+                    :title="
+                        isModificationLocked
+                            ? modificationDisabledTitle
+                            : undefined
+                    "
                     @click="emit('cancel', props.appointment)"
                 >
                     Cancelar
@@ -372,7 +445,7 @@ const hasAttachedDocuments = computed(
             <button
                 v-if="props.appointment.modality === 'presencial'"
                 type="button"
-                class="btn btn-link btn-sm text-decoration-none d-inline-flex align-items-center gap-1 fw-semibold text-primary p-0"
+                class="btn btn-link btn-sm text-decoration-none d-inline-flex align-items-center gap-1 fw-semibold text-primary p-0 text-nowrap"
                 @click="emit('openDetail', props.appointment, 'location')"
             >
                 <MapIcon :size="15" aria-hidden="true" />
@@ -382,7 +455,7 @@ const hasAttachedDocuments = computed(
             <button
                 v-else
                 type="button"
-                class="btn btn-link btn-sm text-decoration-none d-inline-flex align-items-center gap-1 fw-semibold text-primary p-0"
+                class="btn btn-link btn-sm text-decoration-none d-inline-flex align-items-center gap-1 fw-semibold text-primary p-0 text-nowrap"
                 @click="emit('openDetail', props.appointment, 'instructions')"
             >
                 <Info :size="15" aria-hidden="true" />
@@ -511,6 +584,11 @@ const hasAttachedDocuments = computed(
     box-shadow: 0 0 0 var(--bs-focus-ring-width) var(--bs-focus-ring-color);
 }
 
+.patient-appt-action-btn {
+    padding-inline: 0.55rem;
+    font-size: var(--clinic-text-xs);
+}
+
 .patient-video-join-btn {
     background-color: var(--bs-primary);
     border-color: var(--bs-primary);
@@ -524,7 +602,12 @@ const hasAttachedDocuments = computed(
 }
 
 :global([data-bs-theme='dark']) .patient-video-join-btn,
-:global(.dark) .patient-video-join-btn {
+:global(.dark) .patient-appt-action-btn {
+    padding-inline: 0.55rem;
+    font-size: var(--clinic-text-xs);
+}
+
+.patient-video-join-btn {
     color: var(--bs-dark);
 }
 

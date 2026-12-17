@@ -4,6 +4,7 @@ use App\Http\Middleware\AuditLogMiddleware;
 use App\Http\Middleware\ForceUtf8ForAssets;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\SecurityHeadersMiddleware;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -35,6 +36,17 @@ return Application::configure(basePath: dirname(__DIR__))
         // fall back to ISO-8859-1 and render accented characters
         // (á, é, í, ó, ñ) as mojibake.
         $middleware->append(ForceUtf8ForAssets::class);
+        $middleware->append(SecurityHeadersMiddleware::class);
+
+        $trustedProxies = env('TRUSTED_PROXIES');
+
+        if (is_string($trustedProxies) && trim($trustedProxies) !== '') {
+            $proxies = trim($trustedProxies) === '*'
+                ? '*'
+                : array_values(array_filter(array_map('trim', explode(',', $trustedProxies))));
+
+            $middleware->trustProxies(at: $proxies);
+        }
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

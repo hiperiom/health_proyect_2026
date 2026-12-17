@@ -22,6 +22,7 @@ import StaffShiftFormDialog from '@/components/staff_shifts/StaffShiftFormDialog
 import StaffShiftHandoverDialog from '@/components/staff_shifts/StaffShiftHandoverDialog.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { RichTextContent } from '@/components/ui/rich-text';
 import { Input } from '@/components/ui/input';
 import {
     Select,
@@ -455,18 +456,28 @@ function statusBadgeVariant(
                             v-if="shift.handover_notes"
                             class="mt-2 border-t border-primary/15 pt-2 text-[11px] text-muted-foreground"
                         >
-                            <strong class="text-foreground">Nota SBAR:</strong>
-                            {{ shift.handover_notes }}
+                            <strong class="mb-0.5 block text-foreground"
+                                >Nota SBAR:</strong
+                            >
+                            <RichTextContent
+                                :content="shift.handover_notes"
+                                compact
+                            />
                         </div>
                     </div>
 
-                    <p
+                    <div
                         v-else-if="shift.handover_notes"
                         class="rounded-lg border border-border bg-muted/30 p-2.5 text-[11px] text-muted-foreground"
                     >
-                        <strong class="text-foreground">Consigna:</strong>
-                        {{ shift.handover_notes }}
-                    </p>
+                        <strong class="mb-0.5 block text-foreground"
+                            >Consigna:</strong
+                        >
+                        <RichTextContent
+                            :content="shift.handover_notes"
+                            compact
+                        />
+                    </div>
 
                     <p
                         v-if="shift.next_shift"

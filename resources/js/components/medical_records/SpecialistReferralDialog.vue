@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { RichTextEditor } from '@/components/ui/rich-text';
 import {
     Select,
     SelectContent,
@@ -282,12 +283,12 @@ function submit(): void {
                     <Label for="ref_notes">
                         Resumen / Indicaciones para el especialista
                     </Label>
-                    <textarea
+                    <RichTextEditor
                         id="ref_notes"
-                        v-model="form.clinical_notes"
                         name="clinical_notes"
-                        rows="2"
-                        class="crud-textarea"
+                        v-model="form.clinical_notes"
+                        compact
+                        min-height="80px"
                         placeholder="Tratamiento administrado en emergencia, exámenes realizados..."
                     />
                 </div>

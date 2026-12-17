@@ -85,8 +85,67 @@ export interface DoctorAvailabilityResponse {
     day_summaries?: Record<string, DoctorDayAvailabilitySummary>;
 }
 
+export interface PatientHistoryDocumentOption {
+    id: number;
+    description: string;
+    documentDate: string | null;
+    documentDateFormatted: string | null;
+    originalName: string;
+    sizeBytes: number;
+    sizeFormatted: string;
+    source: 'appointment' | 'manual';
+    previewUrl: string;
+    appointment: {
+        id: number;
+        code: string;
+        specialtyName: string;
+    } | null;
+}
+
+export interface PatientStorageQuota {
+    usedBytes: number;
+    usedFormatted: string;
+    quotaMb: number;
+    quotaBytes: number;
+    quotaFormatted: string;
+    remainingBytes: number;
+    remainingFormatted: string;
+    usagePercent: number;
+}
+
+export interface PatientOldestDocumentOption {
+    id: number;
+    description: string;
+    documentDate: string | null;
+    documentDateFormatted: string | null;
+    originalName: string;
+    sizeBytes: number;
+    sizeFormatted: string;
+    createdAt: string | null;
+    createdAtFormatted: string | null;
+    source: 'appointment' | 'manual';
+    previewUrl: string;
+    appointment: {
+        id: number;
+        code: string;
+        specialtyName: string;
+    } | null;
+}
+
+export interface FreeStorageSpaceResponse {
+    deletedIds: number[];
+    deletedCount: number;
+    freedBytes: number;
+    storageQuota: PatientStorageQuota;
+    existingDocuments: PatientHistoryDocumentOption[];
+    oldestDocuments: PatientOldestDocumentOption[];
+}
+
 export interface AppointmentDocumentDraft {
     id: string;
+    source: 'upload' | 'history';
+    existingDocumentId?: number | null;
+    previewUrl?: string | null;
     file: File | null;
     fileName: string;
     fileSize: number;

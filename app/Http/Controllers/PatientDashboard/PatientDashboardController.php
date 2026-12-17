@@ -2,9 +2,14 @@
 
 namespace App\Http\Controllers\PatientDashboard;
 
+use App\Contracts\AppointmentLifecycleServiceInterface;
 use App\Contracts\PatientDashboardQueryServiceInterface;
+use App\Contracts\PatientRelativeServiceInterface;
 use App\Http\Controllers\Controller;
+use App\Models\AppointmentBooking;
 use App\Models\User;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
@@ -14,6 +19,8 @@ class PatientDashboardController extends Controller
 {
     public function __construct(
         private readonly PatientDashboardQueryServiceInterface $dashboardQueryService,
+        private readonly PatientRelativeServiceInterface $relativeService,
+        private readonly AppointmentLifecycleServiceInterface $lifecycleService,
     ) {}
 
     public function index(Request $request): Response
@@ -34,14 +41,107 @@ class PatientDashboardController extends Controller
                     'hasMother' => false,
                     'childrenCount' => 0,
                 ],
+                'eligibleBeneficiaries' => [],
+                'bookingPenalty' => [
+                    'isPenalized' => false,
+                    'penaltyUntil' => null,
+                    'penaltyUntilFormatted' => null,
+                ],
                 'appointments' => [],
+                'promotions' => [],
             ];
 
         return Inertia::render('patient_dashboard/Index', [
             'documentsCount' => $dashboardData['documentsCount'],
             'relativesCount' => $dashboardData['relativesCount'],
             'relativesSummary' => $dashboardData['relativesSummary'],
+            'eligibleBeneficiaries' => $dashboardData['eligibleBeneficiaries'],
+            'bookingPenalty' => $dashboardData['bookingPenalty'],
             'appointments' => $dashboardData['appointments'],
+            'promotions' => $dashboardData['promotions'],
         ]);
+    }
+
+    public function rescheduleOptions(Request $request, AppointmentBooking $booking): JsonResponse
+    {
+        Gate::authorize('viewPatientDashboard');
+
+        /** @var User $user */
+        $user = $request->user();
+
+        abort_unless(
+            $this->relativeService->canManageBeneficiary($user, (int) $booking->patient_user_id),
+            403,
+        );
+
+        return response()->json(
+            $this->lifecycleService->getRescheduleOptions($booking),
+        );
+    }
+
+    public function reschedule(Request $request, AppointmentBooking $booking): RedirectResponse
+    {
+        Gate::authorize('viewPatientDashboard');
+
+        /** @var User $user */
+        $user = $request->user();
+
+        abort_unless(
+            $this->relativeService->canManageBeneficiary($user, (int) $booking->patient_user_id),
+            403,
+        );
+
+        $validated = $request->validate([
+            'appointment_date' => ['required', 'date', 'after:today'],
+            'appointment_slot_id' => ['nullable', 'integer', 'exists:appointment_slots,id'],
+        ]);
+
+        $updated = $this->lifecycleService->rescheduleBooking(
+            booking: $booking,
+            actor: $user,
+            targetDate: (string) $validated['appointment_date'],
+            targetSlotId: isset($validated['appointment_slot_id']) ? (int) $validated['appointment_slot_id'] : null,
+            enforce24HourWindow: true,
+        );
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'title' => 'Cita reprogramada',
+            'message' => "La cita {$updated->code} se movió al {$updated->appointment_date?->translatedFormat('d M Y')} (Turno #{$updated->queue_number}).",
+        ]);
+
+        return back();
+    }
+
+    public function cancel(Request $request, AppointmentBooking $booking): RedirectResponse
+    {
+        Gate::authorize('viewPatientDashboard');
+
+        /** @var User $user */
+        $user = $request->user();
+
+        abort_unless(
+            $this->relativeService->canManageBeneficiary($user, (int) $booking->patient_user_id),
+            403,
+        );
+
+        $validated = $request->validate([
+            'cancellation_reason' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $cancelled = $this->lifecycleService->cancelBooking(
+            booking: $booking,
+            actor: $user,
+            reason: (string) ($validated['cancellation_reason'] ?? 'Cancelada por el paciente o representante.'),
+            enforce24HourWindow: true,
+        );
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'title' => 'Cita cancelada',
+            'message' => "La cita {$cancelled->code} fue cancelada correctamente y el cupo fue liberado.",
+        ]);
+
+        return back();
     }
 }

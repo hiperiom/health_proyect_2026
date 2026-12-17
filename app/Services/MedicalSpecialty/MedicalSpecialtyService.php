@@ -6,6 +6,7 @@ use App\Contracts\MedicalSpecialtyServiceInterface;
 use App\Models\Ambulatory;
 use App\Models\HealthCenter;
 use App\Models\MedicalSpecialty;
+use App\Support\RichTextSanitizer;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -123,7 +124,7 @@ class MedicalSpecialtyService implements MedicalSpecialtyServiceInterface
         return DB::transaction(function () use ($data, $image): MedicalSpecialty {
             $payload = [
                 'name' => $data['name'],
-                'description' => $data['description'] ?? null,
+                'description' => RichTextSanitizer::sanitize(is_string($data['description'] ?? null) ? $data['description'] : null),
                 'parent_id' => $data['parent_id'] ?? null,
                 'is_active' => (bool) ($data['is_active'] ?? true),
                 'image' => $image !== null
@@ -176,7 +177,7 @@ class MedicalSpecialtyService implements MedicalSpecialtyServiceInterface
 
             $item->update([
                 'name' => $data['name'],
-                'description' => $data['description'] ?? null,
+                'description' => RichTextSanitizer::sanitize(is_string($data['description'] ?? null) ? $data['description'] : null),
                 'parent_id' => $data['parent_id'] ?? null,
                 'is_active' => (bool) ($data['is_active'] ?? $item->is_active),
                 'image' => $nextImage,

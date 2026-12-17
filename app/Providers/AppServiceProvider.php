@@ -7,6 +7,7 @@ use App\Console\Commands\MakeCrudCommand;
 use App\Contracts\AdminDashboardQueryServiceInterface;
 use App\Contracts\AmbulatoryServiceInterface;
 use App\Contracts\AppointmentBookingRegistrationServiceInterface;
+use App\Contracts\AppointmentLifecycleServiceInterface;
 use App\Contracts\AppointmentOrganizerServiceInterface;
 use App\Contracts\AssistanceStaffServiceInterface;
 use App\Contracts\BarcodeResolverServiceInterface;
@@ -28,6 +29,7 @@ use App\Contracts\OpenViduServiceInterface;
 use App\Contracts\ParishServiceInterface;
 use App\Contracts\PatientDashboardQueryServiceInterface;
 use App\Contracts\PatientDocumentServiceInterface;
+use App\Contracts\PatientPromotionServiceInterface;
 use App\Contracts\PatientRelativeServiceInterface;
 use App\Contracts\RoleRedirectResolverInterface;
 use App\Contracts\StaffShiftServiceInterface;
@@ -38,6 +40,7 @@ use App\Models\HomeCareConversation;
 use App\Models\NonWorkingDay;
 use App\Models\NursingCareRecord;
 use App\Models\PatientDocument;
+use App\Models\PatientPromotion;
 use App\Models\PatientRelative;
 use App\Models\StaffShift;
 use App\Models\SystemParameter;
@@ -48,6 +51,7 @@ use App\Policies\HomeCareConversationPolicy;
 use App\Policies\NonWorkingDayPolicy;
 use App\Policies\NursingCarePolicy;
 use App\Policies\PatientDocumentPolicy;
+use App\Policies\PatientPromotionPolicy;
 use App\Policies\PatientRelativePolicy;
 use App\Policies\StaffShiftPolicy;
 use App\Policies\SystemParameterPolicy;
@@ -55,6 +59,7 @@ use App\Policies\TelemedicineSessionPolicy;
 use App\Services\AdminDashboard\AdminDashboardQueryService;
 use App\Services\Ambulatory\AmbulatoryService;
 use App\Services\AppointmentOrganizer\AppointmentOrganizerService;
+use App\Services\Appointments\AppointmentLifecycleService;
 use App\Services\AssistanceStaff\AssistanceStaffService;
 use App\Services\ClinicalTimeline\ClinicalTimelineQueryService;
 use App\Services\ConsultingRoom\ConsultingRoomService;
@@ -76,16 +81,26 @@ use App\Services\Parish\ParishService;
 use App\Services\PatientDashboard\PatientDashboardQueryService;
 use App\Services\PatientDashboard\PatientRelativeService;
 use App\Services\PatientDocuments\PatientDocumentService;
+use App\Services\PatientPromotions\PatientPromotionService;
 use App\Services\Scanner\BarcodeResolverService;
 use App\Services\StaffShifts\StaffShiftService;
 use App\Services\SystemParameters\SystemParameterService;
 use App\Services\Telemedicine\OpenViduService;
 use App\Services\Telemedicine\TelemedicineService;
 use Carbon\CarbonImmutable;
+use Illuminate\Auth\Events\Failed;
+use Illuminate\Auth\Events\Lockout;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 
@@ -102,6 +117,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(AdminDashboardQueryServiceInterface::class, AdminDashboardQueryService::class);
         $this->app->bind(AmbulatoryServiceInterface::class, AmbulatoryService::class);
         $this->app->bind(AppointmentBookingRegistrationServiceInterface::class, AppointmentBookingRegistrationService::class);
+        $this->app->bind(AppointmentLifecycleServiceInterface::class, AppointmentLifecycleService::class);
         $this->app->bind(AppointmentOrganizerServiceInterface::class, AppointmentOrganizerService::class);
         $this->app->bind(AssistanceStaffServiceInterface::class, AssistanceStaffService::class);
         $this->app->bind(BarcodeResolverServiceInterface::class, BarcodeResolverService::class);
@@ -122,6 +138,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(ParishServiceInterface::class, ParishService::class);
         $this->app->bind(PatientDashboardQueryServiceInterface::class, PatientDashboardQueryService::class);
         $this->app->bind(PatientDocumentServiceInterface::class, PatientDocumentService::class);
+        $this->app->bind(PatientPromotionServiceInterface::class, PatientPromotionService::class);
         $this->app->bind(PatientRelativeServiceInterface::class, PatientRelativeService::class);
         $this->app->bind(StaffShiftServiceInterface::class, StaffShiftService::class);
         $this->app->bind(TelemedicineServiceInterface::class, TelemedicineService::class);
@@ -135,6 +152,7 @@ class AppServiceProvider extends ServiceProvider
         Schema::defaultStringLength(191);
 
         $this->configureDefaults();
+        $this->configureSecurityHardening();
 
         Gate::define('viewDoctorDirectory', fn (User $user): bool => in_array('doctor-directory.read', $user->permissionSlugs(), true));
         Gate::define('viewPatientTracking', fn (User $user): bool => in_array('patient-tracking.read', $user->permissionSlugs(), true));
@@ -167,6 +185,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(NonWorkingDay::class, NonWorkingDayPolicy::class);
         Gate::policy(NursingCareRecord::class, NursingCarePolicy::class);
         Gate::policy(PatientDocument::class, PatientDocumentPolicy::class);
+        Gate::policy(PatientPromotion::class, PatientPromotionPolicy::class);
         Gate::policy(PatientRelative::class, PatientRelativePolicy::class);
         Gate::policy(StaffShift::class, StaffShiftPolicy::class);
         Gate::policy(SystemParameter::class, SystemParameterPolicy::class);
@@ -204,5 +223,89 @@ class AppServiceProvider extends ServiceProvider
                 ->uncompromised()
             : null,
         );
+    }
+
+    /**
+     * Configure HTTPS enforcement, route parameter constraints, API/admin
+     * rate limiters, and security activity monitoring listeners.
+     */
+    protected function configureSecurityHardening(): void
+    {
+        if ($this->app->isProduction() || (bool) config('security.force_https', false)) {
+            URL::forceScheme('https');
+        }
+
+        foreach ([
+            'user',
+            'item',
+            'doctor',
+            'nurse',
+            'assistanceStaff',
+            'relative',
+            'document',
+            'device',
+            'log',
+            'alert',
+            'schedule',
+            'slot',
+            'nonWorkingDay',
+            'staffShift',
+            'nursingCareRecord',
+            'nursingAlert',
+            'medicalRecord',
+            'episode',
+            'conversation',
+            'telemedicineSession',
+            'prescriptionId',
+            'orderId',
+            'certificateId',
+        ] as $numericParam) {
+            Route::pattern($numericParam, '[0-9]+');
+        }
+
+        RateLimiter::for('ocr', static fn (Request $request): Limit => Limit::perMinute(15)->by(
+            (string) ($request->user()?->id ?? $request->ip())
+        ));
+
+        RateLimiter::for('scanner', static fn (Request $request): Limit => Limit::perMinute(60)->by(
+            (string) ($request->user()?->id ?? $request->ip())
+        ));
+
+        RateLimiter::for('attendance', static fn (Request $request): Limit => Limit::perMinute(30)->by(
+            (string) ($request->user()?->id ?? $request->ip())
+        ));
+
+        RateLimiter::for('attendance-clock', static fn (Request $request): Limit => Limit::perMinute(15)->by(
+            (string) ($request->user()?->id ?? $request->ip()).'|clock'
+        ));
+
+        RateLimiter::for('admin', static fn (Request $request): Limit => Limit::perMinute(120)->by(
+            (string) ($request->user()?->id ?? $request->ip()).'|admin'
+        ));
+
+        RateLimiter::for('lookup', static fn (Request $request): Limit => Limit::perMinute(30)->by(
+            (string) ($request->user()?->id ?? $request->ip()).'|lookup'
+        ));
+
+        Event::listen(Failed::class, static function (Failed $event): void {
+            $request = request();
+
+            Log::channel('security')->warning('auth.login_failed', [
+                'guard' => $event->guard,
+                'user_id' => $event->user?->getAuthIdentifier(),
+                'email_masked' => isset($event->credentials['email']) && is_string($event->credentials['email'])
+                    ? preg_replace('/(^.).*(@.*$)/', '$1***$2', $event->credentials['email'])
+                    : null,
+                'ip' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+            ]);
+        });
+
+        Event::listen(Lockout::class, static function (Lockout $event): void {
+            Log::channel('security')->warning('auth.login_lockout', [
+                'ip' => $event->request->ip(),
+                'user_agent' => $event->request->userAgent(),
+            ]);
+        });
     }
 }

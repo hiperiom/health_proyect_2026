@@ -6,6 +6,7 @@ namespace App\Contracts;
 
 use App\Models\PatientRelative;
 use App\Models\User;
+use Illuminate\Http\UploadedFile;
 
 /**
  * @phpstan-type PatientRelativeSummary array{
@@ -29,9 +30,11 @@ use App\Models\User;
  *     formattedDni: string|null,
  *     birthDate: string|null,
  *     age: int|null,
+ *     isMinor: bool,
+ *     isDependentAccount: bool,
  *     gender: string|null,
  *     genderLabel: string|null,
- *     email: string,
+ *     email: string|null,
  *     phoneMobile: string|null,
  *     phoneLandline: string|null,
  *     stateId: int|null,
@@ -40,7 +43,33 @@ use App\Models\User;
  *     municipalityName: string|null,
  *     address: string|null,
  *     photoUrl: string|null,
+ *     managementMode: string,
+ *     delegationStatus: string,
+ *     delegationReason: string|null,
+ *     delegationReasonLabel: string|null,
+ *     delegationNotes: string|null,
+ *     hasSupportDocument: bool,
+ *     supportDocumentName: string|null,
+ *     supportDocumentUrl: string|null,
+ *     canManageAppointments: bool,
  *     createdAt: string|null
+ * }
+ * @phpstan-type BookingBeneficiaryOption array{
+ *     userId: int,
+ *     relativeId: int|null,
+ *     isSelf: bool,
+ *     fullName: string,
+ *     initials: string,
+ *     relationshipType: string,
+ *     relationshipLabel: string,
+ *     isMinor: bool,
+ *     age: int|null,
+ *     formattedDni: string|null,
+ *     managementMode: string,
+ *     delegationReasonLabel: string|null,
+ *     activeBookingsCount: int,
+ *     isPenalized: bool,
+ *     penaltyUntilFormatted: string|null
  * }
  * @phpstan-type FamilyTreePersonNode array{
  *     relativeId: int|null,
@@ -54,7 +83,7 @@ use App\Models\User;
  *     age: int|null,
  *     genderLabel: string|null,
  *     phoneMobile: string|null,
- *     email: string,
+ *     email: string|null,
  *     photoUrl: string|null
  * }
  * @phpstan-type FamilyTreePayload array{
@@ -88,9 +117,34 @@ interface PatientRelativeServiceInterface
 
     /**
      * @param  array<string, mixed>  $data
-     * @return array{relative: PatientRelative, temporaryPassword: string}
+     * @return array{relative: PatientRelative, temporaryPassword: string|null}
      */
-    public function registerRelative(User $patient, array $data): array;
+    public function registerRelative(
+        User $patient,
+        array $data,
+        ?UploadedFile $supportDocument = null,
+        ?string $ipAddress = null,
+    ): array;
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function updateDelegation(
+        User $patient,
+        PatientRelative $relative,
+        array $data,
+        ?UploadedFile $supportDocument = null,
+        ?string $ipAddress = null,
+    ): PatientRelative;
+
+    /**
+     * @return list<BookingBeneficiaryOption>
+     */
+    public function listEligibleBeneficiariesForBooking(User $patient): array;
+
+    public function resolveAuthorizedBeneficiary(User $actor, ?int $beneficiaryUserId): User;
+
+    public function canManageBeneficiary(User $actor, int $beneficiaryUserId): bool;
 
     public function unlinkRelative(User $patient, PatientRelative $relative): void;
 }

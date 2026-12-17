@@ -5,6 +5,7 @@ import { ref, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { RichTextEditor } from '@/components/ui/rich-text';
 import {
     Select,
     SelectContent,
@@ -259,36 +260,39 @@ function submit(): void {
                     <Label for="edit_ips_med_hist">
                         Antecedentes personales
                     </Label>
-                    <textarea
+                    <RichTextEditor
                         id="edit_ips_med_hist"
-                        v-model="form.medical_history"
                         name="medical_history"
-                        rows="2"
-                        class="crud-textarea"
+                        v-model="form.medical_history"
+                        compact
+                        min-height="80px"
+                        placeholder="Antecedentes médicos relevantes..."
                     />
                 </div>
                 <div class="space-y-1.5">
                     <Label for="edit_ips_surg_hist">
                         Antecedentes quirúrgicos
                     </Label>
-                    <textarea
+                    <RichTextEditor
                         id="edit_ips_surg_hist"
-                        v-model="form.surgical_history"
                         name="surgical_history"
-                        rows="2"
-                        class="crud-textarea"
+                        v-model="form.surgical_history"
+                        compact
+                        min-height="80px"
+                        placeholder="Cirugías previas y año..."
                     />
                 </div>
                 <div class="space-y-1.5">
                     <Label for="edit_ips_fam_hist">
                         Antecedentes familiares
                     </Label>
-                    <textarea
+                    <RichTextEditor
                         id="edit_ips_fam_hist"
-                        v-model="form.family_history"
                         name="family_history"
-                        rows="2"
-                        class="crud-textarea"
+                        v-model="form.family_history"
+                        compact
+                        min-height="80px"
+                        placeholder="Antecedentes familiares hereditarios..."
                     />
                 </div>
 
