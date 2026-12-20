@@ -12,7 +12,7 @@ beforeEach(function () {
         ['name' => 'Superusuario']
     );
 
-    $this->user = User::factory()->create();
+    $this->user = User::factory()->create(['active_role_id' => $this->role->id]);
     $this->user->roles()->sync([$this->role->id]);
 });
 

@@ -29,19 +29,19 @@ createInertiaApp({
     layout: (name) => {
         switch (true) {
             case name === 'Welcome':
-                return null;
             case name === 'telemedicine/GuestJoin':
+            case name === 'errors/ErrorPage':
+            case name === 'auth/Login':
+            case name === 'auth/Register':
+            case name === 'auth/RegisterWelcome':
+            case name === 'auth/CompletePatientProfile':
                 return null;
             case name === 'Dashboard':
                 return DashboardLayout;
-            case name === 'errors/ErrorPage':
-                return null;
             case name === 'auth/RoleSelect':
             case name === 'auth/FacilitySelect':
             case name === 'auth/BranchSelect':
                 return RoleSelectLayout;
-            case name === 'auth/Login':
-            case name === 'auth/Register':
             case name === 'auth/ForgotPassword':
             case name === 'auth/ResetPassword':
                 return AuthSplitLayout;

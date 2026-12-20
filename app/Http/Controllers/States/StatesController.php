@@ -2,23 +2,26 @@
 
 namespace App\Http\Controllers\States;
 
+use App\Contracts\StateServiceInterface;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\State\StoreStateRequest;
 use App\Http\Requests\State\UpdateStateRequest;
 use App\Http\Resources\State\StateResource;
 use App\Models\State;
-use App\Services\State\StateService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 class StatesController extends Controller
 {
-    public function __construct(protected StateService $service) {}
+    public function __construct(protected StateServiceInterface $service) {}
 
     public function index(Request $request): HttpResponse
     {
+        Gate::authorize('viewAny', State::class);
+
         $cached = $this->service->getCachedList($request->query());
 
         $response = Inertia::render('states/Index', [
@@ -34,6 +37,8 @@ class StatesController extends Controller
 
     public function store(StoreStateRequest $request): RedirectResponse
     {
+        Gate::authorize('create', State::class);
+
         $this->service->store($request->validated());
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Estado creado exitosamente.')]);
 
@@ -42,6 +47,8 @@ class StatesController extends Controller
 
     public function edit(Request $request, State $item): HttpResponse
     {
+        Gate::authorize('update', $item);
+
         $cached = $this->service->getCachedList($request->query());
 
         $response = Inertia::render('states/Index', [
@@ -58,6 +65,8 @@ class StatesController extends Controller
 
     public function update(UpdateStateRequest $request, State $item): RedirectResponse
     {
+        Gate::authorize('update', $item);
+
         $this->service->update($item, $request->validated());
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Estado actualizado exitosamente.')]);
 
@@ -66,6 +75,8 @@ class StatesController extends Controller
 
     public function toggleActive(Request $request, State $item): RedirectResponse
     {
+        Gate::authorize('update', $item);
+
         $updated = $this->service->toggleActive($item);
         $message = $updated->is_active
             ? __('Estado activado exitosamente.')
@@ -80,6 +91,8 @@ class StatesController extends Controller
 
     public function destroy(Request $request, State $item): RedirectResponse
     {
+        Gate::authorize('delete', $item);
+
         $this->service->destroy($item);
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Estado eliminado exitosamente.')]);
 

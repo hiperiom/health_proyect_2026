@@ -51,6 +51,26 @@ class EnsureRoleSelection
                     abort(403, 'Debes estar asociado a un centro de salud y una sucursal activos para operar como médico.');
                 }
             }
+
+            if ($activeRole?->slug === 'paciente' && $user->needsPatientProfileCompletion()) {
+                if (
+                    $request->routeIs('register.welcome')
+                    || $request->routeIs('register.welcome.login')
+                    || $request->routeIs('patient.profile.complete')
+                    || $request->routeIs('patient.profile.complete.store')
+                    || $request->routeIs('role.selection')
+                    || $request->routeIs('role.selection.store')
+                    || $request->routeIs('switch-role')
+                ) {
+                    return $next($request);
+                }
+
+                if ($request->isMethod('GET') || $request->isMethod('HEAD')) {
+                    return redirect()->route('patient.profile.complete');
+                }
+
+                abort(403, 'Debes completar los datos de tu perfil de paciente para continuar.');
+            }
         }
 
         return $next($request);

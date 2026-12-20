@@ -152,6 +152,15 @@ class ProfileController extends Controller
                     $profile->update($profileFields);
                 }
             }
+
+            if ($user->requires_profile_completion) {
+                $user->load('usersProfile');
+
+                if ($user->hasCompletePatientProfile()) {
+                    $user->requires_profile_completion = false;
+                    $user->save();
+                }
+            }
         });
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Perfil actualizado exitosamente.')]);

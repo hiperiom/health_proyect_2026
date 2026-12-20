@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Roles;
 
+use App\Models\Role;
 use App\Support\SvgSanitizer;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -10,7 +11,7 @@ class StoreRoleRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        return $this->user()?->can('create', Role::class) ?? false;
     }
 
     /**

@@ -6,6 +6,8 @@ use App\Contracts\AppointmentLifecycleServiceInterface;
 use App\Contracts\PatientDashboardQueryServiceInterface;
 use App\Contracts\PatientRelativeServiceInterface;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\PatientDashboard\CancelAppointmentRequest;
+use App\Http\Requests\PatientDashboard\RescheduleAppointmentRequest;
 use App\Models\AppointmentBooking;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -79,7 +81,7 @@ class PatientDashboardController extends Controller
         );
     }
 
-    public function reschedule(Request $request, AppointmentBooking $booking): RedirectResponse
+    public function reschedule(RescheduleAppointmentRequest $request, AppointmentBooking $booking): RedirectResponse
     {
         Gate::authorize('viewPatientDashboard');
 
@@ -91,10 +93,7 @@ class PatientDashboardController extends Controller
             403,
         );
 
-        $validated = $request->validate([
-            'appointment_date' => ['required', 'date', 'after:today'],
-            'appointment_slot_id' => ['nullable', 'integer', 'exists:appointment_slots,id'],
-        ]);
+        $validated = $request->validated();
 
         $updated = $this->lifecycleService->rescheduleBooking(
             booking: $booking,
@@ -113,7 +112,7 @@ class PatientDashboardController extends Controller
         return back();
     }
 
-    public function cancel(Request $request, AppointmentBooking $booking): RedirectResponse
+    public function cancel(CancelAppointmentRequest $request, AppointmentBooking $booking): RedirectResponse
     {
         Gate::authorize('viewPatientDashboard');
 
@@ -125,9 +124,7 @@ class PatientDashboardController extends Controller
             403,
         );
 
-        $validated = $request->validate([
-            'cancellation_reason' => ['nullable', 'string', 'max:255'],
-        ]);
+        $validated = $request->validated();
 
         $cancelled = $this->lifecycleService->cancelBooking(
             booking: $booking,

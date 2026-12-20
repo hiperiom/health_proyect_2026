@@ -3,12 +3,32 @@
 namespace App\Models;
 
 use Database\Factories\TelemedicineSessionFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
 
+#[Fillable([
+    'code',
+    'openvidu_session_id',
+    'invite_token',
+    'doctor_user_id',
+    'patient_user_id',
+    'specialty_name',
+    'reason',
+    'status',
+    'scheduled_at',
+    'started_at',
+    'ended_at',
+    'clinical_notes',
+    'vitals_snapshot',
+    'medical_history_snapshot',
+    'prescriptions',
+    'lab_orders',
+    'certificates',
+])]
 class TelemedicineSession extends Model
 {
     /** @use HasFactory<TelemedicineSessionFactory> */
@@ -19,25 +39,6 @@ class TelemedicineSession extends Model
     /**
      * @var list<string>
      */
-    protected $fillable = [
-        'code',
-        'openvidu_session_id',
-        'invite_token',
-        'doctor_user_id',
-        'patient_user_id',
-        'specialty_name',
-        'reason',
-        'status',
-        'scheduled_at',
-        'started_at',
-        'ended_at',
-        'clinical_notes',
-        'vitals_snapshot',
-        'medical_history_snapshot',
-        'prescriptions',
-        'lab_orders',
-        'certificates',
-    ];
 
     /**
      * @return array<string, string>

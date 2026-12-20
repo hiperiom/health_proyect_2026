@@ -6,6 +6,7 @@ use App\Enums\AppointmentBookingStatus;
 use App\Enums\AppointmentFinalizationOutcome;
 use App\Enums\AppointmentModality;
 use Database\Factories\AppointmentBookingFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -60,6 +61,39 @@ use Illuminate\Support\Carbon;
  * @property-read MedicalSpecialty|null $specialty
  * @property-read Doctor|null $doctor
  */
+#[Fillable([
+    'code',
+    'patient_user_id',
+    'booked_by_user_id',
+    'parent_booking_id',
+    'root_booking_id',
+    'sequence_number',
+    'health_center_id',
+    'ambulatory_id',
+    'outpatient_center',
+    'outpatient_location',
+    'medical_specialty_id',
+    'specialty_name',
+    'doctor_id',
+    'appointment_slot_id',
+    'appointment_modality',
+    'queue_number',
+    'doctor_name',
+    'doctor_specialty_label',
+    'appointment_date',
+    'appointment_time',
+    'consultation_reason',
+    'lab_exams',
+    'status',
+    'finalization_outcome',
+    'referral_notes',
+    'confirmed_at',
+    'confirmed_by_user_id',
+    'cancelled_at',
+    'cancelled_by_user_id',
+    'cancellation_reason',
+    'expired_at',
+])]
 class AppointmentBooking extends Model
 {
     /** @use HasFactory<AppointmentBookingFactory> */
@@ -68,40 +102,6 @@ class AppointmentBooking extends Model
     use SoftDeletes;
 
     protected $table = 'appointment_bookings';
-
-    protected $fillable = [
-        'code',
-        'patient_user_id',
-        'booked_by_user_id',
-        'parent_booking_id',
-        'root_booking_id',
-        'sequence_number',
-        'health_center_id',
-        'ambulatory_id',
-        'outpatient_center',
-        'outpatient_location',
-        'medical_specialty_id',
-        'specialty_name',
-        'doctor_id',
-        'appointment_slot_id',
-        'appointment_modality',
-        'queue_number',
-        'doctor_name',
-        'doctor_specialty_label',
-        'appointment_date',
-        'appointment_time',
-        'consultation_reason',
-        'lab_exams',
-        'status',
-        'finalization_outcome',
-        'referral_notes',
-        'confirmed_at',
-        'confirmed_by_user_id',
-        'cancelled_at',
-        'cancelled_by_user_id',
-        'cancellation_reason',
-        'expired_at',
-    ];
 
     /**
      * @return array<string, string>

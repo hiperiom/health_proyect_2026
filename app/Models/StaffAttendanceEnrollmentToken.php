@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -26,26 +27,25 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property-read User $user
  * @property-read User $issuedBy
  */
+#[Fillable([
+    'user_id',
+    'issued_by_user_id',
+    'token_hash',
+    'otp_hash',
+    'staff_role_slug',
+    'service_area',
+    'expires_at',
+    'consumed_at',
+    'revoked_at',
+    'attempts',
+    'max_attempts',
+])]
 class StaffAttendanceEnrollmentToken extends Model
 {
     /** @use HasFactory<Factory<self>> */
     use HasFactory;
 
     protected $table = 'staff_attendance_enrollment_tokens';
-
-    protected $fillable = [
-        'user_id',
-        'issued_by_user_id',
-        'token_hash',
-        'otp_hash',
-        'staff_role_slug',
-        'service_area',
-        'expires_at',
-        'consumed_at',
-        'revoked_at',
-        'attempts',
-        'max_attempts',
-    ];
 
     /**
      * @var list<string>

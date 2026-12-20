@@ -36,7 +36,17 @@
     import TableSkeletonRows from '@/components/TableSkeletonRows.vue';
     import type { TableSkeletonColumn } from '@/components/TableSkeletonRows.vue';
     import type { State } from '@/types/states';
+    import { dashboard } from '@/routes';
     import { index, store, update, destroy, toggleActive as toggleActiveRoute } from '@/routes/states';
+
+    defineOptions({
+        layout: () => ({
+            breadcrumbs: [
+                { title: 'Panel Principal', href: dashboard().url },
+                { title: 'Estados', href: index().url },
+            ],
+        }),
+    });
 
     const page = usePage();
 

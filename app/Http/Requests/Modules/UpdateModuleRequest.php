@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Modules;
 
 use App\Enums\ModuleType;
+use App\Models\Module;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -10,7 +11,9 @@ class UpdateModuleRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        $item = $this->route('item');
+
+        return $item instanceof Module && ($this->user()?->can('update', $item) ?? false);
     }
 
     public function rules(): array

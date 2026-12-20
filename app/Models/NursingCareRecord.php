@@ -2,33 +2,33 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
+#[Fillable([
+    'staff_shift_id',
+    'round_time',
+    'patient_name',
+    'bed_code',
+    'patient_initials',
+    'acuity_level',
+    'care_tasks',
+    'vitals',
+    'medication_log',
+    'evolution_notes',
+    'is_critical',
+    'status',
+])]
 class NursingCareRecord extends Model
 {
     use HasFactory;
     use SoftDeletes;
 
     protected $table = 'nursing_care_records';
-
-    protected $fillable = [
-        'staff_shift_id',
-        'round_time',
-        'patient_name',
-        'bed_code',
-        'patient_initials',
-        'acuity_level',
-        'care_tasks',
-        'vitals',
-        'medication_log',
-        'evolution_notes',
-        'is_critical',
-        'status',
-    ];
 
     /**
      * @return array<string, string>

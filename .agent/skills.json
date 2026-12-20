@@ -1,0 +1,10 @@
+{
+    "entries": [
+        {
+            "path": ".github/skills",
+            "exclude": [
+                "tailwindcss-development"
+            ]
+        }
+    ]
+}

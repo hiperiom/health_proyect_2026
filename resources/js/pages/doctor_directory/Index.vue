@@ -289,7 +289,7 @@ onBeforeUnmount(() => {
                     v-for="center in healthCenters"
                     :key="center.id"
                     :href="directoryHref({ health_center_id: center.id })"
-                    class="group flex min-h-48 flex-col overflow-hidden rounded-xl border border-border bg-card transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    class="group flex min-h-48 flex-col overflow-hidden rounded-xl border border-border bg-card transition-[transform,border-color,box-shadow] hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 >
                     <div
                         class="flex h-28 items-center justify-center overflow-hidden bg-muted/50"
@@ -381,7 +381,7 @@ onBeforeUnmount(() => {
                             ambulatory_id: branch.id,
                         })
                     "
-                    class="group flex min-h-48 flex-col overflow-hidden rounded-xl border border-border bg-card transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    class="group flex min-h-48 flex-col overflow-hidden rounded-xl border border-border bg-card transition-[transform,border-color,box-shadow] hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 >
                     <div
                         class="flex h-28 items-center justify-center overflow-hidden bg-muted/50"

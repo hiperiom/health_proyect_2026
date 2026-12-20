@@ -28,6 +28,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property Carbon|null $email_verified_at
  * @property UserStatus|null $status
  * @property bool $is_dependent_account
+ * @property bool $requires_profile_completion
  * @property Carbon|null $booking_penalty_until
  * @property string $password
  * @property string|null $two_factor_secret
@@ -47,7 +48,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property-read HealthCenter|null $activeHealthCenter
  * @property-read Ambulatory|null $activeAmbulatory
  */
-#[Fillable(['name', 'email', 'status', 'is_dependent_account', 'booking_penalty_until', 'password', 'password_updated', 'active_role_id', 'active_health_center_id', 'active_ambulatory_id', 'theme_settings'])]
+#[Fillable(['name', 'email', 'status', 'is_dependent_account', 'booking_penalty_until', 'password', 'password_updated', 'requires_profile_completion', 'active_role_id', 'active_health_center_id', 'active_ambulatory_id', 'theme_settings'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
 class User extends Authenticatable implements PasskeyUser
 {
@@ -65,6 +66,7 @@ class User extends Authenticatable implements PasskeyUser
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'password_updated' => 'boolean',
+            'requires_profile_completion' => 'boolean',
             'is_dependent_account' => 'boolean',
             'booking_penalty_until' => 'datetime',
             'two_factor_confirmed_at' => 'datetime',
@@ -374,5 +376,46 @@ class User extends Authenticatable implements PasskeyUser
         return $this->roles
             ->filter(fn (Role $role): bool => $this->hasDomainRecordForRole($role->slug))
             ->values();
+    }
+
+    /**
+     * Determine whether the user has a complete patient profile record.
+     */
+    public function hasCompletePatientProfile(): bool
+    {
+        $profile = $this->relationLoaded('usersProfile')
+            ? $this->usersProfile->first()
+            : $this->usersProfile()->first();
+
+        if ($profile === null) {
+            return false;
+        }
+
+        $requiredAttributes = [
+            $profile->first_name,
+            $profile->last_name,
+            $profile->nacionality?->value,
+            $profile->dni,
+            $profile->birth_date,
+            $profile->gender?->value,
+            $profile->phone_mobile,
+        ];
+
+        foreach ($requiredAttributes as $value) {
+            if ($value === null || $value === '') {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Determine whether the user must complete their patient profile before
+     * entering the patient dashboard.
+     */
+    public function needsPatientProfileCompletion(): bool
+    {
+        return $this->requires_profile_completion && ! $this->hasCompletePatientProfile();
     }
 }

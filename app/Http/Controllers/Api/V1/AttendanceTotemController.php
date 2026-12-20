@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Contracts\TotemChallengeServiceInterface;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Attendance\IssueTotemChallengeRequest;
 use App\Models\User;
-use App\Services\Attendance\TotemChallengeService;
 use Illuminate\Http\JsonResponse;
 
 class AttendanceTotemController extends Controller
 {
     public function __construct(
-        private readonly TotemChallengeService $challengeService,
+        private readonly TotemChallengeServiceInterface $challengeService,
     ) {}
 
     public function issueChallenge(IssueTotemChallengeRequest $request): JsonResponse

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Attendance;
 
+use App\Contracts\AttendanceClockServiceInterface;
 use App\Enums\AttendanceEventType;
 use App\Exceptions\AttendanceDomainException;
 use App\Jobs\EvaluateAttendanceDiscrepanciesJob;
@@ -17,7 +18,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
-final readonly class AttendanceClockService
+final readonly class AttendanceClockService implements AttendanceClockServiceInterface
 {
     private const MAX_PIN_ATTEMPTS = 5;
 

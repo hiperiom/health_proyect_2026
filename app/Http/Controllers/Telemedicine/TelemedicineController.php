@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Telemedicine;
 use App\Contracts\OpenViduServiceInterface;
 use App\Contracts\TelemedicineServiceInterface;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Telemedicine\GenerateGuestTokenRequest;
 use App\Http\Requests\Telemedicine\SaveClinicalNotesRequest;
 use App\Http\Requests\Telemedicine\StoreCertificateRequest;
 use App\Http\Requests\Telemedicine\StoreLabOrderRequest;
@@ -236,7 +237,7 @@ class TelemedicineController extends Controller
         ]);
     }
 
-    public function generateGuestToken(Request $request, string $inviteToken): JsonResponse
+    public function generateGuestToken(GenerateGuestTokenRequest $request, string $inviteToken): JsonResponse
     {
         $session = TelemedicineSession::query()
             ->with(['patient:id,name'])
@@ -250,9 +251,7 @@ class TelemedicineController extends Controller
             ], 409);
         }
 
-        $validated = $request->validate([
-            'guest_name' => ['nullable', 'string', 'max:120'],
-        ]);
+        $validated = $request->validated();
 
         $guestName = trim((string) ($validated['guest_name'] ?? '')) !== ''
             ? trim((string) $validated['guest_name'])

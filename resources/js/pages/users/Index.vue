@@ -25,6 +25,7 @@ import {
 import UserDialogs from '@/components/UserDialogs.vue';
 import UserFormSheet from '@/components/UserFormSheet.vue';
 import UserTable from '@/components/UserTable.vue';
+import { dashboard } from '@/routes';
 import {
     assignRoles as assignRolesRoute,
     destroy,
@@ -42,6 +43,15 @@ import type {
 } from '@/types/users';
 
 const page = usePage();
+
+defineOptions({
+    layout: () => ({
+        breadcrumbs: [
+            { title: 'Panel Principal', href: dashboard().url },
+            { title: 'Usuarios', href: index().url },
+        ],
+    }),
+});
 const temporaryPassword = ref<string | null>(
     (page.flash as { temporary_password?: string } | undefined)
         ?.temporary_password ?? null,

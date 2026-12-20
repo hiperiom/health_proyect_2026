@@ -5,6 +5,7 @@ namespace App\Http\Requests\Users;
 use App\Enums\Gender;
 use App\Enums\Nacionality;
 use App\Enums\UserStatus;
+use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -12,7 +13,9 @@ class UpdateUserRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        $target = $this->route('user');
+
+        return $target instanceof User && ($this->user()?->can('update', $target) ?? false);
     }
 
     protected function prepareForValidation(): void

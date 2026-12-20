@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Attendance;
 
+use App\Contracts\DeviceEnrollmentServiceInterface;
 use App\Exceptions\AttendanceDomainException;
 use App\Models\StaffAttendanceDevice;
 use App\Models\StaffAttendanceEnrollmentToken;
@@ -12,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
-final readonly class DeviceEnrollmentService
+final readonly class DeviceEnrollmentService implements DeviceEnrollmentServiceInterface
 {
     public function __construct(
         private AttendanceCryptoService $cryptoService,

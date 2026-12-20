@@ -97,7 +97,7 @@ const showRoleSection = computed(
     () => hasMultipleRoles.value || Boolean(activeRole.value?.name),
 );
 const showContextSection = computed(
-    () => showRoleSection.value || hasFacilities.value || isSuperuser.value,
+    () => hasFacilities.value || isSuperuser.value,
 );
 
 const facilityOptions = computed<FacilityOption[]>(() => {
@@ -224,36 +224,7 @@ const handleLogout = () => {
         </div>
     </DropdownMenuLabel>
     <DropdownMenuSeparator />
-    <DropdownMenuGroup>
-        <DropdownMenuItem :as-child="true">
-            <Link
-                class="d-flex align-items-center w-100"
-                :href="edit()"
-                prefetch
-            >
-                <User :size="16" class="me-2" aria-hidden="true" />
-                Mi Perfil
-            </Link>
-        </DropdownMenuItem>
-        <DropdownMenuItem :as-child="true">
-            <Link
-                class="d-flex align-items-center w-100"
-                :href="edit()"
-                prefetch
-            >
-                <Settings :size="16" class="me-2" aria-hidden="true" />
-                Configuración
-            </Link>
-        </DropdownMenuItem>
-        <DropdownMenuItem :as-child="true">
-            <span class="d-flex align-items-center w-100">
-                <Bell :size="16" class="me-2" aria-hidden="true" />
-                Notificaciones
-            </span>
-        </DropdownMenuItem>
-    </DropdownMenuGroup>
-    <DropdownMenuSeparator v-if="showContextSection" />
-    <DropdownMenuGroup v-if="showContextSection">
+    <DropdownMenuGroup v-if="showRoleSection">
         <DropdownMenuItem
             v-if="hasMultipleRoles"
             class="d-flex align-items-center gap-2 w-100"
@@ -325,7 +296,38 @@ const handleLogout = () => {
             />
             <span class="text-truncate">Rol: {{ activeRole.name }}</span>
         </div>
-
+    </DropdownMenuGroup>
+    <DropdownMenuSeparator v-if="showRoleSection" />
+    <DropdownMenuGroup>
+        <DropdownMenuItem :as-child="true">
+            <Link
+                class="d-flex align-items-center w-100"
+                :href="edit()"
+                prefetch
+            >
+                <User :size="16" class="me-2" aria-hidden="true" />
+                Mi Perfil
+            </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem :as-child="true">
+            <Link
+                class="d-flex align-items-center w-100"
+                :href="edit()"
+                prefetch
+            >
+                <Settings :size="16" class="me-2" aria-hidden="true" />
+                Configuración
+            </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem :as-child="true">
+            <span class="d-flex align-items-center w-100">
+                <Bell :size="16" class="me-2" aria-hidden="true" />
+                Notificaciones
+            </span>
+        </DropdownMenuItem>
+    </DropdownMenuGroup>
+    <DropdownMenuSeparator v-if="showContextSection" />
+    <DropdownMenuGroup v-if="showContextSection">
         <DropdownMenuItem
             v-if="hasFacilities"
             class="d-flex align-items-center gap-2 w-100"

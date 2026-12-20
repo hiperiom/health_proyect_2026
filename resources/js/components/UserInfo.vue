@@ -28,7 +28,7 @@ const showAvatar = computed(
         </AvatarFallback>
     </Avatar>
 
-    <div class="d-grid flex-grow-1 text-start lh-sm min-w-0">
+    <div class="clinic-user-info-text clinic-sidebar-collapsed-hide flex-grow-1 text-start lh-sm min-w-0">
         <span class="text-truncate fw-medium clinic-text-sm text-body">{{
             user.name
         }}</span>

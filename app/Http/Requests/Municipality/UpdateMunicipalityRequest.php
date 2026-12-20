@@ -2,10 +2,18 @@
 
 namespace App\Http\Requests\Municipality;
 
+use App\Models\Municipality;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateMunicipalityRequest extends FormRequest
 {
+    public function authorize(): bool
+    {
+        $item = $this->route('item');
+
+        return $item instanceof Municipality && ($this->user()?->can('update', $item) ?? false);
+    }
+
     public function rules(): array
     {
         return [

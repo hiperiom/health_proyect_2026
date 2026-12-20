@@ -9,6 +9,9 @@ use App\Enums\UserStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Doctor\StoreDoctorRequest;
 use App\Http\Requests\Doctor\UpdateDoctorRequest;
+use App\Http\Requests\Lookups\StaffDniLookupRequest;
+use App\Http\Requests\Lookups\StaffEmailLookupRequest;
+use App\Http\Requests\Lookups\StaffLicenseLookupRequest;
 use App\Http\Resources\Doctor\DoctorResource;
 use App\Models\Doctor;
 use App\Models\User;
@@ -142,14 +145,11 @@ class DoctorsController extends Controller
         return to_route('doctors.index');
     }
 
-    public function checkEmail(Request $request): JsonResponse
+    public function checkEmail(StaffEmailLookupRequest $request): JsonResponse
     {
         Gate::authorize('viewAny', Doctor::class);
 
-        $validated = $request->validate([
-            'email' => ['required', 'string', 'email', 'max:255'],
-            'ignore_user_id' => ['nullable', 'integer'],
-        ]);
+        $validated = $request->validated();
 
         $exists = User::query()
             ->when(isset($validated['ignore_user_id']), fn ($q) => $q->where('id', '!=', (int) $validated['ignore_user_id']))
@@ -159,14 +159,11 @@ class DoctorsController extends Controller
         return response()->json(['exists' => $exists]);
     }
 
-    public function checkDni(Request $request): JsonResponse
+    public function checkDni(StaffDniLookupRequest $request): JsonResponse
     {
         Gate::authorize('viewAny', Doctor::class);
 
-        $validated = $request->validate([
-            'dni' => ['required', 'string', 'max:30'],
-            'ignore_user_id' => ['nullable', 'integer'],
-        ]);
+        $validated = $request->validated();
 
         $exists = UsersProfile::query()
             ->when(isset($validated['ignore_user_id']), fn ($q) => $q->where('user_id', '!=', (int) $validated['ignore_user_id']))
@@ -176,14 +173,11 @@ class DoctorsController extends Controller
         return response()->json(['exists' => $exists]);
     }
 
-    public function checkLicense(Request $request): JsonResponse
+    public function checkLicense(StaffLicenseLookupRequest $request): JsonResponse
     {
         Gate::authorize('viewAny', Doctor::class);
 
-        $validated = $request->validate([
-            'license_number' => ['required', 'string', 'max:80'],
-            'ignore_doctor_id' => ['nullable', 'integer'],
-        ]);
+        $validated = $request->validated();
 
         $exists = Doctor::query()
             ->when(isset($validated['ignore_doctor_id']), fn ($q) => $q->where('id', '!=', (int) $validated['ignore_doctor_id']))
@@ -193,13 +187,11 @@ class DoctorsController extends Controller
         return response()->json(['exists' => $exists]);
     }
 
-    public function lookupUser(Request $request): JsonResponse
+    public function lookupUser(StaffEmailLookupRequest $request): JsonResponse
     {
         Gate::authorize('create', Doctor::class);
 
-        $validated = $request->validate([
-            'email' => ['required', 'string', 'email', 'max:255'],
-        ]);
+        $validated = $request->validated();
 
         return response()->json(
             $this->service->findLinkableUserByEmail($validated['email']),

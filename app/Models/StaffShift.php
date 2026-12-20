@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -26,6 +27,24 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property string $status
  * @property bool $is_on_call
  */
+#[Fillable([
+    'code',
+    'shift_date',
+    'shift_type',
+    'start_time',
+    'end_time',
+    'service_area',
+    'staff_user_id',
+    'staff_name',
+    'staff_category',
+    'role_label',
+    'assigned_beds',
+    'status',
+    'is_on_call',
+    'handover_notes',
+    'handed_over_to_shift_id',
+    'handover_at',
+])]
 class StaffShift extends Model
 {
     /** @use HasFactory<Factory<self>> */
@@ -34,25 +53,6 @@ class StaffShift extends Model
     use SoftDeletes;
 
     protected $table = 'staff_shifts';
-
-    protected $fillable = [
-        'code',
-        'shift_date',
-        'shift_type',
-        'start_time',
-        'end_time',
-        'service_area',
-        'staff_user_id',
-        'staff_name',
-        'staff_category',
-        'role_label',
-        'assigned_beds',
-        'status',
-        'is_on_call',
-        'handover_notes',
-        'handed_over_to_shift_id',
-        'handover_at',
-    ];
 
     /**
      * @return array<string, string>

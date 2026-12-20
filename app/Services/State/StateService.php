@@ -3,6 +3,7 @@
 namespace App\Services\State;
 
 use App\Contracts\GeoCatalogCacheInterface;
+use App\Contracts\StateServiceInterface;
 use App\Http\Resources\State\StateResource;
 use App\Models\Municipality;
 use App\Models\Parish;
@@ -10,7 +11,7 @@ use App\Models\State;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 
-class StateService
+class StateService implements StateServiceInterface
 {
     public function __construct(
         protected GeoCatalogCacheInterface $geoCache,

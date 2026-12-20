@@ -11,12 +11,12 @@ use App\Enums\RoomOccupancyStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\HospitalRoom\StoreHospitalRoomRequest;
 use App\Http\Requests\HospitalRoom\UpdateHospitalRoomRequest;
+use App\Http\Requests\HospitalRooms\UpdateHospitalRoomOccupancyRequest;
 use App\Http\Resources\HospitalRoom\HospitalRoomResource;
 use App\Models\HospitalRoom;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -106,17 +106,11 @@ class HospitalRoomsController extends Controller
             : back(fallback: route('hospital-rooms.index'));
     }
 
-    public function updateOccupancy(Request $request, HospitalRoom $item): RedirectResponse
+    public function updateOccupancy(UpdateHospitalRoomOccupancyRequest $request, HospitalRoom $item): RedirectResponse
     {
         Gate::authorize('update', $item);
 
-        $validated = $request->validate([
-            'occupancy_status' => [
-                'required',
-                'string',
-                Rule::in(array_map(static fn (RoomOccupancyStatus $s): string => $s->value, RoomOccupancyStatus::cases())),
-            ],
-        ]);
+        $validated = $request->validated();
 
         $status = RoomOccupancyStatus::from((string) $validated['occupancy_status']);
         $this->service->updateOccupancyStatus($item, $status);

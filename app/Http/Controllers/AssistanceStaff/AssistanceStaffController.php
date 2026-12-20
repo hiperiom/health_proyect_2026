@@ -13,6 +13,9 @@ use App\Enums\WorkShift;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\AssistanceStaff\StoreAssistanceStaffRequest;
 use App\Http\Requests\AssistanceStaff\UpdateAssistanceStaffRequest;
+use App\Http\Requests\Lookups\StaffCodeLookupRequest;
+use App\Http\Requests\Lookups\StaffDniLookupRequest;
+use App\Http\Requests\Lookups\StaffEmailLookupRequest;
 use App\Http\Resources\AssistanceStaff\AssistanceStaffResource;
 use App\Models\AssistanceStaff;
 use App\Models\User;
@@ -135,14 +138,11 @@ class AssistanceStaffController extends Controller
         return to_route('assistance-staff.index');
     }
 
-    public function checkEmail(Request $request): JsonResponse
+    public function checkEmail(StaffEmailLookupRequest $request): JsonResponse
     {
         Gate::authorize('viewAny', AssistanceStaff::class);
 
-        $validated = $request->validate([
-            'email' => ['required', 'string', 'email', 'max:255'],
-            'ignore_user_id' => ['nullable', 'integer'],
-        ]);
+        $validated = $request->validated();
 
         $exists = User::query()
             ->when(isset($validated['ignore_user_id']), fn ($q) => $q->where('id', '!=', (int) $validated['ignore_user_id']))
@@ -152,14 +152,11 @@ class AssistanceStaffController extends Controller
         return response()->json(['exists' => $exists]);
     }
 
-    public function checkDni(Request $request): JsonResponse
+    public function checkDni(StaffDniLookupRequest $request): JsonResponse
     {
         Gate::authorize('viewAny', AssistanceStaff::class);
 
-        $validated = $request->validate([
-            'dni' => ['required', 'string', 'max:30'],
-            'ignore_user_id' => ['nullable', 'integer'],
-        ]);
+        $validated = $request->validated();
 
         $exists = UsersProfile::query()
             ->when(isset($validated['ignore_user_id']), fn ($q) => $q->where('user_id', '!=', (int) $validated['ignore_user_id']))
@@ -169,14 +166,11 @@ class AssistanceStaffController extends Controller
         return response()->json(['exists' => $exists]);
     }
 
-    public function checkCode(Request $request): JsonResponse
+    public function checkCode(StaffCodeLookupRequest $request): JsonResponse
     {
         Gate::authorize('viewAny', AssistanceStaff::class);
 
-        $validated = $request->validate([
-            'employee_code' => ['required', 'string', 'max:60'],
-            'ignore_staff_id' => ['nullable', 'integer'],
-        ]);
+        $validated = $request->validated();
 
         $exists = AssistanceStaff::query()
             ->when(isset($validated['ignore_staff_id']), fn ($q) => $q->where('id', '!=', (int) $validated['ignore_staff_id']))
@@ -186,13 +180,11 @@ class AssistanceStaffController extends Controller
         return response()->json(['exists' => $exists]);
     }
 
-    public function lookupUser(Request $request): JsonResponse
+    public function lookupUser(StaffEmailLookupRequest $request): JsonResponse
     {
         Gate::authorize('create', AssistanceStaff::class);
 
-        $validated = $request->validate([
-            'email' => ['required', 'string', 'email', 'max:255'],
-        ]);
+        $validated = $request->validated();
 
         return response()->json(
             $this->service->findLinkableUserByEmail($validated['email']),

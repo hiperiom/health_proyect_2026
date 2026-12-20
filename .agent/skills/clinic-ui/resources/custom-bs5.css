@@ -1,14 +1,16 @@
 /*
- * clinic-ui — Bootstrap 5.3.8 Token & Motion Overrides
- * Importar inmediatamente después de bootstrap.min.css.
- * Compatible con data-bs-theme="light" y data-bs-theme="dark".
- * NO importar en proyectos que usen Tailwind CSS v4 globalmente.
+ * clinic-ui — Bootstrap 5.3.8 Token, Glassmorphism & GPU Motion Reference
+ * Referencia compacta compatible con data-bs-theme="light" y data-bs-theme="dark".
+ * En MedicalApp, la hoja cargada globalmente es resources/css/clinic-bs5.css.
  */
 
 :root {
     --clinic-header-height: 3.5rem;
     --clinic-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    --clinic-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+    --clinic-ease-smooth: cubic-bezier(0.4, 0, 0.2, 1);
     --clinic-duration-fast: 150ms;
+    --clinic-duration-medium: 200ms;
     --clinic-duration-panel: 250ms;
     --clinic-stagger-max: 350ms;
 
@@ -17,7 +19,12 @@
     --bs-focus-ring-opacity: 0.35;
 }
 
-/* 1. Layout Maestro-Detalle sin doble scroll en escritorio */
+/* 1. Contención horizontal segura para descendientes sticky */
+.clinic-stage-clip {
+    overflow-x: clip;
+}
+
+/* 2. Layout Maestro-Detalle sin doble scroll en escritorio */
 @media (min-width: 992px) {
     .clinic-scroll-pane {
         height: calc(100dvh - var(--clinic-header-height));
@@ -25,12 +32,12 @@
     }
 }
 
-/* 2. Utilidad de conflicto contextual (borde discontinuo) */
+/* 3. Utilidad de conflicto contextual (borde discontinuo) */
 .clinic-border-dashed {
     border-style: dashed !important;
 }
 
-/* 3. Escalas proporcionales basadas en variables CSS (--slot-duration en min, base 15 min) */
+/* 4. Escalas proporcionales basadas en variables CSS (--slot-duration en min, base 15 min) */
 .clinic-timeline-grid {
     display: grid;
     grid-auto-rows: minmax(1.5rem, auto);
@@ -41,7 +48,32 @@
     grid-row: span calc(var(--slot-duration, 15) / 15);
 }
 
-/* 4. Legibilidad alta en botones deshabilitados (pantallas clínicas luminosas) */
+/* 5. Superficie glassmorphism de capa única con fallbacks obligatorios */
+.clinic-glass-surface {
+    background: var(--clinic-glass-surface-bg, var(--bs-body-bg));
+    border: 1px solid var(--clinic-glass-surface-border, var(--bs-border-color));
+    box-shadow:
+        var(--clinic-shadow-glass, 0 8px 24px rgba(var(--bs-body-color-rgb), 0.06)),
+        inset 0 1px 0 var(--clinic-glass-specular, rgba(var(--bs-white-rgb), 0.45));
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
+    backdrop-filter: blur(14px) saturate(140%);
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+    .clinic-glass-surface {
+        background: var(--clinic-glass-overlay-bg, var(--bs-body-bg));
+    }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+    .clinic-glass-surface {
+        background: var(--clinic-glass-overlay-bg, var(--bs-body-bg));
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+}
+
+/* 6. Legibilidad alta en botones deshabilitados (pantallas clínicas luminosas) */
 .btn:disabled,
 .btn.disabled,
 .btn[aria-disabled='true'] {
@@ -52,7 +84,7 @@
     pointer-events: none;
 }
 
-/* 5. Transiciones calibradas por propiedad específica (sin transition: all) */
+/* 7. Transiciones calibradas GPU / cromáticas específicas (sin transition: all) */
 .btn,
 .form-control,
 .form-select,
@@ -60,16 +92,16 @@
 .list-group-item-action,
 .nav-link {
     transition:
-        color var(--clinic-duration-fast) var(--clinic-ease-out),
-        background-color var(--clinic-duration-fast) var(--clinic-ease-out),
-        border-color var(--clinic-duration-fast) var(--clinic-ease-out),
-        box-shadow var(--clinic-duration-fast) var(--clinic-ease-out),
-        transform var(--clinic-duration-fast) var(--clinic-ease-out),
-        opacity var(--clinic-duration-fast) var(--clinic-ease-out);
+        color var(--clinic-duration-fast) var(--clinic-ease-smooth),
+        background-color var(--clinic-duration-fast) var(--clinic-ease-smooth),
+        border-color var(--clinic-duration-fast) var(--clinic-ease-smooth),
+        box-shadow var(--clinic-duration-medium) var(--clinic-ease-smooth),
+        transform var(--clinic-duration-fast) var(--clinic-ease-spring),
+        opacity var(--clinic-duration-fast) var(--clinic-ease-smooth);
 }
 
 .btn:not(:disabled):not(.disabled):active {
-    transform: scale(0.98);
+    transform: scale(0.985);
 }
 
 .btn:focus-visible,
@@ -80,24 +112,36 @@
     box-shadow: 0 0 0 var(--bs-focus-ring-width) var(--bs-focus-ring-color);
 }
 
-/* Apertura calibrada de paneles laterales, colapsables y modales */
+/* Apertura calibrada acelerada por GPU (sin animar height/width/margin) */
 .offcanvas {
     transition: transform var(--clinic-duration-panel) var(--clinic-ease-out);
-}
-
-.collapsing {
-    transition:
-        height var(--clinic-duration-panel) var(--clinic-ease-out),
-        opacity var(--clinic-duration-fast) var(--clinic-ease-out);
 }
 
 .modal.fade .modal-dialog {
     transition:
         transform var(--clinic-duration-panel) var(--clinic-ease-out),
-        opacity var(--clinic-duration-fast) var(--clinic-ease-out);
+        opacity var(--clinic-duration-fast) var(--clinic-ease-smooth);
 }
 
-/* Respeto estricto a preferencia de movimiento reducido */
+/* 8. Clases reutilizables para <Transition> y <TransitionGroup> de Vue */
+.clinic-fade-slide-enter-active,
+.clinic-fade-slide-leave-active {
+    transition:
+        opacity var(--clinic-duration-medium) var(--clinic-ease-spring),
+        transform var(--clinic-duration-medium) var(--clinic-ease-spring);
+}
+
+.clinic-fade-slide-move {
+    transition: transform var(--clinic-duration-panel) var(--clinic-ease-spring);
+}
+
+.clinic-fade-slide-enter-from,
+.clinic-fade-slide-leave-to {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0);
+}
+
+/* 9. Respeto estricto a preferencia de movimiento reducido */
 @media (prefers-reduced-motion: reduce) {
     .btn,
     .form-control,
@@ -106,8 +150,10 @@
     .list-group-item-action,
     .nav-link,
     .offcanvas,
-    .collapsing,
-    .modal.fade .modal-dialog {
+    .modal.fade .modal-dialog,
+    .clinic-fade-slide-enter-active,
+    .clinic-fade-slide-leave-active,
+    .clinic-fade-slide-move {
         transition: none !important;
         animation: none !important;
     }

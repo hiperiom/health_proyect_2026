@@ -665,7 +665,7 @@ onBeforeUnmount(() => {
                                         activeTicket &&
                                         activeTicket.recallCount > 0
                                     "
-                                    class="rounded-full bg-white/15 px-2 py-0.5 text-[11px] font-medium text-white tabular-nums"
+                                    class="rounded-full bg-[rgba(var(--bs-white-rgb),0.15)] px-2 py-0.5 text-[11px] font-medium text-white tabular-nums"
                                 >
                                     Re-llamado ×{{ activeTicket.recallCount }}
                                 </span>
@@ -688,7 +688,7 @@ onBeforeUnmount(() => {
                             <div>
                                 <div class="flex flex-wrap items-center gap-2.5">
                                     <span
-                                        class="rounded-md border border-white/20 bg-white/10 px-2.5 py-0.5 text-xs font-semibold text-white"
+                                        class="rounded-md border border-white/20 bg-[rgba(var(--bs-white-rgb),0.1)] px-2.5 py-0.5 text-xs font-semibold text-white"
                                     >
                                         {{ activeTicket.serviceLabel }}
                                     </span>
@@ -726,7 +726,7 @@ onBeforeUnmount(() => {
                             </div>
 
                             <div
-                                class="rounded-lg border border-white/15 bg-white/10 px-4 py-3.5 sm:min-w-[230px]"
+                                class="rounded-lg border border-white/15 bg-[rgba(var(--bs-white-rgb),0.1)] px-4 py-3.5 sm:min-w-[230px]"
                             >
                                 <div
                                     class="flex items-center gap-1.5 text-[11px] font-medium text-white/75"
@@ -792,7 +792,7 @@ onBeforeUnmount(() => {
                             <div class="flex flex-wrap items-center gap-2">
                                 <button
                                     type="button"
-                                    class="inline-flex h-9 items-center gap-1.5 rounded-md border border-white/25 bg-white/10 px-3 text-xs font-semibold text-white transition-colors hover:bg-white/20 active:scale-[0.98]"
+                                    class="inline-flex h-9 items-center gap-1.5 rounded-md border border-white/25 bg-[rgba(var(--bs-white-rgb),0.1)] px-3 text-xs font-semibold text-white transition-colors hover:bg-[rgba(var(--bs-white-rgb),0.2)] active:scale-[0.98]"
                                     @click="recallActiveTicket"
                                 >
                                     <BellRing class="size-3.5" />
@@ -801,7 +801,7 @@ onBeforeUnmount(() => {
 
                                 <button
                                     type="button"
-                                    class="inline-flex h-9 items-center gap-1.5 rounded-md border border-white/25 bg-white/10 px-3 text-xs font-semibold text-white transition-colors hover:bg-white/20 active:scale-[0.98]"
+                                    class="inline-flex h-9 items-center gap-1.5 rounded-md border border-white/25 bg-[rgba(var(--bs-white-rgb),0.1)] px-3 text-xs font-semibold text-white transition-colors hover:bg-[rgba(var(--bs-white-rgb),0.2)] active:scale-[0.98]"
                                     @click="markActiveAbsent"
                                 >
                                     <UserX class="size-3.5" />

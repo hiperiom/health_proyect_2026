@@ -4,10 +4,10 @@ namespace App\Http\Controllers\DoctorDirectory;
 
 use App\Contracts\DoctorDirectoryServiceInterface;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\DoctorDirectory\FilterDoctorDirectoryRequest;
 use App\Http\Resources\Doctor\DoctorResource;
 use App\Models\AppointmentBooking;
 use App\Models\Doctor;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -18,18 +18,11 @@ class DoctorDirectoryController extends Controller
         protected DoctorDirectoryServiceInterface $service,
     ) {}
 
-    public function index(Request $request): Response
+    public function index(FilterDoctorDirectoryRequest $request): Response
     {
         Gate::authorize('viewDoctorDirectory');
 
-        $filters = $request->validate([
-            'health_center_id' => ['nullable', 'integer', 'min:1'],
-            'ambulatory_id' => ['nullable', 'integer', 'min:1'],
-            'doctor_id' => ['nullable', 'integer', 'min:1'],
-            'search' => ['nullable', 'string', 'max:100'],
-            'page' => ['nullable', 'integer', 'min:1'],
-            'per_page' => ['nullable', 'integer', 'in:9,12,24,48'],
-        ]);
+        $filters = $request->validated();
 
         $healthCenterId = isset($filters['health_center_id'])
             ? (int) $filters['health_center_id']

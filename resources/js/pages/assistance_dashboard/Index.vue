@@ -339,7 +339,7 @@ const ASSISTANCE_SHORTCUTS = [
                 </div>
 
                 <div
-                    class="inline-flex shrink-0 items-center gap-1.5 self-start rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-medium text-white/90 tabular-nums sm:self-center"
+                    class="inline-flex shrink-0 items-center gap-1.5 self-start rounded-lg border border-white/15 bg-[rgba(var(--bs-white-rgb),0.1)] px-3 py-1.5 text-xs font-medium text-white/90 tabular-nums sm:self-center"
                 >
                     <Clock class="size-3.5" />
                     <span>Operación continua · Planta Baja</span>

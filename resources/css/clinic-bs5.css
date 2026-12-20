@@ -1603,8 +1603,74 @@ h3 {
     flex-shrink: 0;
 }
 
-[data-collapsible='icon'] .clinic-sidebar-hide-collapsed {
+.clinic-user-info-text {
+    display: grid;
+}
+
+[data-collapsible='icon'] .clinic-sidebar-hide-collapsed,
+[data-collapsible='icon'] .clinic-sidebar-collapsed-hide {
     display: none !important;
+}
+
+/* Collapsed icon-mode alignment & overflow normalization */
+[data-sidebar='sidebar'] {
+    overflow: hidden;
+}
+
+[data-collapsible='icon'] [data-sidebar='content'] {
+    overflow-x: hidden !important;
+    overflow-y: auto;
+    scrollbar-width: none;
+}
+
+[data-collapsible='icon'] [data-sidebar='content']::-webkit-scrollbar {
+    display: none;
+}
+
+[data-collapsible='icon'] .clinic-sidebar-group-header,
+[data-collapsible='icon'] .clinic-sidebar-vis-banner {
+    display: none !important;
+}
+
+[data-collapsible='icon'] [data-sidebar='header'],
+[data-collapsible='icon'] [data-sidebar='group'],
+[data-collapsible='icon'] [data-sidebar='footer'] {
+    padding-inline: 0.25rem;
+    align-items: center;
+}
+
+[data-collapsible='icon'] [data-sidebar='menu'],
+[data-collapsible='icon'] [data-sidebar='menu-item'],
+[data-collapsible='icon'] .clinic-sidebar-vis-row {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+}
+
+[data-collapsible='icon'] [data-sidebar='menu-button'] {
+    width: 2rem !important;
+    height: 2rem !important;
+    min-width: 2rem;
+    padding: 0 !important;
+    gap: 0 !important;
+    justify-content: center !important;
+    align-items: center !important;
+    margin-inline: auto;
+    overflow: hidden;
+}
+
+[data-collapsible='icon']
+    [data-sidebar='menu-button']
+    > span:not([data-slot='avatar']):not(.clinic-avatar) {
+    display: none !important;
+}
+
+[data-collapsible='icon'] [data-sidebar='menu-button'] .clinic-avatar {
+    width: 2rem;
+    height: 2rem;
+    margin: 0;
 }
 
 ul[data-slot='sidebar-menu'] {

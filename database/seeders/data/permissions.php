@@ -35,6 +35,12 @@ return [
     ['name' => 'Update', 'slug' => 'permissions.update', 'module' => 'permissions', 'description' => 'Edit existing permissions'],
     ['name' => 'Delete', 'slug' => 'permissions.delete', 'module' => 'permissions', 'description' => 'Delete permissions'],
 
+    // Modules
+    ['name' => 'View',   'slug' => 'modules.read',   'module' => 'modules', 'description' => 'View the modules list and details'],
+    ['name' => 'Create', 'slug' => 'modules.create', 'module' => 'modules', 'description' => 'Create new modules'],
+    ['name' => 'Update', 'slug' => 'modules.update', 'module' => 'modules', 'description' => 'Edit existing modules'],
+    ['name' => 'Delete', 'slug' => 'modules.delete', 'module' => 'modules', 'description' => 'Delete modules'],
+
     // Estados
     ['name' => 'View',   'slug' => 'states.read',   'module' => 'states', 'description' => 'View the Estados list and details'],
     ['name' => 'Create', 'slug' => 'states.create', 'module' => 'states', 'description' => 'Create new Estados'],
@@ -165,16 +171,6 @@ return [
     ['name' => 'Update', 'slug' => 'nursing-care.update', 'module' => 'nursing-care', 'description' => 'Toggle care tasks, resolve alerts, and update patient monitoring'],
     ['name' => 'Delete', 'slug' => 'nursing-care.delete', 'module' => 'nursing-care', 'description' => 'Delete nursing care round entries'],
 
-    // Nueva Cita
-    ['name' => 'View',   'slug' => 'new-appointment.read', 'module' => 'new-appointment', 'description' => 'Access the Nueva Cita appointment scheduling wizard'],
-    ['name' => 'Create', 'slug' => 'new-appointment.create', 'module' => 'new-appointment', 'description' => 'Register and confirm new medical appointments with attached lab exams'],
-
-    // Ambulatorios
-    ['name' => 'View',   'slug' => 'ambulatories.read', 'module' => 'ambulatories', 'description' => 'View ambulatories catalog'],
-    ['name' => 'Create', 'slug' => 'ambulatories.create', 'module' => 'ambulatories', 'description' => 'Create new ambulatories'],
-    ['name' => 'Update', 'slug' => 'ambulatories.update', 'module' => 'ambulatories', 'description' => 'Update ambulatories and toggle active status'],
-    ['name' => 'Delete', 'slug' => 'ambulatories.delete', 'module' => 'ambulatories', 'description' => 'Soft-delete ambulatories'],
-
     // Dashboard Veterinario
     ['name' => 'View',   'slug' => 'veterinary-dashboard.read', 'module' => 'veterinary-dashboard', 'description' => 'View the Dashboard Veterinario clinical workstation overview'],
 
@@ -217,4 +213,14 @@ return [
     ['name' => 'Create', 'slug' => 'patient-promotions.create', 'module' => 'patient-promotions', 'description' => 'Create new patient promotions and featured offers'],
     ['name' => 'Update', 'slug' => 'patient-promotions.update', 'module' => 'patient-promotions', 'description' => 'Update existing patient promotions and toggle active state'],
     ['name' => 'Delete', 'slug' => 'patient-promotions.delete', 'module' => 'patient-promotions', 'description' => 'Delete patient promotions'],
+
+    // Escáner OCR
+    ['name' => 'View',   'slug' => 'document-scanner.read', 'module' => 'document-scanner', 'description' => 'View and use the Escáner OCR experimental document scanner'],
+
+    // Escáner Clínico
+    ['name' => 'View',   'slug' => 'health-scanner.read', 'module' => 'health-scanner', 'description' => 'View and use the Escáner Clínico hybrid barcode/QR/GS1 scanner'],
+
+    // Control de Asistencia
+    ['name' => 'View',   'slug' => 'staff-attendance.read',   'module' => 'staff-attendance', 'description' => 'Access the staff attendance PWA clock, dynamic QR totem and audit views'],
+    ['name' => 'Manage', 'slug' => 'staff-attendance.manage', 'module' => 'staff-attendance', 'description' => 'Issue enrollment tokens, revoke devices, append audit corrections and review discrepancy alerts'],
 ];

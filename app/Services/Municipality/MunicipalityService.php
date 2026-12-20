@@ -3,13 +3,14 @@
 namespace App\Services\Municipality;
 
 use App\Contracts\GeoCatalogCacheInterface;
+use App\Contracts\MunicipalityServiceInterface;
 use App\Http\Resources\Municipality\MunicipalityResource;
 use App\Models\Municipality;
 use App\Models\Parish;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 
-class MunicipalityService
+class MunicipalityService implements MunicipalityServiceInterface
 {
     public function __construct(
         protected GeoCatalogCacheInterface $geoCache,

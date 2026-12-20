@@ -17,7 +17,7 @@ return [
     ['name' => 'modules', 'display_name' => 'Módulos', 'type' => 'crud', 'description' => 'Gestión y administración de Módulos.'],
     ['name' => 'states', 'display_name' => 'Estados', 'type' => 'crud', 'description' => 'Gestión y administración de Estados.'],
     ['name' => 'municipalities', 'display_name' => 'Municipios', 'type' => 'crud', 'description' => 'Gestión y administración de Municipios.'],
-    ['name' => 'audit-logs', 'display_name' => 'Auditoría', 'type' => 'crud', 'description' => 'Registro de auditoría y trazabilidad de operaciones del sistema.'],
+    ['name' => 'audit-logs', 'display_name' => 'Auditoría', 'type' => 'consulta', 'description' => 'Registro de auditoría y trazabilidad de operaciones del sistema.'],
     ['name' => 'medical-specialties', 'display_name' => 'Especialidades Médicas', 'type' => 'crud', 'description' => 'Gestión y administración de Especialidades Médicas.'],
     ['name' => 'parishes', 'display_name' => 'Parroquias', 'type' => 'crud', 'description' => 'Gestión y administración de Parroquias.'],
     ['name' => 'doctors', 'display_name' => 'Doctores', 'type' => 'crud', 'description' => 'Gestión integral de doctores, especialidades médicas, títulos profesionales y firma digital.'],
@@ -55,4 +55,7 @@ return [
     ['name' => 'system-parameters', 'display_name' => 'Parámetros del Sistema', 'type' => 'actualizacion', 'description' => 'Configuración general del sistema, incluyendo identidad y nombre de la aplicación.'],
     ['name' => 'non-working-days', 'display_name' => 'Calendario de Días No Laborables', 'type' => 'crud', 'description' => 'Administración del calendario de días festivos, vacaciones médicas y bloqueos administrativos no laborables.'],
     ['name' => 'patient-promotions', 'display_name' => 'Promociones y Ofertas', 'type' => 'crud', 'description' => 'Administración de promociones, campañas preventivas y ofertas destacadas mostradas en el Dashboard de Pacientes.'],
+    ['name' => 'document-scanner', 'display_name' => 'Escáner OCR', 'type' => 'consulta', 'description' => 'Escaneo de documentos clínicos (imágenes y PDF) con extracción de texto en español mediante Tesseract OCR.'],
+    ['name' => 'health-scanner', 'display_name' => 'Escáner Clínico', 'type' => 'consulta', 'description' => 'Escáner clínico híbrido de códigos de barras, QR y DataMatrix GS1 para pacientes, medicamentos/insumos y órdenes de laboratorio.'],
+    ['name' => 'staff-attendance', 'display_name' => 'Control de Asistencia', 'type' => 'crud', 'description' => 'Control criptográfico de acceso y asistencia laboral PWA con enrolamiento de dispositivos, tótem QR efímero, PIN, bitácora inmutable y alertas clínicas.'],
 ];

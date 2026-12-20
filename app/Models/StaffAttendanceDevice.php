@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -33,33 +34,32 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property-read User $user
  * @property-read User|null $revokedBy
  */
+#[Fillable([
+    'device_uuid',
+    'user_id',
+    'device_label',
+    'public_key_pem',
+    'public_key_fingerprint',
+    'key_algorithm',
+    'staff_role_slug',
+    'service_area',
+    'pin_hash',
+    'pin_failed_attempts',
+    'pin_locked_until',
+    'status',
+    'enrolled_at',
+    'last_used_at',
+    'last_seen_ip',
+    'revoked_at',
+    'revoked_by_user_id',
+    'revocation_reason',
+])]
 class StaffAttendanceDevice extends Model
 {
     /** @use HasFactory<Factory<self>> */
     use HasFactory;
 
     protected $table = 'staff_attendance_devices';
-
-    protected $fillable = [
-        'device_uuid',
-        'user_id',
-        'device_label',
-        'public_key_pem',
-        'public_key_fingerprint',
-        'key_algorithm',
-        'staff_role_slug',
-        'service_area',
-        'pin_hash',
-        'pin_failed_attempts',
-        'pin_locked_until',
-        'status',
-        'enrolled_at',
-        'last_used_at',
-        'last_seen_ip',
-        'revoked_at',
-        'revoked_by_user_id',
-        'revocation_reason',
-    ];
 
     /**
      * @var list<string>

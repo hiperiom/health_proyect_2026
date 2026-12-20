@@ -8,14 +8,14 @@ const appName = computed(() => (page.props.name as string) || 'MedicalApp');
 </script>
 
 <template>
-    <div class="flex items-center gap-2.5">
+    <div class="flex items-center gap-2.5 group-data-[collapsible=icon]:gap-0">
         <div
             class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs"
         >
             <AppLogoIcon class="size-4.5" />
         </div>
         <span
-            class="truncate text-base font-semibold tracking-tight text-foreground"
+            class="clinic-sidebar-collapsed-hide truncate text-base font-semibold tracking-tight text-foreground"
         >
             {{ appName }}
         </span>

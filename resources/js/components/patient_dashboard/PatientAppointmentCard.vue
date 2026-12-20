@@ -80,6 +80,12 @@ const liveStatusBadgeClass = computed(() => {
 
 <template>
     <article class="card patient-appt-card h-100 d-flex flex-column p-3 p-xxl-4">
+        <span
+            class="patient-appt-bar"
+            :class="`is-${props.appointment.modality}`"
+            aria-hidden="true"
+        />
+
         <!-- Badge de modalidad y estado o código real -->
         <div
             class="d-flex align-items-center justify-content-between gap-2 mb-3"
@@ -150,7 +156,10 @@ const liveStatusBadgeClass = computed(() => {
         </div>
 
         <!-- Título y metadatos -->
-        <h3 class="clinic-text-title fw-semibold text-body mb-3">
+        <h3
+            class="clinic-text-title fw-semibold text-body mb-3 patient-appt-title"
+            :title="props.appointment.title"
+        >
             {{ props.appointment.title }}
         </h3>
 
@@ -212,13 +221,17 @@ const liveStatusBadgeClass = computed(() => {
                     class="flex-shrink-0 mt-1"
                     aria-hidden="true"
                 />
-                <div>
-                    <div class="text-body">
+                <div class="min-w-0">
+                    <div
+                        class="text-body patient-appt-location-line"
+                        :title="props.appointment.location ?? undefined"
+                    >
                         {{ props.appointment.location }}
                     </div>
                     <div
                         v-if="props.appointment.address"
-                        class="clinic-text-xs text-body-secondary"
+                        class="clinic-text-xs text-body-secondary patient-appt-address-line"
+                        :title="props.appointment.address ?? undefined"
                     >
                         {{ props.appointment.address }}
                     </div>
@@ -234,12 +247,18 @@ const liveStatusBadgeClass = computed(() => {
                     class="flex-shrink-0 mt-1"
                     aria-hidden="true"
                 />
-                <span>{{ props.appointment.preparationNotice }}</span>
+                <span
+                    class="patient-appt-prep-text"
+                    :title="props.appointment.preparationNotice ?? undefined"
+                >
+                    {{ props.appointment.preparationNotice }}
+                </span>
             </li>
 
             <li
                 v-if="props.appointment.consultationReason"
                 class="clinic-text-xs text-body-secondary patient-reason-clamp mb-0"
+                :title="props.appointment.consultationReason ?? undefined"
             >
                 <span class="fw-medium text-body">Motivo:</span>
                 {{ props.appointment.consultationReason }}
@@ -467,15 +486,92 @@ const liveStatusBadgeClass = computed(() => {
 
 <style scoped>
 .patient-appt-card {
+    --appt-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+    position: relative;
+    overflow: hidden;
+    height: 100%;
+    border-radius: 1rem;
+    background: var(--clinic-glass-surface-bg);
+    border: 1px solid var(--clinic-glass-surface-border);
+    box-shadow:
+        var(--clinic-shadow-glass),
+        inset 0 1px 0 var(--clinic-glass-specular);
+    -webkit-backdrop-filter: blur(14px) saturate(135%);
+    backdrop-filter: blur(14px) saturate(135%);
+    animation: patient-appt-enter 320ms var(--appt-ease-spring)
+        calc(40ms + var(--card-index, 0) * 45ms) both;
     transition:
         border-color var(--clinic-duration-fast) var(--clinic-ease-out),
-        transform var(--clinic-duration-fast) var(--clinic-ease-out),
-        box-shadow var(--clinic-duration-fast) var(--clinic-ease-out);
+        transform 210ms var(--appt-ease-spring),
+        box-shadow 220ms var(--clinic-ease-out);
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+    .patient-appt-card {
+        background: var(--clinic-glass-overlay-bg);
+    }
 }
 
 .patient-appt-card:hover {
-    border-color: rgba(var(--bs-primary-rgb), 0.35);
-    transform: translateY(-2px);
+    border-color: rgba(var(--bs-primary-rgb), 0.38);
+    box-shadow:
+        0 14px 32px rgba(var(--bs-body-color-rgb), 0.08),
+        inset 0 1px 0 var(--clinic-glass-specular);
+    transform: translate3d(0, -3px, 0);
+}
+
+.patient-appt-bar {
+    position: absolute;
+    inset-inline: 0;
+    top: 0;
+    height: 3px;
+    background: var(--bs-primary);
+    transform: scaleX(0);
+    transform-origin: center;
+    opacity: 0;
+    transition:
+        transform 240ms var(--appt-ease-spring),
+        opacity 180ms var(--clinic-ease-out);
+}
+
+.patient-appt-bar.is-presencial {
+    background: var(--bs-info);
+}
+
+.patient-appt-bar.is-laboratorio {
+    background: var(--bs-warning);
+}
+
+.patient-appt-card:hover .patient-appt-bar {
+    transform: scaleX(1);
+    opacity: 1;
+}
+
+.patient-appt-title {
+    line-height: 1.3;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    min-height: calc(1.3em * 2);
+}
+
+.patient-appt-location-line,
+.patient-appt-address-line {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+    overflow: hidden;
+}
+
+.patient-appt-prep-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
 }
 
 .patient-modality-badge {
@@ -514,6 +610,7 @@ const liveStatusBadgeClass = computed(() => {
 .patient-reason-clamp {
     display: -webkit-box;
     -webkit-line-clamp: 2;
+    line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
 }
@@ -587,12 +684,25 @@ const liveStatusBadgeClass = computed(() => {
 .patient-appt-action-btn {
     padding-inline: 0.55rem;
     font-size: var(--clinic-text-xs);
+    transition:
+        transform 150ms var(--appt-ease-spring),
+        background-color var(--clinic-duration-fast) var(--clinic-ease-out),
+        border-color var(--clinic-duration-fast) var(--clinic-ease-out);
+}
+
+.patient-appt-action-btn:active:not(:disabled) {
+    transform: scale(0.975);
 }
 
 .patient-video-join-btn {
     background-color: var(--bs-primary);
     border-color: var(--bs-primary);
     color: var(--bs-white);
+    transition:
+        transform 160ms var(--appt-ease-spring),
+        background-color var(--clinic-duration-fast) var(--clinic-ease-out),
+        border-color var(--clinic-duration-fast) var(--clinic-ease-out),
+        box-shadow var(--clinic-duration-fast) var(--clinic-ease-out);
 }
 
 .patient-video-join-btn:hover {
@@ -601,13 +711,12 @@ const liveStatusBadgeClass = computed(() => {
     color: var(--bs-white);
 }
 
-:global([data-bs-theme='dark']) .patient-video-join-btn,
-:global(.dark) .patient-appt-action-btn {
-    padding-inline: 0.55rem;
-    font-size: var(--clinic-text-xs);
+.patient-video-join-btn:active:not(:disabled) {
+    transform: scale(0.985);
 }
 
-.patient-video-join-btn {
+:global([data-bs-theme='dark']) .patient-video-join-btn,
+:global(.dark) .patient-video-join-btn {
     color: var(--bs-dark);
 }
 
@@ -618,13 +727,33 @@ const liveStatusBadgeClass = computed(() => {
     color: var(--bs-dark);
 }
 
+@keyframes patient-appt-enter {
+    from {
+        opacity: 0;
+        transform: translate3d(0, 12px, 0) scale(0.985);
+    }
+    to {
+        opacity: 1;
+        transform: translate3d(0, 0, 0) scale(1);
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
+    .patient-appt-card {
+        animation: none;
+    }
+
     .patient-appt-card,
+    .patient-appt-bar,
+    .patient-appt-action-btn,
+    .patient-video-join-btn,
     .patient-star-btn {
         transition: none;
     }
 
     .patient-appt-card:hover,
+    .patient-appt-action-btn:active:not(:disabled),
+    .patient-video-join-btn:active:not(:disabled),
     .patient-star-btn:hover {
         transform: none;
     }

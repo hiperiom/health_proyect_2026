@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -29,27 +30,26 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property-read User|null $issuedBy
  * @property-read StaffAttendanceDevice|null $consumedByDevice
  */
+#[Fillable([
+    'challenge_uuid',
+    'nonce',
+    'totem_code',
+    'service_area',
+    'health_center_id',
+    'ambulatory_id',
+    'issued_by_user_id',
+    'issued_at',
+    'expires_at',
+    'consumed_at',
+    'consumed_by_device_id',
+    'issued_ip',
+])]
 class StaffAttendanceChallenge extends Model
 {
     /** @use HasFactory<Factory<self>> */
     use HasFactory;
 
     protected $table = 'staff_attendance_challenges';
-
-    protected $fillable = [
-        'challenge_uuid',
-        'nonce',
-        'totem_code',
-        'service_area',
-        'health_center_id',
-        'ambulatory_id',
-        'issued_by_user_id',
-        'issued_at',
-        'expires_at',
-        'consumed_at',
-        'consumed_by_device_id',
-        'issued_ip',
-    ];
 
     /**
      * @return array<string, string>

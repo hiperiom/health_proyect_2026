@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace App\Services\Attendance;
 
+use App\Contracts\TotemChallengeServiceInterface;
 use App\Models\StaffAttendanceChallenge;
 use App\Models\User;
 use Illuminate\Support\Str;
 
-final readonly class TotemChallengeService
+final readonly class TotemChallengeService implements TotemChallengeServiceInterface
 {
     public function issueChallenge(
         User $actor,

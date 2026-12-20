@@ -281,7 +281,7 @@ const isGroupIndeterminate = (item: NavItem): boolean =>
                                         item.title
                                     }}</span>
                                     <ChevronRight
-                                        class="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90"
+                                        class="clinic-sidebar-collapsed-hide ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90"
                                     />
                                 </SidebarMenuButton>
                             </CollapsibleTrigger>

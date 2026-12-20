@@ -6,8 +6,10 @@ use App\Contracts\NursingCareServiceInterface;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\NursingCare\AdministerMedicationRequest;
 use App\Http\Requests\NursingCare\RequestInventoryRestockRequest;
+use App\Http\Requests\NursingCare\ResolveNursingAlertRequest;
 use App\Http\Requests\NursingCare\StoreEvolutionNoteRequest;
 use App\Http\Requests\NursingCare\StoreNursingCareRecordRequest;
+use App\Http\Requests\NursingCare\ToggleNursingTaskRequest;
 use App\Http\Requests\NursingCare\UpdateVitalsRequest;
 use App\Models\NursingAlert;
 use App\Models\NursingCareRecord;
@@ -52,13 +54,11 @@ class NursingCareController extends Controller
         return to_route('nursing-care.index', ['shift_id' => $record->staff_shift_id]);
     }
 
-    public function toggleTask(Request $request, NursingCareRecord $nursingCareRecord): RedirectResponse
+    public function toggleTask(ToggleNursingTaskRequest $request, NursingCareRecord $nursingCareRecord): RedirectResponse
     {
         Gate::authorize('update', $nursingCareRecord);
 
-        $validated = $request->validate([
-            'task_id' => ['required', 'string'],
-        ]);
+        $validated = $request->validated();
 
         $this->careService->toggleTask($nursingCareRecord, (string) $validated['task_id']);
 
@@ -113,15 +113,13 @@ class NursingCareController extends Controller
         return back();
     }
 
-    public function resolveAlert(Request $request, NursingAlert $nursingAlert): RedirectResponse
+    public function resolveAlert(ResolveNursingAlertRequest $request, NursingAlert $nursingAlert): RedirectResponse
     {
         Gate::authorize('update', NursingCareRecord::class);
 
         /** @var User $user */
         $user = $request->user();
-        $validated = $request->validate([
-            'resolution_note' => ['nullable', 'string', 'max:255'],
-        ]);
+        $validated = $request->validated();
 
         $resolved = $this->careService->resolveAlert(
             $nursingAlert,

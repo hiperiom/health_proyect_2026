@@ -11,6 +11,9 @@ use App\Contracts\SystemParameterServiceInterface;
 use App\Enums\AppointmentBookingStatus;
 use App\Enums\AppointmentModality;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\NewAppointment\AppointmentAvailabilityRequest;
+use App\Http\Requests\NewAppointment\FreeAppointmentStorageSpaceRequest;
+use App\Http\Requests\NewAppointment\NewAppointmentSelectionRequest;
 use App\Http\Requests\NewAppointment\StoreAppointmentBookingRequest;
 use App\Models\AppointmentBooking;
 use App\Models\PatientDocument;
@@ -20,7 +23,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -36,19 +38,11 @@ class NewAppointmentController extends Controller
         protected AppointmentLifecycleServiceInterface $lifecycleService,
     ) {}
 
-    public function index(Request $request): Response
+    public function index(NewAppointmentSelectionRequest $request): Response
     {
         Gate::authorize('viewAny', AppointmentBooking::class);
 
-        $selection = $request->validate([
-            'health_center_id' => ['nullable', 'integer', 'min:1'],
-            'ambulatory_id' => ['nullable', 'integer', 'min:1'],
-            'medical_specialty_id' => ['nullable', 'integer', 'min:1'],
-            'doctor_id' => ['nullable', 'integer', 'min:1'],
-            'appointment_type' => ['nullable', 'string', Rule::in(AppointmentModality::values())],
-            'appointment_modality' => ['nullable', 'string', Rule::in(AppointmentModality::values())],
-            'beneficiary_user_id' => ['nullable', 'integer', 'min:1'],
-        ]);
+        $selection = $request->validated();
 
         /** @var User $user */
         $user = $request->user();
@@ -147,16 +141,11 @@ class NewAppointmentController extends Controller
         ]);
     }
 
-    public function availability(Request $request): JsonResponse
+    public function availability(AppointmentAvailabilityRequest $request): JsonResponse
     {
         Gate::authorize('viewAny', AppointmentBooking::class);
 
-        $validated = $request->validate([
-            'doctor_id' => ['required', 'integer', 'exists:doctors,id'],
-            'medical_specialty_id' => ['nullable', 'integer', 'exists:medical_specialties,id'],
-            'month' => ['nullable', 'string', 'regex:/^\d{4}-\d{2}$/'],
-            'appointment_modality' => ['nullable', 'string', Rule::in(AppointmentModality::values())],
-        ]);
+        $validated = $request->validated();
 
         return response()->json(
             $this->registrationService->getDoctorAvailability(
@@ -257,7 +246,7 @@ class NewAppointmentController extends Controller
         ]);
     }
 
-    public function freeStorageSpace(Request $request): JsonResponse
+    public function freeStorageSpace(FreeAppointmentStorageSpaceRequest $request): JsonResponse
     {
         Gate::authorize('viewAny', AppointmentBooking::class);
 
@@ -271,11 +260,7 @@ class NewAppointmentController extends Controller
             'Solo los pacientes pueden liberar espacio eliminando sus documentos antiguos.',
         );
 
-        $validated = $request->validate([
-            'document_ids' => ['required', 'array', 'min:1', 'max:50'],
-            'document_ids.*' => ['required', 'integer', 'distinct'],
-            'beneficiary_user_id' => ['nullable', 'integer', 'exists:users,id'],
-        ]);
+        $validated = $request->validated();
 
         $beneficiaryId = isset($validated['beneficiary_user_id'])
             ? (int) $validated['beneficiary_user_id']

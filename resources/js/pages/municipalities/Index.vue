@@ -36,7 +36,17 @@
     import TableSkeletonRows from '@/components/TableSkeletonRows.vue';
     import type { TableSkeletonColumn } from '@/components/TableSkeletonRows.vue';
     import type { Municipality } from '@/types/municipalities';
+    import { dashboard } from '@/routes';
     import { index, store, update, destroy, toggleActive as toggleActiveRoute } from '@/routes/municipalities';
+
+    defineOptions({
+        layout: () => ({
+            breadcrumbs: [
+                { title: 'Panel Principal', href: dashboard().url },
+                { title: 'Municipios', href: index().url },
+            ],
+        }),
+    });
 
     const page = usePage();
 

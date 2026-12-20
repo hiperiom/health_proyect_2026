@@ -4,12 +4,21 @@ namespace App\Models;
 
 use App\Observers\SystemParameterObserver;
 use Database\Factories\SystemParameterFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 #[ObservedBy(SystemParameterObserver::class)]
+#[Fillable([
+    'key',
+    'value',
+    'group',
+    'label',
+    'description',
+    'updated_by',
+])]
 class SystemParameter extends Model
 {
     /** @use HasFactory<SystemParameterFactory> */
@@ -50,14 +59,6 @@ class SystemParameter extends Model
     /**
      * @var list<string>
      */
-    protected $fillable = [
-        'key',
-        'value',
-        'group',
-        'label',
-        'description',
-        'updated_by',
-    ];
 
     /**
      * @return BelongsTo<User, $this>

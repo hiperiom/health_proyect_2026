@@ -8,6 +8,7 @@ use App\Http\Controllers\AssistanceDashboard\AssistanceDashboardController;
 use App\Http\Controllers\AssistanceStaff\AssistanceStaffController;
 use App\Http\Controllers\Attendance\StaffAttendancePageController;
 use App\Http\Controllers\AuditLogs\AuditLogController;
+use App\Http\Controllers\Auth\PatientOnboardingController;
 use App\Http\Controllers\ClinicalTimeline\ClinicalTimelineController;
 use App\Http\Controllers\ConsultingRooms\ConsultingRoomsController;
 use App\Http\Controllers\DashboardController;
@@ -87,6 +88,10 @@ Route::middleware(['throttle:60,1'])
 
 Route::middleware(['auth', 'verified', EnsureRoleSelection::class])->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');
+    Route::get('register/welcome', [PatientOnboardingController::class, 'welcome'])->name('register.welcome');
+    Route::post('register/welcome/login', [PatientOnboardingController::class, 'logoutToLogin'])->name('register.welcome.login');
+    Route::get('patient-profile/complete', [PatientOnboardingController::class, 'showCompleteProfile'])->name('patient.profile.complete');
+    Route::post('patient-profile/complete', [PatientOnboardingController::class, 'storeCompleteProfile'])->name('patient.profile.complete.store');
     Route::get('role-selection', [RoleSelectionController::class, 'index'])->name('role.selection');
     Route::post('role-selection', [RoleSelectionController::class, 'store'])->name('role.selection.store');
     Route::get('facility-selection', [FacilitySelectionController::class, 'index'])->name('facility.selection');
@@ -99,7 +104,7 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class])->group(funct
 
 require __DIR__.'/settings.php';
 
-Route::middleware(['auth', 'verified', 'throttle:admin', EnsureModuleAccess::class])->prefix('users')->name('users.')->group(function () {
+Route::middleware(['auth', 'verified', 'throttle:admin', EnsureRoleSelection::class, EnsureModuleAccess::class])->prefix('users')->name('users.')->group(function () {
     Route::get('/', [UserController::class, 'index'])->name('index');
     Route::post('/', [UserController::class, 'store'])->name('store');
     Route::get('/check-email', [UserController::class, 'checkEmail'])->middleware('throttle:lookup')->name('check-email');
@@ -114,7 +119,7 @@ Route::middleware(['auth', 'verified', 'throttle:admin', EnsureModuleAccess::cla
     Route::delete('/{user}', [UserController::class, 'destroy'])->name('destroy');
 });
 
-Route::middleware(['auth', 'verified', 'throttle:admin', EnsureModuleAccess::class])->prefix('roles')->name('roles.')->group(function () {
+Route::middleware(['auth', 'verified', 'throttle:admin', EnsureRoleSelection::class, EnsureModuleAccess::class])->prefix('roles')->name('roles.')->group(function () {
     Route::get('/', [RoleController::class, 'index'])->name('index');
     Route::post('/', [RoleController::class, 'store'])->name('store');
     Route::get('/{item}/edit', [RoleController::class, 'edit'])->name('edit');
@@ -125,7 +130,7 @@ Route::middleware(['auth', 'verified', 'throttle:admin', EnsureModuleAccess::cla
     Route::patch('/{item}/modules/permissions', [RoleController::class, 'assignModulePermissions'])->name('assignModulePermissions');
 });
 
-Route::middleware(['auth', 'verified', 'throttle:admin', EnsureModuleAccess::class])->prefix('permissions')->name('permissions.')->group(function () {
+Route::middleware(['auth', 'verified', 'throttle:admin', EnsureRoleSelection::class, EnsureModuleAccess::class])->prefix('permissions')->name('permissions.')->group(function () {
     Route::get('/', [PermissionController::class, 'index'])->name('index');
     Route::post('/', [PermissionController::class, 'store'])->name('store');
     Route::get('/{item}/edit', [PermissionController::class, 'edit'])->name('edit');
@@ -133,7 +138,7 @@ Route::middleware(['auth', 'verified', 'throttle:admin', EnsureModuleAccess::cla
     Route::delete('/{item}', [PermissionController::class, 'destroy'])->name('destroy');
 });
 
-Route::middleware(['auth', 'verified', 'throttle:admin', EnsureModuleAccess::class])->prefix('modules')->name('modules.')->group(function () {
+Route::middleware(['auth', 'verified', 'throttle:admin', EnsureRoleSelection::class, EnsureModuleAccess::class])->prefix('modules')->name('modules.')->group(function () {
     Route::get('/', [ModuleController::class, 'index'])->name('index');
     Route::post('/', [ModuleController::class, 'store'])->name('store');
     Route::get('/{item}/edit', [ModuleController::class, 'edit'])->name('edit');
@@ -544,7 +549,7 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleA
         Route::delete('/{item}', [HospitalRoomsController::class, 'destroy'])->name('destroy');
     });
 
-Route::middleware(['auth', 'verified', EnsureModuleAccess::class])->group(function () {
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])->group(function () {
     Route::get('states', [StatesController::class, 'index'])->name('states.index');
     Route::post('states', [StatesController::class, 'store'])->name('states.store');
     Route::get('states/{item}/edit', [StatesController::class, 'edit'])->name('states.edit');
@@ -553,7 +558,7 @@ Route::middleware(['auth', 'verified', EnsureModuleAccess::class])->group(functi
     Route::delete('states/{item}', [StatesController::class, 'destroy'])->name('states.destroy');
 });
 
-Route::middleware(['auth', 'verified', EnsureModuleAccess::class])->group(function () {
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])->group(function () {
     Route::get('municipalities', [MunicipalitiesController::class, 'index'])->name('municipalities.index');
     Route::post('municipalities', [MunicipalitiesController::class, 'store'])->name('municipalities.store');
     Route::get('municipalities/{item}/edit', [MunicipalitiesController::class, 'edit'])->name('municipalities.edit');

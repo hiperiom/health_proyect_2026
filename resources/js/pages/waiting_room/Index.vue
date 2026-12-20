@@ -288,7 +288,7 @@ function selectSummaryFilter(status: WaitingRoomProviderStatus): void {
                     class="mb-5 flex items-center gap-3 border-b border-white/15 pb-4"
                 >
                     <div
-                        class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/20 bg-white/10"
+                        class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/20 bg-[rgba(var(--bs-white-rgb),0.1)]"
                     >
                         <Sparkles class="h-5 w-5 text-white" />
                     </div>
@@ -316,7 +316,7 @@ function selectSummaryFilter(status: WaitingRoomProviderStatus): void {
 
                 <!-- Reloj en vivo -->
                 <div
-                    class="mt-4 rounded-lg border border-white/15 bg-white/10 p-4"
+                    class="mt-4 rounded-lg border border-white/15 bg-[rgba(var(--bs-white-rgb),0.1)] p-4"
                 >
                     <div
                         class="text-3xl font-bold leading-none tracking-tight tabular-nums"
@@ -337,7 +337,7 @@ function selectSummaryFilter(status: WaitingRoomProviderStatus): void {
                 <!-- Estadísticas rápidas 2x2 -->
                 <div class="mt-4 grid grid-cols-2 gap-2.5">
                     <div
-                        class="rounded-lg border border-white/15 bg-white/10 p-3"
+                        class="rounded-lg border border-white/15 bg-[rgba(var(--bs-white-rgb),0.1)] p-3"
                     >
                         <div class="text-xl font-bold leading-none tabular-nums">
                             {{ providers.length }}
@@ -347,7 +347,7 @@ function selectSummaryFilter(status: WaitingRoomProviderStatus): void {
                         </div>
                     </div>
                     <div
-                        class="rounded-lg border border-white/15 bg-white/10 p-3"
+                        class="rounded-lg border border-white/15 bg-[rgba(var(--bs-white-rgb),0.1)] p-3"
                     >
                         <div class="text-xl font-bold leading-none tabular-nums">
                             {{ totalPatients }}
@@ -357,7 +357,7 @@ function selectSummaryFilter(status: WaitingRoomProviderStatus): void {
                         </div>
                     </div>
                     <div
-                        class="rounded-lg border border-white/15 bg-white/10 p-3"
+                        class="rounded-lg border border-white/15 bg-[rgba(var(--bs-white-rgb),0.1)] p-3"
                     >
                         <div class="text-xl font-bold leading-none tabular-nums">
                             {{ totalWaiting }}
@@ -367,7 +367,7 @@ function selectSummaryFilter(status: WaitingRoomProviderStatus): void {
                         </div>
                     </div>
                     <div
-                        class="rounded-lg border border-white/15 bg-white/10 p-3"
+                        class="rounded-lg border border-white/15 bg-[rgba(var(--bs-white-rgb),0.1)] p-3"
                     >
                         <div class="text-xl font-bold leading-none tabular-nums">
                             {{ totalActive }}
@@ -390,9 +390,9 @@ function selectSummaryFilter(status: WaitingRoomProviderStatus): void {
                             v-for="status in WAITING_ROOM_STATUS_LIST"
                             :key="status.key"
                             type="button"
-                            class="flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs font-medium text-white/90 transition-colors hover:bg-white/10"
+                            class="flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs font-medium text-white/90 transition-colors hover:bg-[rgba(var(--bs-white-rgb),0.1)]"
                             :class="
-                                activeFilter === status.key ? 'bg-white/15' : ''
+                                activeFilter === status.key ? 'bg-[rgba(var(--bs-white-rgb),0.15)]' : ''
                             "
                             @click="selectSummaryFilter(status.key)"
                         >

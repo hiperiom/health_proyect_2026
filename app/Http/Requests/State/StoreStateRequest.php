@@ -2,10 +2,16 @@
 
 namespace App\Http\Requests\State;
 
+use App\Models\State;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreStateRequest extends FormRequest
 {
+    public function authorize(): bool
+    {
+        return $this->user()?->can('create', State::class) ?? false;
+    }
+
     public function rules(): array
     {
         return [

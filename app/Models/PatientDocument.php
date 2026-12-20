@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Database\Factories\PatientDocumentFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -24,6 +25,18 @@ use Illuminate\Support\Carbon;
  * @property int $size_bytes
  * @property-read AppointmentBooking|null $appointmentBooking
  */
+#[Fillable([
+    'patient_user_id',
+    'appointment_booking_id',
+    'uploaded_by_user_id',
+    'description',
+    'document_date',
+    'original_name',
+    'stored_path',
+    'disk',
+    'mime_type',
+    'size_bytes',
+])]
 class PatientDocument extends Model
 {
     /** @use HasFactory<PatientDocumentFactory> */
@@ -32,19 +45,6 @@ class PatientDocument extends Model
     use SoftDeletes;
 
     protected $table = 'patient_documents';
-
-    protected $fillable = [
-        'patient_user_id',
-        'appointment_booking_id',
-        'uploaded_by_user_id',
-        'description',
-        'document_date',
-        'original_name',
-        'stored_path',
-        'disk',
-        'mime_type',
-        'size_bytes',
-    ];
 
     /**
      * @return array<string, string>

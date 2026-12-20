@@ -4,20 +4,20 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Contracts\DeviceEnrollmentServiceInterface;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Attendance\CompleteEnrollmentRequest;
 use App\Http\Requests\Attendance\IssueEnrollmentTokenRequest;
+use App\Http\Requests\Attendance\RevokeAttendanceDeviceRequest;
 use App\Models\StaffAttendanceDevice;
 use App\Models\User;
-use App\Services\Attendance\DeviceEnrollmentService;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
 class AttendanceEnrollmentController extends Controller
 {
     public function __construct(
-        private readonly DeviceEnrollmentService $enrollmentService,
+        private readonly DeviceEnrollmentServiceInterface $enrollmentService,
     ) {}
 
     public function issueToken(IssueEnrollmentTokenRequest $request): JsonResponse
@@ -81,15 +81,13 @@ class AttendanceEnrollmentController extends Controller
         ], 201);
     }
 
-    public function revokeDevice(Request $request, StaffAttendanceDevice $device): JsonResponse
+    public function revokeDevice(RevokeAttendanceDeviceRequest $request, StaffAttendanceDevice $device): JsonResponse
     {
         Gate::authorize('manageStaffAttendance');
 
         /** @var User $actor */
         $actor = $request->user();
-        $validated = $request->validate([
-            'reason' => ['nullable', 'string', 'max:255'],
-        ]);
+        $validated = $request->validated();
 
         $revoked = $this->enrollmentService->revokeDevice(
             actor: $actor,

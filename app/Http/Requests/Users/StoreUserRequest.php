@@ -5,6 +5,7 @@ namespace App\Http\Requests\Users;
 use App\Enums\Gender;
 use App\Enums\Nacionality;
 use App\Enums\UserStatus;
+use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -12,7 +13,7 @@ class StoreUserRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        return $this->user()?->can('create', User::class) ?? false;
     }
 
     protected function prepareForValidation(): void

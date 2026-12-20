@@ -4,16 +4,15 @@ namespace App\Http\Controllers\PatientDashboard;
 
 use App\Contracts\PatientDocumentServiceInterface;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\PatientDocuments\FilterPatientDocumentsRequest;
 use App\Http\Requests\PatientDocuments\StorePatientDocumentRequest;
 use App\Http\Requests\PatientDocuments\UpdatePatientDocumentRequest;
 use App\Http\Resources\PatientDocuments\PatientDocumentResource;
 use App\Models\PatientDocument;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -24,15 +23,11 @@ class PatientDocumentsController extends Controller
         protected PatientDocumentServiceInterface $documentsService,
     ) {}
 
-    public function index(Request $request): Response
+    public function index(FilterPatientDocumentsRequest $request): Response
     {
         Gate::authorize('viewAny', PatientDocument::class);
 
-        $filters = $request->validate([
-            'search' => ['nullable', 'string', 'max:120'],
-            'source' => ['nullable', 'string', Rule::in(['all', 'appointment', 'manual'])],
-            'sort' => ['nullable', 'string', Rule::in(['newest', 'oldest', 'date_desc', 'date_asc'])],
-        ]);
+        $filters = $request->validated();
 
         /** @var User $user */
         $user = $request->user();

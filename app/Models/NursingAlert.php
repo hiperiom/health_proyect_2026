@@ -2,28 +2,28 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+#[Fillable([
+    'staff_shift_id',
+    'nursing_care_record_id',
+    'bed_or_scope',
+    'title',
+    'severity',
+    'action_label',
+    'action_type',
+    'status',
+    'resolution_note',
+    'resolved_at',
+])]
 class NursingAlert extends Model
 {
     use HasFactory;
 
     protected $table = 'nursing_alerts';
-
-    protected $fillable = [
-        'staff_shift_id',
-        'nursing_care_record_id',
-        'bed_or_scope',
-        'title',
-        'severity',
-        'action_label',
-        'action_type',
-        'status',
-        'resolution_note',
-        'resolved_at',
-    ];
 
     /**
      * @return array<string, string>

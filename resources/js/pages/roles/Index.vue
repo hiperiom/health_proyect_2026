@@ -1,8 +1,19 @@
 <script setup lang="ts">
 import { Form, Head, router, usePage } from '@inertiajs/vue3';
 import { LayoutGrid, MoreVertical, Pencil, Plus, Search, Shield, Trash } from '@lucide/vue';
+import { dashboard } from '@/routes';
+import { index as rolesIndex } from '@/routes/roles';
 import { computed, ref, watch } from 'vue';
 import Heading from '@/components/Heading.vue';
+
+defineOptions({
+    layout: () => ({
+        breadcrumbs: [
+            { title: 'Panel Principal', href: dashboard().url },
+            { title: 'Roles', href: rolesIndex().url },
+        ],
+    }),
+});
 import InputError from '@/components/InputError.vue';
 import RoleColorPicker from '@/components/RoleColorPicker.vue';
 import TableSkeletonRows from '@/components/TableSkeletonRows.vue';

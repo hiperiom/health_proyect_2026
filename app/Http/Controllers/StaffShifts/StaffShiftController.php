@@ -7,12 +7,12 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\StaffShifts\HandoverStaffShiftRequest;
 use App\Http\Requests\StaffShifts\StoreStaffShiftRequest;
 use App\Http\Requests\StaffShifts\UpdateStaffShiftRequest;
+use App\Http\Requests\StaffShifts\UpdateStaffShiftStatusRequest;
 use App\Models\StaffShift;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -66,13 +66,11 @@ class StaffShiftController extends Controller
         return to_route('staff-shifts.index');
     }
 
-    public function updateStatus(Request $request, StaffShift $staffShift): RedirectResponse
+    public function updateStatus(UpdateStaffShiftStatusRequest $request, StaffShift $staffShift): RedirectResponse
     {
         Gate::authorize('update', $staffShift);
 
-        $validated = $request->validate([
-            'status' => ['required', Rule::in(['scheduled', 'active', 'handover', 'completed', 'absent'])],
-        ]);
+        $validated = $request->validated();
 
         $updated = $this->shiftService->updateStatus($staffShift, (string) $validated['status']);
 

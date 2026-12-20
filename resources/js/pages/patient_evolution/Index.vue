@@ -336,7 +336,7 @@ function handleNewEntryCreated(
             >
                 <div class="flex min-w-0 items-center gap-4">
                     <div
-                        class="flex size-12 shrink-0 items-center justify-center rounded-full bg-white/15 text-white ring-1 ring-white/25"
+                        class="flex size-12 shrink-0 items-center justify-center rounded-full bg-[rgba(var(--bs-white-rgb),0.15)] text-white ring-1 ring-white/25"
                     >
                         <User class="size-6 stroke-[1.75]" />
                     </div>
@@ -365,7 +365,7 @@ function handleNewEntryCreated(
                 <div class="flex shrink-0 flex-wrap items-center gap-2 lg:flex-nowrap">
                     <button
                         type="button"
-                        class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-3 text-xs font-semibold text-white transition-colors hover:bg-white/20 active:scale-[0.98]"
+                        class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-white/25 bg-[rgba(var(--bs-white-rgb),0.1)] px-3 text-xs font-semibold text-white transition-colors hover:bg-[rgba(var(--bs-white-rgb),0.2)] active:scale-[0.98]"
                         @click="handlePrintPage"
                     >
                         <Printer class="size-3.5" />
@@ -373,7 +373,7 @@ function handleNewEntryCreated(
                     </button>
                     <button
                         type="button"
-                        class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-3 text-xs font-semibold text-white transition-colors hover:bg-white/20 active:scale-[0.98]"
+                        class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-white/25 bg-[rgba(var(--bs-white-rgb),0.1)] px-3 text-xs font-semibold text-white transition-colors hover:bg-[rgba(var(--bs-white-rgb),0.2)] active:scale-[0.98]"
                         @click="handleExportHistory"
                     >
                         <Download class="size-3.5" />

@@ -22,9 +22,8 @@ it('renders the error page when the active role lacks access to a module', funct
     createModule('users');
 
     $role = Role::factory()->create(['slug' => 'recepcionista']);
-    $user = User::factory()->create();
+    $user = User::factory()->create(['active_role_id' => $role->id]);
     $user->roles()->sync([$role->id]);
-    $user->update(['active_role_id' => $role->id]);
 
     actingAs($user)
         ->get('/users')
@@ -54,7 +53,7 @@ it('keeps module access working for the superusuario', function () {
         ['slug' => 'superusuario'],
         ['name' => 'Superusuario']
     );
-    $user = User::factory()->create();
+    $user = User::factory()->create(['active_role_id' => $role->id]);
     $user->roles()->sync([$role->id]);
 
     actingAs($user)
@@ -157,6 +156,25 @@ it('gates states and municipalities by module assignment', function () {
     actingAs($user)->get('/municipalities')->assertForbidden();
 
     $role->modules()->sync([$statesModule->id, $municipalitiesModule->id]);
+
+    $statesRead = Permission::query()->firstOrCreate(
+        ['slug' => 'states.read'],
+        ['name' => 'View', 'module' => 'states']
+    );
+    $municipalitiesRead = Permission::query()->firstOrCreate(
+        ['slug' => 'municipalities.read'],
+        ['name' => 'View', 'module' => 'municipalities']
+    );
+
+    foreach ([[$statesModule->id, $statesRead->id], [$municipalitiesModule->id, $municipalitiesRead->id]] as [$mId, $pId]) {
+        DB::table('roles_modules_permissions')->insertOrIgnore([
+            'role_id' => $role->id,
+            'module_id' => $mId,
+            'permission_id' => $pId,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
 
     actingAs($user->fresh())->get('/states')->assertOk();
     actingAs($user->fresh())->get('/municipalities')->assertOk();

@@ -4,7 +4,9 @@ use App\Enums\Gender;
 use App\Enums\Nacionality;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
+use App\Models\Module;
 use App\Models\Municipality;
+use App\Models\Permission;
 use App\Models\Role;
 use App\Models\State;
 use App\Models\User;
@@ -17,6 +19,44 @@ use Illuminate\Support\Facades\Storage;
 beforeEach(function () {
     Notification::fake();
 });
+
+function createAuthorizedUsersActor(bool $asSuperuser = true, ?string $email = null): User
+{
+    $slug = $asSuperuser ? Role::SUPERUSER_SLUG : 'administrador';
+    $name = $asSuperuser ? 'Superusuario' : 'Administrador';
+
+    $role = Role::query()->firstOrCreate(
+        ['slug' => $slug],
+        ['name' => $name],
+    );
+
+    $module = Module::query()->firstOrCreate(
+        ['name' => 'users'],
+        ['display_name' => 'Usuarios', 'description' => 'Gestión de usuarios'],
+    );
+    $role->modules()->syncWithoutDetaching([$module->id]);
+
+    $permissionSlugs = ['users.read', 'users.create', 'users.update', 'users.delete', 'users.assignRole', 'users.resetPassword'];
+    $permissionIds = [];
+    foreach ($permissionSlugs as $permSlug) {
+        $perm = Permission::query()->firstOrCreate(
+            ['slug' => $permSlug],
+            ['name' => $permSlug, 'module' => 'users'],
+        );
+        $permissionIds[] = $perm->id;
+    }
+
+    $attributes = ['active_role_id' => $role->id];
+    if ($email !== null) {
+        $attributes['email'] = $email;
+    }
+
+    $actor = User::factory()->create($attributes);
+    $actor->roles()->sync([$role->id]);
+    $actor->permissions()->syncWithoutDetaching($permissionIds);
+
+    return $actor;
+}
 
 /**
  * Payload válido base para el formulario fusionado de usuarios.
@@ -40,7 +80,7 @@ function validUserPayload(array $overrides = []): array
 }
 
 test('store creates a user with the user profile and default paciente role', function () {
-    $admin = User::factory()->create();
+    $admin = createAuthorizedUsersActor(asSuperuser: false);
 
     $this->actingAs($admin)
         ->post(route('users.store'), validUserPayload())
@@ -70,7 +110,7 @@ test('store creates a user with the user profile and default paciente role', fun
 });
 
 test('store fails validation when required fields are missing', function () {
-    $admin = User::factory()->create();
+    $admin = createAuthorizedUsersActor(asSuperuser: false);
 
     $this->actingAs($admin)
         ->post(route('users.store'), [])
@@ -88,7 +128,7 @@ test('store fails validation when required fields are missing', function () {
 });
 
 test('store fails when the email is already taken', function () {
-    $admin = User::factory()->create();
+    $admin = createAuthorizedUsersActor(asSuperuser: false);
 
     $this->actingAs($admin)
         ->post(route('users.store'), validUserPayload(['email' => $admin->email]))
@@ -96,7 +136,7 @@ test('store fails when the email is already taken', function () {
 });
 
 test('store fails when the dni is already taken', function () {
-    $admin = User::factory()->create();
+    $admin = createAuthorizedUsersActor(asSuperuser: false);
 
     $existing = User::factory()->create();
     UsersProfile::factory()->create(['dni' => '99887766', 'user_id' => $existing->id, 'created_by_user_id' => $admin->id]);
@@ -107,7 +147,7 @@ test('store fails when the dni is already taken', function () {
 });
 
 test('store fails when birth_date is before the year 1900', function () {
-    $admin = User::factory()->create();
+    $admin = createAuthorizedUsersActor(asSuperuser: false);
 
     $this->actingAs($admin)
         ->post(route('users.store'), validUserPayload(['birth_date' => '1899-12-31']))
@@ -115,7 +155,7 @@ test('store fails when birth_date is before the year 1900', function () {
 });
 
 test('store fails when birth_date is after the current year', function () {
-    $admin = User::factory()->create();
+    $admin = createAuthorizedUsersActor(asSuperuser: false);
     $nextYear = ((int) date('Y')) + 1;
 
     $this->actingAs($admin)
@@ -124,7 +164,7 @@ test('store fails when birth_date is after the current year', function () {
 });
 
 test('update edits the user account and the user profile', function () {
-    $admin = User::factory()->create();
+    $admin = createAuthorizedUsersActor(asSuperuser: false);
     $user = User::factory()->create([
         'status' => UserStatus::Active->value,
     ]);
@@ -165,7 +205,7 @@ test('update edits the user account and the user profile', function () {
 });
 
 test('admin can reset another user password and send temporary password notification', function () {
-    $admin = User::factory()->create();
+    $admin = createAuthorizedUsersActor(asSuperuser: false);
     $user = User::factory()->create();
     $originalHash = $user->password;
 
@@ -179,7 +219,7 @@ test('admin can reset another user password and send temporary password notifica
 });
 
 test('user cannot reset their own password', function () {
-    $user = User::factory()->create();
+    $user = createAuthorizedUsersActor(asSuperuser: false);
     $originalHash = $user->password;
 
     $this->actingAs($user)
@@ -192,7 +232,7 @@ test('user cannot reset their own password', function () {
 });
 
 test('non-superuser cannot reset a superuser password', function () {
-    $admin = User::factory()->create();
+    $admin = createAuthorizedUsersActor(asSuperuser: false);
     $superuser = User::factory()->superusuario()->create(['email' => 'super.uno@test.com']);
     $originalHash = $superuser->password;
 
@@ -206,7 +246,7 @@ test('non-superuser cannot reset a superuser password', function () {
 });
 
 test('user cannot delete their own account', function () {
-    $user = User::factory()->create();
+    $user = createAuthorizedUsersActor(asSuperuser: false);
 
     $this->actingAs($user)
         ->delete(route('users.destroy', $user))
@@ -217,7 +257,7 @@ test('user cannot delete their own account', function () {
 });
 
 test('non-superuser cannot delete a superuser', function () {
-    $admin = User::factory()->create();
+    $admin = createAuthorizedUsersActor(asSuperuser: false);
     $superuser = User::factory()->superusuario()->create(['email' => 'super.dos@test.com']);
 
     $this->actingAs($admin)
@@ -229,7 +269,7 @@ test('non-superuser cannot delete a superuser', function () {
 });
 
 test('superuser can delete another superuser when more than one exists', function () {
-    $actingSuperuser = User::factory()->superusuario()->create(['email' => 'super.actor@test.com']);
+    $actingSuperuser = createAuthorizedUsersActor(asSuperuser: true, email: 'super.actor@test.com');
     $targetSuperuser = User::factory()->superusuario()->create(['email' => 'super.target@test.com']);
 
     $this->actingAs($actingSuperuser)
@@ -240,7 +280,7 @@ test('superuser can delete another superuser when more than one exists', functio
 });
 
 test('superuser cannot remove their own superuser role', function () {
-    $superuser = User::factory()->superusuario()->create(['email' => 'super.tres@test.com']);
+    $superuser = createAuthorizedUsersActor(asSuperuser: true, email: 'super.tres@test.com');
     $paciente = Role::query()->where('slug', UserRole::Paciente->value)->firstOrFail();
 
     $this->actingAs($superuser)
@@ -256,7 +296,7 @@ test('superuser cannot remove their own superuser role', function () {
 });
 
 test('superuser can remove the superuser role from another superuser when more than one exists', function () {
-    $actingSuperuser = User::factory()->superusuario()->create(['email' => 'super.actor2@test.com']);
+    $actingSuperuser = createAuthorizedUsersActor(asSuperuser: true, email: 'super.actor2@test.com');
     $targetSuperuser = User::factory()->superusuario()->create(['email' => 'super.target2@test.com']);
     $paciente = Role::query()->where('slug', UserRole::Paciente->value)->firstOrFail();
 
@@ -272,7 +312,7 @@ test('superuser can remove the superuser role from another superuser when more t
 });
 
 test('non-superuser cannot assign the superuser role', function () {
-    $admin = User::factory()->create();
+    $admin = createAuthorizedUsersActor(asSuperuser: false);
     $user = User::factory()->create();
     $superuserRole = Role::query()->where('slug', UserRole::Superusuario->value)->firstOrFail();
 
@@ -289,7 +329,7 @@ test('non-superuser cannot assign the superuser role', function () {
 });
 
 test('user cannot deactivate their own account', function () {
-    $user = User::factory()->create();
+    $user = createAuthorizedUsersActor(asSuperuser: false);
 
     $this->actingAs($user)
         ->patch(route('users.update', $user), [
@@ -302,7 +342,7 @@ test('user cannot deactivate their own account', function () {
 });
 
 test('non-superuser cannot deactivate the last active superuser', function () {
-    $admin = User::factory()->create();
+    $admin = createAuthorizedUsersActor(asSuperuser: false);
     $superuser = User::factory()->superusuario()->create(['email' => 'super.cuatro@test.com']);
 
     $this->actingAs($admin)
@@ -316,7 +356,7 @@ test('non-superuser cannot deactivate the last active superuser', function () {
 });
 
 test('non-superuser cannot change the roles of a superuser through update', function () {
-    $admin = User::factory()->create();
+    $admin = createAuthorizedUsersActor(asSuperuser: false);
     $superuser = User::factory()->superusuario()->create(['email' => 'super.cinco@test.com']);
     $paciente = Role::query()->where('slug', UserRole::Paciente->value)->firstOrFail();
 
@@ -337,7 +377,7 @@ test('user role is updated through the pivot table', function () {
     $paciente = Role::query()->where('slug', UserRole::Paciente->value)->firstOrFail();
     $user->roles()->attach($paciente);
 
-    $admin = User::factory()->create();
+    $admin = createAuthorizedUsersActor(asSuperuser: false);
     $doctorRole = Role::query()->where('slug', UserRole::Doctor->value)->firstOrFail();
 
     $this->actingAs($admin)
@@ -356,7 +396,7 @@ test('user role is updated through the pivot table', function () {
 });
 
 test('users can be filtered by role slug in the index', function () {
-    $admin = User::factory()->create();
+    $admin = createAuthorizedUsersActor(asSuperuser: false);
     $doctorRole = Role::query()->where('slug', UserRole::Doctor->value)->firstOrFail();
     $pacienteRole = Role::query()->where('slug', UserRole::Paciente->value)->firstOrFail();
 
@@ -376,7 +416,7 @@ test('users can be filtered by role slug in the index', function () {
 });
 
 test('index exposes role filter options with slug values', function () {
-    $admin = User::factory()->create();
+    $admin = createAuthorizedUsersActor(asSuperuser: false);
 
     $this->actingAs($admin)
         ->get(route('users.index'))
@@ -387,7 +427,7 @@ test('index exposes role filter options with slug values', function () {
 });
 
 test('index returns user fields and select options', function () {
-    $admin = User::factory()->create();
+    $admin = createAuthorizedUsersActor(asSuperuser: false);
 
     $this->actingAs($admin)
         ->get(route('users.index'))
@@ -400,7 +440,7 @@ test('index returns user fields and select options', function () {
 });
 
 test('check-email returns exists false for a new email', function () {
-    $admin = User::factory()->create();
+    $admin = createAuthorizedUsersActor(asSuperuser: false);
 
     $this->actingAs($admin)
         ->get(route('users.check-email', ['email' => 'nuevo@example.com']))
@@ -409,7 +449,7 @@ test('check-email returns exists false for a new email', function () {
 });
 
 test('check-email returns exists true for a taken email', function () {
-    $admin = User::factory()->create();
+    $admin = createAuthorizedUsersActor(asSuperuser: false);
 
     $this->actingAs($admin)
         ->get(route('users.check-email', ['email' => $admin->email]))
@@ -418,7 +458,7 @@ test('check-email returns exists true for a taken email', function () {
 });
 
 test('check-email ignores the provided user id', function () {
-    $admin = User::factory()->create();
+    $admin = createAuthorizedUsersActor(asSuperuser: false);
 
     $this->actingAs($admin)
         ->get(route('users.check-email', ['email' => $admin->email, 'ignore_id' => $admin->id]))
@@ -427,7 +467,7 @@ test('check-email ignores the provided user id', function () {
 });
 
 test('check-email requires a valid email parameter', function () {
-    $admin = User::factory()->create();
+    $admin = createAuthorizedUsersActor(asSuperuser: false);
 
     $this->actingAs($admin)
         ->get(route('users.check-email'))
@@ -442,7 +482,7 @@ test('check-email redirects guests to the login page', function () {
 test('admin can upload a user profile photo', function () {
     Storage::fake('public');
 
-    $admin = User::factory()->create();
+    $admin = createAuthorizedUsersActor(asSuperuser: false);
     $user = User::factory()->create();
     $profile = UsersProfile::factory()->create([
         'user_id' => $user->id,
@@ -467,7 +507,7 @@ test('admin can upload a user profile photo', function () {
 test('admin can remove a user profile photo', function () {
     Storage::fake('public');
 
-    $admin = User::factory()->create();
+    $admin = createAuthorizedUsersActor(asSuperuser: false);
     $user = User::factory()->create();
     $profile = UsersProfile::factory()->create([
         'user_id' => $user->id,
@@ -487,7 +527,7 @@ test('admin can remove a user profile photo', function () {
 test('photo upload is rejected for unsupported formats', function () {
     Storage::fake('public');
 
-    $admin = User::factory()->create();
+    $admin = createAuthorizedUsersActor(asSuperuser: false);
     $user = User::factory()->create();
     UsersProfile::factory()->create([
         'user_id' => $user->id,
@@ -502,7 +542,7 @@ test('photo upload is rejected for unsupported formats', function () {
 });
 
 test('edit page includes paginated items and filters alongside the edited user', function () {
-    $admin = User::factory()->create();
+    $admin = createAuthorizedUsersActor(asSuperuser: false);
     $user = User::factory()->create();
 
     $this->actingAs($admin)
@@ -517,7 +557,7 @@ test('edit page includes paginated items and filters alongside the edited user',
 });
 
 test('assign roles requires at least one role', function () {
-    $admin = User::factory()->create();
+    $admin = createAuthorizedUsersActor(asSuperuser: false);
     $user = User::factory()->create();
     $paciente = Role::query()->where('slug', UserRole::Paciente->value)->firstOrFail();
     $user->roles()->sync([$paciente->id]);
@@ -534,7 +574,7 @@ test('assign roles requires at least one role', function () {
 });
 
 test('store and update reject non-numeric dni values', function () {
-    $admin = User::factory()->create();
+    $admin = createAuthorizedUsersActor(asSuperuser: false);
 
     $this->actingAs($admin)
         ->post(route('users.store'), validUserPayload(['dni' => 'abc123']))
@@ -556,7 +596,7 @@ test('store and update reject non-numeric dni values', function () {
 });
 
 test('update clears municipality_id when state_id or municipality_id is emptied', function () {
-    $admin = User::factory()->create();
+    $admin = createAuthorizedUsersActor(asSuperuser: false);
     $state = State::query()->create(['name' => 'Zulia', 'is_active' => true]);
     $municipality = Municipality::query()->create([
         'state_id' => $state->id,
@@ -589,7 +629,7 @@ test('update clears municipality_id when state_id or municipality_id is emptied'
 test('photo upload returns an error toast when user has no profile yet', function () {
     Storage::fake('public');
 
-    $admin = User::factory()->create();
+    $admin = createAuthorizedUsersActor(asSuperuser: false);
     $user = User::factory()->create();
     $file = UploadedFile::fake()->image('foto.png', 512, 512);
 

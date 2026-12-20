@@ -43,7 +43,6 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import PatientAppointmentCard from '@/components/patient_dashboard/PatientAppointmentCard.vue';
 import PatientPromotionCard from '@/components/patient_dashboard/PatientPromotionCard.vue';
 import { Button } from '@/components/ui/button';
-import { RichTextContent } from '@/components/ui/rich-text';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
     Dialog,
@@ -54,6 +53,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import { RichTextContent } from '@/components/ui/rich-text';
 import {
     Sheet,
     SheetContent,
@@ -1372,22 +1372,22 @@ function showToast(message: string): void {
                 </div>
 
                 <!-- Cuadrícula de tarjetas de citas -->
-                <div v-if="filteredAppointments.length > 0" class="row g-3 g-xxl-4">
-                    <div
-                        v-for="appt in filteredAppointments"
+                <div
+                    v-if="filteredAppointments.length > 0"
+                    class="patient-appts-grid"
+                >
+                    <PatientAppointmentCard
+                        v-for="(appt, index) in filteredAppointments"
                         :key="appt.id"
-                        class="col-12 col-md-6 col-lg-4"
-                    >
-                        <PatientAppointmentCard
-                            :appointment="appt"
-                            :rating-labels="RATING_LABELS"
-                            @open-detail="openDetailSheet"
-                            @reschedule="openRescheduleSheet"
-                            @cancel="openCancelDialog"
-                            @quick-rate="setQuickRating"
-                            @open-rating="openRatingSheet"
-                        />
-                    </div>
+                        :appointment="appt"
+                        :rating-labels="RATING_LABELS"
+                        :style="{ '--card-index': index }"
+                        @open-detail="openDetailSheet"
+                        @reschedule="openRescheduleSheet"
+                        @cancel="openCancelDialog"
+                        @quick-rate="setQuickRating"
+                        @open-rating="openRatingSheet"
+                    />
                 </div>
 
                 <!-- Estado vacío (clinic-ui regla 3.1) -->
@@ -1494,12 +1494,13 @@ function showToast(message: string): void {
 
                     <div
                         v-if="props.promotions.length > 0"
-                        class="d-flex flex-column gap-3"
+                        class="patient-promos-grid"
                     >
                         <PatientPromotionCard
-                            v-for="promo in props.promotions"
+                            v-for="(promo, index) in props.promotions"
                             :key="promo.id"
                             :promotion="promo"
+                            :style="{ '--card-index': index }"
                             @select="openPromotionSheet"
                         />
                     </div>
@@ -2945,22 +2946,34 @@ function showToast(message: string): void {
     background-color: var(--bs-primary);
 }
 
-/* Sección 1: Banner compacto verde teal profundo (#0A5C4B -> #0D6E59) */
+/* Sección 1: Banner compacto verde teal profundo */
 .patient-booking-banner {
-    background: linear-gradient(135deg, #0a5847 0%, #0f6b57 58%, #094f40 100%);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    box-shadow: 0 12px 32px rgba(10, 88, 71, 0.18);
-    color: #ffffff;
+    background: linear-gradient(
+        135deg,
+        var(--clinic-banner-start) 0%,
+        var(--bs-primary-text-emphasis) 58%,
+        var(--clinic-banner-end) 100%
+    );
+    border: 1px solid rgba(var(--bs-white-rgb), 0.14);
+    box-shadow: var(--clinic-shadow-overlay);
+    color: var(--bs-white);
 }
 
 .patient-banner-subtitle {
-    color: rgba(255, 255, 255, 0.86);
+    color: rgba(var(--bs-white-rgb), 0.86);
 }
 
 .patient-booking-actions {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.6rem;
+    align-items: stretch;
+    gap: 0.5rem;
+}
+
+@media (min-width: 576px) {
+    .patient-booking-actions {
+        gap: 0.6rem;
+    }
 }
 
 @media (min-width: 992px) {
@@ -2974,16 +2987,23 @@ function showToast(message: string): void {
 }
 
 .patient-tile-cta {
-    display: inline-flex;
+    display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 0.45rem;
-    background-color: #ffffff;
-    border: 1px solid rgba(255, 255, 255, 0.25);
+    gap: 0.325rem;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 4rem;
+    background-color: var(--bs-white);
+    border: 1px solid rgba(var(--bs-white-rgb), 0.25);
     border-radius: var(--bs-border-radius-lg);
-    color: #0b4f41;
-    font-size: var(--clinic-text-sm);
-    padding: 0.6rem 0.65rem;
+    color: var(--bs-primary-text-emphasis);
+    font-size: clamp(0.71875rem, 2.9vw, 0.8125rem);
+    line-height: 1.15;
+    text-align: center;
+    padding: 0.625rem 0.3rem;
     white-space: nowrap;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
     transition:
@@ -2993,15 +3013,44 @@ function showToast(message: string): void {
         box-shadow var(--clinic-duration-fast) var(--clinic-ease-out);
 }
 
+.patient-tile-cta svg {
+    flex-shrink: 0;
+    width: 1.125rem;
+    height: 1.125rem;
+}
+
+.patient-tile-cta span {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+@media (min-width: 576px) {
+    .patient-tile-cta {
+        flex-direction: row;
+        gap: 0.45rem;
+        min-height: 2.75rem;
+        padding: 0.6rem 0.75rem;
+        font-size: var(--clinic-text-sm);
+    }
+
+    .patient-tile-cta svg {
+        width: 1rem;
+        height: 1rem;
+    }
+}
+
 @media (min-width: 992px) {
     .patient-tile-cta {
+        width: auto;
         padding: 0.62rem 1.05rem;
     }
 }
 
 .patient-tile-cta:hover {
-    background-color: #ecfdf5;
-    color: #073b30;
+    background-color: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
     transform: translateY(-1px);
 }
 
@@ -3029,26 +3078,26 @@ function showToast(message: string): void {
     box-shadow:
         0 14px 36px rgba(0, 0, 0, 0.38),
         inset 0 1px 0 rgba(153, 239, 228, 0.14);
-    color: #f1f5f9;
+    color: var(--bs-body-color);
 }
 
 :global([data-bs-theme='dark']) .patient-banner-subtitle,
 :global(.dark) .patient-banner-subtitle {
-    color: #c7e6e1;
+    color: var(--bs-primary-text-emphasis);
 }
 
 :global([data-bs-theme='dark']) .patient-tile-cta,
 :global(.dark) .patient-tile-cta {
-    background-color: rgba(248, 250, 252, 0.94);
+    background-color: var(--bs-body-color);
     border-color: transparent;
-    color: #08201e;
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+    color: var(--bs-body-bg);
+    box-shadow: var(--clinic-shadow-overlay);
 }
 
 :global([data-bs-theme='dark']) .patient-tile-cta:hover,
 :global(.dark) .patient-tile-cta:hover {
-    background-color: #ffffff;
-    color: #061816;
+    background-color: var(--bs-white);
+    color: var(--bs-body-bg);
 }
 
 :global([data-bs-theme='dark']) .patient-tile-cta:focus-visible,
@@ -3065,7 +3114,12 @@ function showToast(message: string): void {
 
     :global([data-bs-theme='dark']) .patient-booking-banner,
     :global(.dark) .patient-booking-banner {
-        background: linear-gradient(135deg, #0d423a 0%, #0f4c43 55%, #0e2a34 100%);
+        background: linear-gradient(
+            135deg,
+            var(--clinic-banner-start) 0%,
+            var(--bs-primary-bg-subtle) 55%,
+            var(--clinic-banner-end) 100%
+        );
         backdrop-filter: none;
         -webkit-backdrop-filter: none;
     }
@@ -3179,16 +3233,16 @@ function showToast(message: string): void {
 
 .patient-star-btn:hover {
     transform: scale(1.12);
-    color: #d97706;
+    color: var(--bs-warning-text-emphasis);
 }
 
 .patient-star-btn.is-filled {
-    color: #f59e0b;
+    color: var(--bs-warning);
 }
 
 :global([data-bs-theme='dark']) .patient-star-btn.is-filled,
 :global(.dark) .patient-star-btn.is-filled {
-    color: #fbbf24;
+    color: var(--bs-warning-text-emphasis);
 }
 
 .patient-star-btn:focus-visible {
@@ -3217,12 +3271,12 @@ function showToast(message: string): void {
 .patient-reschedule-day-btn.is-selected {
     border-color: var(--bs-primary);
     background-color: var(--bs-primary);
-    color: #ffffff;
+    color: var(--clinic-primary-fg);
 }
 
 :global([data-bs-theme='dark']) .patient-reschedule-day-btn.is-selected,
 :global(.dark) .patient-reschedule-day-btn.is-selected {
-    color: #08201e;
+    color: var(--clinic-primary-fg);
 }
 
 .patient-reschedule-day-btn.is-full,
@@ -3311,6 +3365,53 @@ function showToast(message: string): void {
 .clinic-toast-leave-to {
     opacity: 0;
     transform: translate(-50%, 12px);
+}
+
+.patient-appts-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: 1fr;
+    gap: 1rem;
+}
+
+@media (min-width: 768px) {
+    .patient-appts-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (min-width: 992px) {
+    .patient-appts-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (min-width: 1400px) {
+    .patient-appts-grid {
+        gap: 1.25rem;
+    }
+}
+
+.patient-promos-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: 1fr;
+    gap: 0.75rem;
+}
+
+@media (min-width: 768px) {
+    .patient-promos-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 1rem;
+    }
+}
+
+@media (min-width: 1200px) {
+    .patient-promos-grid {
+        grid-template-columns: minmax(0, 1fr);
+        grid-auto-rows: auto;
+        gap: 1rem;
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {

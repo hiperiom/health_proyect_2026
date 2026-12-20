@@ -4,6 +4,8 @@ namespace App\Actions\Fortify;
 
 use App\Concerns\PasswordValidationRules;
 use App\Concerns\ProfileValidationRules;
+use App\Enums\UserStatus;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -25,13 +27,25 @@ class CreateNewUser implements CreatesNewUsers
             'password' => $this->passwordRules(),
         ])->validate();
 
-        return DB::transaction(function () use ($input) {
-            return User::create([
+        return DB::transaction(function () use ($input): User {
+            $patientRole = Role::query()->firstOrCreate(
+                ['slug' => 'paciente'],
+                ['name' => 'Paciente']
+            );
+
+            $user = User::create([
                 'name' => $input['name'],
                 'email' => $input['email'],
                 'password' => $input['password'],
+                'status' => UserStatus::Active,
                 'password_updated' => true,
+                'active_role_id' => $patientRole->id,
+                'requires_profile_completion' => true,
             ]);
+
+            $user->roles()->syncWithoutDetaching([$patientRole->id]);
+
+            return $user;
         });
     }
 }

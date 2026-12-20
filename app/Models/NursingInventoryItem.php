@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -24,29 +25,28 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $requested_by
  * @property CarbonInterface|null $requested_at
  */
+#[Fillable([
+    'cart_name',
+    'item_name',
+    'barcode',
+    'gtin',
+    'lot_number',
+    'expires_at',
+    'is_blocked',
+    'blocked_reason',
+    'unit',
+    'quantity',
+    'min_threshold',
+    'restock_status',
+    'requested_by',
+    'requested_at',
+])]
 class NursingInventoryItem extends Model
 {
     /** @use HasFactory<Factory<self>> */
     use HasFactory;
 
     protected $table = 'nursing_inventory_items';
-
-    protected $fillable = [
-        'cart_name',
-        'item_name',
-        'barcode',
-        'gtin',
-        'lot_number',
-        'expires_at',
-        'is_blocked',
-        'blocked_reason',
-        'unit',
-        'quantity',
-        'min_threshold',
-        'restock_status',
-        'requested_by',
-        'requested_at',
-    ];
 
     /**
      * @return array<string, string>

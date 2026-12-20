@@ -71,6 +71,10 @@ class RoleRedirectResolver implements RoleRedirectResolverInterface
         $roleSlug = $this->activeRoleSlug($user);
 
         if ($roleSlug !== null && in_array($roleSlug, self::ROLES_SKIPPING_FACILITY_SELECTION, true)) {
+            if ($roleSlug === 'paciente' && $user->needsPatientProfileCompletion()) {
+                return to_route('patient.profile.complete');
+            }
+
             return $this->redirectToHome($user);
         }
 

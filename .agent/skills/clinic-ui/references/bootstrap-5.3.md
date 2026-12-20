@@ -1,23 +1,23 @@
 # Referencia `clinic-ui` — Bootstrap 5.3.8 (`--bs-*` y `data-bs-theme`)
 
-Usa esta referencia únicamente en vistas o proyectos que ejecuten **Bootstrap 5.3.8** de forma nativa (con `data-bs-theme="light"` / `"dark"`). Importa [custom-bs5.css](../resources/custom-bs5.css) inmediatamente después de `bootstrap.min.css`.
+En **MedicalApp**, la hoja oficial cargada por la aplicación es `resources/css/clinic-bs5.css`. Usa [custom-bs5.css](../resources/custom-bs5.css) como referencia compacta de tokens de movimiento, glassmorphism y transiciones Vue sobre **Bootstrap 5.3.8** (`data-bs-theme="light" | "dark"`).
 
 ---
 
-## 1. Layout, Grilla y Jerarquía Espacial
+## 1. Layout, Responsividad Mobile-First y Jerarquía Espacial
 
-### Patrón Maestro-Detalle sin modales intrusivos
+### Patrón Maestro-Detalle responsivo (sin doble scroll ni ruptura de `sticky`)
 ```html
-<div class="container-fluid px-0">
+<div class="container-fluid px-0 clinic-stage-clip">
     <div class="row g-0">
         <!-- Área de exploración -->
-        <main class="col-lg-7 col-xl-8 clinic-scroll-pane p-3 p-lg-4">
+        <main class="col-lg-7 col-xl-8 clinic-scroll-pane p-3 p-lg-4 min-w-0">
             <!-- Listado, agenda o timeline -->
         </main>
 
         <!-- Panel inspector fijo -->
         <aside
-            class="col-lg-5 col-xl-4 bg-body-tertiary border-start border-secondary-subtle"
+            class="col-lg-5 col-xl-4 bg-body-tertiary border-start border-secondary-subtle min-w-0"
         >
             <div class="sticky-lg-top p-3 p-lg-4" style="top: var(--clinic-header-height, 0px);">
                 <!-- Detalle, pre-checklist y CTA -->
@@ -28,21 +28,77 @@ Usa esta referencia únicamente en vistas o proyectos que ejecuten **Bootstrap 5
 ```
 
 - **Por qué `.clinic-scroll-pane` en lugar de `vh-100` rígido:** descuenta la altura de la barra superior (`calc(100dvh - var(--clinic-header-height, 0px))`) y solo fija scroll interno en `lg+`, evitando doble scrollbar y recortes en móvil.
+- **Anti-desbordamiento compatible con `sticky`:** usa `overflow-x: clip` en contenedores con descendientes `position: sticky` (reserva `overflow-x: hidden` para vistas sin `sticky`) y `min-width: 0` en hijos Grid/Flex.
+- **Breakpoints progresivos y áreas táctiles:**
+  - Móvil base (`< 640px`): columna única, espaciados con `clamp(...)`, inputs/botones con `min-height: 2.75rem–2.875rem` y botones de icono `>= 2.75rem × 2.75rem`.
+  - Tablet (`640px–991px`): mayor holgura lateral y contenedores equilibrados sin botones aplastados.
+  - Escritorio (`>= 992px` / `lg+`): Maestro-Detalle (`7/5`–`8/4`) o split asimétrico (`5fr / 7fr`).
 - Reserva `.modal` únicamente para confirmaciones destructivas o interrupciones críticas.
 
-### Diferenciación de superficies con tokens nativos
-- Evita `.shadow-lg` y fondos saturados.
-- Separa jerarquía con `var(--bs-body-bg)`, `var(--bs-tertiary-bg)`, `.bg-body-secondary` y bordes finos con `.border` (`var(--bs-border-color)`) o `.border-secondary-subtle` (que adapta contraste en ambos temas `light` y `dark`).
+### Tipografía fluida (`resources/css/clinic-bs5.css`)
+- `--clinic-text-xs` (`12.5px` → `14px`) — badges, encabezados `<th>`, metadatos.
+- `--clinic-text-sm` / `.small` (`14px` → `16.2px`) — descripciones, celdas, botones.
+- `--clinic-text-base` / `--bs-body-font-size` (`15px` → `17.8px`) — cuerpo e inputs.
+- `--clinic-text-title` (`16px` → `19.5px`) — títulos de tarjeta.
+- `--clinic-text-section` (`18px` → `23px`) — secciones (`<h2>`).
+- `--clinic-text-page` (`21px` → `29px`) — título de módulo.
+- `--clinic-text-hero` (`25px` → `38px`) — cabeceras hero.
 
 ### Proporcionalidad estricta en grillas y escalas
 - Calcula alturas/anchuras de slots mediante CSS Grid (`grid-template-rows`) o variables CSS dinámicas (`style="--slot-duration: 45;"`, `grid-row: span calc(var(--slot-duration) / 15)`). Nunca uses alturas fijas idénticas para duraciones distintas.
 
 ---
 
-## 2. Prevención de Errores y Recuperación Guiada
+## 2. Clinical Frosted Glassmorphism (Capa Única)
+
+- **Niveles definidos en `resources/css/clinic-bs5.css`:**
+  - `.clinic-glass-shell`: navegación (`Sidebar`, `.app-header-bar`), opacidad `74%–76%`, `blur(16px)`.
+  - `.clinic-glass-surface`: tarjetas/contenedores principales, opacidad `76%–78%`, `blur(14px–16px)`, borde especular superior `inset 0 1px 0`.
+  - `.clinic-glass-overlay`: `Sheet`/`Offcanvas`, `Dialog`, `DropdownMenu`, opacidad `90%`, `blur(20px)`.
+  - `.clinic-glass-subtle`: sub-contenedores internos **sin segundo `backdrop-filter`** (prohibido anidar blur).
+- **Bordes y degradados semánticos sin hexadecimales fijos:**
+
+```css
+.clinic-panel {
+    background: var(--clinic-glass-surface-bg);
+    border: 1px solid var(--clinic-glass-surface-border);
+    box-shadow:
+        var(--clinic-shadow-glass),
+        inset 0 1px 0 var(--clinic-glass-specular);
+    -webkit-backdrop-filter: blur(16px) saturate(140%);
+    backdrop-filter: blur(16px) saturate(140%);
+}
+
+.clinic-panel-accent {
+    background: linear-gradient(
+        155deg,
+        color-mix(in srgb, var(--clinic-banner-start) 95%, transparent) 0%,
+        color-mix(in srgb, var(--clinic-banner-end) 94%, transparent) 100%
+    );
+    border-right: 1px solid rgba(var(--bs-white-rgb), 0.16);
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+    .clinic-panel {
+        background: var(--clinic-glass-overlay-bg);
+    }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+    .clinic-panel {
+        background: var(--clinic-glass-overlay-bg);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+}
+```
+
+---
+
+## 3. Prevención de Errores y Recuperación Guiada
 
 ### Estados de conflicto accionables (`.alert` + `<button>`)
-1. Bloquea el botón primario con `disabled` (y muestra la causa visible arriba/abajo con `aria-describedby` si corresponde).
+1. Bloquea el botón primario con `disabled` (y muestra la causa visible con `aria-describedby` si corresponde).
 2. Marca el bloque en conflicto en contexto:
    `class="border border-2 border-danger bg-danger-subtle text-danger-emphasis rounded-3 p-3 clinic-border-dashed"`
 3. Renderiza una alerta contextual con chips de resolución en 1 clic usando **siempre `<button type="button">`** (nunca `<span>` con `role="button"`):
@@ -96,15 +152,15 @@ Usa esta referencia únicamente en vistas o proyectos que ejecuten **Bootstrap 5
 
 ---
 
-## 3. Estados del Sistema, Contraste y Accesibilidad
+## 4. Estados del Sistema, Contraste y Accesibilidad
 
 - **Cobertura completa:** contempla `:hover`, `:focus-visible` (respetando `--bs-focus-ring-color`), `:active`, `:disabled`, estado vacío (`.text-center.py-5.text-body-secondary`) y carga.
 - **Legibilidad en deshabilitados:** [custom-bs5.css](../resources/custom-bs5.css) ajusta `.btn:disabled` usando `--bs-secondary-bg` + `--bs-secondary-color` y opacidad `1` para evitar etiquetas ilegibles en pantallas brillantes.
-- **Modo oscuro nativo (`data-bs-theme`):** prohibido escribir colores hexadecimales fijos (`#ffffff`, `#f8f9fa`, `#000000`). Usa exclusivamente `var(--bs-body-color)`, `var(--bs-secondary-bg)`, `var(--bs-border-color)` y clases `-subtle` / `-emphasis`.
+- **Modo oscuro nativo (`data-bs-theme`):** prohibido escribir colores hexadecimales fijos (`#ffffff`, `#f8f9fa`, `#000000`). Usa exclusivamente `var(--bs-body-color)`, `var(--bs-secondary-bg)`, `var(--bs-border-color)`, `rgba(var(--bs-*-rgb), ...)` y clases `-subtle` / `-emphasis`.
 
 ---
 
-## 4. Coreografía de Movimiento y Microinteracciones
+## 5. Coreografía de Movimiento GPU y Transiciones Vue
 
 ### Skeleton Screens nativos
 ```html
@@ -137,7 +193,7 @@ Usa esta referencia únicamente en vistas o proyectos que ejecuten **Bootstrap 5
     <div class="offcanvas-body">
         <!-- Resumen del registro creado -->
     </div>
-    <div class="p-3 border-top bg-body-tertiary d-flex justify-content-end gap-2">
+    <div class="p-3 border-top bg-body-tertiary d-flex flex-wrap justify-content-end gap-2">
         <button
             type="button"
             class="btn btn-outline-secondary"
@@ -152,9 +208,23 @@ Usa esta referencia únicamente en vistas o proyectos que ejecuten **Bootstrap 5
 </div>
 ```
 
-### Tiempos de transición calibrados
-- Definidos en [custom-bs5.css](../resources/custom-bs5.css) con propiedades explícitas (sin `transition: all`):
-  - Controles interactivos: `150ms cubic-bezier(0.16, 1, 0.3, 1)`.
-  - `.offcanvas`, `.collapse`, `.modal`: `250ms cubic-bezier(0.16, 1, 0.3, 1)`.
+### Transiciones nativas de Vue (`<Transition>` y `<TransitionGroup>`)
+```vue
+<Transition name="clinic-fade-slide">
+    <InputError v-if="errors.email" :message="errors.email" />
+</Transition>
+
+<TransitionGroup name="clinic-fade-slide" tag="ul" class="list-unstyled d-grid gap-2">
+    <li v-for="item in items" :key="item.id">
+        {{ item.label }}
+    </li>
+</TransitionGroup>
+```
+
+### Curvas, propiedades GPU y tiempos calibrados
+- Definidos en [custom-bs5.css](../resources/custom-bs5.css) sin `transition: all` y sin animar layout (`width`, `height`, `top`, `left`, `margin`, `padding`):
+  - Interacciones directas (`color`, `background-color`, `border-color`, `box-shadow`, `transform`, `opacity`): `150ms–200ms`.
+  - Curvas: `--clinic-ease-out: cubic-bezier(0.16, 1, 0.3, 1)`, `--clinic-ease-spring: cubic-bezier(0.22, 1, 0.36, 1)` y `--clinic-ease-smooth: cubic-bezier(0.4, 0, 0.2, 1)`.
+  - `.offcanvas` y `.modal.fade .modal-dialog`: `250ms var(--clinic-ease-out)`.
   - Stagger máximo acumulado: `350ms`.
-  - `@media (prefers-reduced-motion: reduce)` incluido por defecto.
+  - `@media (prefers-reduced-motion: reduce)` incluido para controles, modales y clases de `<Transition>` / `<TransitionGroup>`.

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Contracts\AttendanceClockServiceInterface;
 use App\Enums\AttendanceEventType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Attendance\AppendCorrectionNoteRequest;
@@ -12,7 +13,6 @@ use App\Http\Requests\Attendance\SubmitClockEventRequest;
 use App\Models\StaffAttendanceDiscrepancyAlert;
 use App\Models\StaffAttendanceLog;
 use App\Models\User;
-use App\Services\Attendance\AttendanceClockService;
 use App\Services\Attendance\AttendanceStateMachine;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\Gate;
 class AttendanceClockController extends Controller
 {
     public function __construct(
-        private readonly AttendanceClockService $clockService,
+        private readonly AttendanceClockServiceInterface $clockService,
         private readonly AttendanceStateMachine $stateMachine,
     ) {}
 

@@ -31,7 +31,7 @@ const { isMobile, state } = useSidebar();
                         data-test="sidebar-menu-button"
                     >
                         <UserInfo :user="user" :show-email="true" />
-                        <ChevronsUpDown class="ml-auto size-4" />
+                        <ChevronsUpDown class="clinic-sidebar-collapsed-hide ml-auto size-4" />
                     </SidebarMenuButton>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent
@@ -40,7 +40,7 @@ const { isMobile, state } = useSidebar();
                         isMobile
                             ? 'bottom'
                             : state === 'collapsed'
-                              ? 'left'
+                              ? 'right'
                               : 'bottom'
                     "
                     align="end"

@@ -8,6 +8,7 @@ use App\Enums\AttendanceEventType;
 use App\Enums\AttendanceShiftState;
 use App\Exceptions\ImmutableAttendanceLogException;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -47,6 +48,31 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property-read StaffShift|null $staffShift
  * @property-read self|null $referenceLog
  */
+#[Fillable([
+    'event_uuid',
+    'user_id',
+    'device_id',
+    'challenge_id',
+    'staff_shift_id',
+    'staff_role_slug',
+    'service_area',
+    'event_type',
+    'previous_state',
+    'new_state',
+    'signature_verified',
+    'pin_verified',
+    'is_coverage_shift',
+    'server_occurred_at',
+    'client_reported_at',
+    'server_ip',
+    'user_agent',
+    'totem_code',
+    'reference_log_id',
+    'payload_hash',
+    'previous_hash',
+    'notes',
+    'metadata',
+])]
 class StaffAttendanceLog extends Model
 {
     /** @use HasFactory<Factory<self>> */
@@ -55,32 +81,6 @@ class StaffAttendanceLog extends Model
     public const UPDATED_AT = null;
 
     protected $table = 'staff_attendance_logs';
-
-    protected $fillable = [
-        'event_uuid',
-        'user_id',
-        'device_id',
-        'challenge_id',
-        'staff_shift_id',
-        'staff_role_slug',
-        'service_area',
-        'event_type',
-        'previous_state',
-        'new_state',
-        'signature_verified',
-        'pin_verified',
-        'is_coverage_shift',
-        'server_occurred_at',
-        'client_reported_at',
-        'server_ip',
-        'user_agent',
-        'totem_code',
-        'reference_log_id',
-        'payload_hash',
-        'previous_hash',
-        'notes',
-        'metadata',
-    ];
 
     protected static function booted(): void
     {

@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Modules;
 
 use App\Enums\ModuleType;
+use App\Models\Module;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -10,7 +11,7 @@ class StoreModuleRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        return $this->user()?->can('create', Module::class) ?? false;
     }
 
     public function rules(): array

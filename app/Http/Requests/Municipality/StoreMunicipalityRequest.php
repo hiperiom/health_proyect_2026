@@ -2,10 +2,16 @@
 
 namespace App\Http\Requests\Municipality;
 
+use App\Models\Municipality;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreMunicipalityRequest extends FormRequest
 {
+    public function authorize(): bool
+    {
+        return $this->user()?->can('create', Municipality::class) ?? false;
+    }
+
     public function rules(): array
     {
         return [
