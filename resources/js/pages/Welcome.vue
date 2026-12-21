@@ -22,7 +22,7 @@ const isAuthenticated = computed(() =>
 
         <div class="app-surface-card w-full max-w-md space-y-6 p-8 text-center">
             <div class="flex justify-center">
-                <AppLogo />
+                <AppLogo variant="stacked" />
             </div>
 
             <div class="space-y-2">

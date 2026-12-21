@@ -610,6 +610,17 @@ const startTour = () => {
                     </Button>
 
                     <Button
+                        id="tour-new-btn"
+                        type="button"
+                        class="shrink-0"
+                        @click="openCreateSheet"
+                    >
+                        <Plus class="size-4" />
+                        <span class="hidden sm:inline">Nueva parroquia</span>
+                        <span class="sm:hidden">Nueva</span>
+                    </Button>
+
+                    <Button
                         type="button"
                         variant="outline"
                         size="icon"
@@ -619,17 +630,6 @@ const startTour = () => {
                         @click="startTour"
                     >
                         <HelpCircle class="size-4" />
-                    </Button>
-
-                    <Button
-                        id="tour-new-btn"
-                        type="button"
-                        class="shrink-0"
-                        @click="openCreateSheet"
-                    >
-                        <Plus class="size-4" />
-                        <span class="hidden sm:inline">Nueva parroquia</span>
-                        <span class="sm:hidden">Nueva</span>
                     </Button>
                 </div>
             </div>

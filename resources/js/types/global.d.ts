@@ -1,4 +1,5 @@
 import type { Auth } from '@/types/auth';
+import type { AppBranding } from '@/types/system_parameters';
 
 declare module 'vite/client' {
     interface ImportMetaEnv {
@@ -16,6 +17,7 @@ declare module '@inertiajs/core' {
     export interface InertiaConfig {
         sharedPageProps: {
             name: string;
+            branding?: AppBranding;
             auth: Auth;
             sidebarOpen: boolean;
             [key: string]: unknown;

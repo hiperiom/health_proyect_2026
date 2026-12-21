@@ -129,6 +129,14 @@ class Doctor extends Model
     }
 
     /**
+     * @return HasMany<AppointmentBooking, $this>
+     */
+    public function appointmentBookings(): HasMany
+    {
+        return $this->hasMany(AppointmentBooking::class);
+    }
+
+    /**
      * @return HasMany<HomeCareConversation, $this>
      */
     public function homeCareConversations(): HasMany

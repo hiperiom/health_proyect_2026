@@ -8,6 +8,8 @@ use App\Enums\SlotType;
 use App\Enums\SlotVisibility;
 use App\Models\AppointmentSchedule;
 use App\Models\Doctor;
+use App\Rules\Infrastructure\EffectivelyActiveConsultingRoom;
+use App\Rules\Infrastructure\EffectivelyActiveSpace;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -23,7 +25,7 @@ class StoreSlotRequest extends FormRequest
     {
         $merge = [];
 
-        foreach (['appointment_schedule_id', 'doctor_id', 'consulting_room_id', 'consulting_room', 'patient_name', 'notes'] as $nullable) {
+        foreach (['appointment_schedule_id', 'doctor_id', 'facility_space_id', 'consulting_room_id', 'consulting_room', 'patient_name', 'notes'] as $nullable) {
             if ($this->has($nullable) && trim((string) $this->input($nullable)) === '') {
                 $merge[$nullable] = null;
             }
@@ -43,7 +45,8 @@ class StoreSlotRequest extends FormRequest
             'appointment_schedule_id' => ['nullable', 'integer', Rule::exists('appointment_schedules', 'id')->whereNull('deleted_at')],
             'medical_specialty_id' => ['required', 'integer', Rule::exists('medical_specialties', 'id')->whereNull('deleted_at')->where('is_active', true)],
             'doctor_id' => ['nullable', 'integer', Rule::exists('doctors', 'id')->whereNull('deleted_at')],
-            'consulting_room_id' => ['nullable', 'integer', Rule::exists('consulting_rooms', 'id')->whereNull('deleted_at')->where('is_active', true)],
+            'facility_space_id' => ['nullable', 'integer', Rule::exists('facility_spaces', 'id')->whereNull('deleted_at'), new EffectivelyActiveSpace(requireBookable: true)],
+            'consulting_room_id' => ['nullable', 'integer', Rule::exists('consulting_rooms', 'id')->whereNull('deleted_at'), new EffectivelyActiveConsultingRoom],
             'consulting_room' => ['nullable', 'string', 'max:100'],
             'slot_date' => ['required', 'date'],
             'start_time' => ['required', 'regex:/^([01]\d|2[0-3]):(00|30)$/'],

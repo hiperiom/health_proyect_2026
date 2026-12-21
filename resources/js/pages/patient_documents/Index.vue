@@ -1,25 +1,28 @@
 <script setup lang="ts">
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { Head, router, useForm } from '@inertiajs/vue3';
 import {
     AlertCircle,
-    ArrowLeft,
     Calendar,
     CalendarDays,
     Download,
     ExternalLink,
     Eye,
     FileText,
-    FileUp,
+    Filter,
     FolderOpen,
     HardDrive,
+    HelpCircle,
     Pencil,
     Plus,
+    RotateCcw,
     Search,
     Stethoscope,
     Trash2,
     X,
 } from '@lucide/vue';
-import { computed, ref, watch } from 'vue';
+import type { Driver } from 'driver.js';
+import 'driver.js/dist/driver.css';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { toast } from 'vue-sonner';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
@@ -33,12 +36,27 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
     Sheet,
     SheetContent,
     SheetDescription,
     SheetHeader,
     SheetTitle,
 } from '@/components/ui/sheet';
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
+import {
+    buildPatientDocumentsTourSteps,
+    buildPatientDocumentUploadTourSteps,
+} from '@/lib/patientDocumentsTour';
 import { dashboard } from '@/routes';
 import { index as patientDashboardIndexRoute } from '@/routes/patient-dashboard';
 import {
@@ -88,7 +106,19 @@ const sortOrder = ref<PatientDocumentFilters['sort']>(
     props.filters.sort ?? 'newest',
 );
 const isLoadingList = ref(false);
+const filterMenuOpen = ref(false);
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
+let activeTour: Driver | null = null;
+const isUploadTourActive = ref(false);
+
+function stopActiveTour(): void {
+    if (activeTour) {
+        activeTour.destroy();
+        activeTour = null;
+    }
+
+    isUploadTourActive.value = false;
+}
 
 watch(
     () => props.filters,
@@ -98,6 +128,46 @@ watch(
         sortOrder.value = next.sort ?? 'newest';
     },
 );
+
+const activeDropdownFiltersCount = computed<number>(
+    () =>
+        (sourceFilter.value !== 'all' ? 1 : 0) +
+        (sortOrder.value !== 'newest' ? 1 : 0),
+);
+
+const filterButtonAriaLabel = computed<string>(() =>
+    activeDropdownFiltersCount.value > 0
+        ? `Filtros (${activeDropdownFiltersCount.value} activos)`
+        : 'Filtros',
+);
+
+const activeSourceLabel = computed<string>(() => {
+    if (sourceFilter.value === 'appointment') {
+        return 'Adjuntos en citas';
+    }
+
+    if (sourceFilter.value === 'manual') {
+        return 'Carga directa';
+    }
+
+    return '';
+});
+
+const activeSortLabel = computed<string>(() => {
+    if (sortOrder.value === 'oldest') {
+        return 'Subidos más antiguos';
+    }
+
+    if (sortOrder.value === 'date_desc') {
+        return 'Fecha de informe (reciente)';
+    }
+
+    if (sortOrder.value === 'date_asc') {
+        return 'Fecha de informe (antigua)';
+    }
+
+    return '';
+});
 
 const hasActiveFilters = computed(
     () =>
@@ -196,13 +266,158 @@ function resetFilters(): void {
     searchInput.value = '';
     sourceFilter.value = 'all';
     sortOrder.value = 'newest';
+    filterMenuOpen.value = false;
     applyFilters();
 }
+
+function clearSourceFilter(): void {
+    sourceFilter.value = 'all';
+    applyFilters();
+}
+
+function clearSortFilter(): void {
+    sortOrder.value = 'newest';
+    applyFilters();
+}
+
+async function startDocumentsTour(): Promise<void> {
+    if (typeof window === 'undefined') {
+        return;
+    }
+
+    stopActiveTour();
+
+    filterMenuOpen.value = false;
+
+    const prefersReducedMotion = window.matchMedia(
+        '(prefers-reduced-motion: reduce)',
+    ).matches;
+
+    const steps = buildPatientDocumentsTourSteps({
+        hasDocuments: props.documents.data.length > 0,
+        totalDocuments: props.stats.totalDocuments,
+        maxFileSizeMb: props.maxFileSizeMb,
+        quotaMb: props.storageQuota?.quotaMb ?? props.stats.quotaMb ?? null,
+        hasActiveFilters: hasActiveFilters.value,
+    });
+
+    try {
+        const { driver } = await import('driver.js');
+
+        activeTour = driver({
+            showProgress: true,
+            progressText: '{{current}} de {{total}}',
+            animate: !prefersReducedMotion,
+            smoothScroll: !prefersReducedMotion,
+            allowClose: true,
+            allowKeyboardControl: true,
+            skipMissingElement: true,
+            overlayOpacity: 0.52,
+            stagePadding: 8,
+            stageRadius: 14,
+            popoverClass: 'clinic-driver-popover',
+            nextBtnText: 'Siguiente →',
+            prevBtnText: '← Anterior',
+            doneBtnText: 'Finalizar',
+            steps,
+            onDestroyed: () => {
+                activeTour = null;
+            },
+        });
+
+        activeTour.drive();
+    } catch {
+        toast.error('No se pudo iniciar el recorrido guiado', {
+            description: 'Recarga la página e inténtalo nuevamente.',
+        });
+    }
+}
+
+onBeforeUnmount(() => {
+    if (searchTimer) {
+        clearTimeout(searchTimer);
+        searchTimer = null;
+    }
+
+    stopActiveTour();
+});
 
 /* ---- Sheet 1: Upload PDF ---- */
 const uploadSheetOpen = ref(false);
 const uploadInputRef = ref<HTMLInputElement | null>(null);
 const uploadClientError = ref('');
+
+watch(uploadSheetOpen, (isOpen) => {
+    if (!isOpen) {
+        stopActiveTour();
+    }
+});
+
+function handleUploadSheetOutsideEvent(event: Event): void {
+    if (isUploadTourActive.value) {
+        event.preventDefault();
+    }
+}
+
+function handleUploadSheetEscapeKeyDown(event: KeyboardEvent): void {
+    if (isUploadTourActive.value) {
+        event.preventDefault();
+        stopActiveTour();
+    }
+}
+
+async function startUploadDocumentTour(): Promise<void> {
+    if (typeof window === 'undefined') {
+        return;
+    }
+
+    stopActiveTour();
+
+    const prefersReducedMotion = window.matchMedia(
+        '(prefers-reduced-motion: reduce)',
+    ).matches;
+
+    const steps = buildPatientDocumentUploadTourSteps({
+        maxFileSizeMb: props.maxFileSizeMb,
+        quotaMb: props.storageQuota?.quotaMb ?? props.stats.quotaMb ?? null,
+        hasSelectedFile: Boolean(uploadForm.file),
+    });
+
+    try {
+        const { driver } = await import('driver.js');
+
+        isUploadTourActive.value = true;
+
+        activeTour = driver({
+            showProgress: true,
+            progressText: '{{current}} de {{total}}',
+            animate: !prefersReducedMotion,
+            smoothScroll: !prefersReducedMotion,
+            allowClose: true,
+            allowKeyboardControl: true,
+            skipMissingElement: true,
+            overlayOpacity: 0.52,
+            stagePadding: 8,
+            stageRadius: 14,
+            popoverClass: 'clinic-driver-popover',
+            nextBtnText: 'Siguiente →',
+            prevBtnText: '← Anterior',
+            doneBtnText: 'Finalizar',
+            steps,
+            onDestroyed: () => {
+                activeTour = null;
+                isUploadTourActive.value = false;
+            },
+        });
+
+        activeTour.drive();
+    } catch {
+        isUploadTourActive.value = false;
+        toast.error('No se pudo iniciar el recorrido guiado', {
+            description: 'Recarga la página e inténtalo nuevamente.',
+        });
+    }
+}
 
 const uploadForm = useForm<{
     description: string;
@@ -215,6 +430,7 @@ const uploadForm = useForm<{
 });
 
 function openUploadSheet(): void {
+    stopActiveTour();
     uploadForm.reset();
     uploadForm.clearErrors();
     uploadClientError.value = '';
@@ -411,13 +627,6 @@ function confirmDeleteDocument(): void {
                 class="d-flex flex-column flex-md-row align-items-md-end justify-content-between gap-3"
             >
                 <div class="d-flex flex-column gap-2">
-                    <Link
-                        :href="patientDashboardIndexRoute()"
-                        class="btn btn-link btn-sm p-0 text-decoration-none d-inline-flex align-items-center gap-1 clinic-text-sm fw-semibold text-primary align-self-start"
-                    >
-                        <ArrowLeft :size="15" aria-hidden="true" />
-                        <span>Volver al Dashboard Pacientes</span>
-                    </Link>
                     <Heading
                         variant="page"
                         title="Mis Documentos"
@@ -425,221 +634,358 @@ function confirmDeleteDocument(): void {
                     />
                 </div>
 
-                <Button
-                    id="patient-docs-upload-btn"
-                    type="button"
-                    class="align-self-start align-self-md-end d-inline-flex align-items-center gap-2"
-                    @click="openUploadSheet"
+                <div
+                    class="d-flex flex-nowrap align-items-center justify-content-end gap-2 align-self-end flex-shrink-0 docs-header-actions"
                 >
-                    <Plus :size="16" aria-hidden="true" />
-                    <span>Subir informe PDF</span>
-                </Button>
+                    <Button
+                        id="patient-docs-upload-btn"
+                        type="button"
+                        class="d-inline-flex align-items-center gap-2 docs-upload-btn"
+                        @click="openUploadSheet"
+                    >
+                        <Plus :size="16" aria-hidden="true" />
+                        <span>Subir informe PDF</span>
+                    </Button>
+
+                    <TooltipProvider :delay-duration="150">
+                        <Tooltip>
+                            <TooltipTrigger as-child>
+                                <button
+                                    id="tour-docs-help-btn"
+                                    type="button"
+                                    class="docs-tour-btn flex-shrink-0"
+                                    aria-label="¿Cómo funciona Mis Documentos?"
+                                    @click="startDocumentsTour"
+                                >
+                                    <HelpCircle
+                                        :size="16"
+                                        class="docs-tour-icon"
+                                        aria-hidden="true"
+                                    />
+                                </button>
+                            </TooltipTrigger>
+                            <TooltipContent side="bottom">
+                                ¿Cómo funciona Mis Documentos?
+                            </TooltipContent>
+                        </Tooltip>
+                    </TooltipProvider>
+                </div>
             </div>
 
             <!-- Tarjetas métricas compactas -->
-            <div class="row g-3">
-                <div class="col-12 col-md-4">
-                    <article class="card clinic-glass-surface p-3 h-100">
-                        <div class="d-flex align-items-center gap-3">
-                            <span
-                                class="docs-stat-icon d-inline-flex align-items-center justify-content-center rounded-3 bg-primary-subtle text-primary-emphasis border border-primary-subtle flex-shrink-0"
-                                aria-hidden="true"
+            <div id="tour-docs-stats" class="docs-stats-grid">
+                <article
+                    class="card clinic-glass-surface rounded-4 h-100 docs-stat-card"
+                >
+                    <div class="docs-stat-body">
+                        <span
+                            class="docs-stat-icon d-inline-flex align-items-center justify-content-center bg-primary-subtle text-primary-emphasis border border-primary-subtle flex-shrink-0"
+                            aria-hidden="true"
+                        >
+                            <FolderOpen :size="20" />
+                        </span>
+                        <div class="docs-stat-content">
+                            <div
+                                class="clinic-text-xs fw-medium text-body-secondary docs-stat-label"
                             >
-                                <FolderOpen :size="20" />
-                            </span>
-                            <div class="min-w-0">
-                                <div
-                                    class="clinic-text-xs fw-medium text-body-secondary"
+                                <span class="d-none d-md-inline"
+                                    >Total de informes PDF</span
                                 >
-                                    Total de informes PDF
-                                </div>
-                                <div
-                                    class="clinic-text-section fw-semibold text-body clinic-tabular"
-                                >
-                                    {{ stats.totalDocuments }}
-                                </div>
+                                <span class="d-md-none">Informes</span>
+                            </div>
+                            <div
+                                class="clinic-text-section fw-semibold text-body clinic-tabular docs-stat-value"
+                            >
+                                {{ stats.totalDocuments }}
                             </div>
                         </div>
-                    </article>
-                </div>
+                    </div>
+                </article>
 
-                <div class="col-12 col-md-4">
-                    <article class="card clinic-glass-surface p-3 h-100">
-                        <div class="d-flex align-items-center gap-3">
-                            <span
-                                class="docs-stat-icon d-inline-flex align-items-center justify-content-center rounded-3 bg-info-subtle text-info-emphasis border border-info-subtle flex-shrink-0"
-                                aria-hidden="true"
+                <article
+                    class="card clinic-glass-surface rounded-4 h-100 docs-stat-card"
+                >
+                    <div class="docs-stat-body">
+                        <span
+                            class="docs-stat-icon d-inline-flex align-items-center justify-content-center bg-info-subtle text-info-emphasis border border-info-subtle flex-shrink-0"
+                            aria-hidden="true"
+                        >
+                            <Stethoscope :size="20" />
+                        </span>
+                        <div class="docs-stat-content">
+                            <div
+                                class="clinic-text-xs fw-medium text-body-secondary docs-stat-label"
                             >
-                                <Stethoscope :size="20" />
-                            </span>
-                            <div class="min-w-0">
-                                <div
-                                    class="clinic-text-xs fw-medium text-body-secondary"
+                                <span class="d-none d-md-inline"
+                                    >Asociados a citas / Carga directa</span
                                 >
-                                    Asociados a citas / Carga directa
-                                </div>
-                                <div
-                                    class="clinic-text-section fw-semibold text-body clinic-tabular"
+                                <span class="d-md-none">Citas / Dir.</span>
+                            </div>
+                            <div
+                                class="clinic-text-section fw-semibold text-body clinic-tabular docs-stat-value"
+                            >
+                                {{ stats.fromAppointmentsCount }}
+                                <span
+                                    class="fw-normal text-body-secondary docs-stat-subvalue"
                                 >
-                                    {{ stats.fromAppointmentsCount }}
-                                    <span
-                                        class="clinic-text-sm fw-normal text-body-secondary"
-                                    >
-                                        / {{ stats.standaloneCount }}
-                                    </span>
-                                </div>
+                                    / {{ stats.standaloneCount }}
+                                </span>
                             </div>
                         </div>
-                    </article>
-                </div>
+                    </div>
+                </article>
 
-                <div class="col-12 col-md-4">
-                    <article class="card clinic-glass-surface p-3 h-100">
-                        <div class="d-flex align-items-center gap-3">
-                            <span
-                                class="docs-stat-icon d-inline-flex align-items-center justify-content-center rounded-3 bg-success-subtle text-success-emphasis border border-success-subtle flex-shrink-0"
-                                aria-hidden="true"
+                <article
+                    id="tour-docs-quota"
+                    class="card clinic-glass-surface rounded-4 h-100 docs-stat-card"
+                >
+                    <div class="docs-stat-body">
+                        <span
+                            class="docs-stat-icon d-inline-flex align-items-center justify-content-center bg-success-subtle text-success-emphasis border border-success-subtle flex-shrink-0"
+                            aria-hidden="true"
+                        >
+                            <HardDrive :size="20" />
+                        </span>
+                        <div class="docs-stat-content">
+                            <div
+                                class="clinic-text-xs fw-medium text-body-secondary docs-stat-label"
                             >
-                                <HardDrive :size="20" />
-                            </span>
-                            <div class="min-w-0 flex-grow-1">
-                                <div
-                                    class="clinic-text-xs fw-medium text-body-secondary"
+                                <span class="d-none d-md-inline"
+                                    >Almacenamiento privado usado</span
                                 >
-                                    Almacenamiento privado usado
-                                </div>
-                                <div
-                                    class="clinic-text-section fw-semibold text-body clinic-tabular"
-                                >
-                                    {{ formattedTotalSize }}
-                                    <span
-                                        v-if="
-                                            storageQuota?.quotaMb ??
-                                            stats.quotaMb
-                                        "
-                                        class="clinic-text-sm fw-normal text-body-secondary"
-                                    >
-                                        /
-                                        {{
-                                            storageQuota?.quotaMb ??
-                                            stats.quotaMb
-                                        }}
-                                        MB
-                                    </span>
-                                </div>
-                                <div
+                                <span class="d-md-none">Espacio</span>
+                            </div>
+                            <div
+                                class="clinic-text-section fw-semibold text-body clinic-tabular docs-stat-value"
+                            >
+                                {{ formattedTotalSize }}
+                                <span
                                     v-if="
-                                        storageQuota?.quotaBytes ??
-                                        stats.quotaBytes
+                                        storageQuota?.quotaMb ?? stats.quotaMb
                                     "
-                                    class="progress docs-quota-progress mt-1"
-                                    role="progressbar"
-                                    :aria-valuenow="quotaProgressPercent"
-                                    aria-valuemin="0"
-                                    aria-valuemax="100"
-                                    aria-label="Porcentaje de cuota de almacenamiento privado usado"
+                                    class="fw-normal text-body-secondary docs-stat-subvalue"
                                 >
-                                    <div
-                                        class="progress-bar"
-                                        :class="quotaBarClass"
-                                        :style="{
-                                            width: `${quotaProgressPercent}%`,
-                                        }"
-                                    />
-                                </div>
+                                    /
+                                    {{ storageQuota?.quotaMb ?? stats.quotaMb }}
+                                    MB
+                                </span>
+                            </div>
+                            <div
+                                v-if="
+                                    storageQuota?.quotaBytes ?? stats.quotaBytes
+                                "
+                                class="progress docs-quota-progress mt-1"
+                                role="progressbar"
+                                :aria-valuenow="quotaProgressPercent"
+                                aria-valuemin="0"
+                                aria-valuemax="100"
+                                aria-label="Porcentaje de cuota de almacenamiento privado usado"
+                            >
+                                <div
+                                    class="progress-bar"
+                                    :class="quotaBarClass"
+                                    :style="{
+                                        width: `${quotaProgressPercent}%`,
+                                    }"
+                                />
                             </div>
                         </div>
-                    </article>
-                </div>
+                    </div>
+                </article>
             </div>
 
-            <!-- Barra de búsqueda y filtros -->
+            <!-- Barra de búsqueda y dropdown de filtros -->
             <section
+                id="tour-docs-toolbar"
                 aria-label="Filtros de documentos"
-                class="card clinic-glass-surface p-3"
+                class="card clinic-glass-surface p-3 d-flex flex-column gap-2"
             >
-                <div class="row g-2 align-items-center">
-                    <div class="col-12 col-md-5">
-                        <div class="position-relative">
-                            <Search
-                                :size="15"
-                                class="docs-search-icon"
-                                aria-hidden="true"
-                            />
-                            <input
-                                id="patient-docs-search"
-                                v-model="searchInput"
-                                type="search"
-                                class="form-control form-control-sm docs-search-input clinic-text-sm"
-                                placeholder="Buscar por descripción, archivo, médico o código de cita..."
-                                aria-label="Buscar documentos PDF"
-                                @input="handleSearchInput"
-                            />
-                            <button
-                                v-if="searchInput"
-                                type="button"
-                                class="docs-search-clear"
-                                aria-label="Limpiar búsqueda"
-                                @click="
-                                    searchInput = '';
-                                    applyFilters();
-                                "
-                            >
-                                <X :size="14" aria-hidden="true" />
-                            </button>
-                        </div>
-                    </div>
-
-                    <div class="col-6 col-md-3">
-                        <select
-                            id="patient-docs-source-filter"
-                            v-model="sourceFilter"
-                            class="form-select form-select-sm clinic-text-sm"
-                            aria-label="Filtrar por origen del documento"
-                            @change="applyFilters()"
-                        >
-                            <option value="all">Todos los orígenes</option>
-                            <option value="appointment">
-                                Adjuntos en citas
-                            </option>
-                            <option value="manual">Carga directa</option>
-                        </select>
-                    </div>
-
-                    <div class="col-6 col-md-3">
-                        <select
-                            id="patient-docs-sort-filter"
-                            v-model="sortOrder"
-                            class="form-select form-select-sm clinic-text-sm"
-                            aria-label="Ordenar documentos"
-                            @change="applyFilters()"
-                        >
-                            <option value="newest">Subidos más recientes</option>
-                            <option value="oldest">Subidos más antiguos</option>
-                            <option value="date_desc">
-                                Fecha de informe (reciente)
-                            </option>
-                            <option value="date_asc">
-                                Fecha de informe (antigua)
-                            </option>
-                        </select>
-                    </div>
-
-                    <div class="col-12 col-md-1 d-flex justify-content-md-end">
+                <div class="d-flex flex-wrap flex-sm-nowrap align-items-center gap-2">
+                    <div class="position-relative flex-grow-1 docs-search-wrap">
+                        <Search
+                            :size="15"
+                            class="docs-search-icon"
+                            aria-hidden="true"
+                        />
+                        <input
+                            id="patient-docs-search"
+                            v-model="searchInput"
+                            type="search"
+                            class="form-control form-control-sm docs-search-input clinic-text-sm"
+                            placeholder="Buscar por descripción, archivo, médico o código de cita..."
+                            aria-label="Buscar documentos PDF"
+                            @input="handleSearchInput"
+                        />
                         <button
-                            v-if="hasActiveFilters"
+                            v-if="searchInput"
                             type="button"
-                            class="btn btn-sm btn-outline-secondary w-100 clinic-text-xs"
-                            @click="resetFilters"
+                            class="docs-search-clear"
+                            aria-label="Limpiar búsqueda"
+                            @click="
+                                searchInput = '';
+                                applyFilters();
+                            "
                         >
-                            Limpiar
+                            <X :size="14" aria-hidden="true" />
                         </button>
                     </div>
+
+                    <DropdownMenu v-model:open="filterMenuOpen">
+                        <DropdownMenuTrigger as-child>
+                            <button
+                                id="patient-docs-filters-btn"
+                                type="button"
+                                class="docs-filter-trigger clinic-text-sm flex-shrink-0"
+                                :class="{
+                                    'has-active': activeDropdownFiltersCount > 0,
+                                }"
+                                :aria-label="filterButtonAriaLabel"
+                                title="Filtrar y ordenar documentos"
+                            >
+                                <Filter :size="15" aria-hidden="true" />
+                                <span>Filtros</span>
+                                <span
+                                    v-if="activeDropdownFiltersCount > 0"
+                                    class="docs-filter-count clinic-tabular"
+                                >
+                                    {{ activeDropdownFiltersCount }}
+                                </span>
+                            </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent
+                            align="end"
+                            :side-offset="6"
+                            class="docs-filter-menu"
+                        >
+                            <div class="d-flex flex-column gap-3 p-3">
+                                <div
+                                    class="d-flex align-items-center justify-content-between gap-2"
+                                >
+                                    <span
+                                        class="clinic-text-xs fw-semibold text-uppercase text-body-secondary"
+                                    >
+                                        Filtros y orden
+                                    </span>
+                                    <button
+                                        v-if="activeDropdownFiltersCount > 0"
+                                        type="button"
+                                        class="docs-filter-reset"
+                                        @click="resetFilters"
+                                    >
+                                        <RotateCcw
+                                            :size="12"
+                                            aria-hidden="true"
+                                        />
+                                        <span>Limpiar</span>
+                                    </button>
+                                </div>
+
+                                <div class="d-flex flex-column gap-1">
+                                    <label
+                                        for="patient-docs-source-filter"
+                                        class="clinic-text-xs fw-medium text-body"
+                                    >
+                                        Origen del documento
+                                    </label>
+                                    <select
+                                        id="patient-docs-source-filter"
+                                        v-model="sourceFilter"
+                                        class="form-select form-select-sm clinic-text-sm"
+                                        aria-label="Filtrar por origen del documento"
+                                        @change="applyFilters()"
+                                    >
+                                        <option value="all">
+                                            Todos los orígenes
+                                        </option>
+                                        <option value="appointment">
+                                            Adjuntos en citas
+                                        </option>
+                                        <option value="manual">
+                                            Carga directa
+                                        </option>
+                                    </select>
+                                </div>
+
+                                <div class="d-flex flex-column gap-1">
+                                    <label
+                                        for="patient-docs-sort-filter"
+                                        class="clinic-text-xs fw-medium text-body"
+                                    >
+                                        Ordenar por
+                                    </label>
+                                    <select
+                                        id="patient-docs-sort-filter"
+                                        v-model="sortOrder"
+                                        class="form-select form-select-sm clinic-text-sm"
+                                        aria-label="Ordenar documentos"
+                                        @change="applyFilters()"
+                                    >
+                                        <option value="newest">
+                                            Subidos más recientes
+                                        </option>
+                                        <option value="oldest">
+                                            Subidos más antiguos
+                                        </option>
+                                        <option value="date_desc">
+                                            Fecha de informe (reciente)
+                                        </option>
+                                        <option value="date_asc">
+                                            Fecha de informe (antigua)
+                                        </option>
+                                    </select>
+                                </div>
+
+                                <div
+                                    v-if="hasActiveFilters"
+                                    class="pt-2 border-top border-secondary-subtle d-flex justify-content-end"
+                                >
+                                    <button
+                                        type="button"
+                                        class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
+                                        @click="resetFilters"
+                                    >
+                                        <RotateCcw
+                                            :size="13"
+                                            aria-hidden="true"
+                                        />
+                                        <span>Limpiar filtros</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                </div>
+
+                <div
+                    v-if="activeDropdownFiltersCount > 0"
+                    class="d-flex flex-wrap align-items-center gap-2 pt-1"
+                >
+                    <button
+                        v-if="activeSourceLabel"
+                        type="button"
+                        class="docs-active-chip clinic-text-xs"
+                        :aria-label="`Quitar filtro de origen: ${activeSourceLabel}`"
+                        @click="clearSourceFilter"
+                    >
+                        <span>Origen: {{ activeSourceLabel }}</span>
+                        <X :size="12" aria-hidden="true" />
+                    </button>
+                    <button
+                        v-if="activeSortLabel"
+                        type="button"
+                        class="docs-active-chip clinic-text-xs"
+                        :aria-label="`Restablecer orden: ${activeSortLabel}`"
+                        @click="clearSortFilter"
+                    >
+                        <span>Orden: {{ activeSortLabel }}</span>
+                        <X :size="12" aria-hidden="true" />
+                    </button>
                 </div>
             </section>
 
             <!-- Listado con skeleton de carga -->
             <section
+                id="tour-docs-list"
                 aria-label="Listado de informes PDF"
                 :aria-busy="isLoadingList"
                 class="d-flex flex-column gap-3"
@@ -663,7 +1009,7 @@ function confirmDeleteDocument(): void {
 
                 <div v-else-if="documents.data.length > 0" class="row g-3">
                     <div
-                        v-for="doc in documents.data"
+                        v-for="(doc, index) in documents.data"
                         :key="doc.id"
                         class="col-12 col-md-6 col-xl-4"
                     >
@@ -752,6 +1098,11 @@ function confirmDeleteDocument(): void {
                             </ul>
 
                             <div
+                                :id="
+                                    index === 0
+                                        ? 'tour-docs-first-card-actions'
+                                        : undefined
+                                "
                                 class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-3 border-top border-secondary-subtle mt-auto"
                             >
                                 <div class="d-flex align-items-center gap-1">
@@ -819,31 +1170,27 @@ function confirmDeleteDocument(): void {
                                 : 'Aún no tienes informes PDF registrados'
                         }}
                     </h2>
-                    <p class="clinic-text-sm text-body-secondary mb-3">
+                    <p
+                        class="clinic-text-sm text-body-secondary"
+                        :class="hasActiveFilters ? 'mb-3' : 'mb-0'"
+                    >
                         {{
                             hasActiveFilters
                                 ? 'Prueba ajustando los filtros o limpia la búsqueda.'
                                 : 'Los documentos que adjuntes al agendar una cita o subas aquí aparecerán organizados por fecha.'
                         }}
                     </p>
-                    <div class="d-flex justify-content-center gap-2">
+                    <div
+                        v-if="hasActiveFilters"
+                        class="d-flex justify-content-center gap-2"
+                    >
                         <Button
-                            v-if="hasActiveFilters"
                             type="button"
                             variant="outline"
                             size="sm"
                             @click="resetFilters"
                         >
                             Limpiar filtros
-                        </Button>
-                        <Button
-                            v-else
-                            type="button"
-                            size="sm"
-                            @click="openUploadSheet"
-                        >
-                            <FileUp :size="15" aria-hidden="true" />
-                            Subir primer informe PDF
                         </Button>
                     </div>
                 </div>
@@ -898,7 +1245,14 @@ function confirmDeleteDocument(): void {
 
         <!-- PANEL LATERAL (Sheet): Subir nuevo informe PDF -->
         <Sheet v-model:open="uploadSheetOpen">
-            <SheetContent side="right" class="p-0">
+            <SheetContent
+                side="right"
+                class="p-0"
+                @pointer-down-outside="handleUploadSheetOutsideEvent"
+                @focus-outside="handleUploadSheetOutsideEvent"
+                @interact-outside="handleUploadSheetOutsideEvent"
+                @escape-key-down="handleUploadSheetEscapeKeyDown"
+            >
                 <form
                     class="d-flex flex-column h-100"
                     @submit.prevent="submitUpload"
@@ -906,21 +1260,48 @@ function confirmDeleteDocument(): void {
                     <SheetHeader
                         class="p-4 border-bottom border-secondary-subtle"
                     >
-                        <SheetTitle class="clinic-text-title fw-semibold mb-1">
+                        <SheetTitle
+                            class="clinic-text-title fw-semibold mb-1 docs-upload-sheet-title"
+                        >
                             Subir informe médico (PDF)
                         </SheetTitle>
-                        <SheetDescription
-                            class="clinic-text-sm text-body-secondary mb-0"
-                        >
-                            Archivo PDF de hasta {{ maxFileSizeMb }} MB con su
-                            descripción y fecha de emisión.
-                        </SheetDescription>
+                        <div class="docs-upload-description-row">
+                            <SheetDescription
+                                class="clinic-text-sm text-body-secondary mb-0 docs-upload-description"
+                            >
+                                Archivo PDF de hasta {{ maxFileSizeMb }} MB con
+                                su descripción y fecha de emisión.
+                            </SheetDescription>
+
+                            <TooltipProvider :delay-duration="150">
+                                <Tooltip>
+                                    <TooltipTrigger as-child>
+                                        <button
+                                            id="tour-upload-doc-help-btn"
+                                            type="button"
+                                            class="docs-tour-btn flex-shrink-0"
+                                            aria-label="¿Cómo subir un informe médico?"
+                                            @click="startUploadDocumentTour"
+                                        >
+                                            <HelpCircle
+                                                :size="16"
+                                                class="docs-tour-icon"
+                                                aria-hidden="true"
+                                            />
+                                        </button>
+                                    </TooltipTrigger>
+                                    <TooltipContent side="left">
+                                        ¿Cómo llenar el formulario?
+                                    </TooltipContent>
+                                </Tooltip>
+                            </TooltipProvider>
+                        </div>
                     </SheetHeader>
 
                     <div
                         class="p-4 d-flex flex-column gap-3 flex-grow-1 overflow-y-auto"
                     >
-                        <div>
+                        <div id="tour-upload-doc-file">
                             <label
                                 for="upload-doc-file"
                                 class="form-label clinic-text-sm fw-semibold"
@@ -963,7 +1344,7 @@ function confirmDeleteDocument(): void {
                             </div>
                         </div>
 
-                        <div>
+                        <div id="tour-upload-doc-description">
                             <label
                                 for="upload-doc-description"
                                 class="form-label clinic-text-sm fw-semibold"
@@ -992,7 +1373,7 @@ function confirmDeleteDocument(): void {
                             </p>
                         </div>
 
-                        <div>
+                        <div id="tour-upload-doc-date">
                             <label
                                 for="upload-doc-date"
                                 class="form-label clinic-text-sm fw-semibold d-inline-flex align-items-center gap-1"
@@ -1022,7 +1403,7 @@ function confirmDeleteDocument(): void {
                         </div>
                     </div>
 
-                    <div class="crud-sheet-footer">
+                    <div id="tour-upload-doc-footer" class="crud-sheet-footer">
                         <Button
                             type="button"
                             variant="outline"
@@ -1285,20 +1666,290 @@ function confirmDeleteDocument(): void {
     </div>
 </template>
 
+<style>
+.docs-filter-menu {
+    width: min(19.5rem, calc(100vw - 1.5rem));
+    padding: 0;
+}
+</style>
+
 <style scoped>
+.docs-stats-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+}
+
+.docs-stat-card {
+    min-width: 0;
+    padding: 0.7rem 0.45rem;
+}
+
+.docs-stat-body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    text-align: center;
+    height: 100%;
+    min-width: 0;
+}
+
+.docs-stat-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.2rem;
+    min-width: 0;
+    width: 100%;
+}
+
+.docs-stat-label {
+    order: 2;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    line-height: 1.2;
+}
+
+.docs-stat-value {
+    order: 1;
+    line-height: 1.15;
+    max-width: 100%;
+}
+
+.docs-stat-subvalue {
+    display: inline-block;
+    font-size: 0.72rem;
+    white-space: nowrap;
+}
+
 .docs-stat-icon {
-    width: 2.75rem;
-    height: 2.75rem;
+    width: 2rem;
+    height: 2rem;
+    border-radius: var(--bs-border-radius);
+}
+
+.docs-stat-icon :deep(svg) {
+    width: 1rem;
+    height: 1rem;
 }
 
 .docs-quota-progress {
+    order: 3;
+    width: 100%;
     height: 0.35rem;
     background-color: var(--bs-secondary-bg);
+}
+
+@media (min-width: 768px) {
+    .docs-stats-grid {
+        gap: 1rem;
+    }
+
+    .docs-stat-card {
+        padding: 1rem;
+    }
+
+    .docs-stat-body {
+        flex-direction: row;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 0.85rem;
+        text-align: left;
+    }
+
+    .docs-stat-content {
+        align-items: flex-start;
+        gap: 0.15rem;
+        flex: 1 1 auto;
+    }
+
+    .docs-stat-label {
+        order: 1;
+        white-space: normal;
+    }
+
+    .docs-stat-value {
+        order: 2;
+    }
+
+    .docs-stat-subvalue {
+        font-size: var(--clinic-text-sm);
+    }
+
+    .docs-stat-icon {
+        width: 2.75rem;
+        height: 2.75rem;
+        border-radius: var(--bs-border-radius-lg);
+    }
+
+    .docs-stat-icon :deep(svg) {
+        width: 1.25rem;
+        height: 1.25rem;
+    }
 }
 
 .docs-pdf-badge {
     width: 2.5rem;
     height: 2.5rem;
+}
+
+.docs-search-wrap {
+    min-width: 0;
+}
+
+.docs-filter-trigger,
+.docs-tour-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    min-height: 2.125rem;
+    padding: 0.35rem 0.75rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius);
+    background-color: var(--clinic-surface, var(--bs-body-bg));
+    color: var(--bs-body-color);
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+        background-color var(--clinic-duration-fast, 150ms)
+            var(--clinic-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+        border-color var(--clinic-duration-fast, 150ms)
+            var(--clinic-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+        color var(--clinic-duration-fast, 150ms)
+            var(--clinic-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+        transform 120ms
+            var(--clinic-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+.docs-header-actions {
+    max-width: 100%;
+}
+
+.docs-upload-btn {
+    height: 2.75rem;
+    min-height: 2.75rem;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.docs-upload-sheet-title {
+    padding-inline-end: 2.25rem;
+}
+
+.docs-upload-description-row {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    width: 100%;
+    min-width: 0;
+}
+
+.docs-upload-description {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.docs-tour-btn {
+    width: 2.75rem;
+    height: 2.75rem;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    padding: 0;
+}
+
+.docs-filter-trigger:hover,
+.docs-tour-btn:hover {
+    border-color: var(--bs-primary-border-subtle);
+    background-color: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
+}
+
+.docs-filter-trigger:focus-visible,
+.docs-tour-btn:focus-visible,
+.docs-filter-reset:focus-visible,
+.docs-active-chip:focus-visible {
+    outline: 0;
+    box-shadow: 0 0 0 var(--bs-focus-ring-width, 3px) var(--bs-focus-ring-color);
+}
+
+.docs-filter-trigger:active,
+.docs-tour-btn:active,
+.docs-active-chip:active {
+    transform: scale(0.98);
+}
+
+.docs-filter-trigger.has-active {
+    border-color: var(--bs-primary-border-subtle);
+    background-color: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
+}
+
+.docs-filter-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.2rem;
+    height: 1.2rem;
+    padding: 0 0.32rem;
+    border-radius: var(--bs-border-radius-pill);
+    background-color: var(--bs-primary);
+    color: var(--clinic-primary-fg, var(--bs-white));
+    font-size: 0.7rem;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.docs-filter-reset {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.15rem 0.4rem;
+    border: 0;
+    border-radius: var(--bs-border-radius-sm);
+    background: transparent;
+    color: var(--bs-primary-text-emphasis);
+    font-size: var(--clinic-text-xs);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.docs-filter-reset:hover {
+    background-color: var(--bs-primary-bg-subtle);
+}
+
+.docs-active-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.22rem 0.6rem;
+    border: 1px solid var(--bs-primary-border-subtle);
+    border-radius: var(--bs-border-radius-pill);
+    background-color: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+        background-color var(--clinic-duration-fast, 150ms)
+            var(--clinic-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+        border-color var(--clinic-duration-fast, 150ms)
+            var(--clinic-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+        transform 120ms
+            var(--clinic-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+.docs-active-chip:hover {
+    border-color: var(--bs-primary);
+}
+
+.docs-tour-icon {
+    flex-shrink: 0;
 }
 
 .docs-search-icon {
@@ -1356,8 +2007,17 @@ function confirmDeleteDocument(): void {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .docs-item-card {
+    .docs-item-card,
+    .docs-filter-trigger,
+    .docs-tour-btn,
+    .docs-active-chip {
         transition: none;
+    }
+
+    .docs-filter-trigger:active,
+    .docs-tour-btn:active,
+    .docs-active-chip:active {
+        transform: none;
     }
 }
 </style>

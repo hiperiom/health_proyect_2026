@@ -2,7 +2,7 @@
 import { Form, Head, Link } from '@inertiajs/vue3';
 import { Calendar, HeartPulse, Lock, Mail, Users } from '@lucide/vue';
 import AppBackground from '@/components/AppBackground.vue';
-import AppLogoIcon from '@/components/AppLogoIcon.vue';
+import AppLogo from '@/components/AppLogo.vue';
 import InputError from '@/components/InputError.vue';
 import PasskeyVerify from '@/components/PasskeyVerify.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
@@ -12,7 +12,6 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
-import { useAppName } from '@/composables/useAppName';
 import { home, register } from '@/routes';
 import { store } from '@/routes/login';
 import { request } from '@/routes/password';
@@ -21,8 +20,6 @@ defineProps<{
     status?: string;
     canResetPassword: boolean;
 }>();
-
-const { appName } = useAppName();
 </script>
 
 <template>
@@ -35,10 +32,7 @@ const { appName } = useAppName();
                 <aside class="login-brand-panel">
                     <div class="login-brand-top">
                         <Link :href="home()" class="login-brand-link">
-                            <span class="login-brand-mark">
-                                <AppLogoIcon class="login-brand-svg" />
-                            </span>
-                            <span class="login-brand-name">{{ appName }}</span>
+                            <AppLogo variant="hero" tone="on-brand" />
                         </Link>
 
                         <div class="login-brand-copy">
@@ -78,10 +72,7 @@ const { appName } = useAppName();
                     <div class="login-form-container">
                         <div class="login-mobile-brand">
                             <Link :href="home()" class="login-mobile-brand-link">
-                                <span class="login-mobile-mark">
-                                    <AppLogoIcon class="login-icon-sm" />
-                                </span>
-                                <span class="login-mobile-name">{{ appName }}</span>
+                                <AppLogo variant="compact" />
                             </Link>
                         </div>
 

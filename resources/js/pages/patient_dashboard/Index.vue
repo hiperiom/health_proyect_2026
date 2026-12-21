@@ -9,22 +9,15 @@ import {
     CalendarDays,
     Check,
     CheckCircle2,
-    ChevronLeft,
-    ChevronRight,
     Copy,
     ExternalLink,
     FileText,
     FlaskConical,
-    FolderOpen,
     HeartHandshake,
     HeartPulse,
+    HelpCircle,
     History,
-    Home,
-    Info,
-    Menu,
-    MessageSquare,
     Mic,
-    Search,
     Shield,
     ShieldAlert,
     ShieldCheck,
@@ -36,10 +29,11 @@ import {
     UserPlus,
     Users,
     Video,
-    X,
 } from '@lucide/vue';
+import type { Driver } from 'driver.js';
+import 'driver.js/dist/driver.css';
 import type { Component } from 'vue';
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import PatientAppointmentCard from '@/components/patient_dashboard/PatientAppointmentCard.vue';
 import PatientPromotionCard from '@/components/patient_dashboard/PatientPromotionCard.vue';
 import { Button } from '@/components/ui/button';
@@ -61,8 +55,14 @@ import {
     SheetHeader,
     SheetTitle,
 } from '@/components/ui/sheet';
-import { useSidebar } from '@/components/ui/sidebar/utils';
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { usePatientDashboardState } from '@/composables/usePatientDashboard';
+import { buildPatientDashboardTourSteps } from '@/lib/patientDashboardTour';
 import { dashboard } from '@/routes';
 import { index as newAppointmentIndex } from '@/routes/new-appointment';
 import { index as patientDashboardIndex } from '@/routes/patient-dashboard';
@@ -139,13 +139,21 @@ function canRateAppointment(appt: ActiveAppointment): boolean {
 }
 
 const page = usePage<PatientPageProps>();
-const sidebarContext = useSidebar(null);
 const {
-    patientSearchQuery,
     healthSummaryOpen,
-    mobileSearchOpen,
-    clearSearch,
+    mobileSection,
+    setHasPromotions,
+    selectMobileHome,
+    selectMobilePromotions,
 } = usePatientDashboardState();
+
+watch(
+    () => props.promotions.length > 0,
+    (value) => {
+        setHasPromotions(value);
+    },
+    { immediate: true },
+);
 
 const userName = computed(
     () => page.props.auth?.user?.name?.trim() || 'Paciente',
@@ -245,32 +253,7 @@ const currentViewAppointments = computed(() =>
         : activeAppointments.value,
 );
 
-const filteredAppointments = computed(() => {
-    const query = patientSearchQuery.value.trim().toLowerCase();
-
-    return currentViewAppointments.value.filter((item) => {
-        if (!query) {
-            return true;
-        }
-
-        const searchable = [
-            item.code ?? '',
-            item.title,
-            item.provider,
-            item.providerRole ?? '',
-            item.badgeLabel,
-            item.dateTime,
-            item.location ?? '',
-            item.address ?? '',
-            item.consultationReason ?? '',
-            item.preparationNotice ?? '',
-        ]
-            .join(' ')
-            .toLowerCase();
-
-        return searchable.includes(query);
-    });
-});
+const filteredAppointments = computed(() => currentViewAppointments.value);
 
 /* ---- Interactive Sheet: New Booking ---- */
 const bookingSheetOpen = ref(false);
@@ -785,100 +768,6 @@ const toastText = ref('');
 const toastVisible = ref(false);
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
 
-/* ---- Mobile Navigation & Unavailable Section Alert ---- */
-const mobileSection = ref<'home' | 'promotions'>('home');
-const unavailableAlertMessage = ref<string | null>(null);
-
-function selectMobileHome(): void {
-    mobileSection.value = 'home';
-
-    if (typeof window !== 'undefined') {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-}
-
-function selectMobilePromotions(): void {
-    mobileSection.value = 'promotions';
-
-    if (typeof window !== 'undefined') {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-}
-
-function scrollToAppointments(): void {
-    mobileSection.value = 'home';
-
-    if (typeof document !== 'undefined') {
-        const target = document.getElementById('active-appointments-title');
-        target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-}
-
-function showUnavailableSectionAlert(sectionLabel: string): void {
-    const message = `La sección de ${sectionLabel} aún no está disponible.`;
-    unavailableAlertMessage.value = message;
-    showToast(message);
-}
-
-function openMobileSidebar(): void {
-    sidebarContext?.toggleSidebar();
-}
-
-/* ---- Top Horizontal Pills Carousel ---- */
-const pillsTrackRef = ref<HTMLElement | null>(null);
-const canScrollPillsPrev = ref(false);
-const canScrollPillsNext = ref(false);
-let pillsResizeObserver: ResizeObserver | null = null;
-
-function syncPillsOverflow(): void {
-    const el = pillsTrackRef.value;
-
-    if (!el) {
-        canScrollPillsPrev.value = false;
-        canScrollPillsNext.value = false;
-
-        return;
-    }
-
-    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
-    canScrollPillsPrev.value = el.scrollLeft > 4;
-    canScrollPillsNext.value = maxScroll > 4 && el.scrollLeft < maxScroll - 4;
-}
-
-function scrollPillsBy(delta: number): void {
-    const el = pillsTrackRef.value;
-
-    if (!el) {
-        return;
-    }
-
-    const prefersReducedMotion =
-        typeof window !== 'undefined' &&
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-    el.scrollBy({
-        left: delta,
-        behavior: prefersReducedMotion ? 'auto' : 'smooth',
-    });
-}
-
-onMounted(() => {
-    if (typeof window === 'undefined') {
-        return;
-    }
-
-    syncPillsOverflow();
-
-    if (typeof ResizeObserver !== 'undefined' && pillsTrackRef.value) {
-        pillsResizeObserver = new ResizeObserver(() => {
-            syncPillsOverflow();
-        });
-        pillsResizeObserver.observe(pillsTrackRef.value);
-    }
-
-    window.addEventListener('resize', syncPillsOverflow, { passive: true });
-});
-
 /* ---- Interactive Sheet: Promotion Detail ---- */
 const PROMOTION_ICON_MAP: Record<string, Component> = {
     'heart-pulse': HeartPulse,
@@ -926,18 +815,71 @@ function openBookingFromPromotion(promotion: PatientDashboardPromotion): void {
     );
 }
 
+let activeTour: Driver | null = null;
+
+async function startDashboardTour(): Promise<void> {
+    if (typeof window === 'undefined') {
+        return;
+    }
+
+    if (activeTour) {
+        activeTour.destroy();
+        activeTour = null;
+    }
+
+    const prefersReducedMotion = window.matchMedia(
+        '(prefers-reduced-motion: reduce)',
+    ).matches;
+    const isDesktop = window.matchMedia('(min-width: 768px)').matches;
+
+    const steps = buildPatientDashboardTourSteps({
+        isDesktop,
+        hasActiveAppointments: activeAppointments.value.length > 0,
+        completedCount: completedAppointments.value.length,
+        hasPromotions: props.promotions.length > 0,
+        hasManagedRelatives: hasManagedRelatives.value,
+        documentsCount: props.documentsCount,
+        relativesCount: props.relativesCount,
+    });
+
+    try {
+        const { driver } = await import('driver.js');
+
+        activeTour = driver({
+            showProgress: true,
+            progressText: '{{current}} de {{total}}',
+            animate: !prefersReducedMotion,
+            smoothScroll: !prefersReducedMotion,
+            allowClose: true,
+            allowKeyboardControl: true,
+            skipMissingElement: true,
+            overlayOpacity: 0.52,
+            stagePadding: 8,
+            stageRadius: 14,
+            popoverClass: 'clinic-driver-popover',
+            nextBtnText: 'Siguiente →',
+            prevBtnText: '← Anterior',
+            doneBtnText: 'Finalizar',
+            steps,
+            onDestroyed: () => {
+                activeTour = null;
+            },
+        });
+
+        activeTour.drive();
+    } catch {
+        showToast('No se pudo iniciar el recorrido guiado. Recarga la página.');
+    }
+}
+
 onBeforeUnmount(() => {
     if (toastTimer) {
         clearTimeout(toastTimer);
     }
 
-    if (pillsResizeObserver) {
-        pillsResizeObserver.disconnect();
-        pillsResizeObserver = null;
-    }
-
-    if (typeof window !== 'undefined') {
-        window.removeEventListener('resize', syncPillsOverflow);
+    if (activeTour) {
+        activeTour.destroy();
+        activeTour = null;
     }
 });
 
@@ -956,159 +898,17 @@ function showToast(message: string): void {
 </script>
 
 <template>
-    <div class="container-xxl px-3 px-sm-4 py-3 py-xl-4 patient-dashboard-page">
+    <div class="container-xxl px-3 px-sm-4 pt-3 pt-xl-4 patient-dashboard-page">
         <Head title="Dashboard Pacientes" />
 
         <div class="d-flex flex-column gap-3 gap-xl-4">
-            <!-- Barra superior horizontal de píldoras (siempre visible, carrusel si desborda) -->
-            <div class="patient-pills-carousel">
-                <button
-                    v-if="canScrollPillsPrev"
-                    type="button"
-                    class="patient-pills-nav-btn is-prev"
-                    aria-label="Desplazar opciones a la izquierda"
-                    @click="scrollPillsBy(-200)"
-                >
-                    <ChevronLeft :size="15" aria-hidden="true" />
-                </button>
-
-                <nav
-                    ref="pillsTrackRef"
-                    class="patient-mobile-pills"
-                    aria-label="Accesos rápidos de paciente"
-                    @scroll="syncPillsOverflow"
-                >
-                    <button
-                        type="button"
-                        class="patient-mobile-pill clinic-text-sm"
-                        :class="{ 'is-active': mobileSection === 'home' }"
-                        @click="selectMobileHome"
-                    >
-                        <Home :size="15" aria-hidden="true" />
-                        <span>Inicio</span>
-                    </button>
-
-                    <Link
-                        id="patient-relatives-link-btn"
-                        :href="patientRelativesIndex()"
-                        class="patient-mobile-pill clinic-text-sm"
-                        aria-label="Gestionar mis familiares"
-                    >
-                        <Users :size="15" aria-hidden="true" />
-                        <span>Familiares</span>
-                        <span
-                            class="badge rounded-pill clinic-tabular patient-toolbar-count bg-secondary-subtle text-body-emphasis"
-                        >
-                            {{ props.relativesCount }}
-                        </span>
-                    </Link>
-
-                    <Link
-                        id="patient-documents-link-btn"
-                        :href="patientDocumentsIndex()"
-                        class="patient-mobile-pill clinic-text-sm"
-                        aria-label="Gestionar mis documentos PDF"
-                    >
-                        <FolderOpen :size="15" aria-hidden="true" />
-                        <span>Mis documentos</span>
-                        <span
-                            class="badge rounded-pill clinic-tabular patient-toolbar-count bg-secondary-subtle text-body-emphasis"
-                        >
-                            {{ props.documentsCount }}
-                        </span>
-                    </Link>
-
-                    <button
-                        type="button"
-                        class="patient-mobile-pill clinic-text-sm"
-                        @click="showUnavailableSectionAlert('Opiniones')"
-                    >
-                        <MessageSquare :size="15" aria-hidden="true" />
-                        <span>Opiniones</span>
-                    </button>
-
-                    <button
-                        type="button"
-                        class="patient-mobile-pill clinic-text-sm"
-                        @click="showUnavailableSectionAlert('Precios')"
-                    >
-                        <Tag :size="15" aria-hidden="true" />
-                        <span>Precios</span>
-                    </button>
-                </nav>
-
-                <button
-                    v-if="canScrollPillsNext"
-                    type="button"
-                    class="patient-pills-nav-btn is-next"
-                    aria-label="Desplazar opciones a la derecha"
-                    @click="scrollPillsBy(200)"
-                >
-                    <ChevronRight :size="15" aria-hidden="true" />
-                </button>
-            </div>
-
-            <!-- Alerta no bloqueante para secciones aún no disponibles -->
-            <div
-                v-if="unavailableAlertMessage"
-                role="alert"
-                class="alert alert-warning clinic-glass-surface border border-warning-subtle rounded-4 d-flex align-items-center justify-content-between gap-2 py-2 px-3 mb-0"
-            >
-                <div class="d-flex align-items-center gap-2 clinic-text-sm">
-                    <Info
-                        :size="16"
-                        class="text-warning-emphasis flex-shrink-0"
-                        aria-hidden="true"
-                    />
-                    <span>{{ unavailableAlertMessage }}</span>
-                </div>
-                <button
-                    type="button"
-                    class="btn btn-sm btn-link text-body-secondary p-1"
-                    aria-label="Cerrar aviso"
-                    @click="unavailableAlertMessage = null"
-                >
-                    <X :size="15" aria-hidden="true" />
-                </button>
-            </div>
-
-            <!-- Búsqueda rápida en móvil (se despliega desde la lupa del Header o cuando hay consulta) -->
-            <div
-                v-if="mobileSearchOpen || patientSearchQuery"
-                class="d-md-none position-relative"
-            >
-                <Search
-                    :size="16"
-                    class="patient-mobile-search-icon"
-                    aria-hidden="true"
-                />
-                <input
-                    id="patient-mobile-search"
-                    v-model="patientSearchQuery"
-                    name="patient_mobile_search"
-                    type="search"
-                    class="form-control patient-mobile-search-input"
-                    placeholder="Buscar médicos, citas..."
-                    aria-label="Buscar médicos, citas o laboratorios"
-                />
-                <button
-                    v-if="patientSearchQuery"
-                    type="button"
-                    class="patient-mobile-search-clear"
-                    aria-label="Limpiar búsqueda"
-                    @click="clearSearch"
-                >
-                    <X :size="15" aria-hidden="true" />
-                </button>
-            </div>
-
             <!-- LAYOUT PRINCIPAL DE ESCRITORIO: Columna Principal (9) + Promociones (3) -->
             <div class="row g-4 align-items-start">
                 <div
                     class="col-12 col-xl-9 flex-column gap-4"
                     :class="
                         mobileSection === 'promotions'
-                            ? 'd-none d-xl-flex'
+                            ? 'd-none d-md-flex'
                             : 'd-flex'
                     "
                 >
@@ -1117,14 +917,42 @@ function showToast(message: string): void {
                         aria-labelledby="booking-section-title"
                         class="d-flex flex-column gap-2 gap-md-3"
                     >
-                        <h2
-                            id="booking-section-title"
-                            class="clinic-text-section fw-semibold text-body mb-0"
+                        <div
+                            class="d-flex align-items-center justify-content-between gap-2"
                         >
-                            Agendar Nueva Cita
-                        </h2>
+                            <h2
+                                id="booking-section-title"
+                                class="clinic-text-section fw-semibold text-body mb-0"
+                            >
+                                Agendar Nueva Cita
+                            </h2>
+
+                            <TooltipProvider :delay-duration="150">
+                                <Tooltip>
+                                    <TooltipTrigger as-child>
+                                        <button
+                                            id="tour-patient-dashboard-help-btn"
+                                            type="button"
+                                            class="patient-tour-btn flex-shrink-0"
+                                            aria-label="¿Cómo funciona tu Dashboard?"
+                                            @click="startDashboardTour"
+                                        >
+                                            <HelpCircle
+                                                :size="16"
+                                                class="patient-tour-icon"
+                                                aria-hidden="true"
+                                            />
+                                        </button>
+                                    </TooltipTrigger>
+                                    <TooltipContent side="bottom">
+                                        ¿Cómo funciona tu Dashboard?
+                                    </TooltipContent>
+                                </Tooltip>
+                            </TooltipProvider>
+                        </div>
 
                         <div
+                            id="tour-patient-booking-banner"
                             class="patient-booking-banner rounded-4 p-3 p-lg-4"
                         >
                             <div
@@ -1132,7 +960,7 @@ function showToast(message: string): void {
                             >
                                 <div class="d-flex flex-column gap-1">
                                     <h1
-                                        class="clinic-text-page fw-bold text-white mb-0"
+                                        class="clinic-text-page fw-bold patient-banner-title mb-0"
                                     >
                                         ¿Qué cita necesitas hoy?
                                     </h1>
@@ -1298,6 +1126,7 @@ function showToast(message: string): void {
 
             <!-- SECCIÓN 2: TUS CITAS ACTIVAS / CONSULTAS FINALIZADAS -->
             <section
+                id="tour-patient-appointments"
                 aria-labelledby="active-appointments-title"
                 class="d-flex flex-column gap-3 pb-4"
             >
@@ -1333,8 +1162,9 @@ function showToast(message: string): void {
                         </button>
                     </div>
 
-                    <!-- Barra compacta: Botón Finalizadas -->
+                    <!-- Barra compacta: Botón Finalizadas (solo si existen citas finalizadas) -->
                     <div
+                        v-if="completedAppointments.length > 0"
                         class="d-flex flex-wrap align-items-center gap-2"
                         role="group"
                         aria-label="Controles de citas"
@@ -1407,55 +1237,23 @@ function showToast(message: string): void {
                                 : 'No se encontraron citas activas'
                         }}
                     </h3>
-                    <p class="clinic-text-sm text-body-secondary mb-3">
+                    <p class="clinic-text-sm text-body-secondary mb-0">
                         {{
                             appointmentsView === 'completed'
-                                ? 'Ajusta tu búsqueda o vuelve a tus citas activas programadas.'
-                                : 'Ajusta tu búsqueda o agenda una nueva atención desde el panel superior.'
+                                ? 'Vuelve a tus citas activas programadas.'
+                                : 'Agenda una nueva atención desde el panel superior.'
                         }}
                     </p>
                     <div
-                        class="d-flex flex-wrap justify-content-center gap-2"
+                        v-if="appointmentsView === 'completed'"
+                        class="d-flex flex-wrap justify-content-center gap-2 mt-3"
                     >
                         <Button
-                            v-if="patientSearchQuery"
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            @click="clearSearch()"
-                        >
-                            {{
-                                appointmentsView === 'completed'
-                                    ? 'Mostrar todas las consultas'
-                                    : 'Mostrar todas las citas'
-                            }}
-                        </Button>
-                        <Button
-                            v-if="appointmentsView === 'completed'"
                             type="button"
                             size="sm"
                             @click="appointmentsView = 'active'"
                         >
                             Ver citas activas
-                        </Button>
-                        <Link
-                            v-else-if="canBookAppointment"
-                            :href="
-                                newAppointmentIndex({
-                                    query: { appointment_type: 'in_person' },
-                                })
-                            "
-                            class="btn btn-primary btn-sm"
-                        >
-                            Agendar nueva cita
-                        </Link>
-                        <Button
-                            v-else
-                            type="button"
-                            size="sm"
-                            @click="openBookingSheet('video')"
-                        >
-                            Reservar videollamada
                         </Button>
                     </div>
                 </div>
@@ -1464,12 +1262,13 @@ function showToast(message: string): void {
 
                 <!-- COLUMNA DERECHA: PROMOCIONES Y DESTACADOS -->
                 <aside
+                    id="tour-patient-promotions"
                     aria-labelledby="promotions-section-title"
                     class="col-12 col-xl-3 flex-column gap-3 patient-promos-rail"
                     :class="
                         mobileSection === 'promotions'
                             ? 'd-flex'
-                            : 'd-none d-xl-flex'
+                            : 'd-none d-md-flex'
                     "
                 >
                     <div
@@ -1484,8 +1283,8 @@ function showToast(message: string): void {
 
                         <button
                             type="button"
-                            class="btn btn-link btn-sm p-0 text-decoration-none d-inline-flex d-xl-none align-items-center gap-1 clinic-text-sm fw-semibold text-primary"
-                            @click="selectMobileHome"
+                            class="btn btn-link btn-sm p-0 text-decoration-none d-inline-flex d-md-none align-items-center gap-1 clinic-text-sm fw-semibold text-primary"
+                            @click="selectMobileHome(true)"
                         >
                             <ArrowLeft :size="14" aria-hidden="true" />
                             <span>Inicio</span>
@@ -2675,63 +2474,6 @@ function showToast(message: string): void {
             </SheetContent>
         </Sheet>
 
-        <!-- Barra de navegación inferior fija en móvil -->
-        <nav
-            class="patient-mobile-bottom-nav clinic-glass-shell d-xl-none"
-            aria-label="Navegación rápida de paciente"
-        >
-            <button
-                type="button"
-                class="patient-bottom-nav-item"
-                :class="{ 'is-active': mobileSection === 'home' }"
-                @click="selectMobileHome"
-            >
-                <Home :size="19" aria-hidden="true" />
-                <span>Inicio</span>
-            </button>
-
-            <button
-                type="button"
-                class="patient-bottom-nav-item"
-                @click="scrollToAppointments"
-            >
-                <CalendarDays :size="19" aria-hidden="true" />
-                <span>Mis Citas</span>
-            </button>
-
-            <Link
-                :href="patientDocumentsIndex()"
-                class="patient-bottom-nav-item"
-            >
-                <FileText :size="19" aria-hidden="true" />
-                <span>Documentos</span>
-            </Link>
-
-            <button
-                type="button"
-                class="patient-bottom-nav-item position-relative"
-                :class="{ 'is-active': mobileSection === 'promotions' }"
-                @click="selectMobilePromotions"
-            >
-                <Tag :size="19" aria-hidden="true" />
-                <span>Promociones</span>
-                <span
-                    v-if="props.promotions.length > 0"
-                    class="patient-bottom-nav-dot"
-                    aria-hidden="true"
-                />
-            </button>
-
-            <button
-                type="button"
-                class="patient-bottom-nav-item"
-                @click="openMobileSidebar"
-            >
-                <Menu :size="19" aria-hidden="true" />
-                <span>Menú</span>
-            </button>
-        </nav>
-
         <!-- Toast flotante accesible -->
         <Transition name="clinic-toast">
             <div
@@ -2749,118 +2491,13 @@ function showToast(message: string): void {
 
 <style scoped>
 .patient-dashboard-page {
-    padding-bottom: 5.5rem;
+    padding-bottom: 1.5rem;
 }
 
 @media (min-width: 1200px) {
     .patient-dashboard-page {
         padding-bottom: 2rem;
     }
-}
-
-/* Barra superior horizontal de píldoras (siempre visible, carrusel en overflow) */
-.patient-pills-carousel {
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    min-width: 0;
-}
-
-.patient-mobile-pills {
-    display: flex;
-    flex-wrap: nowrap;
-    align-items: center;
-    gap: 0.5rem;
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow-x: auto;
-    padding-bottom: 0.15rem;
-    scroll-behavior: smooth;
-    scroll-snap-type: x proximity;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-}
-
-.patient-mobile-pills::-webkit-scrollbar {
-    display: none;
-}
-
-.patient-pills-nav-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 1.9rem;
-    height: 1.9rem;
-    flex-shrink: 0;
-    padding: 0;
-    border-radius: 9999px;
-    border: 1px solid var(--clinic-glass-surface-border);
-    background-color: var(--clinic-glass-surface-bg);
-    color: var(--bs-body-color);
-    box-shadow: var(--clinic-shadow-2xs);
-    cursor: pointer;
-    transition:
-        background-color var(--clinic-duration-fast) var(--clinic-ease-out),
-        border-color var(--clinic-duration-fast) var(--clinic-ease-out),
-        color var(--clinic-duration-fast) var(--clinic-ease-out),
-        transform var(--clinic-duration-fast) var(--clinic-ease-out);
-}
-
-.patient-pills-nav-btn:hover {
-    border-color: rgba(var(--bs-primary-rgb), 0.4);
-    color: var(--bs-emphasis-color);
-}
-
-.patient-pills-nav-btn:active {
-    transform: scale(0.95);
-}
-
-.patient-pills-nav-btn:focus-visible {
-    outline: 0;
-    box-shadow: 0 0 0 var(--bs-focus-ring-width) var(--bs-focus-ring-color);
-}
-
-.patient-mobile-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    flex-shrink: 0;
-    scroll-snap-align: start;
-    white-space: nowrap;
-    padding: 0.42rem 0.9rem;
-    border-radius: 9999px;
-    border: 1px solid var(--clinic-glass-surface-border);
-    background-color: var(--clinic-glass-surface-bg);
-    color: var(--bs-body-color);
-    font-weight: 500;
-    text-decoration: none;
-    box-shadow: var(--clinic-shadow-2xs);
-    transition:
-        background-color var(--clinic-duration-fast) var(--clinic-ease-out),
-        border-color var(--clinic-duration-fast) var(--clinic-ease-out),
-        color var(--clinic-duration-fast) var(--clinic-ease-out),
-        transform var(--clinic-duration-fast) var(--clinic-ease-out);
-}
-
-.patient-mobile-pill:hover {
-    border-color: rgba(var(--bs-primary-rgb), 0.4);
-    color: var(--bs-emphasis-color);
-}
-
-.patient-mobile-pill:active {
-    transform: scale(0.98);
-}
-
-.patient-mobile-pill:focus-visible {
-    outline: 0;
-    box-shadow: 0 0 0 var(--bs-focus-ring-width) var(--bs-focus-ring-color);
-}
-
-.patient-mobile-pill.is-active {
-    border-color: var(--clinic-banner-start);
-    background-color: var(--clinic-banner-start);
-    color: var(--clinic-primary-fg);
 }
 
 /* Columna derecha sticky en escritorio */
@@ -2884,83 +2521,24 @@ function showToast(message: string): void {
     color: var(--bs-primary-text-emphasis);
 }
 
-/* Barra inferior fija en móvil */
-.patient-mobile-bottom-nav {
-    position: fixed;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    z-index: 1030;
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    align-items: center;
-    gap: 0.25rem;
-    padding: 0.45rem 0.5rem max(0.55rem, env(safe-area-inset-bottom));
-    border-top: 1px solid var(--clinic-glass-shell-border);
-    background-color: var(--clinic-glass-overlay-bg);
-    backdrop-filter: blur(18px) saturate(140%);
-    -webkit-backdrop-filter: blur(18px) saturate(140%);
-}
-
-.patient-bottom-nav-item {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 0.2rem;
-    padding: 0.35rem 0.25rem;
-    border: 0;
-    border-radius: var(--bs-border-radius);
-    background: transparent;
-    color: var(--bs-secondary-color);
-    font-size: 0.72rem;
-    font-weight: 500;
-    text-decoration: none;
-    cursor: pointer;
-    transition:
-        color var(--clinic-duration-fast) var(--clinic-ease-out),
-        background-color var(--clinic-duration-fast) var(--clinic-ease-out);
-}
-
-.patient-bottom-nav-item:hover {
-    color: var(--bs-body-color);
-}
-
-.patient-bottom-nav-item:focus-visible {
-    outline: 0;
-    box-shadow: 0 0 0 var(--bs-focus-ring-width) var(--bs-focus-ring-color);
-}
-
-.patient-bottom-nav-item.is-active {
-    color: var(--bs-primary-text-emphasis);
-    font-weight: 600;
-}
-
-.patient-bottom-nav-dot {
-    position: absolute;
-    top: 0.3rem;
-    right: calc(50% - 0.85rem);
-    width: 0.42rem;
-    height: 0.42rem;
-    border-radius: 9999px;
-    background-color: var(--bs-primary);
-}
-
-/* Sección 1: Banner compacto verde teal profundo */
+/* Sección 1: Banner compacto (tokens --clinic-booking-* para paridad claro/oscuro) */
 .patient-booking-banner {
-    background: linear-gradient(
-        135deg,
-        var(--clinic-banner-start) 0%,
-        var(--bs-primary-text-emphasis) 58%,
-        var(--clinic-banner-end) 100%
-    );
-    border: 1px solid rgba(var(--bs-white-rgb), 0.14);
-    box-shadow: var(--clinic-shadow-overlay);
-    color: var(--bs-white);
+    background: var(--clinic-booking-banner-bg);
+    border: 1px solid var(--clinic-booking-banner-border);
+    box-shadow: var(--clinic-booking-banner-shadow);
+    color: var(--clinic-booking-title-color);
+}
+
+.patient-banner-title {
+    color: var(--clinic-booking-title-color);
 }
 
 .patient-banner-subtitle {
-    color: rgba(var(--bs-white-rgb), 0.86);
+    color: var(--clinic-booking-subtitle-color);
+}
+
+.patient-banner-subtitle svg {
+    color: var(--clinic-booking-subtitle-icon);
 }
 
 .patient-booking-actions {
@@ -2996,18 +2574,19 @@ function showToast(message: string): void {
     height: 100%;
     min-width: 0;
     min-height: 4rem;
-    background-color: var(--bs-white);
-    border: 1px solid rgba(var(--bs-white-rgb), 0.25);
+    background-color: var(--clinic-booking-tile-bg);
+    border: 1px solid var(--clinic-booking-tile-border);
     border-radius: var(--bs-border-radius-lg);
-    color: var(--bs-primary-text-emphasis);
+    color: var(--clinic-booking-tile-color);
     font-size: clamp(0.71875rem, 2.9vw, 0.8125rem);
     line-height: 1.15;
     text-align: center;
     padding: 0.625rem 0.3rem;
     white-space: nowrap;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+    box-shadow: var(--clinic-booking-tile-shadow);
     transition:
         background-color var(--clinic-duration-fast) var(--clinic-ease-out),
+        border-color var(--clinic-duration-fast) var(--clinic-ease-out),
         color var(--clinic-duration-fast) var(--clinic-ease-out),
         transform var(--clinic-duration-fast) var(--clinic-ease-out),
         box-shadow var(--clinic-duration-fast) var(--clinic-ease-out);
@@ -3017,6 +2596,8 @@ function showToast(message: string): void {
     flex-shrink: 0;
     width: 1.125rem;
     height: 1.125rem;
+    color: var(--clinic-booking-tile-icon);
+    transition: color var(--clinic-duration-fast) var(--clinic-ease-out);
 }
 
 .patient-tile-cta span {
@@ -3049,9 +2630,14 @@ function showToast(message: string): void {
 }
 
 .patient-tile-cta:hover {
-    background-color: var(--bs-primary-bg-subtle);
-    color: var(--bs-primary-text-emphasis);
+    background-color: var(--clinic-booking-tile-hover-bg);
+    border-color: var(--clinic-booking-tile-hover-border);
+    color: var(--clinic-booking-tile-hover-color);
     transform: translateY(-1px);
+}
+
+.patient-tile-cta:hover svg {
+    color: var(--clinic-booking-tile-hover-icon);
 }
 
 .patient-tile-cta:active {
@@ -3060,64 +2646,14 @@ function showToast(message: string): void {
 
 .patient-tile-cta:focus-visible {
     outline: 0;
-    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.55);
-}
-
-/* Armonización Modo Oscuro: Smoked Clinical Teal Glass */
-:global([data-bs-theme='dark']) .patient-booking-banner,
-:global(.dark) .patient-booking-banner {
-    background: linear-gradient(
-        135deg,
-        rgba(13, 66, 58, 0.88) 0%,
-        rgba(15, 76, 67, 0.82) 54%,
-        rgba(14, 42, 52, 0.9) 100%
-    );
-    border-color: rgba(49, 196, 179, 0.28);
-    backdrop-filter: blur(16px) saturate(135%);
-    -webkit-backdrop-filter: blur(16px) saturate(135%);
-    box-shadow:
-        0 14px 36px rgba(0, 0, 0, 0.38),
-        inset 0 1px 0 rgba(153, 239, 228, 0.14);
-    color: var(--bs-body-color);
-}
-
-:global([data-bs-theme='dark']) .patient-banner-subtitle,
-:global(.dark) .patient-banner-subtitle {
-    color: var(--bs-primary-text-emphasis);
-}
-
-:global([data-bs-theme='dark']) .patient-tile-cta,
-:global(.dark) .patient-tile-cta {
-    background-color: var(--bs-body-color);
-    border-color: transparent;
-    color: var(--bs-body-bg);
-    box-shadow: var(--clinic-shadow-overlay);
-}
-
-:global([data-bs-theme='dark']) .patient-tile-cta:hover,
-:global(.dark) .patient-tile-cta:hover {
-    background-color: var(--bs-white);
-    color: var(--bs-body-bg);
-}
-
-:global([data-bs-theme='dark']) .patient-tile-cta:focus-visible,
-:global(.dark) .patient-tile-cta:focus-visible {
-    box-shadow: 0 0 0 3px rgba(49, 196, 179, 0.48);
+    box-shadow: 0 0 0 3px var(--clinic-booking-tile-focus-ring);
 }
 
 @media (prefers-reduced-transparency: reduce) {
-    .patient-mobile-bottom-nav {
-        background-color: var(--clinic-surface);
-        backdrop-filter: none;
-        -webkit-backdrop-filter: none;
-    }
-
-    :global([data-bs-theme='dark']) .patient-booking-banner,
-    :global(.dark) .patient-booking-banner {
+    .patient-booking-banner {
         background: linear-gradient(
             135deg,
             var(--clinic-banner-start) 0%,
-            var(--bs-primary-bg-subtle) 55%,
             var(--clinic-banner-end) 100%
         );
         backdrop-filter: none;
@@ -3237,12 +2773,7 @@ function showToast(message: string): void {
 }
 
 .patient-star-btn.is-filled {
-    color: var(--bs-warning);
-}
-
-:global([data-bs-theme='dark']) .patient-star-btn.is-filled,
-:global(.dark) .patient-star-btn.is-filled {
-    color: var(--bs-warning-text-emphasis);
+    color: var(--clinic-star-filled);
 }
 
 .patient-star-btn:focus-visible {
@@ -3274,11 +2805,6 @@ function showToast(message: string): void {
     color: var(--clinic-primary-fg);
 }
 
-:global([data-bs-theme='dark']) .patient-reschedule-day-btn.is-selected,
-:global(.dark) .patient-reschedule-day-btn.is-selected {
-    color: var(--clinic-primary-fg);
-}
-
 .patient-reschedule-day-btn.is-full,
 .patient-reschedule-day-btn:disabled {
     cursor: not-allowed;
@@ -3305,41 +2831,9 @@ function showToast(message: string): void {
     color: var(--bs-primary-text-emphasis);
 }
 
-.patient-mobile-search-icon {
-    position: absolute;
-    top: 50%;
-    left: 0.85rem;
-    transform: translateY(-50%);
-    color: var(--bs-secondary-color);
-    pointer-events: none;
-}
-
-.patient-mobile-search-input {
-    padding-left: 2.35rem;
-    padding-right: 2.25rem;
-}
-
-.patient-mobile-search-clear {
-    position: absolute;
-    top: 50%;
-    right: 0.5rem;
-    transform: translateY(-50%);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 1.5rem;
-    height: 1.5rem;
-    padding: 0;
-    border: 0;
-    border-radius: 9999px;
-    background: transparent;
-    color: var(--bs-secondary-color);
-    cursor: pointer;
-}
-
 .patient-toast {
     position: fixed;
-    bottom: 5rem;
+    bottom: calc(5.25rem + env(safe-area-inset-bottom, 0px));
     left: 50%;
     z-index: 1080;
     transform: translateX(-50%);
@@ -3348,7 +2842,7 @@ function showToast(message: string): void {
     box-shadow: var(--clinic-shadow-overlay);
 }
 
-@media (min-width: 1200px) {
+@media (min-width: 768px) {
     .patient-toast {
         bottom: 1.5rem;
     }
@@ -3414,14 +2908,52 @@ function showToast(message: string): void {
     }
 }
 
-@media (prefers-reduced-motion: reduce) {
-    .patient-mobile-pills {
-        scroll-behavior: auto;
-    }
+.patient-tour-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.125rem;
+    height: 2.125rem;
+    min-height: 2.125rem;
+    padding: 0;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius-pill);
+    background-color: var(--clinic-surface, var(--bs-body-bg));
+    color: var(--bs-body-color);
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+        background-color var(--clinic-duration-fast, 150ms)
+            var(--clinic-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+        border-color var(--clinic-duration-fast, 150ms)
+            var(--clinic-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+        color var(--clinic-duration-fast, 150ms)
+            var(--clinic-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+        transform 120ms
+            var(--clinic-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
 
-    .patient-pills-nav-btn,
-    .patient-mobile-pill,
-    .patient-bottom-nav-item,
+.patient-tour-btn:hover {
+    border-color: var(--bs-primary-border-subtle);
+    background-color: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
+}
+
+.patient-tour-btn:focus-visible {
+    outline: 0;
+    box-shadow: 0 0 0 var(--bs-focus-ring-width, 3px) var(--bs-focus-ring-color);
+}
+
+.patient-tour-btn:active {
+    transform: scale(0.98);
+}
+
+.patient-tour-icon {
+    flex-shrink: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .patient-tour-btn,
     .patient-tile-cta,
     .patient-toolbar-btn,
     .patient-star-btn,
@@ -3430,8 +2962,7 @@ function showToast(message: string): void {
         transition: none;
     }
 
-    .patient-pills-nav-btn:active,
-    .patient-mobile-pill:active,
+    .patient-tour-btn:active,
     .patient-tile-cta:hover,
     .patient-tile-cta:active,
     .patient-toolbar-btn:active,

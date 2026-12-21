@@ -2,12 +2,16 @@
 
 namespace App\Http\Middleware;
 
+use App\Contracts\AppointmentNotificationServiceInterface;
 use App\Contracts\RoleRedirectResolverInterface;
 use App\Contracts\SystemParameterServiceInterface;
 use App\Enums\ClinicalThemePreset;
 use App\Models\Ambulatory;
 use App\Models\HealthCenter;
+use App\Models\HomeCareConversation;
 use App\Models\Module;
+use App\Models\PatientDocument;
+use App\Models\PatientRelative;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Sidebar\SidebarVisibilityService;
@@ -25,6 +29,7 @@ class HandleInertiaRequests extends Middleware
         protected RoleRedirectResolverInterface $roleRedirect,
         protected SidebarVisibilityService $sidebarVisibility,
         protected SystemParameterServiceInterface $systemParameters,
+        protected AppointmentNotificationServiceInterface $appointmentNotifications,
     ) {}
 
     /**
@@ -69,10 +74,19 @@ class HandleInertiaRequests extends Middleware
      *
      * @return list<string>
      */
+    private const CONSOLIDATED_INFRASTRUCTURE_MODULES = [
+        'ambulatories',
+        'hospital-rooms',
+        'consulting-rooms',
+    ];
+
     private function accessibleModuleNames(User $user): array
     {
         if ($this->userIsSuperuser($user)) {
-            return Module::query()->pluck('name')->all();
+            return Module::query()
+                ->whereNotIn('name', self::CONSOLIDATED_INFRASTRUCTURE_MODULES)
+                ->pluck('name')
+                ->all();
         }
 
         $activeRole = $user->activeRole ?? $user->primaryRole();
@@ -84,7 +98,7 @@ class HandleInertiaRequests extends Middleware
         // System administration modules are strictly reserved to an active
         // superusuario; strip them for every other role even if assigned in DB.
         return $activeRole->modules()
-            ->whereNotIn('name', ['roles', 'permissions', 'modules'])
+            ->whereNotIn('name', array_merge(['roles', 'permissions', 'modules'], self::CONSOLIDATED_INFRASTRUCTURE_MODULES))
             ->pluck('name')
             ->unique()
             ->values()
@@ -331,6 +345,7 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'name' => $this->systemParameters->syncRuntimeAppName(),
+            'branding' => $this->systemParameters->getBrandingPayload(),
             'locale' => $locale,
             'translations' => Inertia::once(fn (): array => $this->loadTranslations()),
             'auth' => [
@@ -348,17 +363,20 @@ class HandleInertiaRequests extends Middleware
                     'name' => $user->activeRole?->name,
                     'slug' => $user->activeRole?->slug,
                 ] : null,
-                'activeFacility' => ! $isPatientRole && $user && $user->activeHealthCenter ? [
-                    'healthCenter' => [
-                        'id' => $user->activeHealthCenter->id,
-                        'name' => $user->activeHealthCenter->name,
-                        'centerTypeLabel' => $user->activeHealthCenter->center_type_label,
-                    ],
-                    'branch' => $user->activeAmbulatory ? [
-                        'id' => $user->activeAmbulatory->id,
-                        'name' => $user->activeAmbulatory->name,
+                'activeFacility' => ! $isPatientRole
+                    && $user
+                    && $user->activeHealthCenter
+                    && $user->activeHealthCenter->is_active ? [
+                        'healthCenter' => [
+                            'id' => $user->activeHealthCenter->id,
+                            'name' => $user->activeHealthCenter->name,
+                            'centerTypeLabel' => $user->activeHealthCenter->center_type_label,
+                        ],
+                        'branch' => $user->activeAmbulatory && $user->activeAmbulatory->is_active ? [
+                            'id' => $user->activeAmbulatory->id,
+                            'name' => $user->activeAmbulatory->name,
+                        ] : null,
                     ] : null,
-                ] : null,
                 'hasFacilities' => $hasFacilities,
                 'availableFacilities' => $this->availableFacilitiesForUser($user, $isPatientRole, $hasFacilities),
                 'hasMultipleRoles' => (bool) (count($roles) > 1),
@@ -372,6 +390,25 @@ class HandleInertiaRequests extends Middleware
             'themeSettings' => $user
                 ? ClinicalThemePreset::normalize($user->theme_settings)
                 : ClinicalThemePreset::defaultPayload(),
+            'patientNotifications' => $user !== null && $isPatientRole && Schema::hasTable('notifications')
+                ? $this->appointmentNotifications->formatForUser($user)
+                : null,
+            'patientNavCounts' => $user !== null && ($isPatientRole || $request->is('patient-dashboard', 'patient-dashboard/*'))
+                ? fn (): array => [
+                    'relativesCount' => Schema::hasTable('patient_relatives')
+                        ? PatientRelative::query()->where('user_id', $user->id)->count()
+                        : 0,
+                    'documentsCount' => Schema::hasTable('patient_documents')
+                        ? PatientDocument::query()->where('patient_user_id', $user->id)->count()
+                        : 0,
+                    'activeHomeCareCount' => Schema::hasTable('home_care_conversations')
+                        ? HomeCareConversation::query()
+                            ->where('patient_user_id', $user->id)
+                            ->where('status', HomeCareConversation::STATUS_ACTIVE)
+                            ->count()
+                        : 0,
+                ]
+                : null,
         ];
     }
 }

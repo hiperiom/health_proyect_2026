@@ -24,17 +24,21 @@ import {
     TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { getGroupVisibilityState } from '@/lib/sidebarVisibility';
-import type { NavItem } from '@/types';
+import { usePatientDashboardState } from '@/composables/usePatientDashboard';
+import type { NavGroup, NavItem } from '@/types';
 
 const props = withDefaults(
     defineProps<{
-        items: NavItem[];
+        groups?: NavGroup[];
+        items?: NavItem[];
         canEditVisibility?: boolean;
         isEditingVisibility?: boolean;
         hiddenKeys?: string[];
         isSavingVisibility?: boolean;
     }>(),
     {
+        groups: undefined,
+        items: () => [],
         canEditVisibility: false,
         isEditingVisibility: false,
         hiddenKeys: () => [],
@@ -50,6 +54,29 @@ const emit = defineEmits<{
 }>();
 
 const page = usePage();
+const { selectMobileHome } = usePatientDashboardState();
+
+const normalizedGroups = computed<NavGroup[]>(() => {
+    if (props.groups !== undefined) {
+        return props.groups;
+    }
+
+    return [
+        {
+            id: 'platform',
+            label: 'Plataforma',
+            items: props.items,
+        },
+    ];
+});
+
+const visibilityHeaderGroupIndex = computed<number>(() => {
+    const firstLabeled = normalizedGroups.value.findIndex((group) =>
+        Boolean(group.label),
+    );
+
+    return firstLabeled >= 0 ? firstLabeled : 0;
+});
 
 /**
  * Current request URL (e.g. "/users" or "/users?page=2").
@@ -102,17 +129,40 @@ const currentPath = computed<string>(() => {
 });
 
 /**
- * Exact match: a top-level item is active when its href equals the
- * current path. For "Dashboard"-style root items we compare against "/".
+ * Active match for top-level items:
+ *   - exact match against `item.href`
+ *   - optional prefix match only when `item.matchPrefixes` is explicitly set
  */
 const isItemActive = (item: NavItem): boolean => {
     const href = normalizeHref(item.href);
 
-    if (!href) {
-        return false;
+    if (href && currentPath.value === href) {
+        return true;
     }
 
-    return currentPath.value === href;
+    if (item.matchPrefixes && item.matchPrefixes.length > 0) {
+        return item.matchPrefixes.some((prefix) => {
+            const normalizedPrefix = normalizeHref(prefix);
+
+            return (
+                normalizedPrefix !== '' &&
+                (currentPath.value === normalizedPrefix ||
+                    currentPath.value.startsWith(`${normalizedPrefix}/`))
+            );
+        });
+    }
+
+    return false;
+};
+
+const handleNavItemClick = (event: MouseEvent, item: NavItem): void => {
+    if (
+        item.id === 'patient-home-link-btn' &&
+        page.component === 'patient_dashboard/Index'
+    ) {
+        event.preventDefault();
+        selectMobileHome(true);
+    }
 };
 
 /**
@@ -171,11 +221,33 @@ const isGroupIndeterminate = (item: NavItem): boolean =>
 </script>
 
 <template>
-    <SidebarGroup>
-        <div class="clinic-sidebar-group-header">
-            <SidebarGroupLabel>Plataforma</SidebarGroupLabel>
+    <SidebarGroup
+        v-for="(group, groupIndex) in normalizedGroups"
+        :key="group.id"
+        class="clinic-sidebar-nav-group"
+    >
+        <div
+            v-if="
+                group.label ||
+                (groupIndex === visibilityHeaderGroupIndex && canEditVisibility)
+            "
+            class="clinic-sidebar-group-header"
+        >
+            <SidebarGroupLabel
+                v-if="group.label"
+                class="clinic-sidebar-section-label"
+            >
+                {{ group.label }}
+            </SidebarGroupLabel>
+            <span v-else class="clinic-sidebar-section-spacer" />
 
-            <TooltipProvider v-if="canEditVisibility" :delay-duration="150">
+            <TooltipProvider
+                v-if="
+                    groupIndex === visibilityHeaderGroupIndex &&
+                    canEditVisibility
+                "
+                :delay-duration="150"
+            >
                 <Tooltip>
                     <TooltipTrigger as-child>
                         <button
@@ -223,7 +295,9 @@ const isGroupIndeterminate = (item: NavItem): boolean =>
         </div>
 
         <div
-            v-if="isEditingVisibility"
+            v-if="
+                groupIndex === visibilityHeaderGroupIndex && isEditingVisibility
+            "
             id="sidebar-visibility-banner"
             class="clinic-sidebar-vis-banner group-data-[collapsible=icon]:hidden"
         >
@@ -241,8 +315,8 @@ const isGroupIndeterminate = (item: NavItem): boolean =>
 
         <SidebarMenu>
             <template
-                v-for="item in items"
-                :key="item.visibilityKey ?? item.title"
+                v-for="item in group.items"
+                :key="item.visibilityKey ?? item.id ?? item.title"
             >
                 <!-- Si el elemento tiene subítems (incluso vacío si es grupo padre), renderizamos un Collapsible -->
                 <Collapsible
@@ -276,10 +350,16 @@ const isGroupIndeterminate = (item: NavItem): boolean =>
                                     :tooltip="item.title"
                                     :is-active="isParentActive(item)"
                                 >
-                                    <component :is="item.icon" v-if="item.icon" />
-                                    <span :title="item.title">{{
-                                        item.title
-                                    }}</span>
+                                    <component
+                                        :is="item.icon"
+                                        v-if="item.icon"
+                                        aria-hidden="true"
+                                    />
+                                    <span
+                                        class="clinic-sidebar-item-label"
+                                        :title="item.title"
+                                        >{{ item.title }}</span
+                                    >
                                     <ChevronRight
                                         class="clinic-sidebar-collapsed-hide ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90"
                                     />
@@ -339,6 +419,7 @@ const isGroupIndeterminate = (item: NavItem): boolean =>
                                                     :is="subItem.icon"
                                                     v-if="subItem.icon"
                                                     class="opacity-70"
+                                                    aria-hidden="true"
                                                 />
                                                 <span :title="subItem.title">{{
                                                     subItem.title
@@ -352,10 +433,21 @@ const isGroupIndeterminate = (item: NavItem): boolean =>
                                                 isSubItemActive(subItem.href)
                                             "
                                         >
-                                            <Link :href="subItem.href">
+                                            <Link
+                                                :id="subItem.id"
+                                                :href="subItem.href"
+                                                :aria-current="
+                                                    isSubItemActive(
+                                                        subItem.href,
+                                                    )
+                                                        ? 'page'
+                                                        : undefined
+                                                "
+                                            >
                                                 <component
                                                     :is="subItem.icon"
                                                     v-if="subItem.icon"
+                                                    aria-hidden="true"
                                                 />
                                                 <span :title="subItem.title">{{
                                                     subItem.title
@@ -364,7 +456,9 @@ const isGroupIndeterminate = (item: NavItem): boolean =>
                                         </SidebarMenuSubButton>
                                     </div>
                                 </SidebarMenuSubItem>
-                                <SidebarMenuSubItem v-if="item.items.length === 0">
+                                <SidebarMenuSubItem
+                                    v-if="item.items.length === 0"
+                                >
                                     <span
                                         class="block px-2 py-1.5 text-xs text-muted-foreground"
                                     >
@@ -383,11 +477,16 @@ const isGroupIndeterminate = (item: NavItem): boolean =>
                         :class="{
                             'is-hidden-preview':
                                 isEditingVisibility &&
+                                !item.alwaysVisible &&
                                 isKeyHidden(item.visibilityKey),
                         }"
                     >
                         <input
-                            v-if="isEditingVisibility"
+                            v-if="
+                                isEditingVisibility &&
+                                !item.alwaysVisible &&
+                                Boolean(item.visibilityKey)
+                            "
                             type="checkbox"
                             class="form-check-input clinic-sidebar-vis-check"
                             :checked="!isKeyHidden(item.visibilityKey)"
@@ -401,11 +500,33 @@ const isGroupIndeterminate = (item: NavItem): boolean =>
                             :tooltip="item.title"
                             :is-active="isItemActive(item)"
                         >
-                            <Link :href="item.href!">
-                                <component :is="item.icon" v-if="item.icon" />
-                                <span :title="item.title">{{
-                                    item.title
-                                }}</span>
+                            <Link
+                                :id="item.id"
+                                :href="item.href!"
+                                :aria-current="
+                                    isItemActive(item) ? 'page' : undefined
+                                "
+                                @click="handleNavItemClick($event, item)"
+                            >
+                                <component
+                                    :is="item.icon"
+                                    v-if="item.icon"
+                                    aria-hidden="true"
+                                />
+                                <span
+                                    class="clinic-sidebar-item-label"
+                                    :title="item.title"
+                                    >{{ item.title }}</span
+                                >
+                                <span
+                                    v-if="
+                                        item.badge !== undefined &&
+                                        item.badge !== null
+                                    "
+                                    class="clinic-sidebar-item-badge clinic-tabular"
+                                >
+                                    {{ item.badge }}
+                                </span>
                             </Link>
                         </SidebarMenuButton>
                     </div>

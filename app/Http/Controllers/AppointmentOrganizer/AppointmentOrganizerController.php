@@ -87,11 +87,16 @@ class AppointmentOrganizerController extends Controller
         }
 
         $result = $this->service->getAvailableConsultingRooms([
+            'health_center_id' => $request->query('health_center_id'),
+            'ambulatory_id' => $request->query('ambulatory_id'),
+            'space_type' => $request->query('space_type'),
             'slot_date' => $request->query('slot_date'),
             'start_date' => $request->query('start_date'),
             'period_type' => $request->query('period_type'),
             'start_time' => $request->query('start_time'),
             'end_time' => $request->query('end_time'),
+            'break_start_time' => $request->query('break_start_time'),
+            'break_end_time' => $request->query('break_end_time'),
             'work_days' => is_array($workDays) ? $workDays : null,
             'medical_specialty_id' => $request->query('medical_specialty_id'),
             'doctor_id' => $request->query('doctor_id'),

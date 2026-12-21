@@ -5,13 +5,16 @@ import {
     Baby,
     CheckCircle2,
     FileUp,
+    HelpCircle,
     MapPin,
     Phone,
     ShieldCheck,
     UserCheck,
     UserPlus,
 } from '@lucide/vue';
-import { computed, ref, watch } from 'vue';
+import type { Driver } from 'driver.js';
+import 'driver.js/dist/driver.css';
+import { computed, onUnmounted, ref, watch } from 'vue';
 import { toast } from 'vue-sonner';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -24,6 +27,13 @@ import {
     SheetHeader,
     SheetTitle,
 } from '@/components/ui/sheet';
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
+import { buildRelativeFormTourSteps } from '@/lib/relativeFormTour';
 import { store as storeRelativeRoute } from '@/routes/patient-dashboard/relatives';
 import type {
     FamilyRelationshipOption,
@@ -61,6 +71,34 @@ const emit = defineEmits<{
 }>();
 
 const supportFileInputRef = ref<HTMLInputElement | null>(null);
+let activeTour: Driver | null = null;
+const isTourActive = ref(false);
+
+function stopFormTour(): void {
+    if (activeTour) {
+        activeTour.destroy();
+        activeTour = null;
+    }
+
+    isTourActive.value = false;
+}
+
+onUnmounted(() => {
+    stopFormTour();
+});
+
+function handleSheetOutsideEvent(event: Event): void {
+    if (isTourActive.value) {
+        event.preventDefault();
+    }
+}
+
+function handleSheetEscapeKeyDown(event: KeyboardEvent): void {
+    if (isTourActive.value) {
+        event.preventDefault();
+        stopFormTour();
+    }
+}
 
 const form = useForm({
     relationship_type: 'hijo' as FamilyRelationshipValue,
@@ -114,6 +152,8 @@ watch(
     () => props.open,
     (isOpen) => {
         if (!isOpen) {
+            stopFormTour();
+
             return;
         }
 
@@ -290,6 +330,64 @@ function submitForm(): void {
         },
     });
 }
+
+async function startFormTour(): Promise<void> {
+    if (typeof window === 'undefined') {
+        return;
+    }
+
+    stopFormTour();
+
+    const prefersReducedMotion = window.matchMedia(
+        '(prefers-reduced-motion: reduce)',
+    ).matches;
+
+    const steps = buildRelativeFormTourSteps({
+        relationshipType: form.relationship_type,
+        isMinorChild: isMinorChild.value,
+        calculatedAge: calculatedAge.value,
+        hasFather: props.summary.hasFather,
+        hasMother: props.summary.hasMother,
+        enableDelegation: form.enable_delegation,
+        hasTitularPhone: Boolean(props.titularPhone),
+        canSubmit: canSubmit.value,
+    });
+
+    try {
+        const { driver } = await import('driver.js');
+
+        isTourActive.value = true;
+
+        activeTour = driver({
+            showProgress: true,
+            progressText: '{{current}} de {{total}}',
+            animate: !prefersReducedMotion,
+            smoothScroll: !prefersReducedMotion,
+            allowClose: true,
+            allowKeyboardControl: true,
+            skipMissingElement: true,
+            overlayOpacity: 0.52,
+            stagePadding: 8,
+            stageRadius: 14,
+            popoverClass: 'clinic-driver-popover',
+            nextBtnText: 'Siguiente →',
+            prevBtnText: '← Anterior',
+            doneBtnText: 'Finalizar',
+            steps,
+            onDestroyed: () => {
+                activeTour = null;
+                isTourActive.value = false;
+            },
+        });
+
+        activeTour.drive();
+    } catch {
+        isTourActive.value = false;
+        toast.error('No se pudo iniciar el recorrido guiado', {
+            description: 'Recarga la página e inténtalo nuevamente.',
+        });
+    }
+}
 </script>
 
 <template>
@@ -297,9 +395,15 @@ function submitForm(): void {
         <SheetContent
             side="right"
             class="p-0 relative-sheet-panel d-flex flex-column"
+            @pointer-down-outside="handleSheetOutsideEvent"
+            @focus-outside="handleSheetOutsideEvent"
+            @interact-outside="handleSheetOutsideEvent"
+            @escape-key-down="handleSheetEscapeKeyDown"
         >
             <SheetHeader class="p-4 border-bottom border-secondary-subtle">
-                <div class="d-flex align-items-center gap-2 mb-1">
+                <div
+                    class="d-flex align-items-center gap-2 mb-1 relative-sheet-title-row"
+                >
                     <span class="relative-sheet-icon" aria-hidden="true">
                         <UserPlus :size="18" />
                     </span>
@@ -307,12 +411,37 @@ function submitForm(): void {
                         Registrar familiar
                     </SheetTitle>
                 </div>
-                <SheetDescription
-                    class="clinic-text-sm text-body-secondary mb-0"
-                >
-                    Crea la ficha de usuario de tu familiar y vincúlalo a tu
-                    árbol genealógico según su parentesco.
-                </SheetDescription>
+                <div class="relative-sheet-description-row">
+                    <SheetDescription
+                        class="clinic-text-sm text-body-secondary mb-0 relative-sheet-description"
+                    >
+                        Crea la ficha de usuario de tu familiar y vincúlalo a tu
+                        árbol genealógico según su parentesco.
+                    </SheetDescription>
+
+                    <TooltipProvider :delay-duration="150">
+                        <Tooltip>
+                            <TooltipTrigger as-child>
+                                <button
+                                    id="tour-relative-form-help-btn"
+                                    type="button"
+                                    class="relative-form-tour-btn flex-shrink-0"
+                                    aria-label="¿Cómo llenar el registro de familiar?"
+                                    @click="startFormTour"
+                                >
+                                    <HelpCircle
+                                        :size="16"
+                                        class="relative-form-tour-icon"
+                                        aria-hidden="true"
+                                    />
+                                </button>
+                            </TooltipTrigger>
+                            <TooltipContent side="left">
+                                ¿Cómo llenar el formulario?
+                            </TooltipContent>
+                        </Tooltip>
+                    </TooltipProvider>
+                </div>
             </SheetHeader>
 
             <form
@@ -323,7 +452,10 @@ function submitForm(): void {
             >
                 <div class="p-4 flex-grow-1 overflow-y-auto d-flex flex-column gap-4">
                     <!-- Selección de parentesco -->
-                    <section aria-labelledby="relationship-selector-label">
+                    <section
+                        id="tour-relative-relationship"
+                        aria-labelledby="relationship-selector-label"
+                    >
                         <span
                             id="relationship-selector-label"
                             class="form-label d-block clinic-text-sm fw-semibold mb-2"
@@ -392,7 +524,10 @@ function submitForm(): void {
                     </section>
 
                     <!-- Datos personales -->
-                    <section class="d-flex flex-column gap-3">
+                    <section
+                        id="tour-relative-identity"
+                        class="d-flex flex-column gap-3"
+                    >
                         <h3
                             class="clinic-text-xs fw-semibold text-uppercase text-body-secondary mb-0 border-bottom border-secondary-subtle pb-2"
                         >
@@ -596,6 +731,7 @@ function submitForm(): void {
                     <!-- Aviso automático para hijos menores (< 18 años) -->
                     <div
                         v-if="isMinorChild"
+                        id="tour-relative-minor-notice"
                         class="alert bg-info-subtle text-info-emphasis border border-info-subtle rounded-3 p-3 mb-0 d-flex align-items-start gap-2 clinic-text-xs"
                     >
                         <Baby
@@ -614,7 +750,10 @@ function submitForm(): void {
                     </div>
 
                     <!-- Contacto -->
-                    <section class="d-flex flex-column gap-3">
+                    <section
+                        id="tour-relative-contact"
+                        class="d-flex flex-column gap-3"
+                    >
                         <h3
                             class="clinic-text-xs fw-semibold text-uppercase text-body-secondary mb-0 border-bottom border-secondary-subtle pb-2 d-flex align-items-center gap-1"
                         >
@@ -730,7 +869,10 @@ function submitForm(): void {
                     </section>
 
                     <!-- Ubicación -->
-                    <section class="d-flex flex-column gap-3">
+                    <section
+                        id="tour-relative-address"
+                        class="d-flex flex-column gap-3"
+                    >
                         <h3
                             class="clinic-text-xs fw-semibold text-uppercase text-body-secondary mb-0 border-bottom border-secondary-subtle pb-2 d-flex align-items-center gap-1"
                         >
@@ -840,6 +982,7 @@ function submitForm(): void {
                     <!-- Gestión delegada para familiares adultos con incapacidad o limitación -->
                     <section
                         v-if="!isMinorChild"
+                        id="tour-relative-delegation"
                         class="d-flex flex-column gap-3 rounded-3 border border-secondary-subtle clinic-glass-subtle p-3"
                     >
                         <div
@@ -882,6 +1025,7 @@ function submitForm(): void {
 
                         <div
                             v-if="form.enable_delegation"
+                            id="tour-relative-delegation-fields"
                             class="d-flex flex-column gap-3 pt-2 border-top border-secondary-subtle"
                         >
                             <div>
@@ -1016,6 +1160,7 @@ function submitForm(): void {
                 </div>
 
                 <SheetFooter
+                    id="tour-relative-form-footer"
                     class="p-4 border-top border-secondary-subtle d-flex flex-row justify-content-end gap-2"
                 >
                     <SheetClose as-child>
@@ -1049,6 +1194,70 @@ function submitForm(): void {
 .relative-sheet-panel {
     width: min(100vw, 36rem);
     max-width: 100vw;
+}
+
+.relative-sheet-title-row {
+    padding-inline-end: 2.25rem;
+}
+
+.relative-sheet-description-row {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    width: 100%;
+    min-width: 0;
+}
+
+.relative-sheet-description {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.relative-form-tour-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    flex-shrink: 0;
+    padding: 0;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius);
+    background-color: var(--clinic-surface, var(--bs-body-bg));
+    color: var(--bs-body-color);
+    cursor: pointer;
+    transition:
+        background-color var(--clinic-duration-fast, 150ms)
+            var(--clinic-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+        border-color var(--clinic-duration-fast, 150ms)
+            var(--clinic-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+        color var(--clinic-duration-fast, 150ms)
+            var(--clinic-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+        transform 120ms
+            var(--clinic-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+.relative-form-tour-btn:hover {
+    border-color: var(--bs-primary-border-subtle);
+    background-color: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
+}
+
+.relative-form-tour-btn:focus-visible {
+    outline: 0;
+    box-shadow: 0 0 0 var(--bs-focus-ring-width, 3px) var(--bs-focus-ring-color);
+}
+
+.relative-form-tour-btn:active {
+    transform: scale(0.98);
+}
+
+.relative-form-tour-icon {
+    flex-shrink: 0;
 }
 
 .relative-sheet-icon {
@@ -1104,11 +1313,13 @@ function submitForm(): void {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .relative-role-pill {
+    .relative-role-pill,
+    .relative-form-tour-btn {
         transition: none;
     }
 
-    .relative-role-pill:active:not(:disabled) {
+    .relative-role-pill:active:not(:disabled),
+    .relative-form-tour-btn:active {
         transform: none;
     }
 }

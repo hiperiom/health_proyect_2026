@@ -12,23 +12,50 @@ class NonWorkingDaySeeder extends Seeder
     public function run(): void
     {
         $year = now()->year;
+        $holidays = [
+            ...self::holidaysForYear($year),
+            ...self::movableHolidaysForYear($year + 1),
+        ];
 
-        foreach (self::holidaysForYear($year) as $holiday) {
-            NonWorkingDay::query()->updateOrCreate(
-                [
-                    'date' => $holiday['date'],
-                    'title' => $holiday['title'],
-                    'medical_specialty_id' => null,
-                    'doctor_id' => null,
-                ],
-                [
-                    'type' => $holiday['type'],
-                    'is_recurring' => $holiday['is_recurring'],
-                    'notes' => $holiday['notes'],
-                    'created_by_user_id' => null,
-                ],
-            );
+        foreach ($holidays as $holiday) {
+            $existing = NonWorkingDay::query()
+                ->whereDate('date', $holiday['date'])
+                ->where('title', $holiday['title'])
+                ->whereNull('medical_specialty_id')
+                ->whereNull('doctor_id')
+                ->first();
+
+            $attributes = [
+                'date' => $holiday['date'],
+                'title' => $holiday['title'],
+                'type' => $holiday['type'],
+                'medical_specialty_id' => null,
+                'doctor_id' => null,
+                'is_recurring' => $holiday['is_recurring'],
+                'notes' => $holiday['notes'],
+                'created_by_user_id' => null,
+            ];
+
+            if ($existing) {
+                $existing->update($attributes);
+            } else {
+                NonWorkingDay::query()->create($attributes);
+            }
         }
+    }
+
+    /**
+     * Return only the 4 movable national holidays (Carnival and Holy Week)
+     * for the requested calendar year, preventing duplication of recurring fixed dates.
+     *
+     * @return list<array{date: string, title: string, type: string, is_recurring: bool, notes: string}>
+     */
+    public static function movableHolidaysForYear(int $year): array
+    {
+        return array_values(array_filter(
+            self::holidaysForYear($year),
+            static fn (array $holiday): bool => ! $holiday['is_recurring'],
+        ));
     }
 
     /**
@@ -124,7 +151,7 @@ class NonWorkingDaySeeder extends Seeder
                 'title' => 'Víspera de Navidad',
                 'type' => NonWorkingDayType::Holiday->value,
                 'is_recurring' => true,
-                'notes' => 'Feriado nacional obligatorio en Venezuela — 24 de diciembre (LOTTT Art. 184).',
+                'notes' => 'Nochebuena / Víspera de Navidad — Feriado nacional obligatorio en Venezuela, 24 de diciembre (LOTTT Art. 184).',
             ],
             [
                 'date' => sprintf('%04d-12-25', $year),

@@ -2,21 +2,28 @@
 
 namespace App\Models;
 
+use App\Concerns\HasPublicUuid;
 use Database\Factories\AmbulatoryFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 
 /**
  * @property int $id
+ * @property string $uuid
  * @property int|null $health_center_id
  * @property string $name
+ * @property string|null $code
  * @property string|null $description
  * @property string|null $google_maps_url
  * @property string|null $image
@@ -26,12 +33,14 @@ use Illuminate\Support\Facades\Storage;
  * @property Carbon|null $deleted_at
  * @property-read string|null $image_url
  * @property-read HealthCenter|null $healthCenter
+ * @property-read Collection<int, BranchFloor> $floors
+ * @property-read Collection<int, FacilitySpace> $spaces
  */
-#[Fillable(['health_center_id', 'name', 'description', 'google_maps_url', 'image', 'is_active'])]
+#[Fillable(['uuid', 'health_center_id', 'name', 'code', 'description', 'google_maps_url', 'image', 'is_active'])]
 class Ambulatory extends Model
 {
     /** @use HasFactory<AmbulatoryFactory> */
-    use HasFactory, SoftDeletes;
+    use HasFactory, HasPublicUuid, SoftDeletes;
 
     /**
      * @return array<string, string>
@@ -52,6 +61,51 @@ class Ambulatory extends Model
     public function healthCenter(): BelongsTo
     {
         return $this->belongsTo(HealthCenter::class, 'health_center_id');
+    }
+
+    /**
+     * Floors (Pisos) belonging to this branch, ordered by floor_order.
+     *
+     * @return HasMany<BranchFloor, $this>
+     */
+    public function floors(): HasMany
+    {
+        return $this->hasMany(BranchFloor::class, 'ambulatory_id')
+            ->orderBy('floor_order')
+            ->orderBy('id');
+    }
+
+    /**
+     * Operational spaces across all floors of this branch.
+     *
+     * @return HasManyThrough<FacilitySpace, BranchFloor, $this>
+     */
+    public function spaces(): HasManyThrough
+    {
+        return $this->hasManyThrough(
+            FacilitySpace::class,
+            BranchFloor::class,
+            'ambulatory_id',
+            'branch_floor_id',
+        );
+    }
+
+    /**
+     * Scope to branches that are active and whose parent Health Center (if linked) is also active.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeEffectivelyActive(Builder $query): Builder
+    {
+        return $query
+            ->where('ambulatories.is_active', true)
+            ->where(static function (Builder $inner): void {
+                $inner->whereNull('ambulatories.health_center_id')
+                    ->orWhereHas('healthCenter', static function (Builder $centerQuery): void {
+                        $centerQuery->effectivelyActive();
+                    });
+            });
     }
 
     /**

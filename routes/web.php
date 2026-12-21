@@ -1,16 +1,15 @@
 <?php
 
 use App\Http\Controllers\AdminDashboard\AdminDashboardController;
-use App\Http\Controllers\Ambulatories\AmbulatoriesController;
 use App\Http\Controllers\Api\V1\ScannerController;
 use App\Http\Controllers\AppointmentOrganizer\AppointmentOrganizerController;
 use App\Http\Controllers\AssistanceDashboard\AssistanceDashboardController;
 use App\Http\Controllers\AssistanceStaff\AssistanceStaffController;
 use App\Http\Controllers\Attendance\StaffAttendancePageController;
 use App\Http\Controllers\AuditLogs\AuditLogController;
+use App\Http\Controllers\Auth\PasswordRecoveryController;
 use App\Http\Controllers\Auth\PatientOnboardingController;
 use App\Http\Controllers\ClinicalTimeline\ClinicalTimelineController;
-use App\Http\Controllers\ConsultingRooms\ConsultingRoomsController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DentalDashboard\DentalDashboardController;
 use App\Http\Controllers\DigitalQueue\DigitalQueueController;
@@ -19,10 +18,13 @@ use App\Http\Controllers\DoctorDirectory\DoctorDirectoryController;
 use App\Http\Controllers\Doctors\DoctorsController;
 use App\Http\Controllers\FacilitySelectionController;
 use App\Http\Controllers\GeneralSearch\GeneralSearchController;
+use App\Http\Controllers\HealthCenters\BranchFloorsController;
+use App\Http\Controllers\HealthCenters\FloorSpacesController;
+use App\Http\Controllers\HealthCenters\HealthCenterBranchesController;
 use App\Http\Controllers\HealthCenters\HealthCentersController;
+use App\Http\Controllers\HealthCenters\LegacyInfrastructureRedirectController;
 use App\Http\Controllers\HomeCare\HomeCareController;
 use App\Http\Controllers\HomeCare\HomeCareConversationController;
-use App\Http\Controllers\HospitalRooms\HospitalRoomsController;
 use App\Http\Controllers\Icd11\Icd11Controller;
 use App\Http\Controllers\InteractiveAnatomy\InteractiveAnatomyController;
 use App\Http\Controllers\LocaleController;
@@ -33,6 +35,7 @@ use App\Http\Controllers\Modules\ModuleController;
 use App\Http\Controllers\Municipalities\MunicipalitiesController;
 use App\Http\Controllers\NewAppointment\NewAppointmentController;
 use App\Http\Controllers\NonWorkingDays\NonWorkingDaysController;
+use App\Http\Controllers\Notifications\PatientNotificationController;
 use App\Http\Controllers\NurseDashboard\NurseDashboardController;
 use App\Http\Controllers\Nurses\NursesController;
 use App\Http\Controllers\NursingCare\NursingCareController;
@@ -63,6 +66,35 @@ use App\Http\Middleware\EnsureRoleSelection;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/login')->name('home');
+
+Route::get('/pwa/manifest.webmanifest', function () {
+    $manifestPath = public_path('manifest.webmanifest');
+    abort_unless(is_file($manifestPath), 404);
+
+    return response()->file($manifestPath, [
+        'Content-Type' => 'application/manifest+json; charset=utf-8',
+        'Cache-Control' => 'no-cache, must-revalidate',
+    ]);
+})->name('pwa.manifest');
+
+Route::middleware(['guest'])->group(function () {
+    Route::get('/forgot-password', [PasswordRecoveryController::class, 'show'])
+        ->name('password.request');
+    Route::post('/forgot-password', [PasswordRecoveryController::class, 'sendCode'])
+        ->middleware('throttle:password-recovery-send')
+        ->name('password.email');
+    Route::post('/forgot-password/resend', [PasswordRecoveryController::class, 'resendCode'])
+        ->middleware('throttle:password-recovery-send')
+        ->name('password.code.resend');
+    Route::post('/forgot-password/verify', [PasswordRecoveryController::class, 'verifyCode'])
+        ->middleware('throttle:password-recovery-verify')
+        ->name('password.code.verify');
+    Route::post('/forgot-password/reset', [PasswordRecoveryController::class, 'resetPassword'])
+        ->middleware('throttle:password-recovery-reset')
+        ->name('password.code.reset');
+    Route::post('/forgot-password/restart', [PasswordRecoveryController::class, 'restart'])
+        ->name('password.code.restart');
+});
 
 // Locale switcher used by the frontend i18n composable. Must be
 // outside the `auth` group so the user can change the language on
@@ -100,6 +132,19 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class])->group(funct
     Route::post('branch-selection', [FacilitySelectionController::class, 'branchStore'])->name('branch.selection.store');
     Route::post('switch-role', SwitchRoleController::class)->name('switch-role');
     Route::patch('/sidebar-visibility', [SidebarVisibilityController::class, 'update'])->name('sidebar-visibility.update');
+
+    Route::middleware(['throttle:60,1'])
+        ->prefix('notifications')
+        ->name('notifications.')
+        ->group(function (): void {
+            Route::get('/', [PatientNotificationController::class, 'index'])->name('index');
+            Route::patch('/{notification}/read', [PatientNotificationController::class, 'markAsRead'])
+                ->where('notification', '[0-9a-fA-F\-]{36}')
+                ->name('read');
+            Route::post('/read-all', [PatientNotificationController::class, 'markAllAsRead'])->name('read-all');
+            Route::post('/push-subscriptions', [PatientNotificationController::class, 'storePushSubscription'])->name('push.store');
+            Route::delete('/push-subscriptions', [PatientNotificationController::class, 'destroyPushSubscription'])->name('push.destroy');
+        });
 });
 
 require __DIR__.'/settings.php';
@@ -462,21 +507,14 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleA
         Route::delete('/{nonWorkingDay}', [NonWorkingDaysController::class, 'destroy'])->name('destroy');
     });
 
-Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
-    ->prefix('consulting-rooms')
-    ->name('consulting-rooms.')
-    ->group(function () {
-        Route::get('/', [ConsultingRoomsController::class, 'index'])->name('index');
-        Route::post('/', [ConsultingRoomsController::class, 'store'])->name('store');
-        Route::get('/{item}/edit', [ConsultingRoomsController::class, 'edit'])->name('edit');
-        Route::patch('/{item}', [ConsultingRoomsController::class, 'update'])->name('update');
-        Route::patch('/{item}/toggle-active', [ConsultingRoomsController::class, 'toggleActive'])->name('toggleActive');
-        Route::delete('/{item}', [ConsultingRoomsController::class, 'destroy'])->name('destroy');
-    });
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class])
+    ->get('/consulting-rooms', [LegacyInfrastructureRedirectController::class, 'consultingRooms'])
+    ->name('consulting-rooms.index');
 
 Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
     ->prefix('health-centers')
     ->name('health-centers.')
+    ->scopeBindings()
     ->group(function () {
         Route::get('/', [HealthCentersController::class, 'index'])->name('index');
         Route::post('/', [HealthCentersController::class, 'store'])->name('store');
@@ -484,19 +522,27 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleA
         Route::patch('/{item}', [HealthCentersController::class, 'update'])->name('update');
         Route::patch('/{item}/toggle-active', [HealthCentersController::class, 'toggleActive'])->name('toggleActive');
         Route::delete('/{item}', [HealthCentersController::class, 'destroy'])->name('destroy');
+
+        Route::post('/{healthCenter}/branches', [HealthCenterBranchesController::class, 'store'])->name('branches.store');
+        Route::patch('/{healthCenter}/branches/{branch}', [HealthCenterBranchesController::class, 'update'])->name('branches.update');
+        Route::patch('/{healthCenter}/branches/{branch}/toggle-active', [HealthCenterBranchesController::class, 'toggleActive'])->name('branches.toggleActive');
+        Route::delete('/{healthCenter}/branches/{branch}', [HealthCenterBranchesController::class, 'destroy'])->name('branches.destroy');
+
+        Route::post('/{healthCenter}/branches/{branch}/floors', [BranchFloorsController::class, 'store'])->name('floors.store');
+        Route::patch('/{healthCenter}/branches/{branch}/floors/{floor}', [BranchFloorsController::class, 'update'])->name('floors.update');
+        Route::patch('/{healthCenter}/branches/{branch}/floors/{floor}/toggle-active', [BranchFloorsController::class, 'toggleActive'])->name('floors.toggleActive');
+        Route::delete('/{healthCenter}/branches/{branch}/floors/{floor}', [BranchFloorsController::class, 'destroy'])->name('floors.destroy');
+
+        Route::post('/{healthCenter}/branches/{branch}/floors/{floor}/spaces', [FloorSpacesController::class, 'store'])->name('spaces.store');
+        Route::patch('/{healthCenter}/branches/{branch}/floors/{floor}/spaces/{space}', [FloorSpacesController::class, 'update'])->name('spaces.update');
+        Route::patch('/{healthCenter}/branches/{branch}/floors/{floor}/spaces/{space}/toggle-active', [FloorSpacesController::class, 'toggleActive'])->name('spaces.toggleActive');
+        Route::patch('/{healthCenter}/branches/{branch}/floors/{floor}/spaces/{space}/operational-status', [FloorSpacesController::class, 'updateOperationalStatus'])->name('spaces.operationalStatus');
+        Route::delete('/{healthCenter}/branches/{branch}/floors/{floor}/spaces/{space}', [FloorSpacesController::class, 'destroy'])->name('spaces.destroy');
     });
 
-Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
-    ->prefix('ambulatories')
-    ->name('ambulatories.')
-    ->group(function () {
-        Route::get('/', [AmbulatoriesController::class, 'index'])->name('index');
-        Route::post('/', [AmbulatoriesController::class, 'store'])->name('store');
-        Route::get('/{item}/edit', [AmbulatoriesController::class, 'edit'])->name('edit');
-        Route::patch('/{item}', [AmbulatoriesController::class, 'update'])->name('update');
-        Route::patch('/{item}/toggle-active', [AmbulatoriesController::class, 'toggleActive'])->name('toggleActive');
-        Route::delete('/{item}', [AmbulatoriesController::class, 'destroy'])->name('destroy');
-    });
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class])
+    ->get('/ambulatories', [LegacyInfrastructureRedirectController::class, 'branches'])
+    ->name('ambulatories.index');
 
 Route::middleware(['auth', 'verified', EnsureRoleSelection::class])
     ->get('/icd11/suggest', [Icd11Controller::class, 'suggest'])
@@ -536,18 +582,9 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleA
         Route::post('/{medicalRecord}/episodes/{episode}/specialist-referral', [MedicalRecordsController::class, 'storeSpecialistReferral'])->name('episodes.specialist-referral');
     });
 
-Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
-    ->prefix('hospital-rooms')
-    ->name('hospital-rooms.')
-    ->group(function () {
-        Route::get('/', [HospitalRoomsController::class, 'index'])->name('index');
-        Route::post('/', [HospitalRoomsController::class, 'store'])->name('store');
-        Route::get('/{item}/edit', [HospitalRoomsController::class, 'edit'])->name('edit');
-        Route::patch('/{item}', [HospitalRoomsController::class, 'update'])->name('update');
-        Route::patch('/{item}/toggle-active', [HospitalRoomsController::class, 'toggleActive'])->name('toggleActive');
-        Route::patch('/{item}/occupancy', [HospitalRoomsController::class, 'updateOccupancy'])->name('updateOccupancy');
-        Route::delete('/{item}', [HospitalRoomsController::class, 'destroy'])->name('destroy');
-    });
+Route::middleware(['auth', 'verified', EnsureRoleSelection::class])
+    ->get('/hospital-rooms', [LegacyInfrastructureRedirectController::class, 'hospitalRooms'])
+    ->name('hospital-rooms.index');
 
 Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])->group(function () {
     Route::get('states', [StatesController::class, 'index'])->name('states.index');

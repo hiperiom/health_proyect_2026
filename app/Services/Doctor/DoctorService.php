@@ -4,7 +4,9 @@ namespace App\Services\Doctor;
 
 use App\Contracts\DoctorServiceInterface;
 use App\Contracts\GeoCatalogCacheInterface;
+use App\Enums\AppointmentBookingStatus;
 use App\Models\Ambulatory;
+use App\Models\AppointmentBooking;
 use App\Models\Doctor;
 use App\Models\DoctorBranchSpecialty;
 use App\Models\HealthCenter;
@@ -15,8 +17,10 @@ use App\Models\UsersProfile;
 use App\Notifications\UserCreatedTemporaryPassword;
 use App\Support\AvatarCatalog;
 use App\Support\RichTextSanitizer;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -34,6 +38,8 @@ class DoctorService implements DoctorServiceInterface
      */
     public function getList(array $filters): LengthAwarePaginator
     {
+        $today = CarbonImmutable::now((string) config('app.clinic_timezone', 'America/Caracas'))->toDateString();
+
         $query = Doctor::query()->with([
             'user.usersProfile.state:id,name',
             'user.usersProfile.municipality:id,name',
@@ -43,6 +49,13 @@ class DoctorService implements DoctorServiceInterface
             'ambulatories' => fn ($q) => $q->select(['ambulatories.id', 'ambulatories.name', 'ambulatories.health_center_id'])->with('healthCenter:id,name'),
             'branchSpecialtyAssignments:id,doctor_id,ambulatory_id,medical_specialty_id',
             'titles',
+            'appointmentSchedules' => fn ($q) => $q
+                ->select(['id', 'doctor_id', 'work_days', 'start_date', 'end_date', 'is_active'])
+                ->where('is_active', true)
+                ->where(function ($dateQuery) use ($today): void {
+                    $dateQuery->whereNull('end_date')
+                        ->orWhereDate('end_date', '>=', $today);
+                }),
         ]);
 
         if (! empty($filters['search'])) {
@@ -86,11 +99,67 @@ class DoctorService implements DoctorServiceInterface
             $perPage = 10;
         }
 
-        return $query
+        $paginator = $query
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->paginate($perPage)
             ->withQueryString();
+
+        $this->attachUpcomingBookingCounts($paginator->getCollection(), $today);
+
+        return $paginator;
+    }
+
+    /**
+     * Attach active upcoming appointment counts grouped by ISO weekday (1=Mon..7=Sun)
+     * in a single query to avoid N+1 overhead across PostgreSQL, MySQL, and SQLite.
+     *
+     * @param  Collection<int, Doctor>  $doctors
+     */
+    protected function attachUpcomingBookingCounts(Collection $doctors, string $today): void
+    {
+        $doctorIds = $doctors->pluck('id')
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->filter(static fn (int $id): bool => $id > 0)
+            ->values()
+            ->all();
+
+        if ($doctorIds === []) {
+            return;
+        }
+
+        $bookings = AppointmentBooking::query()
+            ->whereIn('doctor_id', $doctorIds)
+            ->whereNotNull('appointment_date')
+            ->whereDate('appointment_date', '>=', $today)
+            ->whereNotIn('status', [
+                AppointmentBookingStatus::Cancelled->value,
+                AppointmentBookingStatus::Expired->value,
+                AppointmentBookingStatus::NoShow->value,
+            ])
+            ->get(['doctor_id', 'appointment_date']);
+
+        $grouped = [];
+
+        foreach ($bookings as $booking) {
+            if ($booking->doctor_id === null || $booking->appointment_date === null) {
+                continue;
+            }
+
+            $doctorId = (int) $booking->doctor_id;
+            $weekday = (int) $booking->appointment_date->dayOfWeekIso;
+            $grouped[$doctorId][$weekday] = ($grouped[$doctorId][$weekday] ?? 0) + 1;
+        }
+
+        foreach ($doctors as $doctor) {
+            $counts = [];
+
+            for ($day = 1; $day <= 7; $day += 1) {
+                $counts[$day] = (int) ($grouped[(int) $doctor->id][$day] ?? 0);
+            }
+
+            $doctor->setAttribute('weekday_booking_counts', $counts);
+        }
     }
 
     /**

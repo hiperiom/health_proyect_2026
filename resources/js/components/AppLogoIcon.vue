@@ -1,5 +1,8 @@
 <script setup lang="ts">
+import { computed, ref, watch } from 'vue';
 import type { HTMLAttributes } from 'vue';
+import { useAppBranding } from '@/composables/useAppBranding';
+import type { AppLogoVariant } from '@/types/system_parameters';
 
 defineOptions({
     inheritAttrs: false,
@@ -7,24 +10,82 @@ defineOptions({
 
 type Props = {
     className?: HTMLAttributes['class'];
+    src?: string | null;
+    variant?: AppLogoVariant | null;
+    alt?: string;
+    tone?: 'auto' | 'on-brand';
 };
 
-defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), {
+    className: undefined,
+    src: null,
+    variant: null,
+    alt: '',
+    tone: 'auto',
+});
+
+const { branding } = useAppBranding();
+const hasImageError = ref(false);
+
+const effectiveVariant = computed<AppLogoVariant>(
+    () => props.variant ?? branding.value.logo_variant,
+);
+
+const resolvedSrc = computed<string>(() => {
+    if (typeof props.src === 'string' && props.src.trim() !== '') {
+        return props.src.trim();
+    }
+
+    return effectiveVariant.value === 'mono'
+        ? branding.value.logo_mono_url
+        : branding.value.logo_color_url;
+});
+
+watch(resolvedSrc, () => {
+    hasImageError.value = false;
+});
+
+const imgClasses = computed(() => [
+    'clinic-brand-img',
+    effectiveVariant.value === 'mono' ? 'clinic-brand-img--mono' : '',
+    props.tone === 'on-brand' ? 'clinic-brand-img--on-brand' : '',
+    props.className,
+]);
 </script>
 
 <template>
+    <img
+        v-if="!hasImageError"
+        :src="resolvedSrc"
+        :alt="alt"
+        :class="imgClasses"
+        decoding="async"
+        draggable="false"
+        v-bind="$attrs"
+        @error="hasImageError = true"
+    />
     <svg
+        v-else
         xmlns="http://www.w3.org/2000/svg"
-        viewBox="0 0 24 24"
+        viewBox="0 0 64 64"
         fill="none"
-        stroke="currentColor"
-        stroke-width="2.2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        :class="className"
+        :class="imgClasses"
+        aria-hidden="true"
         v-bind="$attrs"
     >
-        <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
-        <path d="M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27" />
+        <path
+            d="M27 38C27 46 25 53 15 58C24 58 29 55 32 49C35 55 40 58 49 58C39 53 37 46 37 38H27Z"
+            fill="currentColor"
+            opacity="0.85"
+        />
+        <rect x="24" y="10" width="16" height="30" rx="4.5" fill="currentColor" />
+        <rect x="17" y="17" width="30" height="16" rx="4.5" fill="currentColor" />
+        <path
+            d="M17.5 25H24.5L27.5 18.5L31.5 31.5L35.5 21L38 25H46.5"
+            stroke="var(--bs-body-bg)"
+            stroke-width="2.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+        />
     </svg>
 </template>

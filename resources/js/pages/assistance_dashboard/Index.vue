@@ -277,7 +277,7 @@ const ASSISTANCE_SHORTCUTS = [
     {
         title: 'Consultorios',
         description: 'Catálogo físico y disponibilidad por piso',
-        href: '/consulting-rooms',
+        href: '/health-centers?tab=spaces&space_type=office',
         icon: Building2,
     },
     {
@@ -569,7 +569,7 @@ const ASSISTANCE_SHORTCUTS = [
                         </div>
 
                         <Button variant="ghost" size="sm" as-child>
-                            <Link href="/consulting-rooms">
+                            <Link href="/health-centers?tab=spaces&space_type=office">
                                 Gestionar
                                 <ArrowUpRight class="size-3.5" />
                             </Link>

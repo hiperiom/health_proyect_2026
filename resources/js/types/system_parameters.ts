@@ -1,3 +1,19 @@
+export type AppLogoVariant = 'color' | 'mono';
+
+export type AppBranding = {
+    app_name: string;
+    subtitle: string;
+    title_accent_text: string;
+    title_primary_color: string;
+    title_accent_color: string;
+    logo_variant: AppLogoVariant;
+    logo_color_url: string;
+    logo_mono_url: string;
+    active_logo_url: string;
+    is_custom_logo_color: boolean;
+    is_custom_logo_mono: boolean;
+};
+
 export type SystemParameterUpdatedBy = {
     id: number;
     name: string;
@@ -8,6 +24,24 @@ export type SystemGeneralParameters = {
     app_name: string;
     default_app_name: string;
     is_custom_app_name: boolean;
+    app_subtitle: string;
+    default_app_subtitle: string;
+    app_title_accent_text: string;
+    default_app_title_accent_text: string;
+    app_title_primary_color: string;
+    default_app_title_primary_color: string;
+    app_title_accent_color: string;
+    default_app_title_accent_color: string;
+    app_logo_variant: AppLogoVariant;
+    default_app_logo_variant: AppLogoVariant;
+    logo_color_url: string;
+    default_logo_color_url: string;
+    logo_mono_url: string;
+    default_logo_mono_url: string;
+    active_logo_url: string;
+    is_custom_logo_color: boolean;
+    is_custom_logo_mono: boolean;
+    is_custom_branding: boolean;
     appointment_max_file_size_mb: number;
     default_appointment_max_file_size_mb: number;
     min_appointment_max_file_size_mb: number;
@@ -30,6 +64,7 @@ export type SystemGeneralParameters = {
 
 export type SystemParametersCapabilities = {
     update: boolean;
+    updateBranding: boolean;
 };
 
 export type SystemParametersPageProps = {

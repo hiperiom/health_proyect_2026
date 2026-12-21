@@ -91,16 +91,32 @@ export type OrganizerFocusedDoctor = {
     specialtiesByBranch: Record<number, number[]>;
 };
 
+export type AvailableRoomConflict = {
+    doctorName: string;
+    specialtyName: string;
+    scheduleName: string | null;
+    sampleDate: string;
+    startTime: string;
+    endTime: string;
+    conflictDaysCount: number;
+};
+
 export type AvailableConsultingRoomOption = {
-    id: number;
+    id: number | null;
+    facilitySpaceId?: number | null;
     code: string;
     name: string;
+    spaceType?: 'office' | 'cubicle' | 'laboratory' | 'room' | 'operating_room';
+    spaceTypeLabel?: string;
     floor: string | null;
+    floorCode?: string | null;
     wing: string | null;
+    conflict?: AvailableRoomConflict;
 };
 
 export type AvailableConsultingRoomsResponse = {
     rooms: AvailableConsultingRoomOption[];
+    occupiedRooms?: AvailableConsultingRoomOption[];
     occupiedCount: number;
     totalActive: number;
 };

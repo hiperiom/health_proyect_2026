@@ -1,3 +1,4 @@
+import { getCurrentAppName } from '@/composables/useAppName';
 import type {
     MediaPermissionError,
     OpenViduConnectionPayload,
@@ -94,7 +95,7 @@ export function classifyMediaError(error: unknown): MediaPermissionError {
             description:
                 'El navegador bloquea el acceso a cámara y micrófono fuera de HTTPS o localhost.',
             recoverySteps: [
-                'Accede a MedicalApp mediante HTTPS con certificado válido.',
+                `Accede a ${getCurrentAppName()} mediante HTTPS con certificado válido.`,
                 'Puedes continuar documentando la consulta en el panel clínico lateral.',
             ],
         };
@@ -243,7 +244,7 @@ export class OpenViduSessionHandle {
                         params: {
                             token: connection.token,
                             session: connection.session_id,
-                            platform: 'MedicalApp Web',
+                            platform: `${getCurrentAppName()} Web`,
                             metadata: JSON.stringify({ role: connection.role }),
                             secret: '',
                             recorder: false,

@@ -11,9 +11,8 @@ import {
 } from '@lucide/vue';
 import { ref } from 'vue';
 import AppBackground from '@/components/AppBackground.vue';
-import AppLogoIcon from '@/components/AppLogoIcon.vue';
+import AppLogo from '@/components/AppLogo.vue';
 import { Spinner } from '@/components/ui/spinner';
-import { useAppName } from '@/composables/useAppName';
 import { complete as completeProfile } from '@/routes/patient/profile';
 import { login as logoutToLogin } from '@/routes/register/welcome';
 
@@ -22,7 +21,6 @@ defineProps<{
     userEmail: string;
 }>();
 
-const { appName } = useAppName();
 const navigatingTo = ref<'dashboard' | 'login' | null>(null);
 
 function goToPatientProfile(): void {
@@ -70,10 +68,7 @@ function goToLogin(): void {
         <main class="welcome-viewport">
             <header class="welcome-topbar">
                 <div class="welcome-brand">
-                    <span class="welcome-brand-mark" aria-hidden="true">
-                        <AppLogoIcon class="welcome-brand-svg" />
-                    </span>
-                    <span class="welcome-brand-name">{{ appName }}</span>
+                    <AppLogo variant="compact" />
                 </div>
             </header>
 

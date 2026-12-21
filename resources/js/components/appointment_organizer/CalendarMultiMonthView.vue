@@ -86,7 +86,9 @@ const months = computed(() => {
                 const matchesDate =
                     item.date === iso ||
                     (item.isRecurring && item.date.slice(5) === mmdd);
-                if (!matchesDate) return false;
+                if (!matchesDate) {
+                    return false;
+                }
                 const matchesSpec =
                     item.medicalSpecialtyId === null ||
                     (props.selectedSpecialtyId !== null &&
@@ -130,44 +132,40 @@ const months = computed(() => {
 </script>
 
 <template>
-    <div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+    <div class="multimonth-grid">
         <div
             v-for="month in months"
             :key="month.key"
-            class="rounded-xl border border-border bg-card p-4 shadow-xs"
+            class="card clinic-glass-surface multimonth-card"
         >
-            <div class="mb-3 flex items-center justify-between gap-2">
-                <h3 class="text-sm font-semibold text-foreground">
+            <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+                <h3 class="clinic-text-sm fw-semibold text-body mb-0">
                     {{ month.title }}
                 </h3>
-                <div
-                    class="flex items-center gap-1.5 text-[11px] font-medium tabular-nums"
-                >
-                    <span
-                        class="rounded-full bg-primary/10 px-2 py-0.5 text-primary"
-                    >
+                <div class="d-flex align-items-center gap-1 clinic-tabular">
+                    <span class="badge rounded-pill multimonth-pill-public">
                         {{ month.monthPublic }} púb.
                     </span>
                     <span
                         v-if="month.monthPrivate > 0"
-                        class="rounded-full bg-amber-500/15 px-2 py-0.5 text-amber-700 dark:text-amber-400"
+                        class="badge rounded-pill multimonth-pill-private"
                     >
                         {{ month.monthPrivate }} priv.
                     </span>
                 </div>
             </div>
 
-            <div class="mb-1 grid grid-cols-7 text-center">
+            <div class="multimonth-weekdays mb-1">
                 <span
                     v-for="label in SHORT_DAYS"
                     :key="label"
-                    class="text-[10px] font-semibold text-muted-foreground"
+                    class="multimonth-weekday"
                 >
                     {{ label }}
                 </span>
             </div>
 
-            <div class="grid grid-cols-7 gap-1">
+            <div class="multimonth-days">
                 <span
                     v-for="blank in month.leadingBlanks"
                     :key="`b-${blank}`"
@@ -177,16 +175,15 @@ const months = computed(() => {
                     v-for="day in month.days"
                     :key="day.iso"
                     type="button"
-                    class="relative flex h-9 flex-col items-center justify-center rounded-md text-xs font-medium transition-colors tabular-nums"
-                    :class="[
-                        day.isToday
-                            ? 'bg-primary text-primary-foreground'
-                            : day.nonWorkingTitle
-                              ? 'bg-destructive/15 text-destructive hover:bg-destructive/20'
-                              : day.publicCount + day.privateCount > 0
-                                ? 'bg-primary/10 text-foreground hover:bg-primary/20'
-                                : 'text-muted-foreground hover:bg-muted/60',
-                    ]"
+                    class="multimonth-day-btn clinic-tabular"
+                    :class="{
+                        'is-today': day.isToday,
+                        'is-nonworking': !day.isToday && Boolean(day.nonWorkingTitle),
+                        'has-slots':
+                            !day.isToday &&
+                            !day.nonWorkingTitle &&
+                            day.publicCount + day.privateCount > 0,
+                    }"
                     :title="
                         day.nonWorkingTitle
                             ? `No laborable: ${day.nonWorkingTitle}`
@@ -200,20 +197,17 @@ const months = computed(() => {
                             !day.nonWorkingTitle &&
                             (day.publicCount > 0 || day.privateCount > 0)
                         "
-                        class="mt-0.5 flex items-center gap-0.5"
+                        class="multimonth-dots"
+                        aria-hidden="true"
                     >
                         <span
                             v-if="day.publicCount > 0"
-                            class="size-1 rounded-full"
-                            :class="
-                                day.isToday
-                                    ? 'bg-primary-foreground'
-                                    : 'bg-primary'
-                            "
+                            class="multimonth-dot"
+                            :class="day.isToday ? 'is-today' : 'is-public'"
                         />
                         <span
                             v-if="day.privateCount > 0"
-                            class="size-1 rounded-full bg-amber-500"
+                            class="multimonth-dot is-private"
                         />
                     </span>
                 </button>
@@ -221,3 +215,148 @@ const months = computed(() => {
         </div>
     </div>
 </template>
+
+<style scoped>
+.multimonth-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(17.5rem, 1fr));
+    gap: 1rem;
+}
+
+.multimonth-card {
+    padding: 1rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius-xl, 0.75rem);
+}
+
+.multimonth-pill-public {
+    background-color: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
+    border: 1px solid var(--bs-primary-border-subtle);
+    font-size: 0.68rem;
+    font-weight: 600;
+}
+
+.multimonth-pill-private {
+    background-color: var(--bs-warning-bg-subtle);
+    color: var(--bs-warning-text-emphasis);
+    border: 1px solid var(--bs-warning-border-subtle);
+    font-size: 0.68rem;
+    font-weight: 600;
+}
+
+.multimonth-weekdays,
+.multimonth-days {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 0.25rem;
+    text-align: center;
+}
+
+.multimonth-weekday {
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: var(--bs-secondary-color);
+}
+
+.multimonth-day-btn {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.35rem;
+    padding: 0.15rem;
+    border: 1px solid transparent;
+    border-radius: var(--bs-border-radius);
+    background-color: transparent;
+    color: var(--bs-secondary-color);
+    font-size: var(--clinic-text-xs);
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+        background-color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
+        border-color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
+        color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
+        transform 120ms var(--clinic-ease-out, ease-out);
+}
+
+.multimonth-day-btn:hover {
+    background-color: var(--bs-tertiary-bg);
+    color: var(--bs-body-color);
+}
+
+.multimonth-day-btn:focus-visible {
+    outline: 0;
+    box-shadow: 0 0 0 var(--bs-focus-ring-width, 3px) var(--bs-focus-ring-color);
+}
+
+.multimonth-day-btn:active {
+    transform: scale(0.96);
+}
+
+.multimonth-day-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+}
+
+.multimonth-day-btn.has-slots {
+    background-color: rgba(var(--bs-primary-rgb), 0.12);
+    color: var(--bs-body-color);
+    font-weight: 600;
+}
+
+.multimonth-day-btn.has-slots:hover {
+    background-color: rgba(var(--bs-primary-rgb), 0.2);
+}
+
+.multimonth-day-btn.is-nonworking {
+    background-color: var(--bs-danger-bg-subtle);
+    color: var(--bs-danger-text-emphasis);
+}
+
+.multimonth-day-btn.is-nonworking:hover {
+    background-color: rgba(var(--bs-danger-rgb), 0.22);
+}
+
+.multimonth-day-btn.is-today {
+    background-color: var(--bs-primary);
+    color: var(--clinic-primary-fg, var(--bs-white));
+    font-weight: 700;
+}
+
+.multimonth-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.18rem;
+    margin-top: 0.15rem;
+}
+
+.multimonth-dot {
+    width: 0.28rem;
+    height: 0.28rem;
+    border-radius: 9999px;
+}
+
+.multimonth-dot.is-public {
+    background-color: var(--bs-primary);
+}
+
+.multimonth-dot.is-private {
+    background-color: var(--bs-warning);
+}
+
+.multimonth-dot.is-today {
+    background-color: var(--clinic-primary-fg, var(--bs-white));
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .multimonth-day-btn {
+        transition: none;
+    }
+
+    .multimonth-day-btn:active {
+        transform: none;
+    }
+}
+</style>

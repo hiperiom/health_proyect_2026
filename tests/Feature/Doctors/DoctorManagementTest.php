@@ -1,7 +1,14 @@
 <?php
 
+use App\Enums\AppointmentBookingStatus;
+use App\Enums\AppointmentModality;
 use App\Enums\ModuleType;
+use App\Enums\SchedulePeriod;
+use App\Enums\ScheduleShiftPreset;
+use App\Enums\SlotVisibility;
 use App\Models\Ambulatory;
+use App\Models\AppointmentBooking;
+use App\Models\AppointmentSchedule;
 use App\Models\Doctor;
 use App\Models\DoctorBranchSpecialty;
 use App\Models\HealthCenter;
@@ -15,6 +22,7 @@ use App\Models\State;
 use App\Models\User;
 use App\Notifications\UserCreatedTemporaryPassword;
 use App\Support\AvatarCatalog;
+use Carbon\CarbonImmutable;
 use Database\Seeders\DoctorSeeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -796,4 +804,122 @@ it('seeds 4 complete operational doctors idempotently via DoctorSeeder', functio
                     ->count()
             )->toBe($doctor->specialties->count());
     }
+});
+
+it('computes upcoming weekday attention summary and profile completion for doctors list', function (): void {
+    config()->set('app.clinic_timezone', 'America/Caracas');
+    // Monday 2026-12-21 10:00 America/Caracas (14:00 UTC)
+    $this->travelTo(CarbonImmutable::parse('2026-12-21 14:00:00', 'UTC'));
+
+    $admin = createDoctorSuperuser();
+    [$center, $branch] = createTestFacility();
+    $specialty = MedicalSpecialty::factory()->create(['name' => 'Pediatría']);
+
+    $doctorUser = User::factory()->create();
+    $doctor = Doctor::factory()->create([
+        'user_id' => $doctorUser->id,
+        'license_number' => 'MPPS-555999',
+        'hire_date' => '2023-05-01',
+        'signature_path' => 'doctors/signatures/test.png',
+        'stamp_path' => null,
+        'is_active' => true,
+    ]);
+    $doctor->specialties()->attach($specialty->id);
+    $doctor->healthCenters()->attach($center->id);
+    $doctor->ambulatories()->attach($branch->id);
+
+    AppointmentSchedule::query()->create([
+        'name' => 'Agenda L-X-V',
+        'doctor_id' => $doctor->id,
+        'medical_specialty_id' => $specialty->id,
+        'health_center_id' => $center->id,
+        'ambulatory_id' => $branch->id,
+        'period_type' => SchedulePeriod::Monthly->value,
+        'shift_preset' => ScheduleShiftPreset::Morning->value,
+        'start_date' => '2026-12-01',
+        'end_date' => '2026-12-31',
+        'start_time' => '08:00:00',
+        'end_time' => '12:00:00',
+        'patients_per_hour' => 2,
+        'visibility' => SlotVisibility::Public->value,
+        'appointment_modality' => AppointmentModality::InPerson->value,
+        'work_days' => [1, 3, 5],
+        'is_active' => true,
+        'created_by_user_id' => $admin->id,
+    ]);
+
+    $patient = User::factory()->create();
+
+    // 2 valid Monday bookings (2026-12-21 and 2026-12-28)
+    AppointmentBooking::factory()->create([
+        'patient_user_id' => $patient->id,
+        'doctor_id' => $doctor->id,
+        'appointment_date' => '2026-12-21',
+        'status' => AppointmentBookingStatus::Confirmed->value,
+    ]);
+    AppointmentBooking::factory()->create([
+        'patient_user_id' => $patient->id,
+        'doctor_id' => $doctor->id,
+        'appointment_date' => '2026-12-28',
+        'status' => AppointmentBookingStatus::PendingConfirmation->value,
+    ]);
+    // 1 valid Wednesday booking (2026-12-23)
+    AppointmentBooking::factory()->create([
+        'patient_user_id' => $patient->id,
+        'doctor_id' => $doctor->id,
+        'appointment_date' => '2026-12-23',
+        'status' => AppointmentBookingStatus::Confirmed->value,
+    ]);
+    // Excluded bookings: cancelled, expired, no_show, and past date
+    AppointmentBooking::factory()->create([
+        'patient_user_id' => $patient->id,
+        'doctor_id' => $doctor->id,
+        'appointment_date' => '2026-12-23',
+        'status' => AppointmentBookingStatus::Cancelled->value,
+    ]);
+    AppointmentBooking::factory()->create([
+        'patient_user_id' => $patient->id,
+        'doctor_id' => $doctor->id,
+        'appointment_date' => '2026-12-23',
+        'status' => AppointmentBookingStatus::Expired->value,
+    ]);
+    AppointmentBooking::factory()->create([
+        'patient_user_id' => $patient->id,
+        'doctor_id' => $doctor->id,
+        'appointment_date' => '2026-12-23',
+        'status' => AppointmentBookingStatus::NoShow->value,
+    ]);
+    AppointmentBooking::factory()->create([
+        'patient_user_id' => $patient->id,
+        'doctor_id' => $doctor->id,
+        'appointment_date' => '2026-12-18', // past Friday
+        'status' => AppointmentBookingStatus::Completed->value,
+    ]);
+
+    $this->actingAs($admin)
+        ->get('/doctors')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('doctors/Index')
+            ->has('items.data', 1)
+            ->where('items.data.0.attentionSummary.hasActiveSchedule', true)
+            ->where('items.data.0.attentionSummary.totalUpcomingBookings', 3)
+            ->where('items.data.0.attentionSummary.days.0.short', 'L')
+            ->where('items.data.0.attentionSummary.days.0.attends', true)
+            ->where('items.data.0.attentionSummary.days.0.bookingsCount', 2)
+            ->where('items.data.0.attentionSummary.days.1.attends', false)
+            ->where('items.data.0.attentionSummary.days.1.bookingsCount', 0)
+            ->where('items.data.0.attentionSummary.days.2.short', 'X')
+            ->where('items.data.0.attentionSummary.days.2.attends', true)
+            ->where('items.data.0.attentionSummary.days.2.bookingsCount', 1)
+            ->where('items.data.0.attentionSummary.days.4.short', 'V')
+            ->where('items.data.0.attentionSummary.days.4.attends', true)
+            ->where('items.data.0.attentionSummary.days.4.bookingsCount', 0)
+            // Completed: license, hire_date, specialties, locations, signature = 5/11 => 45%
+            ->where('items.data.0.profileCompletion.completed', 5)
+            ->where('items.data.0.profileCompletion.total', 11)
+            ->where('items.data.0.profileCompletion.percentage', 45)
+            ->where('items.data.0.profileCompletion.hasSignature', true)
+            ->where('items.data.0.profileCompletion.hasStamp', false)
+        );
 });

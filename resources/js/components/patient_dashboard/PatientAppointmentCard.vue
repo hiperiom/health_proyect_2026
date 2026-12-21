@@ -697,7 +697,7 @@ const liveStatusBadgeClass = computed(() => {
 .patient-video-join-btn {
     background-color: var(--bs-primary);
     border-color: var(--bs-primary);
-    color: var(--bs-white);
+    color: var(--clinic-video-join-fg);
     transition:
         transform 160ms var(--appt-ease-spring),
         background-color var(--clinic-duration-fast) var(--clinic-ease-out),
@@ -706,25 +706,13 @@ const liveStatusBadgeClass = computed(() => {
 }
 
 .patient-video-join-btn:hover {
-    background-color: color-mix(in srgb, var(--bs-primary) 86%, var(--bs-black));
-    border-color: color-mix(in srgb, var(--bs-primary) 86%, var(--bs-black));
-    color: var(--bs-white);
+    background-color: var(--clinic-video-join-hover-bg);
+    border-color: var(--clinic-video-join-hover-bg);
+    color: var(--clinic-video-join-fg);
 }
 
 .patient-video-join-btn:active:not(:disabled) {
     transform: scale(0.985);
-}
-
-:global([data-bs-theme='dark']) .patient-video-join-btn,
-:global(.dark) .patient-video-join-btn {
-    color: var(--bs-dark);
-}
-
-:global([data-bs-theme='dark']) .patient-video-join-btn:hover,
-:global(.dark) .patient-video-join-btn:hover {
-    background-color: color-mix(in srgb, var(--bs-primary) 84%, var(--bs-white));
-    border-color: color-mix(in srgb, var(--bs-primary) 84%, var(--bs-white));
-    color: var(--bs-dark);
 }
 
 @keyframes patient-appt-enter {

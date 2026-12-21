@@ -346,25 +346,23 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div class="space-y-3">
-        <div
-            class="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-muted/25 p-4 text-center"
-        >
+    <div class="d-flex flex-column gap-3">
+        <div class="stamp-dropzone rounded-3 p-4 d-flex flex-column align-items-center justify-content-center gap-2 text-center">
             <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                class="bg-card"
+                class="stamp-surface-btn"
                 @click="openFilePicker"
             >
-                <Stamp class="size-4" />
+                <Stamp :size="15" aria-hidden="true" />
                 {{
                     displayStampUrl
                         ? 'Cambiar sello PNG'
                         : 'Seleccionar sello (PNG transparente)'
                 }}
             </Button>
-            <p class="text-xs text-muted-foreground">
+            <p class="clinic-text-xs text-body-secondary mb-0">
                 Solo formato <strong>PNG con fondo transparente</strong> (máx. 5
                 MB).
             </p>
@@ -372,24 +370,18 @@ onBeforeUnmount(() => {
 
         <div
             v-if="displayStampUrl"
-            class="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/20 p-3"
+            class="stamp-preview-card rounded-3 p-3 d-flex align-items-center justify-content-between gap-3"
         >
-            <div class="min-w-0 flex-1 space-y-1">
-                <p
-                    class="flex items-center gap-1.5 text-xs font-medium text-foreground"
-                >
-                    <CheckCircle2
-                        class="size-3.5 text-emerald-600 dark:text-emerald-400"
-                    />
+            <div class="min-w-0 flex-grow-1 d-flex flex-column gap-1">
+                <p class="clinic-text-xs fw-medium text-body d-flex align-items-center gap-2 mb-0">
+                    <CheckCircle2 :size="14" class="stamp-ok-icon" aria-hidden="true" />
                     Sello médico registrado (PNG transparente)
                 </p>
-                <div
-                    class="flex h-20 items-center justify-center overflow-hidden rounded-md border border-border bg-[length:16px_16px] bg-[repeating-conic-gradient(var(--color-muted)_0%_25%,transparent_0%_50%)] px-3"
-                >
+                <div class="stamp-checker-box rounded-2 px-3">
                     <img
                         :src="displayStampUrl"
                         alt="Vista previa del sello del doctor"
-                        class="max-h-16 max-w-full object-contain"
+                        class="stamp-preview-img"
                     />
                 </div>
             </div>
@@ -397,10 +389,10 @@ onBeforeUnmount(() => {
                 type="button"
                 variant="ghost"
                 size="sm"
-                class="shrink-0 text-destructive hover:text-destructive"
+                class="stamp-danger-btn flex-shrink-0"
                 @click="removeStamp"
             >
-                <Trash class="size-4" />
+                <Trash :size="15" aria-hidden="true" />
                 Quitar
             </Button>
         </div>
@@ -411,15 +403,15 @@ onBeforeUnmount(() => {
             ref="fileInput"
             type="file"
             :accept="ACCEPT"
-            class="sr-only"
+            class="visually-hidden"
             @change="onFileChange"
         />
 
         <Dialog v-model:open="cropDialogOpen" :modal="false">
-            <DialogContent class="z-[60] sm:max-w-xl">
+            <DialogContent class="stamp-crop-dialog">
                 <DialogHeader>
                     <DialogTitle>Recortar y validar sello PNG</DialogTitle>
-                    <DialogDescription class="tabular-nums">
+                    <DialogDescription class="clinic-tabular">
                         Ajusta el encuadre del sello ({{
                             currentDimensions.width
                         }}×{{ currentDimensions.height }} px). El fondo
@@ -427,7 +419,7 @@ onBeforeUnmount(() => {
                     </DialogDescription>
                 </DialogHeader>
 
-                <div class="flex flex-wrap items-center gap-2">
+                <div class="d-flex flex-wrap align-items-center gap-2">
                     <Button
                         type="button"
                         size="sm"
@@ -446,33 +438,30 @@ onBeforeUnmount(() => {
                     </Button>
                 </div>
 
-                <div
-                    class="flex items-center justify-center overflow-hidden rounded-lg border border-border bg-muted/40"
-                    style="min-height: 240px; max-height: 44vh"
-                >
+                <div class="stamp-crop-stage rounded-3">
                     <img
                         v-if="rawUploadSrc"
                         ref="cropImage"
                         :src="rawUploadSrc"
                         alt="Sello a recortar"
-                        class="max-h-[44vh] max-w-full"
+                        class="stamp-crop-img"
                     />
                 </div>
 
                 <div
                     v-if="sourceHasTransparency"
-                    class="flex items-center gap-2 rounded-md border border-emerald-500/40 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
+                    class="stamp-alert is-ok rounded-2 px-3 py-2 d-flex align-items-center gap-2 clinic-text-xs"
                 >
-                    <CheckCircle2 class="size-4 shrink-0" />
+                    <CheckCircle2 :size="15" class="flex-shrink-0" aria-hidden="true" />
                     <span>
                         Fondo transparente detectado en el PNG seleccionado.
                     </span>
                 </div>
                 <div
                     v-else
-                    class="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-50/70 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
+                    class="stamp-alert is-warn rounded-2 px-3 py-2 d-flex align-items-start gap-2 clinic-text-xs"
                 >
-                    <AlertCircle class="mt-0.5 size-4 shrink-0" />
+                    <AlertCircle :size="15" class="flex-shrink-0 mt-1" aria-hidden="true" />
                     <span>
                         El PNG seleccionado tiene fondo sólido. Mantén activada
                         la limpieza de fondo claro para convertirlo en
@@ -480,16 +469,14 @@ onBeforeUnmount(() => {
                     </span>
                 </div>
 
-                <label
-                    class="flex cursor-pointer items-center gap-2 rounded-md border border-border bg-muted/30 px-3 py-2 text-xs text-foreground"
-                >
+                <label class="stamp-option-bar rounded-2 px-3 py-2 d-flex align-items-center gap-2 clinic-text-xs text-body mb-0">
                     <Checkbox
                         :model-value="cleanLightBackground"
                         @update:model-value="
                             (v) => (cleanLightBackground = Boolean(v))
                         "
                     />
-                    <Sparkles class="size-3.5 text-primary" />
+                    <Sparkles :size="14" class="text-primary" aria-hidden="true" />
                     <span>
                         Limpiar fondo claro (convertir fondo blanco en
                         transparente)
@@ -507,7 +494,7 @@ onBeforeUnmount(() => {
                         Cancelar
                     </Button>
                     <Button type="button" @click="applyStamp">
-                        <Check class="size-4" />
+                        <Check :size="15" aria-hidden="true" />
                         Aplicar sello
                     </Button>
                 </DialogFooter>
@@ -515,3 +502,94 @@ onBeforeUnmount(() => {
         </Dialog>
     </div>
 </template>
+
+<style scoped>
+.stamp-dropzone {
+    border: 1px dashed var(--bs-border-color);
+    background-color: var(--bs-tertiary-bg);
+}
+
+.stamp-surface-btn {
+    background-color: var(--clinic-surface, var(--bs-body-bg));
+}
+
+.stamp-preview-card {
+    border: 1px solid var(--bs-border-color);
+    background-color: var(--bs-tertiary-bg);
+}
+
+.stamp-ok-icon {
+    color: var(--bs-success-text-emphasis);
+}
+
+.stamp-checker-box {
+    height: 5rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border: 1px solid var(--bs-border-color);
+    background-image: repeating-conic-gradient(
+        var(--bs-tertiary-bg) 0% 25%,
+        var(--clinic-surface, var(--bs-body-bg)) 0% 50%
+    );
+    background-size: 16px 16px;
+}
+
+.stamp-preview-img {
+    max-width: 100%;
+    max-height: 4rem;
+    object-fit: contain;
+}
+
+.stamp-danger-btn {
+    color: var(--bs-danger-text-emphasis);
+}
+
+.stamp-danger-btn:hover {
+    background-color: var(--bs-danger-bg-subtle);
+}
+
+:deep(.stamp-crop-dialog) {
+    z-index: 1060;
+    max-width: 36rem;
+}
+
+.stamp-crop-stage {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 15rem;
+    max-height: 44vh;
+    overflow: hidden;
+    border: 1px solid var(--bs-border-color);
+    background-color: var(--bs-tertiary-bg);
+}
+
+.stamp-crop-img {
+    max-width: 100%;
+    max-height: 44vh;
+}
+
+.stamp-alert {
+    border: 1px solid transparent;
+}
+
+.stamp-alert.is-ok {
+    border-color: var(--bs-success-border-subtle);
+    background-color: var(--bs-success-bg-subtle);
+    color: var(--bs-success-text-emphasis);
+}
+
+.stamp-alert.is-warn {
+    border-color: var(--bs-warning-border-subtle);
+    background-color: var(--bs-warning-bg-subtle);
+    color: var(--bs-warning-text-emphasis);
+}
+
+.stamp-option-bar {
+    cursor: pointer;
+    border: 1px solid var(--bs-border-color);
+    background-color: var(--bs-tertiary-bg);
+}
+</style>

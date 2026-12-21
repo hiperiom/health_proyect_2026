@@ -311,6 +311,22 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
             ->whereDate('slot_date', '<=', $scanEnd->toDateString())
             ->whereHas('schedule', fn ($q) => $q->where('is_active', true))
             ->whereHas('medicalSpecialty', fn ($q) => $q->where('is_active', true))
+            ->where(static function ($q): void {
+                $q->whereNull('health_center_id')
+                    ->orWhereHas('healthCenter', static fn ($hc) => $hc->effectivelyActive());
+            })
+            ->where(static function ($q): void {
+                $q->whereNull('ambulatory_id')
+                    ->orWhereHas('ambulatory', static fn ($br) => $br->effectivelyActive());
+            })
+            ->where(static function ($q): void {
+                $q->whereNull('facility_space_id')
+                    ->orWhereHas('facilitySpace', static fn ($sp) => $sp->effectivelyActive());
+            })
+            ->where(static function ($q): void {
+                $q->whereNull('consulting_room_id')
+                    ->orWhereHas('consultingRoom', static fn ($cr) => $cr->effectivelyActive());
+            })
             ->with('schedule:id,start_time,end_time,break_start_time,break_end_time')
             ->orderBy('slot_date')
             ->orderBy('queue_number')
@@ -735,6 +751,14 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
                 ->whereIn('status', [SlotStatus::Available->value, SlotStatus::Booked->value])
                 ->where('capacity', '>', 0)
                 ->whereHas('schedule', fn ($q) => $q->where('is_active', true))
+                ->where(static function ($q): void {
+                    $q->whereNull('facility_space_id')
+                        ->orWhereHas('facilitySpace', static fn ($sp) => $sp->effectivelyActive());
+                })
+                ->where(static function ($q): void {
+                    $q->whereNull('consulting_room_id')
+                        ->orWhereHas('consultingRoom', static fn ($cr) => $cr->effectivelyActive());
+                })
                 ->orderBy('queue_number')
                 ->orderBy('start_time')
                 ->lockForUpdate()

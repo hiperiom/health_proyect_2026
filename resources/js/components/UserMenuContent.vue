@@ -99,6 +99,14 @@ const showRoleSection = computed(
 const showContextSection = computed(
     () => hasFacilities.value || isSuperuser.value,
 );
+const isPatientDashboardContext = computed(
+    () =>
+        activeRole.value?.slug === 'paciente' ||
+        page.component === 'patient_dashboard/Index' ||
+        page.component.startsWith('patient_relatives/') ||
+        page.component.startsWith('patient_documents/') ||
+        page.component.startsWith('patient_home_care/'),
+);
 
 const facilityOptions = computed<FacilityOption[]>(() => {
     const options: FacilityOption[] = [];
@@ -299,7 +307,7 @@ const handleLogout = () => {
     </DropdownMenuGroup>
     <DropdownMenuSeparator v-if="showRoleSection" />
     <DropdownMenuGroup>
-        <DropdownMenuItem :as-child="true">
+        <DropdownMenuItem v-if="!isPatientDashboardContext" :as-child="true">
             <Link
                 class="d-flex align-items-center w-100"
                 :href="edit()"
@@ -319,7 +327,7 @@ const handleLogout = () => {
                 Configuración
             </Link>
         </DropdownMenuItem>
-        <DropdownMenuItem :as-child="true">
+        <DropdownMenuItem v-if="!isPatientDashboardContext" :as-child="true">
             <span class="d-flex align-items-center w-100">
                 <Bell :size="16" class="me-2" aria-hidden="true" />
                 Notificaciones

@@ -4,6 +4,7 @@ namespace App\Contracts;
 
 use App\Models\SystemParameter;
 use App\Models\User;
+use Illuminate\Http\UploadedFile;
 
 interface SystemParameterServiceInterface
 {
@@ -32,8 +33,43 @@ interface SystemParameterServiceInterface
     /**
      * @return array{
      *     app_name: string,
+     *     subtitle: string,
+     *     title_accent_text: string,
+     *     title_primary_color: string,
+     *     title_accent_color: string,
+     *     logo_variant: 'color'|'mono',
+     *     logo_color_url: string,
+     *     logo_mono_url: string,
+     *     active_logo_url: string,
+     *     is_custom_logo_color: bool,
+     *     is_custom_logo_mono: bool
+     * }
+     */
+    public function getBrandingPayload(): array;
+
+    /**
+     * @return array{
+     *     app_name: string,
      *     default_app_name: string,
      *     is_custom_app_name: bool,
+     *     app_subtitle: string,
+     *     default_app_subtitle: string,
+     *     app_title_accent_text: string,
+     *     default_app_title_accent_text: string,
+     *     app_title_primary_color: string,
+     *     default_app_title_primary_color: string,
+     *     app_title_accent_color: string,
+     *     default_app_title_accent_color: string,
+     *     app_logo_variant: 'color'|'mono',
+     *     default_app_logo_variant: 'color'|'mono',
+     *     logo_color_url: string,
+     *     default_logo_color_url: string,
+     *     logo_mono_url: string,
+     *     default_logo_mono_url: string,
+     *     active_logo_url: string,
+     *     is_custom_logo_color: bool,
+     *     is_custom_logo_mono: bool,
+     *     is_custom_branding: bool,
      *     appointment_max_file_size_mb: int,
      *     default_appointment_max_file_size_mb: int,
      *     min_appointment_max_file_size_mb: int,
@@ -57,6 +93,16 @@ interface SystemParameterServiceInterface
     public function getGeneralParameters(): array;
 
     public function updateAppName(string $appName, User $actor): SystemParameter;
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function updateBranding(
+        array $data,
+        ?UploadedFile $logoColorFile,
+        ?UploadedFile $logoMonoFile,
+        User $actor,
+    ): void;
 
     public function updateAppointmentMaxFileSizeMb(int $maxFileSizeMb, User $actor): SystemParameter;
 

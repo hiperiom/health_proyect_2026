@@ -19,8 +19,8 @@
 return [
 
     'app' => [
-        'name' => 'MedicalApp',
-        'tagline' => 'Manage your health with confidence',
+        'name' => 'MedicAraguaney',
+        'tagline' => 'Medical Records System',
     ],
 
     'common' => [

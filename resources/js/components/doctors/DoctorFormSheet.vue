@@ -1031,7 +1031,7 @@ const todayIso = new Date().toISOString().slice(0, 10);
 
 <template>
     <Sheet :open="open" @update:open="(value) => emit('update:open', value)">
-        <SheetContent class="overflow-y-auto sm:max-w-2xl">
+        <SheetContent class="doctor-form-sheet overflow-y-auto">
             <SheetHeader>
                 <SheetTitle>
                     {{ editingItem ? 'Editar' : 'Registrar' }} Doctor
@@ -1047,56 +1047,52 @@ const todayIso = new Date().toISOString().slice(0, 10);
 
             <form
                 id="tour-form"
-                class="space-y-5 px-4 pt-4"
+                class="d-flex flex-column gap-4 px-3 pt-3"
                 @submit.prevent="submitForm"
             >
                 <!-- Selector de modo de alta (solo en creación) -->
                 <div
                     v-if="!editingItem"
-                    class="space-y-3 rounded-lg border border-border bg-muted/25 p-3"
+                    class="doctor-mode-box rounded-3 p-3 d-flex flex-column gap-3"
                 >
                     <Label>Origen de la cuenta</Label>
-                    <div class="grid grid-cols-2 gap-2">
+                    <div class="doctor-mode-grid">
                         <button
                             type="button"
-                            class="flex items-center justify-center gap-2 rounded-md border px-3 py-2 text-xs font-medium transition-colors"
-                            :class="
-                                registrationMode === 'new'
-                                    ? 'border-primary bg-primary/10 text-primary'
-                                    : 'border-border bg-card text-muted-foreground hover:text-foreground'
-                            "
+                            class="doctor-mode-btn"
+                            :class="{ 'is-active': registrationMode === 'new' }"
+                            :aria-pressed="registrationMode === 'new'"
                             @click="registrationMode = 'new'"
                         >
-                            <UserPlus class="size-4" />
+                            <UserPlus :size="15" aria-hidden="true" />
                             Nueva cuenta
                         </button>
                         <button
                             type="button"
-                            class="flex items-center justify-center gap-2 rounded-md border px-3 py-2 text-xs font-medium transition-colors"
-                            :class="
-                                registrationMode === 'existing'
-                                    ? 'border-primary bg-primary/10 text-primary'
-                                    : 'border-border bg-card text-muted-foreground hover:text-foreground'
-                            "
+                            class="doctor-mode-btn"
+                            :class="{ 'is-active': registrationMode === 'existing' }"
+                            :aria-pressed="registrationMode === 'existing'"
                             @click="registrationMode = 'existing'"
                         >
-                            <UserCheck class="size-4" />
+                            <UserCheck :size="15" aria-hidden="true" />
                             Vincular por correo
                         </button>
                     </div>
 
                     <div
                         v-if="registrationMode === 'existing'"
-                        class="space-y-2.5"
+                        class="d-flex flex-column gap-2"
                     >
                         <Label for="doctor-lookup-email">
                             Correo electrónico del usuario existente
-                            <span class="text-destructive">*</span>
+                            <span class="text-danger">*</span>
                         </Label>
-                        <div class="flex items-center gap-2">
-                            <div class="relative flex-1">
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="doctor-search-field flex-grow-1 min-w-0">
                                 <Search
-                                    class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+                                    :size="15"
+                                    class="doctor-search-field-icon"
+                                    aria-hidden="true"
                                 />
                                 <Input
                                     id="doctor-lookup-email"
@@ -1104,14 +1100,14 @@ const todayIso = new Date().toISOString().slice(0, 10);
                                     type="email"
                                     v-model="lookupEmail"
                                     placeholder="usuario@ejemplo.com"
-                                    class="bg-card pl-8"
+                                    class="doctor-search-field-input"
                                     @keydown.enter.prevent="performUserLookup"
                                 />
                             </div>
                             <Button
                                 type="button"
                                 variant="outline"
-                                class="shrink-0 bg-card"
+                                class="doctor-surface-btn flex-shrink-0"
                                 :disabled="
                                     lookupChecking ||
                                     !EMAIL_FORMAT_REGEX.test(lookupEmail.trim())
@@ -1124,17 +1120,19 @@ const todayIso = new Date().toISOString().slice(0, 10);
 
                         <div
                             v-if="lookupStatus === 'available' && linkedUser"
-                            class="flex items-center justify-between gap-3 rounded-md border border-emerald-500/40 bg-emerald-50/70 px-3 py-2 text-xs dark:bg-emerald-950/40"
+                            class="doctor-feedback-banner is-ok rounded-2 px-3 py-2 d-flex align-items-center justify-content-between gap-3 clinic-text-xs"
                         >
-                            <div class="flex min-w-0 items-center gap-2">
+                            <div class="d-flex align-items-center gap-2 min-w-0">
                                 <CheckCircle2
-                                    class="size-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                                    :size="15"
+                                    class="doctor-feedback-icon-ok flex-shrink-0"
+                                    aria-hidden="true"
                                 />
                                 <div class="min-w-0">
-                                    <p class="truncate font-medium text-foreground">
+                                    <p class="mb-0 fw-medium text-body text-truncate">
                                         Usuario encontrado: {{ linkedUser.name }}
                                     </p>
-                                    <p class="truncate text-muted-foreground">
+                                    <p class="mb-0 text-body-secondary text-truncate">
                                         {{ linkedUser.email }} — datos de perfil precargados.
                                     </p>
                                 </div>
@@ -1143,7 +1141,7 @@ const todayIso = new Date().toISOString().slice(0, 10);
                                 type="button"
                                 variant="ghost"
                                 size="sm"
-                                class="shrink-0 text-xs"
+                                class="flex-shrink-0 clinic-text-xs"
                                 @click="
                                     lookupEmail = '';
                                     clearLinkedUser();
@@ -1155,9 +1153,9 @@ const todayIso = new Date().toISOString().slice(0, 10);
 
                         <p
                             v-else-if="lookupStatus === 'already_doctor'"
-                            class="flex items-start gap-1.5 text-xs text-destructive"
+                            class="d-flex align-items-start gap-1 clinic-text-xs text-danger-emphasis mb-0"
                         >
-                            <AlertCircle class="mt-0.5 size-3.5 shrink-0" />
+                            <AlertCircle :size="14" class="flex-shrink-0 mt-1" aria-hidden="true" />
                             <span>
                                 El usuario «{{ lookupConflictName }}» ya se
                                 encuentra registrado como doctor.
@@ -1166,17 +1164,17 @@ const todayIso = new Date().toISOString().slice(0, 10);
 
                         <div
                             v-else-if="lookupStatus === 'not_found'"
-                            class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-card px-3 py-2 text-xs"
+                            class="doctor-not-found-box rounded-2 px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-2 clinic-text-xs"
                         >
-                            <span class="flex items-center gap-1.5 text-muted-foreground">
-                                <AlertCircle class="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                            <span class="d-flex align-items-center gap-2 text-body-secondary">
+                                <AlertCircle :size="14" class="doctor-feedback-icon-warn flex-shrink-0" aria-hidden="true" />
                                 No existe ningún usuario con ese correo electrónico.
                             </span>
                             <Button
                                 type="button"
                                 variant="link"
                                 size="sm"
-                                class="h-auto p-0 text-xs"
+                                class="p-0 clinic-text-xs"
                                 @click="switchToNewWithLookupEmail"
                             >
                                 Crear cuenta nueva con este correo
@@ -1188,17 +1186,15 @@ const todayIso = new Date().toISOString().slice(0, 10);
                 </div>
 
                 <!-- Sección: Cuenta y credenciales médicas -->
-                <div class="space-y-4">
-                    <h3
-                        class="border-b border-border pb-2 text-sm font-semibold text-foreground"
-                    >
+                <div class="d-flex flex-column gap-3">
+                    <h3 class="clinic-text-sm fw-semibold text-body border-bottom pb-2 mb-0">
                         Cuenta y credenciales médicas
                     </h3>
-                    <div class="grid gap-3 sm:grid-cols-2">
-                        <div class="grid gap-2">
+                    <div class="row g-3">
+                        <div class="col-12 col-sm-6 d-flex flex-column gap-2">
                             <Label for="doctor-email">
                                 Correo electrónico
-                                <span class="text-destructive">*</span>
+                                <span class="text-danger">*</span>
                             </Label>
                             <Input
                                 id="doctor-email"
@@ -1210,34 +1206,34 @@ const todayIso = new Date().toISOString().slice(0, 10);
                             />
                             <p
                                 v-if="emailChecking"
-                                class="text-xs text-muted-foreground"
+                                class="clinic-text-xs text-body-secondary mb-0"
                             >
                                 Verificando correo...
                             </p>
                             <p
                                 v-else-if="emailExists && emailMessage"
-                                class="flex items-start gap-1 text-xs text-destructive"
+                                class="d-flex align-items-start gap-1 clinic-text-xs text-danger-emphasis mb-0"
                             >
-                                <AlertCircle class="mt-0.5 size-3.5 shrink-0" />
+                                <AlertCircle :size="14" class="flex-shrink-0 mt-1" aria-hidden="true" />
                                 <span>{{ emailMessage }}</span>
                             </p>
                             <p
                                 v-else-if="emailMessage && !emailExists"
-                                class="flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400"
+                                class="d-flex align-items-center gap-1 clinic-text-xs doctor-feedback-icon-ok mb-0"
                             >
-                                <CheckCircle2 class="size-3.5 shrink-0" />
+                                <CheckCircle2 :size="14" class="flex-shrink-0" aria-hidden="true" />
                                 <span>{{ emailMessage }}</span>
                             </p>
                             <InputError :message="form.errors.email" />
                         </div>
 
-                        <div class="grid gap-2">
+                        <div class="col-12 col-sm-6 d-flex flex-column gap-2">
                             <Label for="doctor-status">
                                 Estatus de cuenta
-                                <span class="text-destructive">*</span>
+                                <span class="text-danger">*</span>
                             </Label>
                             <Select v-model="form.status">
-                                <SelectTrigger id="doctor-status" class="w-full">
+                                <SelectTrigger id="doctor-status" class="w-100">
                                     <SelectValue placeholder="Seleccione" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -1254,8 +1250,8 @@ const todayIso = new Date().toISOString().slice(0, 10);
                         </div>
                     </div>
 
-                    <div class="grid gap-3 sm:grid-cols-2">
-                        <div class="grid gap-2">
+                    <div class="row g-3">
+                        <div class="col-12 col-sm-6 d-flex flex-column gap-2">
                             <Label for="doctor-license">
                                 Matrícula / MPPS / Colegio Médico
                             </Label>
@@ -1267,28 +1263,28 @@ const todayIso = new Date().toISOString().slice(0, 10);
                             />
                             <p
                                 v-if="licenseChecking"
-                                class="text-xs text-muted-foreground"
+                                class="clinic-text-xs text-body-secondary mb-0"
                             >
                                 Verificando matrícula...
                             </p>
                             <p
                                 v-else-if="licenseExists && licenseMessage"
-                                class="flex items-start gap-1 text-xs text-destructive"
+                                class="d-flex align-items-start gap-1 clinic-text-xs text-danger-emphasis mb-0"
                             >
-                                <AlertCircle class="mt-0.5 size-3.5 shrink-0" />
+                                <AlertCircle :size="14" class="flex-shrink-0 mt-1" aria-hidden="true" />
                                 <span>{{ licenseMessage }}</span>
                             </p>
                             <p
                                 v-else-if="licenseMessage && !licenseExists"
-                                class="flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400"
+                                class="d-flex align-items-center gap-1 clinic-text-xs doctor-feedback-icon-ok mb-0"
                             >
-                                <CheckCircle2 class="size-3.5 shrink-0" />
+                                <CheckCircle2 :size="14" class="flex-shrink-0" aria-hidden="true" />
                                 <span>{{ licenseMessage }}</span>
                             </p>
                             <InputError :message="form.errors.license_number" />
                         </div>
 
-                        <div class="grid gap-2">
+                        <div class="col-12 col-sm-6 d-flex flex-column gap-2">
                             <Label for="doctor-hire-date">
                                 Fecha de ingreso
                             </Label>
@@ -1304,14 +1300,12 @@ const todayIso = new Date().toISOString().slice(0, 10);
                         </div>
                     </div>
 
-                    <div
-                        class="flex items-center justify-between rounded-lg border border-border px-3 py-2"
-                    >
-                        <div class="space-y-0.5">
-                            <Label for="doctor-is-active">
+                    <div class="doctor-active-row rounded-3 px-3 py-2 d-flex align-items-center justify-content-between gap-3">
+                        <div>
+                            <Label for="doctor-is-active" class="mb-0">
                                 Doctor activo
                             </Label>
-                            <p class="text-xs text-muted-foreground">
+                            <p class="clinic-text-xs text-body-secondary mb-0">
                                 Disponible en el directorio médico.
                             </p>
                         </div>
@@ -1322,21 +1316,10 @@ const todayIso = new Date().toISOString().slice(0, 10);
                             :aria-checked="form.is_active"
                             aria-label="Alternar estado activo del doctor"
                             class="status-switch"
-                            :class="
-                                form.is_active
-                                    ? 'bg-primary'
-                                    : 'bg-muted-foreground/30'
-                            "
+                            :class="{ 'is-checked': form.is_active }"
                             @click="form.is_active = !form.is_active"
                         >
-                            <span
-                                class="status-switch-thumb"
-                                :class="
-                                    form.is_active
-                                        ? 'translate-x-4'
-                                        : 'translate-x-0.5'
-                                "
-                            />
+                            <span class="status-switch-thumb" />
                         </button>
                     </div>
                 </div>
@@ -1344,21 +1327,19 @@ const todayIso = new Date().toISOString().slice(0, 10);
                 <!-- Collapsible: Perfil y Fotografía 512x512 -->
                 <Collapsible
                     v-model:open="profileOpen"
-                    class="rounded-md border border-border"
+                    class="doctor-collapsible rounded-3"
                 >
-                    <CollapsibleTrigger
-                        class="flex w-full items-center justify-between px-4 py-3 text-sm font-semibold hover:bg-muted/50"
-                    >
+                    <CollapsibleTrigger class="doctor-collapsible-trigger">
                         <span>Datos personales y fotografía</span>
                         <ChevronDown
-                            class="size-4 transition-transform duration-200"
-                            :class="profileOpen ? 'rotate-180' : ''"
+                            :size="16"
+                            class="doctor-collapsible-chevron"
+                            :class="{ 'is-open': profileOpen }"
+                            aria-hidden="true"
                         />
                     </CollapsibleTrigger>
-                    <CollapsibleContent
-                        class="space-y-4 border-t border-border px-4 py-4"
-                    >
-                        <div class="grid gap-2">
+                    <CollapsibleContent class="doctor-collapsible-body border-top p-3 d-flex flex-column gap-3">
+                        <div class="d-flex flex-column gap-2">
                             <Label>Fotografía o avatar (512×512 px)</Label>
                             <DoctorPhotoCropper
                                 :key="photoCropperKey"
@@ -1378,11 +1359,11 @@ const todayIso = new Date().toISOString().slice(0, 10);
                             />
                         </div>
 
-                        <div class="grid gap-3 sm:grid-cols-2">
-                            <div class="grid gap-2">
+                        <div class="row g-3">
+                            <div class="col-12 col-sm-6 d-flex flex-column gap-2">
                                 <Label for="doctor-first-name">
                                     Nombres
-                                    <span class="text-destructive">*</span>
+                                    <span class="text-danger">*</span>
                                 </Label>
                                 <Input
                                     id="doctor-first-name"
@@ -1393,10 +1374,10 @@ const todayIso = new Date().toISOString().slice(0, 10);
                                 />
                                 <InputError :message="form.errors.first_name" />
                             </div>
-                            <div class="grid gap-2">
+                            <div class="col-12 col-sm-6 d-flex flex-column gap-2">
                                 <Label for="doctor-last-name">
                                     Apellidos
-                                    <span class="text-destructive">*</span>
+                                    <span class="text-danger">*</span>
                                 </Label>
                                 <Input
                                     id="doctor-last-name"
@@ -1409,16 +1390,16 @@ const todayIso = new Date().toISOString().slice(0, 10);
                             </div>
                         </div>
 
-                        <div class="grid gap-3 sm:grid-cols-2">
-                            <div class="grid gap-2">
+                        <div class="row g-3">
+                            <div class="col-12 col-sm-6 d-flex flex-column gap-2">
                                 <Label for="doctor-nacionality">
                                     Nacionalidad
-                                    <span class="text-destructive">*</span>
+                                    <span class="text-danger">*</span>
                                 </Label>
                                 <Select v-model="form.nacionality">
                                     <SelectTrigger
                                         id="doctor-nacionality"
-                                        class="w-full"
+                                        class="w-100"
                                     >
                                         <SelectValue placeholder="Seleccione" />
                                     </SelectTrigger>
@@ -1436,10 +1417,10 @@ const todayIso = new Date().toISOString().slice(0, 10);
                                     :message="form.errors.nacionality"
                                 />
                             </div>
-                            <div class="grid gap-2">
+                            <div class="col-12 col-sm-6 d-flex flex-column gap-2">
                                 <Label for="doctor-dni">
                                     Documento de Identidad
-                                    <span class="text-destructive">*</span>
+                                    <span class="text-danger">*</span>
                                 </Label>
                                 <Input
                                     id="doctor-dni"
@@ -1452,7 +1433,7 @@ const todayIso = new Date().toISOString().slice(0, 10);
                                 />
                                 <p
                                     v-if="dniChecking"
-                                    class="text-xs text-muted-foreground"
+                                    class="clinic-text-xs text-body-secondary mb-0"
                                 >
                                     Verificando documento...
                                 </p>
@@ -1460,31 +1441,29 @@ const todayIso = new Date().toISOString().slice(0, 10);
                                     v-else-if="
                                         (dniExists || dniInvalid) && dniMessage
                                     "
-                                    class="flex items-start gap-1 text-xs text-destructive"
+                                    class="d-flex align-items-start gap-1 clinic-text-xs text-danger-emphasis mb-0"
                                 >
-                                    <AlertCircle
-                                        class="mt-0.5 size-3.5 shrink-0"
-                                    />
+                                    <AlertCircle :size="14" class="flex-shrink-0 mt-1" aria-hidden="true" />
                                     <span>{{ dniMessage }}</span>
                                 </p>
                                 <p
                                     v-else-if="
                                         dniMessage && !dniExists && !dniInvalid
                                     "
-                                    class="flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400"
+                                    class="d-flex align-items-center gap-1 clinic-text-xs doctor-feedback-icon-ok mb-0"
                                 >
-                                    <CheckCircle2 class="size-3.5 shrink-0" />
+                                    <CheckCircle2 :size="14" class="flex-shrink-0" aria-hidden="true" />
                                     <span>{{ dniMessage }}</span>
                                 </p>
                                 <InputError :message="form.errors.dni" />
                             </div>
                         </div>
 
-                        <div class="grid gap-3 sm:grid-cols-2">
-                            <div class="grid gap-2">
+                        <div class="row g-3">
+                            <div class="col-12 col-sm-6 d-flex flex-column gap-2">
                                 <Label for="doctor-birth-date">
                                     Fecha de Nacimiento
-                                    <span class="text-destructive">*</span>
+                                    <span class="text-danger">*</span>
                                 </Label>
                                 <Input
                                     id="doctor-birth-date"
@@ -1497,15 +1476,15 @@ const todayIso = new Date().toISOString().slice(0, 10);
                                 />
                                 <InputError :message="form.errors.birth_date" />
                             </div>
-                            <div class="grid gap-2">
+                            <div class="col-12 col-sm-6 d-flex flex-column gap-2">
                                 <Label for="doctor-gender">
                                     Género
-                                    <span class="text-destructive">*</span>
+                                    <span class="text-danger">*</span>
                                 </Label>
                                 <Select v-model="form.gender">
                                     <SelectTrigger
                                         id="doctor-gender"
-                                        class="w-full"
+                                        class="w-100"
                                     >
                                         <SelectValue placeholder="Seleccione" />
                                     </SelectTrigger>
@@ -1523,11 +1502,11 @@ const todayIso = new Date().toISOString().slice(0, 10);
                             </div>
                         </div>
 
-                        <div class="grid gap-3 sm:grid-cols-2">
-                            <div class="grid gap-2">
+                        <div class="row g-3">
+                            <div class="col-12 col-sm-6 d-flex flex-column gap-2">
                                 <Label for="doctor-phone-mobile">
                                     Teléfono Móvil
-                                    <span class="text-destructive">*</span>
+                                    <span class="text-danger">*</span>
                                 </Label>
                                 <Input
                                     id="doctor-phone-mobile"
@@ -1540,7 +1519,7 @@ const todayIso = new Date().toISOString().slice(0, 10);
                                     :message="form.errors.phone_mobile"
                                 />
                             </div>
-                            <div class="grid gap-2">
+                            <div class="col-12 col-sm-6 d-flex flex-column gap-2">
                                 <Label for="doctor-phone-landline">
                                     Teléfono Local
                                 </Label>
@@ -1558,30 +1537,28 @@ const todayIso = new Date().toISOString().slice(0, 10);
                     </CollapsibleContent>
                 </Collapsible>
 
-                <!-- Collapsible: Ubicación geográfica (Estado → Municipio → Parroquia) -->
+                <!-- Collapsible: Ubicación geográfica -->
                 <Collapsible
                     v-model:open="geoOpen"
-                    class="rounded-md border border-border"
+                    class="doctor-collapsible rounded-3"
                 >
-                    <CollapsibleTrigger
-                        class="flex w-full items-center justify-between px-4 py-3 text-sm font-semibold hover:bg-muted/50"
-                    >
+                    <CollapsibleTrigger class="doctor-collapsible-trigger">
                         <span>Ubicación geográfica</span>
                         <ChevronDown
-                            class="size-4 transition-transform duration-200"
-                            :class="geoOpen ? 'rotate-180' : ''"
+                            :size="16"
+                            class="doctor-collapsible-chevron"
+                            :class="{ 'is-open': geoOpen }"
+                            aria-hidden="true"
                         />
                     </CollapsibleTrigger>
-                    <CollapsibleContent
-                        class="space-y-4 border-t border-border px-4 py-4"
-                    >
-                        <div class="grid gap-3 sm:grid-cols-3">
-                            <div class="grid gap-2">
+                    <CollapsibleContent class="doctor-collapsible-body border-top p-3 d-flex flex-column gap-3">
+                        <div class="row g-3">
+                            <div class="col-12 col-sm-4 d-flex flex-column gap-2">
                                 <Label for="doctor-state">Estado</Label>
                                 <Select v-model="form.state_id">
                                     <SelectTrigger
                                         id="doctor-state"
-                                        class="w-full"
+                                        class="w-100"
                                     >
                                         <SelectValue
                                             placeholder="Seleccione estado"
@@ -1600,7 +1577,7 @@ const todayIso = new Date().toISOString().slice(0, 10);
                                 <InputError :message="form.errors.state_id" />
                             </div>
 
-                            <div class="grid gap-2">
+                            <div class="col-12 col-sm-4 d-flex flex-column gap-2">
                                 <Label for="doctor-municipality">
                                     Municipio
                                 </Label>
@@ -1610,7 +1587,7 @@ const todayIso = new Date().toISOString().slice(0, 10);
                                 >
                                     <SelectTrigger
                                         id="doctor-municipality"
-                                        class="w-full"
+                                        class="w-100"
                                     >
                                         <SelectValue
                                             placeholder="Seleccione municipio"
@@ -1631,7 +1608,7 @@ const todayIso = new Date().toISOString().slice(0, 10);
                                 />
                             </div>
 
-                            <div class="grid gap-2">
+                            <div class="col-12 col-sm-4 d-flex flex-column gap-2">
                                 <Label for="doctor-parish">Parroquia</Label>
                                 <Select
                                     v-model="form.parish_id"
@@ -1639,7 +1616,7 @@ const todayIso = new Date().toISOString().slice(0, 10);
                                 >
                                     <SelectTrigger
                                         id="doctor-parish"
-                                        class="w-full"
+                                        class="w-100"
                                     >
                                         <SelectValue
                                             placeholder="Seleccione parroquia"
@@ -1659,7 +1636,7 @@ const todayIso = new Date().toISOString().slice(0, 10);
                             </div>
                         </div>
 
-                        <div class="grid gap-2">
+                        <div class="d-flex flex-column gap-2">
                             <Label for="doctor-address">Dirección</Label>
                             <textarea
                                 id="doctor-address"
@@ -1676,33 +1653,29 @@ const todayIso = new Date().toISOString().slice(0, 10);
                 <!-- Collapsible: Perfil profesional médico -->
                 <Collapsible
                     v-model:open="clinicalOpen"
-                    class="rounded-md border border-border"
+                    class="doctor-collapsible rounded-3"
                 >
-                    <CollapsibleTrigger
-                        class="flex w-full items-center justify-between px-4 py-3 text-sm font-semibold hover:bg-muted/50"
-                    >
+                    <CollapsibleTrigger class="doctor-collapsible-trigger">
                         <span>
                             Perfil profesional (Especialidades, Títulos, Firma y
                             Sello)
                         </span>
                         <ChevronDown
-                            class="size-4 transition-transform duration-200"
-                            :class="clinicalOpen ? 'rotate-180' : ''"
+                            :size="16"
+                            class="doctor-collapsible-chevron"
+                            :class="{ 'is-open': clinicalOpen }"
+                            aria-hidden="true"
                         />
                     </CollapsibleTrigger>
-                    <CollapsibleContent
-                        class="space-y-5 border-t border-border px-4 py-4"
-                    >
-                        <!-- Especialidades médicas (selección múltiple) -->
-                        <div class="grid gap-2">
-                            <div class="flex items-center justify-between">
-                                <Label>
+                    <CollapsibleContent class="doctor-collapsible-body border-top p-3 d-flex flex-column gap-4">
+                        <!-- Especialidades médicas -->
+                        <div class="d-flex flex-column gap-2">
+                            <div class="d-flex align-items-center justify-content-between gap-2">
+                                <Label class="mb-0">
                                     Especialidades médicas
-                                    <span class="text-destructive">*</span>
+                                    <span class="text-danger">*</span>
                                 </Label>
-                                <span
-                                    class="text-xs text-muted-foreground tabular-nums"
-                                >
+                                <span class="clinic-text-xs text-body-secondary clinic-tabular">
                                     {{ form.specialty_ids.length }}
                                     seleccionada(s)
                                 </span>
@@ -1710,28 +1683,30 @@ const todayIso = new Date().toISOString().slice(0, 10);
 
                             <div
                                 v-if="selectedSpecialties.length > 0"
-                                class="flex flex-wrap gap-1.5"
+                                class="d-flex flex-wrap gap-2"
                             >
                                 <span
                                     v-for="spec in selectedSpecialties"
                                     :key="spec.id"
-                                    class="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary"
+                                    class="doctor-spec-tag"
                                 >
                                     {{ spec.name }}
                                     <button
                                         type="button"
-                                        class="rounded-full p-0.5 hover:bg-primary/20"
+                                        class="doctor-spec-tag-remove"
                                         :aria-label="`Quitar ${spec.name}`"
                                         @click="toggleSpecialty(spec.id)"
                                     >
-                                        <X class="size-3" />
+                                        <X :size="12" aria-hidden="true" />
                                     </button>
                                 </span>
                             </div>
 
-                            <div class="relative">
+                            <div class="doctor-search-field">
                                 <Search
-                                    class="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+                                    :size="14"
+                                    class="doctor-search-field-icon"
+                                    aria-hidden="true"
                                 />
                                 <Input
                                     id="doctor-specialty-search"
@@ -1739,17 +1714,15 @@ const todayIso = new Date().toISOString().slice(0, 10);
                                     v-model="specialtySearch"
                                     type="search"
                                     placeholder="Filtrar especialidades..."
-                                    class="h-8 bg-card pl-8 text-xs"
+                                    class="doctor-search-field-input is-sm"
                                 />
                             </div>
 
-                            <div
-                                class="max-h-40 space-y-1 overflow-y-auto rounded-lg border border-border bg-card p-2"
-                            >
+                            <div class="doctor-specialty-listbox rounded-3 p-2 d-flex flex-column gap-1">
                                 <label
                                     v-for="spec in filteredSpecialties"
                                     :key="spec.id"
-                                    class="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted/50"
+                                    class="doctor-specialty-option rounded-2 px-2 py-1 d-flex align-items-center gap-2 clinic-text-sm mb-0"
                                 >
                                     <Checkbox
                                         :model-value="
@@ -1759,13 +1732,13 @@ const todayIso = new Date().toISOString().slice(0, 10);
                                             () => toggleSpecialty(spec.id)
                                         "
                                     />
-                                    <span class="text-foreground">
+                                    <span class="text-body">
                                         {{ spec.name }}
                                     </span>
                                 </label>
                                 <p
                                     v-if="filteredSpecialties.length === 0"
-                                    class="py-3 text-center text-xs text-muted-foreground"
+                                    class="py-3 text-center clinic-text-xs text-body-secondary mb-0"
                                 >
                                     No hay especialidades que coincidan.
                                 </p>
@@ -1774,7 +1747,7 @@ const todayIso = new Date().toISOString().slice(0, 10);
                         </div>
 
                         <!-- Descripción personal -->
-                        <div class="grid gap-2">
+                        <div class="d-flex flex-column gap-2">
                             <Label for="doctor-bio">
                                 Descripción personal / Biografía profesional
                             </Label>
@@ -1788,8 +1761,8 @@ const todayIso = new Date().toISOString().slice(0, 10);
                             <InputError :message="form.errors.bio" />
                         </div>
 
-                        <!-- Todolist estructurado de títulos profesionales -->
-                        <div class="grid gap-2">
+                        <!-- Títulos profesionales -->
+                        <div class="d-flex flex-column gap-2">
                             <Label>Títulos profesionales</Label>
                             <DoctorTitlesList
                                 v-model="form.titles"
@@ -1797,8 +1770,8 @@ const todayIso = new Date().toISOString().slice(0, 10);
                             />
                         </div>
 
-                        <!-- Firma digital (escribir a mano o subir fotografía) -->
-                        <div class="grid gap-2">
+                        <!-- Firma digital -->
+                        <div class="d-flex flex-column gap-2">
                             <Label>Firma digital del doctor</Label>
                             <DoctorSignatureField
                                 :key="signatureFieldKey"
@@ -1813,8 +1786,8 @@ const todayIso = new Date().toISOString().slice(0, 10);
                             />
                         </div>
 
-                        <!-- Sello médico (solo PNG con fondo transparente) -->
-                        <div class="grid gap-2">
+                        <!-- Sello médico -->
+                        <div class="d-flex flex-column gap-2">
                             <Label>
                                 Sello del doctor (PNG con fondo transparente)
                             </Label>
@@ -1834,24 +1807,22 @@ const todayIso = new Date().toISOString().slice(0, 10);
                 <!-- Collapsible: Centros de salud, sucursales y especialidades por sede -->
                 <Collapsible
                     v-model:open="facilitiesOpen"
-                    class="rounded-md border border-border"
+                    class="doctor-collapsible rounded-3"
                 >
-                    <CollapsibleTrigger
-                        class="flex w-full items-center justify-between px-4 py-3 text-sm font-semibold hover:bg-muted/50"
-                    >
+                    <CollapsibleTrigger class="doctor-collapsible-trigger">
                         <span>
                             Centros de salud, sucursales y especialidades por
                             sede
-                            <span class="text-destructive">*</span>
+                            <span class="text-danger">*</span>
                         </span>
                         <ChevronDown
-                            class="size-4 transition-transform duration-200"
-                            :class="facilitiesOpen ? 'rotate-180' : ''"
+                            :size="16"
+                            class="doctor-collapsible-chevron"
+                            :class="{ 'is-open': facilitiesOpen }"
+                            aria-hidden="true"
                         />
                     </CollapsibleTrigger>
-                    <CollapsibleContent
-                        class="border-t border-border px-4 py-4 d-flex flex-column gap-3"
-                    >
+                    <CollapsibleContent class="doctor-collapsible-body border-top p-3 d-flex flex-column gap-3">
                         <p class="clinic-text-sm text-body-secondary mb-0">
                             Un médico debe estar asociado al menos a un centro de
                             salud y una sucursal activos para acceder al sistema
@@ -2224,12 +2195,198 @@ const todayIso = new Date().toISOString().slice(0, 10);
 </template>
 
 <style scoped>
+:deep(.doctor-form-sheet) {
+    max-width: 42rem;
+}
+
+.doctor-mode-box {
+    border: 1px solid var(--bs-border-color);
+    background-color: var(--bs-tertiary-bg);
+}
+
+.doctor-mode-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+}
+
+.doctor-mode-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: var(--bs-border-radius);
+    border: 1px solid var(--bs-border-color);
+    background-color: var(--clinic-surface, var(--bs-body-bg));
+    color: var(--bs-secondary-color);
+    font-size: var(--clinic-text-xs);
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+        background-color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
+        border-color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
+        color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out);
+}
+
+.doctor-mode-btn:hover {
+    color: var(--bs-body-color);
+    border-color: var(--bs-primary-border-subtle);
+}
+
+.doctor-mode-btn:focus-visible {
+    outline: 0;
+    box-shadow: 0 0 0 var(--bs-focus-ring-width) var(--bs-focus-ring-color);
+}
+
+.doctor-mode-btn.is-active {
+    border-color: var(--bs-primary-border-subtle);
+    background-color: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
+    font-weight: 600;
+}
+
+.doctor-search-field {
+    position: relative;
+}
+
+.doctor-search-field-icon {
+    position: absolute;
+    top: 50%;
+    left: 0.65rem;
+    transform: translateY(-50%);
+    color: var(--bs-secondary-color);
+    pointer-events: none;
+    z-index: 1;
+}
+
+:deep(.doctor-search-field-input) {
+    padding-left: 2rem;
+    background-color: var(--clinic-surface, var(--bs-body-bg));
+}
+
+:deep(.doctor-search-field-input.is-sm) {
+    min-height: 2rem;
+    font-size: var(--clinic-text-xs);
+}
+
+.doctor-surface-btn {
+    background-color: var(--clinic-surface, var(--bs-body-bg));
+}
+
+.doctor-feedback-banner.is-ok {
+    border: 1px solid var(--bs-success-border-subtle);
+    background-color: var(--bs-success-bg-subtle);
+}
+
+.doctor-feedback-icon-ok {
+    color: var(--bs-success-text-emphasis);
+}
+
+.doctor-feedback-icon-warn {
+    color: var(--bs-warning-text-emphasis);
+}
+
+.doctor-not-found-box {
+    border: 1px solid var(--bs-border-color);
+    background-color: var(--clinic-surface, var(--bs-body-bg));
+}
+
+.doctor-active-row {
+    border: 1px solid var(--bs-border-color);
+    background-color: var(--bs-tertiary-bg);
+}
+
+.doctor-collapsible {
+    border: 1px solid var(--bs-border-color);
+    overflow: hidden;
+}
+
+:deep(.doctor-collapsible-trigger) {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.75rem 1rem;
+    border: 0;
+    background-color: transparent;
+    color: var(--bs-body-color);
+    font-size: var(--clinic-text-sm);
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out);
+}
+
+:deep(.doctor-collapsible-trigger:hover) {
+    background-color: var(--bs-tertiary-bg);
+}
+
+:deep(.doctor-collapsible-trigger:focus-visible) {
+    outline: 0;
+    box-shadow: inset 0 0 0 2px var(--bs-focus-ring-color);
+}
+
+.doctor-collapsible-chevron {
+    flex-shrink: 0;
+    transition: transform var(--clinic-duration-fast, 180ms) var(--clinic-ease-out, ease-out);
+}
+
+.doctor-collapsible-chevron.is-open {
+    transform: rotate(180deg);
+}
+
+.doctor-spec-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.2rem 0.55rem;
+    border-radius: 9999px;
+    background-color: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
+    border: 1px solid var(--bs-primary-border-subtle);
+    font-size: 0.72rem;
+    font-weight: 600;
+}
+
+.doctor-spec-tag-remove {
+    border: 0;
+    padding: 0.1rem;
+    border-radius: 9999px;
+    background: transparent;
+    color: inherit;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+
+.doctor-spec-tag-remove:hover {
+    background-color: rgba(var(--bs-primary-rgb), 0.2);
+}
+
+.doctor-specialty-listbox {
+    max-height: 10rem;
+    overflow-y: auto;
+    border: 1px solid var(--bs-border-color);
+    background-color: var(--clinic-surface, var(--bs-body-bg));
+}
+
+.doctor-specialty-option {
+    cursor: pointer;
+    transition: background-color var(--clinic-duration-fast, 120ms) var(--clinic-ease-out, ease-out);
+}
+
+.doctor-specialty-option:hover {
+    background-color: var(--bs-tertiary-bg);
+}
+
 .doctor-facility-card {
     border: 1px solid var(--bs-border-color);
     border-radius: var(--bs-border-radius-lg);
     transition:
-        border-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
-        background-color 150ms cubic-bezier(0.16, 1, 0.3, 1);
+        border-color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
+        background-color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out);
 }
 
 .doctor-facility-card-selected {
@@ -2238,10 +2395,10 @@ const todayIso = new Date().toISOString().slice(0, 10);
 
 .doctor-branch-spec-chip {
     transition:
-        background-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
-        border-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
-        color 150ms cubic-bezier(0.16, 1, 0.3, 1),
-        transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+        background-color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
+        border-color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
+        color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
+        transform var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out);
 }
 
 .doctor-branch-spec-chip:active:not(:disabled) {
@@ -2249,6 +2406,10 @@ const todayIso = new Date().toISOString().slice(0, 10);
 }
 
 @media (prefers-reduced-motion: reduce) {
+    .doctor-mode-btn,
+    :deep(.doctor-collapsible-trigger),
+    .doctor-collapsible-chevron,
+    .doctor-specialty-option,
     .doctor-facility-card,
     .doctor-branch-spec-chip {
         transition: none;

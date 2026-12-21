@@ -80,7 +80,7 @@ trait ValidatesDoctorFacilities
 
         $branches = Ambulatory::query()
             ->whereIn('id', $branchIds)
-            ->where('is_active', true)
+            ->effectivelyActive()
             ->get(['id', 'name', 'health_center_id']);
 
         $centerLookup = array_fill_keys($centerIds, true);

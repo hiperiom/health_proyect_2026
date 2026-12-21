@@ -323,17 +323,18 @@ it('propagates non-working days created in configuration to the appointment orga
         ->and($schedule->slots()->count())->toBe(8);
 });
 
-it('seeds all 14 official Venezuelan non-working days idempotently including movable Carnival and Holy Week dates', function (): void {
+it('seeds all 14 official Venezuelan non-working days idempotently including next year movable Carnival and Holy Week dates', function (): void {
     $this->seed(NonWorkingDaySeeder::class);
 
-    expect(NonWorkingDay::query()->count())->toBe(14)
+    // 10 recurring fixed holidays + 4 movable for current year + 4 movable for next year = 18
+    expect(NonWorkingDay::query()->count())->toBe(18)
         ->and(NonWorkingDay::query()->where('is_recurring', true)->count())->toBe(10)
-        ->and(NonWorkingDay::query()->where('is_recurring', false)->count())->toBe(4)
-        ->and(NonWorkingDay::query()->where('type', NonWorkingDayType::Holiday->value)->count())->toBe(14);
+        ->and(NonWorkingDay::query()->where('is_recurring', false)->count())->toBe(8)
+        ->and(NonWorkingDay::query()->where('type', NonWorkingDayType::Holiday->value)->count())->toBe(18);
 
     // Re-running the seeder must not duplicate rows
     $this->seed(NonWorkingDaySeeder::class);
-    expect(NonWorkingDay::query()->count())->toBe(14);
+    expect(NonWorkingDay::query()->count())->toBe(18);
 
     // Verify exact 2026 movable dates (Easter Sunday 2026 is April 5)
     $holidays2026 = collect(NonWorkingDaySeeder::holidaysForYear(2026))
@@ -355,5 +356,38 @@ it('seeds all 14 official Venezuelan non-working days idempotently including mov
         'Víspera de Navidad' => '2026-12-24',
         'Navidad' => '2026-12-25',
         'Fin de Año' => '2026-12-31',
+    ]);
+
+    // Verify exact 2027 dates (Easter Sunday 2027 is March 28)
+    $holidays2027 = collect(NonWorkingDaySeeder::holidaysForYear(2027))
+        ->pluck('date', 'title')
+        ->all();
+
+    expect($holidays2027)->toMatchArray([
+        'Año Nuevo' => '2027-01-01',
+        'Lunes de Carnaval' => '2027-02-08',
+        'Martes de Carnaval' => '2027-02-09',
+        'Jueves Santo' => '2027-03-25',
+        'Viernes Santo' => '2027-03-26',
+        'Declaración de la Independencia' => '2027-04-19',
+        'Día del Trabajador' => '2027-05-01',
+        'Batalla de Carabobo' => '2027-06-24',
+        'Día de la Independencia' => '2027-07-05',
+        'Natalicio del Libertador Simón Bolívar' => '2027-07-24',
+        'Día de la Resistencia Indígena' => '2027-10-12',
+        'Víspera de Navidad' => '2027-12-24',
+        'Navidad' => '2027-12-25',
+        'Fin de Año' => '2027-12-31',
+    ]);
+
+    $movable2027 = collect(NonWorkingDaySeeder::movableHolidaysForYear(2027))
+        ->pluck('date', 'title')
+        ->all();
+
+    expect($movable2027)->toBe([
+        'Lunes de Carnaval' => '2027-02-08',
+        'Martes de Carnaval' => '2027-02-09',
+        'Jueves Santo' => '2027-03-25',
+        'Viernes Santo' => '2027-03-26',
     ]);
 });

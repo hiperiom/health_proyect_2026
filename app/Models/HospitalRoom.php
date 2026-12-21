@@ -11,9 +11,12 @@ use Database\Factories\HospitalRoomFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[Fillable([
+    'branch_floor_id',
     'code',
     'name',
     'floor',
@@ -63,5 +66,17 @@ class HospitalRoom extends Model
             'daily_rate' => 'decimal:2',
             'is_active' => 'boolean',
         ];
+    }
+
+    /** @return BelongsTo<BranchFloor, $this> */
+    public function floorRecord(): BelongsTo
+    {
+        return $this->belongsTo(BranchFloor::class, 'branch_floor_id');
+    }
+
+    /** @return HasOne<FacilitySpace, $this> */
+    public function facilitySpace(): HasOne
+    {
+        return $this->hasOne(FacilitySpace::class, 'legacy_hospital_room_id');
     }
 }

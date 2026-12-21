@@ -26,6 +26,20 @@ class SystemParameter extends Model
 
     public const KEY_APP_NAME = 'app_name';
 
+    public const KEY_APP_SUBTITLE = 'app_subtitle';
+
+    public const KEY_APP_TITLE_ACCENT_TEXT = 'app_title_accent_text';
+
+    public const KEY_APP_TITLE_PRIMARY_COLOR = 'app_title_primary_color';
+
+    public const KEY_APP_TITLE_ACCENT_COLOR = 'app_title_accent_color';
+
+    public const KEY_APP_LOGO_VARIANT = 'app_logo_variant';
+
+    public const KEY_APP_LOGO_COLOR_PATH = 'app_logo_color_path';
+
+    public const KEY_APP_LOGO_MONO_PATH = 'app_logo_mono_path';
+
     public const KEY_APPOINTMENT_MAX_FILE_SIZE_MB = 'appointment_max_file_size_mb';
 
     public const KEY_USER_PRIVATE_STORAGE_QUOTA_MB = 'user_private_storage_quota_mb';
@@ -36,9 +50,29 @@ class SystemParameter extends Model
 
     public const GROUP_GENERAL = 'general';
 
+    public const GROUP_BRANDING = 'branding';
+
     public const GROUP_APPOINTMENTS = 'appointments';
 
     public const GROUP_STORAGE = 'storage';
+
+    public const LOGO_VARIANT_COLOR = 'color';
+
+    public const LOGO_VARIANT_MONO = 'mono';
+
+    public const DEFAULT_APP_SUBTITLE = 'SISTEMA DE HISTORIAS MÉDICAS';
+
+    public const DEFAULT_APP_TITLE_ACCENT_TEXT = 'Araguaney';
+
+    public const DEFAULT_APP_TITLE_PRIMARY_COLOR = '#0F7682';
+
+    public const DEFAULT_APP_TITLE_ACCENT_COLOR = '#CE8514';
+
+    public const DEFAULT_LOGO_VARIANT = self::LOGO_VARIANT_COLOR;
+
+    public const DEFAULT_LOGO_COLOR_URL = '/brand/medicaraguaney-logo-color.png';
+
+    public const DEFAULT_LOGO_MONO_URL = '/brand/medicaraguaney-logo-mono.png';
 
     public const DEFAULT_APPOINTMENT_MAX_FILE_SIZE_MB = 5;
 

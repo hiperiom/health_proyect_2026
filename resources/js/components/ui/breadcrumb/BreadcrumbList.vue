@@ -12,7 +12,7 @@ const props = defineProps<{
         data-slot="breadcrumb-list"
         :class="
             cn(
-                'breadcrumb mb-0 d-flex flex-wrap align-items-center gap-1 small text-body-secondary',
+                'breadcrumb mb-0 d-flex flex-nowrap align-items-center gap-1 small text-body-secondary min-w-0',
                 props.class,
             )
         "

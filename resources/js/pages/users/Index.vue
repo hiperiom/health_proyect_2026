@@ -499,6 +499,15 @@ const startTour = () => {
                         />
                     </Button>
                     <Button
+                        id="tour-new-btn"
+                        class="shrink-0"
+                        @click="openCreateSheet"
+                    >
+                        <Plus class="h-4 w-4" />
+                        <span class="hidden sm:inline">Nuevo usuario</span>
+                        <span class="sm:hidden">Nuevo</span>
+                    </Button>
+                    <Button
                         variant="outline"
                         size="icon"
                         class="shrink-0 bg-card"
@@ -507,15 +516,6 @@ const startTour = () => {
                         title="Guía del módulo"
                     >
                         <HelpCircle class="h-4 w-4" />
-                    </Button>
-                    <Button
-                        id="tour-new-btn"
-                        class="shrink-0"
-                        @click="openCreateSheet"
-                    >
-                        <Plus class="h-4 w-4" />
-                        <span class="hidden sm:inline">Nuevo usuario</span>
-                        <span class="sm:hidden">Nuevo</span>
                     </Button>
                 </div>
             </div>

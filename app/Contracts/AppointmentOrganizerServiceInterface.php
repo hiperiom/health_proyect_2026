@@ -68,12 +68,13 @@ interface AppointmentOrganizerServiceInterface
     public function getFocusedDoctor(int $doctorId): ?array;
 
     /**
-     * Return ONLY active consulting rooms that are NOT committed to any other schedule/slot
-     * for the requested date(s) and time range.
+     * Return active, bookable spaces (Consultorios, Cubículos, Laboratorios) scoped to the
+     * selected branch (when supplied), separated into free (`rooms`) and occupied (`occupiedRooms`).
      *
      * @param  array<string, mixed>  $criteria
      * @return array{
-     *     rooms: list<array{id: int, code: string, name: string, floor: string|null, wing: string|null}>,
+     *     rooms: list<array<string, mixed>>,
+     *     occupiedRooms: list<array<string, mixed>>,
      *     occupiedCount: int,
      *     totalActive: int,
      * }

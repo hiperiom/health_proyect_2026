@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use App\Concerns\HasPublicUuid;
 use Database\Factories\HealthCenterFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -16,6 +18,7 @@ use Illuminate\Support\Facades\Storage;
 
 /**
  * @property int $id
+ * @property string $uuid
  * @property string $name
  * @property string $center_type
  * @property string|null $tax_id
@@ -35,6 +38,7 @@ use Illuminate\Support\Facades\Storage;
  * @property-read Collection<int, Doctor> $doctors
  */
 #[Fillable([
+    'uuid',
     'name',
     'center_type',
     'tax_id',
@@ -48,7 +52,7 @@ use Illuminate\Support\Facades\Storage;
 class HealthCenter extends Model
 {
     /** @use HasFactory<HealthCenterFactory> */
-    use HasFactory, SoftDeletes;
+    use HasFactory, HasPublicUuid, SoftDeletes;
 
     public const CENTER_TYPES = [
         'hospital' => 'Hospital',
@@ -76,6 +80,15 @@ class HealthCenter extends Model
     public function branches(): HasMany
     {
         return $this->hasMany(Ambulatory::class, 'health_center_id')->orderBy('name');
+    }
+
+    /**
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeEffectivelyActive(Builder $query): Builder
+    {
+        return $query->where('health_centers.is_active', true);
     }
 
     /**

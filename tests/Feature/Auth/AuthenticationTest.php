@@ -300,3 +300,36 @@ test('superuser is redirected to role selection on login and can choose any syst
 
     expect($superuser->fresh()->activeRole?->slug)->toBe(Role::SUPERUSER_SLUG);
 });
+
+test('user without assigned role gets clear 403 on dashboard and can sign out to login as superusuario', function () {
+    $rolelessUser = User::factory()->create([
+        'email' => 'sinrol@test.com',
+        'password' => 'password',
+    ]);
+
+    $superuser = User::factory()->superusuario()->create([
+        'email' => 'super.after.logout@test.com',
+        'password' => 'password',
+    ]);
+
+    $this->actingAs($rolelessUser)
+        ->get(route('dashboard'))
+        ->assertForbidden()
+        ->assertInertia(fn ($page) => $page
+            ->component('errors/ErrorPage')
+            ->where('status', 403)
+            ->where('message', 'Tu cuenta no tiene un rol asignado. Contacta a un administrador o cierra sesión para ingresar con otra cuenta.'));
+
+    $this->post(route('logout'))
+        ->assertRedirect(route('home'));
+
+    $this->assertGuest();
+
+    $this->post(route('login.store'), [
+        'email' => $superuser->email,
+        'password' => 'password',
+    ])
+        ->assertRedirect(route('role.selection'));
+
+    $this->assertAuthenticatedAs($superuser);
+});

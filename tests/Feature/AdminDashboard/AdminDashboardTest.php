@@ -137,7 +137,8 @@ it('strictly excludes superuser accounts and superuser governance modules from t
         expect($shortcutSlugs)->not->toContain($forbiddenSlug);
     }
     expect($shortcutSlugs)->toContain('health-centers')
-        ->and($shortcutSlugs)->toContain('ambulatories');
+        ->and($shortcutSlugs)->not->toContain('ambulatories')
+        ->and($shortcutSlugs)->not->toContain('consulting-rooms');
 });
 
 it('filters branches by health center and supports range queries', function () {

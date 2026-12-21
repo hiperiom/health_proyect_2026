@@ -1,12 +1,8 @@
 <script setup lang="ts">
-import { Link, usePage } from '@inertiajs/vue3';
-import { computed } from 'vue';
-import AppLogoIcon from '@/components/AppLogoIcon.vue';
+import { Link } from '@inertiajs/vue3';
+import AppLogo from '@/components/AppLogo.vue';
 import PageTransition from '@/components/PageTransition.vue';
 import { home } from '@/routes';
-
-const page = usePage();
-const appName = computed(() => (page.props.name as string) || 'MedicalApp');
 
 defineProps<{
     title?: string;
@@ -24,16 +20,9 @@ defineProps<{
                     <div class="flex flex-col items-center gap-4">
                         <Link
                             :href="home()"
-                            class="inline-flex items-center gap-2.5 font-medium"
+                            class="inline-flex items-center font-medium"
                         >
-                            <span
-                                class="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs"
-                            >
-                                <AppLogoIcon class="size-5" />
-                            </span>
-                            <span class="text-base font-semibold tracking-tight text-foreground">
-                                {{ appName }}
-                            </span>
+                            <AppLogo variant="stacked" />
                         </Link>
                         <div class="space-y-1.5 text-center">
                             <h1 class="text-2xl font-semibold tracking-tight text-foreground">

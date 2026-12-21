@@ -6,9 +6,11 @@ namespace App\Services\Appointments;
 
 use App\Contracts\AppointmentBookingRegistrationServiceInterface;
 use App\Contracts\AppointmentLifecycleServiceInterface;
+use App\Contracts\AppointmentNotificationServiceInterface;
 use App\Contracts\SystemParameterServiceInterface;
 use App\Enums\AppointmentBookingStatus;
 use App\Enums\AppointmentModality;
+use App\Enums\AppointmentNotificationEvent;
 use App\Enums\SlotStatus;
 use App\Enums\SlotType;
 use App\Enums\SlotVisibility;
@@ -26,13 +28,14 @@ class AppointmentLifecycleService implements AppointmentLifecycleServiceInterfac
 {
     public function __construct(
         protected SystemParameterServiceInterface $systemParameters,
+        protected AppointmentNotificationServiceInterface $appointmentNotifications,
     ) {}
 
     public function recordInitialCreation(AppointmentBooking $booking, User $actor): AppointmentBookingStatusHistory
     {
         $actorRole = $this->resolveActorRoleSlug($actor);
 
-        return AppointmentBookingStatusHistory::query()->create([
+        $history = AppointmentBookingStatusHistory::query()->create([
             'appointment_booking_id' => $booking->id,
             'from_status' => null,
             'to_status' => (string) $booking->status,
@@ -49,6 +52,16 @@ class AppointmentLifecycleService implements AppointmentLifecycleServiceInterfac
             ],
             'created_at' => now(),
         ]);
+
+        if ($booking->status === AppointmentBookingStatus::Confirmed->value) {
+            $this->appointmentNotifications->notifyEvent(
+                $booking,
+                AppointmentNotificationEvent::Approved,
+                ['auto_confirmed' => true],
+            );
+        }
+
+        return $history;
     }
 
     public function canPatientModifyBooking(AppointmentBooking $booking): array
@@ -206,7 +219,25 @@ class AppointmentLifecycleService implements AppointmentLifecycleServiceInterfac
                 }
             }
 
-            return $locked->refresh();
+            $refreshed = $locked->refresh();
+
+            if ($currentStatus !== AppointmentBookingStatus::Confirmed && $targetStatus === AppointmentBookingStatus::Confirmed) {
+                $this->appointmentNotifications->notifyEvent($refreshed, AppointmentNotificationEvent::Approved);
+            } elseif ($currentStatus !== AppointmentBookingStatus::Completed && $targetStatus === AppointmentBookingStatus::Completed) {
+                $this->appointmentNotifications->notifyEvent(
+                    $refreshed,
+                    AppointmentNotificationEvent::Completed,
+                    ['notes' => $notes !== null && trim($notes) !== '' ? trim($notes) : null],
+                );
+            } elseif ($currentStatus !== AppointmentBookingStatus::Cancelled && $targetStatus === AppointmentBookingStatus::Cancelled) {
+                $this->appointmentNotifications->notifyEvent(
+                    $refreshed,
+                    AppointmentNotificationEvent::Cancelled,
+                    ['reason' => $notes !== null && trim($notes) !== '' ? trim($notes) : null],
+                );
+            }
+
+            return $refreshed;
         });
     }
 
@@ -271,7 +302,15 @@ class AppointmentLifecycleService implements AppointmentLifecycleServiceInterfac
                 'created_at' => now(),
             ]);
 
-            return $locked->refresh();
+            $refreshed = $locked->refresh();
+
+            $this->appointmentNotifications->notifyEvent(
+                $refreshed,
+                AppointmentNotificationEvent::Cancelled,
+                ['reason' => $cleanReason],
+            );
+
+            return $refreshed;
         });
     }
 
@@ -497,6 +536,8 @@ class AppointmentLifecycleService implements AppointmentLifecycleServiceInterfac
                 'appointment_time' => $newSlotTime,
                 'appointment_slot_id' => $newSlot->id,
                 'queue_number' => $nextQueue,
+                'reminder_48h_sent_at' => null,
+                'reminder_24h_sent_at' => null,
             ]);
 
             AppointmentBookingStatusHistory::query()->create([
@@ -517,7 +558,21 @@ class AppointmentLifecycleService implements AppointmentLifecycleServiceInterfac
                 'created_at' => now(),
             ]);
 
-            return $locked->refresh();
+            $refreshed = $locked->refresh();
+
+            $this->appointmentNotifications->notifyEvent(
+                $refreshed,
+                AppointmentNotificationEvent::Rescheduled,
+                [
+                    'previous_date' => $oldDateStr,
+                    'previous_time' => $oldTimeStr,
+                    'new_date' => $targetDateStr,
+                    'new_time' => $newSlotTime,
+                    'new_queue_number' => $nextQueue,
+                ],
+            );
+
+            return $refreshed;
         });
     }
 

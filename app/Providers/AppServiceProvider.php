@@ -8,21 +8,26 @@ use App\Contracts\AdminDashboardQueryServiceInterface;
 use App\Contracts\AmbulatoryServiceInterface;
 use App\Contracts\AppointmentBookingRegistrationServiceInterface;
 use App\Contracts\AppointmentLifecycleServiceInterface;
+use App\Contracts\AppointmentNotificationServiceInterface;
 use App\Contracts\AppointmentOrganizerServiceInterface;
 use App\Contracts\AssistanceStaffServiceInterface;
 use App\Contracts\AttendanceClockServiceInterface;
 use App\Contracts\AuditLogQueryServiceInterface;
 use App\Contracts\BarcodeResolverServiceInterface;
+use App\Contracts\BranchFloorServiceInterface;
+use App\Contracts\BranchInfrastructureServiceInterface;
 use App\Contracts\ClinicalTimelineQueryServiceInterface;
 use App\Contracts\ConsultingRoomServiceInterface;
 use App\Contracts\DeviceEnrollmentServiceInterface;
 use App\Contracts\DoctorDirectoryServiceInterface;
 use App\Contracts\DoctorServiceInterface;
+use App\Contracts\FacilitySpaceServiceInterface;
 use App\Contracts\GeoCatalogCacheInterface;
 use App\Contracts\HealthCenterServiceInterface;
 use App\Contracts\HomeCareServiceInterface;
 use App\Contracts\HospitalRoomServiceInterface;
 use App\Contracts\Icd11SearchServiceInterface;
+use App\Contracts\InfrastructureAvailabilityServiceInterface;
 use App\Contracts\MedicalRecordServiceInterface;
 use App\Contracts\MedicalSpecialtyServiceInterface;
 use App\Contracts\ModuleServiceInterface;
@@ -33,6 +38,8 @@ use App\Contracts\NursingCareServiceInterface;
 use App\Contracts\OcrDocumentServiceInterface;
 use App\Contracts\OpenViduServiceInterface;
 use App\Contracts\ParishServiceInterface;
+use App\Contracts\PasswordRecoveryCodeGeneratorInterface;
+use App\Contracts\PasswordRecoveryServiceInterface;
 use App\Contracts\PatientDashboardQueryServiceInterface;
 use App\Contracts\PatientDocumentServiceInterface;
 use App\Contracts\PatientPromotionServiceInterface;
@@ -46,8 +53,13 @@ use App\Contracts\SystemParameterServiceInterface;
 use App\Contracts\TelemedicineServiceInterface;
 use App\Contracts\TotemChallengeServiceInterface;
 use App\Contracts\UserServiceInterface;
+use App\Contracts\WebPushDispatcherInterface;
+use App\Models\Ambulatory;
 use App\Models\AppointmentBooking;
 use App\Models\AuditLog;
+use App\Models\BranchFloor;
+use App\Models\FacilitySpace;
+use App\Models\HealthCenter;
 use App\Models\HomeCareConversation;
 use App\Models\Module;
 use App\Models\Municipality;
@@ -63,8 +75,12 @@ use App\Models\State;
 use App\Models\SystemParameter;
 use App\Models\TelemedicineSession;
 use App\Models\User;
+use App\Policies\AmbulatoryPolicy;
 use App\Policies\AppointmentBookingPolicy;
 use App\Policies\AuditLogPolicy;
+use App\Policies\BranchFloorPolicy;
+use App\Policies\FacilitySpacePolicy;
+use App\Policies\HealthCenterPolicy;
 use App\Policies\HomeCareConversationPolicy;
 use App\Policies\ModulePolicy;
 use App\Policies\MunicipalityPolicy;
@@ -89,6 +105,8 @@ use App\Services\Attendance\AttendanceClockService;
 use App\Services\Attendance\DeviceEnrollmentService;
 use App\Services\Attendance\TotemChallengeService;
 use App\Services\AuditLogs\AuditLogQueryService;
+use App\Services\Auth\PasswordRecoveryCodeGenerator;
+use App\Services\Auth\PasswordRecoveryService;
 use App\Services\ClinicalTimeline\ClinicalTimelineQueryService;
 use App\Services\ConsultingRoom\ConsultingRoomService;
 use App\Services\Doctor\DoctorService;
@@ -98,6 +116,10 @@ use App\Services\HealthCenter\HealthCenterService;
 use App\Services\HomeCare\HomeCareService;
 use App\Services\HospitalRoom\HospitalRoomService;
 use App\Services\Icd11\Icd11SearchService;
+use App\Services\Infrastructure\BranchFloorService;
+use App\Services\Infrastructure\BranchInfrastructureService;
+use App\Services\Infrastructure\FacilitySpaceService;
+use App\Services\Infrastructure\InfrastructureAvailabilityService;
 use App\Services\MedicalRecord\MedicalRecordService;
 use App\Services\MedicalSpecialty\MedicalSpecialtyService;
 use App\Services\Modules\ModuleService;
@@ -105,6 +127,8 @@ use App\Services\Municipality\MunicipalityService;
 use App\Services\Navigation\RoleRedirectResolver;
 use App\Services\NewAppointment\AppointmentBookingRegistrationService;
 use App\Services\NonWorkingDays\NonWorkingDayService;
+use App\Services\Notifications\AppointmentNotificationService;
+use App\Services\Notifications\WebPushDispatcher;
 use App\Services\Nurse\NurseService;
 use App\Services\NursingCare\NursingCareService;
 use App\Services\Ocr\TesseractOcrDocumentService;
@@ -126,6 +150,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -153,20 +178,25 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(AmbulatoryServiceInterface::class, AmbulatoryService::class);
         $this->app->bind(AppointmentBookingRegistrationServiceInterface::class, AppointmentBookingRegistrationService::class);
         $this->app->bind(AppointmentLifecycleServiceInterface::class, AppointmentLifecycleService::class);
+        $this->app->bind(AppointmentNotificationServiceInterface::class, AppointmentNotificationService::class);
         $this->app->bind(AppointmentOrganizerServiceInterface::class, AppointmentOrganizerService::class);
         $this->app->bind(AssistanceStaffServiceInterface::class, AssistanceStaffService::class);
         $this->app->bind(AttendanceClockServiceInterface::class, AttendanceClockService::class);
         $this->app->bind(AuditLogQueryServiceInterface::class, AuditLogQueryService::class);
         $this->app->bind(BarcodeResolverServiceInterface::class, BarcodeResolverService::class);
+        $this->app->bind(BranchFloorServiceInterface::class, BranchFloorService::class);
+        $this->app->bind(BranchInfrastructureServiceInterface::class, BranchInfrastructureService::class);
         $this->app->bind(ClinicalTimelineQueryServiceInterface::class, ClinicalTimelineQueryService::class);
         $this->app->bind(ConsultingRoomServiceInterface::class, ConsultingRoomService::class);
         $this->app->bind(DeviceEnrollmentServiceInterface::class, DeviceEnrollmentService::class);
         $this->app->bind(DoctorDirectoryServiceInterface::class, DoctorDirectoryService::class);
         $this->app->bind(DoctorServiceInterface::class, DoctorService::class);
+        $this->app->bind(FacilitySpaceServiceInterface::class, FacilitySpaceService::class);
         $this->app->bind(HealthCenterServiceInterface::class, HealthCenterService::class);
         $this->app->bind(HomeCareServiceInterface::class, HomeCareService::class);
         $this->app->bind(HospitalRoomServiceInterface::class, HospitalRoomService::class);
         $this->app->bind(Icd11SearchServiceInterface::class, Icd11SearchService::class);
+        $this->app->bind(InfrastructureAvailabilityServiceInterface::class, InfrastructureAvailabilityService::class);
         $this->app->bind(MedicalRecordServiceInterface::class, MedicalRecordService::class);
         $this->app->bind(MedicalSpecialtyServiceInterface::class, MedicalSpecialtyService::class);
         $this->app->bind(ModuleServiceInterface::class, ModuleService::class);
@@ -177,6 +207,8 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(OcrDocumentServiceInterface::class, TesseractOcrDocumentService::class);
         $this->app->bind(OpenViduServiceInterface::class, OpenViduService::class);
         $this->app->bind(ParishServiceInterface::class, ParishService::class);
+        $this->app->bind(PasswordRecoveryCodeGeneratorInterface::class, PasswordRecoveryCodeGenerator::class);
+        $this->app->bind(PasswordRecoveryServiceInterface::class, PasswordRecoveryService::class);
         $this->app->bind(PatientDashboardQueryServiceInterface::class, PatientDashboardQueryService::class);
         $this->app->bind(PatientDocumentServiceInterface::class, PatientDocumentService::class);
         $this->app->bind(PatientPromotionServiceInterface::class, PatientPromotionService::class);
@@ -188,6 +220,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(TelemedicineServiceInterface::class, TelemedicineService::class);
         $this->app->bind(TotemChallengeServiceInterface::class, TotemChallengeService::class);
         $this->app->bind(UserServiceInterface::class, UserService::class);
+        $this->app->bind(WebPushDispatcherInterface::class, WebPushDispatcher::class);
     }
 
     /**
@@ -226,8 +259,12 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('useIcd11Suggest', fn (User $user): bool => in_array('icd11.read', $user->permissionSlugs(), true)
             || in_array('medical-records.create', $user->permissionSlugs(), true)
             || in_array('medical-records.update', $user->permissionSlugs(), true));
+        Gate::policy(Ambulatory::class, AmbulatoryPolicy::class);
         Gate::policy(AppointmentBooking::class, AppointmentBookingPolicy::class);
         Gate::policy(AuditLog::class, AuditLogPolicy::class);
+        Gate::policy(BranchFloor::class, BranchFloorPolicy::class);
+        Gate::policy(FacilitySpace::class, FacilitySpacePolicy::class);
+        Gate::policy(HealthCenter::class, HealthCenterPolicy::class);
         Gate::policy(HomeCareConversation::class, HomeCareConversationPolicy::class);
         Gate::policy(Module::class, ModulePolicy::class);
         Gate::policy(Municipality::class, MunicipalityPolicy::class);
@@ -284,6 +321,16 @@ class AppServiceProvider extends ServiceProvider
      */
     protected function configureSecurityHardening(): void
     {
+        $trustedProxies = config('security.trusted_proxies');
+
+        if (is_string($trustedProxies) && trim($trustedProxies) !== '') {
+            $proxies = trim($trustedProxies) === '*'
+                ? '*'
+                : array_values(array_filter(array_map('trim', explode(',', $trustedProxies))));
+
+            TrustProxies::at($proxies);
+        }
+
         if ($this->app->isProduction() || (bool) config('security.force_https', false)) {
             URL::forceScheme('https');
         }
@@ -291,6 +338,10 @@ class AppServiceProvider extends ServiceProvider
         foreach ([
             'user',
             'item',
+            'healthCenter',
+            'branch',
+            'floor',
+            'space',
             'booking',
             'doctor',
             'nurse',

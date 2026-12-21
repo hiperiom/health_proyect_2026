@@ -3,6 +3,8 @@
 use App\Models\Role;
 use App\Models\SidebarItemVisibility;
 use App\Models\User;
+use App\Services\Sidebar\SidebarVisibilityService;
+use Database\Seeders\SidebarItemVisibilitySeeder;
 use Inertia\Testing\AssertableInertia as Assert;
 
 function createSidebarUserWithRole(string $slug, string $name): User
@@ -84,4 +86,21 @@ it('validates hidden sidebar item key format', function (): void {
             'hidden_items' => ['invalid key with spaces!'],
         ])
         ->assertSessionHasErrors('hidden_items.0');
+});
+
+it('seeds default hidden sidebar item keys idempotently while keeping doctor directory shortcuts visible', function (): void {
+    $expectedKeys = require database_path('seeders/data/sidebar_visibility.php');
+    sort($expectedKeys);
+
+    $this->seed(SidebarItemVisibilitySeeder::class);
+    $this->seed(SidebarItemVisibilitySeeder::class);
+
+    $service = app(SidebarVisibilityService::class);
+    $hiddenKeys = $service->getHiddenKeys();
+
+    expect(SidebarItemVisibility::query()->count())->toBe(count($expectedKeys))
+        ->and(SidebarItemVisibility::query()->where('is_visible', true)->count())->toBe(0)
+        ->and($hiddenKeys)->toBe($expectedKeys)
+        ->and($hiddenKeys)->not->toContain('item:patient-doctor-directory')
+        ->and($hiddenKeys)->not->toContain('item:doctor-directory');
 });

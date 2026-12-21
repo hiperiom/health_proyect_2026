@@ -56,6 +56,7 @@ class DatabaseSeeder extends Seeder
         $this->seedPermissions();
         $this->seedSuperuserAssociations();
 
+        $this->call(SidebarItemVisibilitySeeder::class);
         $this->call(StateSeeder::class);
         $this->call(MunicipalitySeeder::class);
         $this->call(ParishSeeder::class);

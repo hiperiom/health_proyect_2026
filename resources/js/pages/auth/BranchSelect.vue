@@ -6,11 +6,9 @@ import {
     MapPin,
 } from '@lucide/vue';
 import { ref } from 'vue';
+import AppLogo from '@/components/AppLogo.vue';
 import { Spinner } from '@/components/ui/spinner';
-import { useAppName } from '@/composables/useAppName';
 import { logout } from '@/routes';
-
-const { appName } = useAppName();
 
 defineOptions({
     layout: {
@@ -201,28 +199,8 @@ function handleBackToLogin(): void {
                     <span class="sm:hidden">Volver</span>
                 </button>
 
-                <div class="flex items-center gap-2.5">
-                    <span
-                        class="flex size-10 items-center justify-center rounded-xl bg-[#20b2aa] text-white shadow-[0_6px_16px_rgba(32,178,170,0.25)]"
-                    >
-                        <svg
-                            class="size-5"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="2"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                            aria-hidden="true"
-                        >
-                            <polygon
-                                points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"
-                            />
-                        </svg>
-                    </span>
-                    <span class="text-lg font-bold tracking-tight text-[#1e293b]">
-                        {{ appName }}
-                    </span>
+                <div class="flex items-center justify-center">
+                    <AppLogo variant="compact" />
                 </div>
 
                 <div aria-hidden="true" />

@@ -1,8 +1,12 @@
+import { router } from '@inertiajs/vue3';
 import { ref } from 'vue';
+import { index as patientDashboardIndex } from '@/routes/patient-dashboard';
 
-const patientSearchQuery = ref('');
+export type PatientMobileSection = 'home' | 'promotions';
+
 const healthSummaryOpen = ref(false);
-const mobileSearchOpen = ref(false);
+const mobileSection = ref<PatientMobileSection>('home');
+const hasPromotions = ref(false);
 
 export function usePatientDashboardState() {
     function openHealthSummary(): void {
@@ -13,21 +17,46 @@ export function usePatientDashboardState() {
         healthSummaryOpen.value = false;
     }
 
-    function toggleMobileSearch(): void {
-        mobileSearchOpen.value = !mobileSearchOpen.value;
+    function setHasPromotions(value: boolean): void {
+        hasPromotions.value = value;
     }
 
-    function clearSearch(): void {
-        patientSearchQuery.value = '';
+    function selectMobileHome(isOnDashboard = true): void {
+        mobileSection.value = 'home';
+
+        if (isOnDashboard) {
+            if (typeof window !== 'undefined') {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+
+            return;
+        }
+
+        router.visit(patientDashboardIndex().url);
+    }
+
+    function selectMobilePromotions(isOnDashboard = true): void {
+        mobileSection.value = 'promotions';
+
+        if (isOnDashboard) {
+            if (typeof window !== 'undefined') {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+
+            return;
+        }
+
+        router.visit(patientDashboardIndex().url);
     }
 
     return {
-        patientSearchQuery,
         healthSummaryOpen,
-        mobileSearchOpen,
         openHealthSummary,
         closeHealthSummary,
-        toggleMobileSearch,
-        clearSearch,
+        mobileSection,
+        hasPromotions,
+        setHasPromotions,
+        selectMobileHome,
+        selectMobilePromotions,
     };
 }

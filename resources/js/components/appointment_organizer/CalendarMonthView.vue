@@ -92,7 +92,9 @@ const calendarCells = computed<
                 const matchesDate =
                     nwd.date === iso ||
                     (nwd.isRecurring && nwd.date.slice(5) === mmdd);
-                if (!matchesDate) return false;
+                if (!matchesDate) {
+                    return false;
+                }
                 const matchesSpec =
                     nwd.medicalSpecialtyId === null ||
                     (props.selectedSpecialtyId !== null &&
@@ -153,130 +155,334 @@ function onDrop(event: DragEvent, iso: string, blocked: boolean): void {
 </script>
 
 <template>
-    <div
-        class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xs"
-    >
-        <div
-            class="grid grid-cols-7 border-b border-border bg-muted/40 text-center"
-        >
-            <div
-                v-for="label in HEADERS"
-                :key="label"
-                class="py-2.5 text-xs font-semibold uppercase text-muted-foreground"
-            >
-                {{ label }}
-            </div>
-        </div>
-
-        <div class="grid flex-1 grid-cols-7">
-            <div
-                v-for="cell in calendarCells"
-                :key="cell.iso"
-                class="flex min-h-[118px] cursor-pointer flex-col border-r border-b border-border p-2 transition-colors hover:bg-primary/5"
-                :class="[
-                    !cell.inCurrentMonth ? 'bg-muted/25 text-muted-foreground' : '',
-                    cell.isToday ? 'bg-primary/8' : '',
-                    cell.nonWorking ? 'bg-destructive/5' : '',
-                    dragOverIso === cell.iso
-                        ? 'bg-primary/15 outline-2 -outline-offset-2 outline-dashed outline-primary'
-                        : '',
-                ]"
-                @click="emit('openDay', cell.iso)"
-                @dragover="
-                    !cell.nonWorking &&
-                        draggedSlot &&
-                        ($event.preventDefault(), (dragOverIso = cell.iso))
-                "
-                @dragleave="dragOverIso = null"
-                @drop="onDrop($event, cell.iso, Boolean(cell.nonWorking))"
-            >
-                <div class="mb-1.5 flex items-center justify-between gap-1">
-                    <span
-                        class="inline-flex size-6 items-center justify-center rounded-full text-xs font-semibold tabular-nums"
-                        :class="
-                            cell.isToday
-                                ? 'bg-primary text-primary-foreground'
-                                : cell.inCurrentMonth
-                                  ? 'text-foreground'
-                                  : 'text-muted-foreground'
-                        "
-                    >
-                        {{ cell.dayNum }}
-                    </span>
-
+    <div class="card clinic-glass-surface month-card">
+        <div class="month-scroll">
+            <div class="month-inner">
+                <div class="month-header-grid">
                     <div
-                        v-if="cell.publicCount > 0 || cell.privateCount > 0"
-                        class="flex items-center gap-1 text-[10px] font-medium tabular-nums"
+                        v-for="label in HEADERS"
+                        :key="label"
+                        class="month-header-cell"
                     >
-                        <span
-                            v-if="cell.publicCount > 0"
-                            class="rounded bg-primary/15 px-1 text-primary"
-                            title="Cupos públicos"
-                        >
-                            {{ cell.publicCount }}P
-                        </span>
-                        <span
-                            v-if="cell.privateCount > 0"
-                            class="rounded bg-amber-500/15 px-1 text-amber-700 dark:text-amber-400"
-                            title="Cupos privados"
-                        >
-                            {{ cell.privateCount }}Pr
-                        </span>
+                        {{ label }}
                     </div>
                 </div>
 
-                <div
-                    v-if="cell.nonWorking"
-                    class="mb-1 inline-flex items-center gap-1 rounded bg-destructive/15 px-1.5 py-0.5 text-[10px] font-medium text-destructive"
-                >
-                    <CalendarOff class="size-2.5 shrink-0" />
-                    <span class="truncate">{{ cell.nonWorking.title }}</span>
-                </div>
-
-                <div class="space-y-1">
+                <div class="month-body-grid">
                     <div
-                        v-for="slot in cell.slots.slice(0, 3)"
-                        :key="slot.id"
-                        draggable="true"
-                        class="flex cursor-grab items-center gap-1 truncate rounded px-1.5 py-0.5 text-[11px] font-medium"
-                        :class="
-                            slot.slotType === 'break'
-                                ? 'border-l-2 border-muted-foreground bg-muted text-muted-foreground'
-                                : slot.visibility === 'private'
-                                  ? 'border-l-2 border-amber-500 bg-amber-500/15 text-foreground'
-                                  : 'border-l-2 border-primary bg-primary/12 text-foreground'
+                        v-for="cell in calendarCells"
+                        :key="cell.iso"
+                        class="month-cell"
+                        :class="{
+                            'is-outside': !cell.inCurrentMonth,
+                            'is-today': cell.isToday,
+                            'is-nonworking': Boolean(cell.nonWorking),
+                            'is-drag-over': dragOverIso === cell.iso,
+                        }"
+                        role="button"
+                        tabindex="0"
+                        :aria-label="`Abrir día ${cell.iso}`"
+                        @click="emit('openDay', cell.iso)"
+                        @keydown.enter.prevent="emit('openDay', cell.iso)"
+                        @dragover="
+                            !cell.nonWorking &&
+                                draggedSlot &&
+                                ($event.preventDefault(),
+                                (dragOverIso = cell.iso))
                         "
-                        @dragstart="onDragStart($event, slot)"
-                        @dragend="draggedSlot = null"
-                        @click.stop="emit('selectSlot', slot)"
+                        @dragleave="dragOverIso = null"
+                        @drop="
+                            onDrop($event, cell.iso, Boolean(cell.nonWorking))
+                        "
                     >
-                        <Coffee
-                            v-if="slot.slotType === 'break'"
-                            class="size-2.5 shrink-0"
-                        />
-                        <Lock
-                            v-else-if="slot.visibility === 'private'"
-                            class="size-2.5 shrink-0 text-amber-600 dark:text-amber-400"
-                        />
-                        <Globe v-else class="size-2.5 shrink-0 text-primary" />
-                        <span class="truncate tabular-nums">
-                            {{ format12h(slot.startTime) }}
-                            {{
-                                slot.slotType === 'break'
-                                    ? 'Descanso'
-                                    : slot.medicalSpecialtyName
-                            }}
-                        </span>
-                    </div>
+                        <div class="d-flex align-items-center justify-content-between gap-1 mb-2">
+                            <span
+                                class="month-day-num clinic-tabular"
+                                :class="{
+                                    'is-today': cell.isToday,
+                                    'is-outside':
+                                        !cell.isToday && !cell.inCurrentMonth,
+                                }"
+                            >
+                                {{ cell.dayNum }}
+                            </span>
 
-                    <p
-                        v-if="cell.slots.length > 3"
-                        class="px-1 text-[10px] font-medium text-muted-foreground tabular-nums"
-                    >
-                        +{{ cell.slots.length - 3 }} bloque(s) más
-                    </p>
+                            <div
+                                v-if="
+                                    cell.publicCount > 0 ||
+                                    cell.privateCount > 0
+                                "
+                                class="d-flex align-items-center gap-1 clinic-tabular"
+                            >
+                                <span
+                                    v-if="cell.publicCount > 0"
+                                    class="month-count-pill is-public"
+                                    title="Cupos públicos"
+                                >
+                                    {{ cell.publicCount }}P
+                                </span>
+                                <span
+                                    v-if="cell.privateCount > 0"
+                                    class="month-count-pill is-private"
+                                    title="Cupos privados"
+                                >
+                                    {{ cell.privateCount }}Pr
+                                </span>
+                            </div>
+                        </div>
+
+                        <div
+                            v-if="cell.nonWorking"
+                            class="month-nwd-chip mb-1"
+                            :title="cell.nonWorking.title"
+                        >
+                            <CalendarOff :size="11" class="flex-shrink-0" aria-hidden="true" />
+                            <span class="text-truncate">{{
+                                cell.nonWorking.title
+                            }}</span>
+                        </div>
+
+                        <div class="d-flex flex-column gap-1">
+                            <div
+                                v-for="slot in cell.slots.slice(0, 3)"
+                                :key="slot.id"
+                                draggable="true"
+                                class="month-slot-chip"
+                                :class="
+                                    slot.slotType === 'break'
+                                        ? 'is-break'
+                                        : slot.visibility === 'private'
+                                          ? 'is-private'
+                                          : 'is-public'
+                                "
+                                @dragstart="onDragStart($event, slot)"
+                                @dragend="draggedSlot = null"
+                                @click.stop="emit('selectSlot', slot)"
+                            >
+                                <Coffee
+                                    v-if="slot.slotType === 'break'"
+                                    :size="11"
+                                    class="flex-shrink-0"
+                                    aria-hidden="true"
+                                />
+                                <Lock
+                                    v-else-if="slot.visibility === 'private'"
+                                    :size="11"
+                                    class="flex-shrink-0 month-icon-private"
+                                    aria-hidden="true"
+                                />
+                                <Globe
+                                    v-else
+                                    :size="11"
+                                    class="flex-shrink-0 month-icon-public"
+                                    aria-hidden="true"
+                                />
+                                <span class="text-truncate clinic-tabular">
+                                    {{ format12h(slot.startTime) }}
+                                    {{
+                                        slot.slotType === 'break'
+                                            ? 'Descanso'
+                                            : slot.medicalSpecialtyName
+                                    }}
+                                </span>
+                            </div>
+
+                            <p
+                                v-if="cell.slots.length > 3"
+                                class="month-more-label clinic-tabular mb-0"
+                            >
+                                +{{ cell.slots.length - 3 }} bloque(s) más
+                            </p>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
     </div>
 </template>
+
+<style scoped>
+.month-card {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius-xl, 0.75rem);
+}
+
+.month-scroll {
+    overflow-x: auto;
+}
+
+.month-inner {
+    min-width: 48rem;
+}
+
+.month-header-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    border-bottom: 1px solid var(--bs-border-color);
+    background-color: var(--bs-tertiary-bg);
+    text-align: center;
+}
+
+.month-header-cell {
+    padding: 0.65rem 0.25rem;
+    font-size: var(--clinic-text-xs);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--bs-secondary-color);
+}
+
+.month-body-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.month-cell {
+    display: flex;
+    flex-direction: column;
+    min-height: 7.5rem;
+    padding: 0.5rem;
+    border-right: 1px solid var(--bs-border-color);
+    border-bottom: 1px solid var(--bs-border-color);
+    cursor: pointer;
+    transition: background-color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out);
+}
+
+.month-cell:nth-child(7n) {
+    border-right: 0;
+}
+
+.month-cell:hover {
+    background-color: rgba(var(--bs-primary-rgb), 0.06);
+}
+
+.month-cell:focus-visible {
+    outline: 0;
+    box-shadow: inset 0 0 0 2px var(--bs-primary);
+}
+
+.month-cell.is-outside {
+    background-color: rgba(var(--bs-secondary-rgb), 0.05);
+    color: var(--bs-secondary-color);
+}
+
+.month-cell.is-today {
+    background-color: rgba(var(--bs-primary-rgb), 0.07);
+}
+
+.month-cell.is-nonworking {
+    background-color: rgba(var(--bs-danger-rgb), 0.05);
+}
+
+.month-cell.is-drag-over {
+    background-color: rgba(var(--bs-primary-rgb), 0.14);
+    outline: 2px dashed var(--bs-primary);
+    outline-offset: -2px;
+}
+
+.month-day-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.65rem;
+    height: 1.65rem;
+    border-radius: 9999px;
+    font-size: var(--clinic-text-xs);
+    font-weight: 600;
+    color: var(--bs-body-color);
+}
+
+.month-day-num.is-today {
+    background-color: var(--bs-primary);
+    color: var(--clinic-primary-fg, var(--bs-white));
+}
+
+.month-day-num.is-outside {
+    color: var(--bs-secondary-color);
+}
+
+.month-count-pill {
+    padding: 0.05rem 0.35rem;
+    border-radius: 0.25rem;
+    font-size: 0.65rem;
+    font-weight: 600;
+}
+
+.month-count-pill.is-public {
+    background-color: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
+}
+
+.month-count-pill.is-private {
+    background-color: var(--bs-warning-bg-subtle);
+    color: var(--bs-warning-text-emphasis);
+}
+
+.month-nwd-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.15rem 0.4rem;
+    border-radius: 0.3rem;
+    background-color: var(--bs-danger-bg-subtle);
+    color: var(--bs-danger-text-emphasis);
+    border: 1px solid var(--bs-danger-border-subtle);
+    font-size: 0.65rem;
+    font-weight: 600;
+}
+
+.month-slot-chip {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    min-width: 0;
+    padding: 0.18rem 0.4rem;
+    border-radius: 0.3rem;
+    border: 1px solid transparent;
+    font-size: 0.69rem;
+    font-weight: 500;
+    cursor: grab;
+    color: var(--bs-body-color);
+}
+
+.month-slot-chip.is-public {
+    background-color: rgba(var(--bs-primary-rgb), 0.12);
+    border-color: var(--bs-primary-border-subtle);
+}
+
+.month-slot-chip.is-private {
+    background-color: rgba(var(--bs-warning-rgb), 0.16);
+    border-color: var(--bs-warning-border-subtle);
+}
+
+.month-slot-chip.is-break {
+    background-color: var(--bs-tertiary-bg);
+    border-color: var(--bs-border-color);
+    color: var(--bs-secondary-color);
+}
+
+.month-icon-public {
+    color: var(--bs-primary-text-emphasis);
+}
+
+.month-icon-private {
+    color: var(--bs-warning-text-emphasis);
+}
+
+.month-more-label {
+    padding: 0 0.25rem;
+    font-size: 0.65rem;
+    font-weight: 600;
+    color: var(--bs-secondary-color);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .month-cell {
+        transition: none;
+    }
+}
+</style>

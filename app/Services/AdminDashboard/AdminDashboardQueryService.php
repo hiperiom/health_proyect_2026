@@ -47,17 +47,7 @@ class AdminDashboardQueryService implements AdminDashboardQueryServiceInterface
     private const OPERATIONAL_SHORTCUTS = [
         'health-centers' => [
             'title' => 'Centros de Salud',
-            'description' => 'Administra hospitales, clínicas y redes institucionales',
-            'category' => 'Infraestructura',
-        ],
-        'ambulatories' => [
-            'title' => 'Sucursales',
-            'description' => 'Controla sedes operativas, mapa y estado activo',
-            'category' => 'Infraestructura',
-        ],
-        'consulting-rooms' => [
-            'title' => 'Consultorios',
-            'description' => 'Disponibilidad física por piso y ala para agendas',
+            'description' => 'Gestiona centros, sucursales, pisos, habitaciones, consultorios, quirófanos, cubículos y laboratorios',
             'category' => 'Infraestructura',
         ],
         'doctors' => [
@@ -598,7 +588,7 @@ class AdminDashboardQueryService implements AdminDashboardQueryServiceInterface
                 'severity' => 'warning',
                 'title' => sprintf('%d consultorio(s) inactivo(s)', $infrastructure['inactive_consulting_rooms']),
                 'detail' => 'Estos espacios no aparecen disponibles para el Organizador de Citas hasta ser reactivados.',
-                'href' => '/consulting-rooms',
+                'href' => '/health-centers?tab=spaces&space_type=office',
                 'action_label' => 'Gestionar consultorios',
             ];
         }
@@ -610,7 +600,7 @@ class AdminDashboardQueryService implements AdminDashboardQueryServiceInterface
                 'severity' => 'warning',
                 'title' => sprintf('%d sucursal(es) desactivada(s)', $inactiveBranches),
                 'detail' => 'Verifica el estado operativo de tus sedes o su vinculación a un Centro de Salud.',
-                'href' => '/ambulatories',
+                'href' => '/health-centers?tab=branches',
                 'action_label' => 'Ver sucursales',
             ];
         }

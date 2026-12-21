@@ -9,8 +9,10 @@ use App\Models\User;
 use App\Notifications\UserCreatedTemporaryPassword;
 use App\Services\SystemParameters\SystemParameterService;
 use Database\Seeders\DatabaseSeeder;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Lang;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function (): void {
@@ -78,8 +80,9 @@ it('allows read-only users to view parameters without permitting updates', funct
         ->assertInertia(fn (Assert $page) => $page
             ->component('system_parameters/Index')
             ->where('can.update', false)
-            ->where('parameters.app_name', 'MedicalApp')
-            ->where('parameters.default_app_name', 'MedicalApp')
+            ->where('can.updateBranding', false)
+            ->where('parameters.app_name', 'MedicAraguaney')
+            ->where('parameters.default_app_name', 'MedicAraguaney')
             ->where('parameters.is_custom_app_name', false)
             ->where('parameters.appointment_max_file_size_mb', 5)
             ->where('parameters.default_appointment_max_file_size_mb', 5)
@@ -127,7 +130,7 @@ it('allows superuser and administrator to update the application name and propag
             ->where('name', 'Clínica Santa Ana')
             ->where('can.update', true)
             ->where('parameters.app_name', 'Clínica Santa Ana')
-            ->where('parameters.default_app_name', 'MedicalApp')
+            ->where('parameters.default_app_name', 'MedicAraguaney')
             ->where('parameters.is_custom_app_name', true)
             ->where('parameters.updated_by.id', $actor->id)
         );
@@ -177,7 +180,7 @@ it('invalidates the cached application name through the model observer on save a
     $this->seed(DatabaseSeeder::class);
 
     $service = app(SystemParameterServiceInterface::class);
-    expect($service->getAppName())->toBe('MedicalApp')
+    expect($service->getAppName())->toBe('MedicAraguaney')
         ->and(Cache::has(SystemParameterService::CACHE_KEY_APP_NAME))->toBeTrue();
 
     $parameter = SystemParameter::factory()->create([
@@ -196,7 +199,7 @@ it('invalidates the cached application name through the model observer on save a
 
     $parameter->delete();
     expect(Cache::has(SystemParameterService::CACHE_KEY_APP_NAME))->toBeFalse()
-        ->and($service->getAppName())->toBe('MedicalApp');
+        ->and($service->getAppName())->toBe('MedicAraguaney');
 });
 
 it('allows superuser and administrator to update the new-appointment max file size and invalidates its cache via observer', function (string $roleSlug): void {
@@ -253,7 +256,7 @@ it('validates the new-appointment max file size input strictly', function (mixed
     $this->actingAs($superuser)
         ->from('/system-parameters')
         ->patch('/system-parameters', [
-            'app_name' => 'MedicalApp',
+            'app_name' => 'MedicAraguaney',
             'appointment_max_file_size_mb' => $invalidMaxSize,
         ])
         ->assertRedirect('/system-parameters')
@@ -282,7 +285,7 @@ it('allows superuser and administrator to update the per-user private storage qu
     $this->actingAs($actor)
         ->from('/system-parameters')
         ->patch('/system-parameters', [
-            'app_name' => 'MedicalApp',
+            'app_name' => 'MedicAraguaney',
             'user_private_storage_quota_mb' => 500,
         ])
         ->assertRedirect('/system-parameters');
@@ -325,7 +328,7 @@ it('validates the per-user private storage quota input strictly', function (mixe
     $this->actingAs($superuser)
         ->from('/system-parameters')
         ->patch('/system-parameters', [
-            'app_name' => 'MedicalApp',
+            'app_name' => 'MedicAraguaney',
             'user_private_storage_quota_mb' => $invalidQuota,
         ])
         ->assertRedirect('/system-parameters')
@@ -354,7 +357,7 @@ it('displays auto confirm appointments and no show penalty defaults and updates 
 
     $this->actingAs($superUser)
         ->patch('/system-parameters', [
-            'app_name' => 'MedicalApp Clínica',
+            'app_name' => 'MedicAraguaney Clínica',
             'auto_confirm_appointments' => false,
             'no_show_penalty_enabled' => false,
         ])
@@ -396,4 +399,169 @@ it('invalidates auto confirm and no show penalty cache when system parameter mod
 
     expect($service->isAutoConfirmAppointmentsEnabled())->toBeFalse()
         ->and($service->isNoShowPenaltyEnabled())->toBeFalse();
+});
+
+it('shares default MedicAraguaney branding on authenticated pages and login', function (): void {
+    $this->seed(DatabaseSeeder::class);
+
+    $superuser = createSystemParametersUser(Role::SUPERUSER_SLUG);
+
+    $this->actingAs($superuser)
+        ->get('/system-parameters')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('can.updateBranding', true)
+            ->where('branding.app_name', 'MedicAraguaney')
+            ->where('branding.subtitle', SystemParameter::DEFAULT_APP_SUBTITLE)
+            ->where('branding.title_accent_text', SystemParameter::DEFAULT_APP_TITLE_ACCENT_TEXT)
+            ->where('branding.title_primary_color', SystemParameter::DEFAULT_APP_TITLE_PRIMARY_COLOR)
+            ->where('branding.title_accent_color', SystemParameter::DEFAULT_APP_TITLE_ACCENT_COLOR)
+            ->where('branding.logo_variant', 'color')
+            ->where('branding.logo_color_url', SystemParameter::DEFAULT_LOGO_COLOR_URL)
+            ->where('branding.logo_mono_url', SystemParameter::DEFAULT_LOGO_MONO_URL)
+            ->where('branding.active_logo_url', SystemParameter::DEFAULT_LOGO_COLOR_URL)
+            ->where('branding.is_custom_logo_color', false)
+            ->where('branding.is_custom_logo_mono', false)
+        );
+
+    auth()->logout();
+
+    $loginResponse = $this->get('/login')->assertOk();
+    expect($loginResponse->getContent())
+        ->toContain('<title>MedicAraguaney</title>')
+        ->toContain('/brand/medicaraguaney-logo-color.png');
+});
+
+it('allows superuser to update branding typography, colors, variant, and upload PNG and safe SVG logos', function (): void {
+    Storage::fake('public');
+    $this->seed(DatabaseSeeder::class);
+
+    $superuser = createSystemParametersUser(Role::SUPERUSER_SLUG);
+    $colorPng = UploadedFile::fake()->image('logo-color.png', 256, 256);
+    $safeSvg = UploadedFile::fake()->createWithContent(
+        'logo-mono.svg',
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="24" fill="#0F7682"/></svg>',
+    );
+
+    $this->actingAs($superuser)
+        ->from('/system-parameters')
+        ->post('/system-parameters', [
+            '_method' => 'PATCH',
+            'app_name' => 'MedicAraguaney Plus',
+            'app_subtitle' => '',
+            'app_title_accent_text' => 'Plus',
+            'app_title_primary_color' => '#075985',
+            'app_title_accent_color' => '#d97706',
+            'app_logo_variant' => 'mono',
+            'logo_color' => $colorPng,
+            'logo_mono' => $safeSvg,
+        ])
+        ->assertRedirect('/system-parameters');
+
+    $service = app(SystemParameterServiceInterface::class);
+    $branding = $service->getBrandingPayload();
+
+    expect($branding['app_name'])->toBe('MedicAraguaney Plus')
+        ->and($branding['subtitle'])->toBe('')
+        ->and($branding['title_accent_text'])->toBe('Plus')
+        ->and($branding['title_primary_color'])->toBe('#075985')
+        ->and($branding['title_accent_color'])->toBe('#D97706')
+        ->and($branding['logo_variant'])->toBe('mono')
+        ->and($branding['is_custom_logo_color'])->toBeTrue()
+        ->and($branding['is_custom_logo_mono'])->toBeTrue()
+        ->and($branding['logo_color_url'])->toStartWith('/storage/branding/logo-color-')
+        ->and($branding['logo_mono_url'])->toStartWith('/storage/branding/logo-mono-')
+        ->and($branding['active_logo_url'])->toBe($branding['logo_mono_url']);
+
+    $storedColorPath = (string) SystemParameter::query()->where('key', SystemParameter::KEY_APP_LOGO_COLOR_PATH)->value('value');
+    $storedMonoPath = (string) SystemParameter::query()->where('key', SystemParameter::KEY_APP_LOGO_MONO_PATH)->value('value');
+
+    Storage::disk('public')->assertExists($storedColorPath);
+    Storage::disk('public')->assertExists($storedMonoPath);
+
+    // Reset both logos back to default assets and confirm old files are deleted
+    $this->actingAs($superuser)
+        ->from('/system-parameters')
+        ->post('/system-parameters', [
+            '_method' => 'PATCH',
+            'app_name' => 'MedicAraguaney Plus',
+            'app_subtitle' => SystemParameter::DEFAULT_APP_SUBTITLE,
+            'app_logo_variant' => 'color',
+            'reset_logo_color' => '1',
+            'reset_logo_mono' => '1',
+        ])
+        ->assertRedirect('/system-parameters');
+
+    Storage::disk('public')->assertMissing($storedColorPath);
+    Storage::disk('public')->assertMissing($storedMonoPath);
+
+    $resetBranding = $service->getBrandingPayload();
+    expect($resetBranding['is_custom_logo_color'])->toBeFalse()
+        ->and($resetBranding['is_custom_logo_mono'])->toBeFalse()
+        ->and($resetBranding['logo_color_url'])->toBe(SystemParameter::DEFAULT_LOGO_COLOR_URL)
+        ->and($resetBranding['logo_mono_url'])->toBe(SystemParameter::DEFAULT_LOGO_MONO_URL)
+        ->and($resetBranding['subtitle'])->toBe(SystemParameter::DEFAULT_APP_SUBTITLE);
+});
+
+it('rejects malicious SVG uploads and invalid logo files', function (string $filename, string $content): void {
+    Storage::fake('public');
+    $this->seed(DatabaseSeeder::class);
+
+    $superuser = createSystemParametersUser(Role::SUPERUSER_SLUG);
+    $badFile = UploadedFile::fake()->createWithContent($filename, $content);
+
+    $this->actingAs($superuser)
+        ->from('/system-parameters')
+        ->post('/system-parameters', [
+            '_method' => 'PATCH',
+            'app_name' => 'MedicAraguaney',
+            'logo_color' => $badFile,
+        ])
+        ->assertRedirect('/system-parameters')
+        ->assertSessionHasErrors('logo_color');
+
+    expect(SystemParameter::query()->where('key', SystemParameter::KEY_APP_LOGO_COLOR_PATH)->exists())->toBeFalse();
+})->with([
+    'script tag' => ['evil.svg', '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'],
+    'onload handler' => ['onload.svg', '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><circle cx="10" cy="10" r="5"/></svg>'],
+    'foreignObject' => ['foreign.svg', '<svg xmlns="http://www.w3.org/2000/svg"><foreignObject><div>xss</div></foreignObject></svg>'],
+    'javascript href' => ['js.svg', '<svg xmlns="http://www.w3.org/2000/svg"><a href="javascript:alert(1)"><rect width="10" height="10"/></a></svg>'],
+]);
+
+it('forbids administrator from modifying branding while allowing general app_name updates', function (): void {
+    Storage::fake('public');
+    $this->seed(DatabaseSeeder::class);
+
+    $admin = createSystemParametersUser('administrador');
+
+    $this->actingAs($admin)
+        ->get('/system-parameters')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('can.update', true)
+            ->where('can.updateBranding', false)
+        );
+
+    $this->actingAs($admin)
+        ->patch('/system-parameters', [
+            'app_name' => 'MedicAraguaney',
+            'app_subtitle' => 'Intento no autorizado',
+        ])
+        ->assertForbidden();
+
+    $this->actingAs($admin)
+        ->post('/system-parameters', [
+            '_method' => 'PATCH',
+            'app_name' => 'MedicAraguaney',
+            'logo_color' => UploadedFile::fake()->image('admin-logo.png', 128, 128),
+        ])
+        ->assertForbidden();
+
+    $this->actingAs($admin)
+        ->patch('/system-parameters', [
+            'app_name' => 'Clínica Permitida',
+        ])
+        ->assertRedirect('/system-parameters');
+
+    expect(SystemParameter::query()->where('key', SystemParameter::KEY_APP_NAME)->value('value'))->toBe('Clínica Permitida');
 });

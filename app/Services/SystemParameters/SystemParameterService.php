@@ -5,13 +5,19 @@ namespace App\Services\SystemParameters;
 use App\Contracts\SystemParameterServiceInterface;
 use App\Models\SystemParameter;
 use App\Models\User;
+use App\Support\SvgSanitizer;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Throwable;
 
 class SystemParameterService implements SystemParameterServiceInterface
 {
     public const CACHE_KEY_APP_NAME = 'system_parameters:app_name:v1';
+
+    public const CACHE_KEY_BRANDING = 'system_parameters:branding:v1';
 
     public const CACHE_KEY_APPOINTMENT_MAX_FILE_SIZE_MB = 'system_parameters:appointment_max_file_size_mb:v1';
 
@@ -55,9 +61,9 @@ class SystemParameterService implements SystemParameterServiceInterface
 
     public function getDefaultAppName(): string
     {
-        $configured = trim((string) config('app.default_name', 'MedicalApp'));
+        $configured = trim((string) config('app.default_name', 'MedicAraguaney'));
 
-        return $configured !== '' ? $configured : 'MedicalApp';
+        return $configured !== '' ? $configured : 'MedicAraguaney';
     }
 
     public function syncRuntimeAppName(): string
@@ -214,8 +220,140 @@ class SystemParameterService implements SystemParameterServiceInterface
     /**
      * @return array{
      *     app_name: string,
+     *     subtitle: string,
+     *     title_accent_text: string,
+     *     title_primary_color: string,
+     *     title_accent_color: string,
+     *     logo_variant: 'color'|'mono',
+     *     logo_color_url: string,
+     *     logo_mono_url: string,
+     *     active_logo_url: string,
+     *     is_custom_logo_color: bool,
+     *     is_custom_logo_mono: bool
+     * }
+     */
+    public function getBrandingPayload(): array
+    {
+        $appName = $this->getAppName();
+
+        try {
+            if (! Schema::hasTable('system_parameters')) {
+                return $this->defaultBrandingPayload($appName);
+            }
+
+            /** @var array{
+             *     subtitle: string,
+             *     title_accent_text: string,
+             *     title_primary_color: string,
+             *     title_accent_color: string,
+             *     logo_variant: 'color'|'mono',
+             *     logo_color_url: string,
+             *     logo_mono_url: string,
+             *     active_logo_url: string,
+             *     is_custom_logo_color: bool,
+             *     is_custom_logo_mono: bool
+             * } $cached */
+            $cached = Cache::rememberForever(
+                self::CACHE_KEY_BRANDING,
+                function (): array {
+                    $keys = [
+                        SystemParameter::KEY_APP_SUBTITLE,
+                        SystemParameter::KEY_APP_TITLE_ACCENT_TEXT,
+                        SystemParameter::KEY_APP_TITLE_PRIMARY_COLOR,
+                        SystemParameter::KEY_APP_TITLE_ACCENT_COLOR,
+                        SystemParameter::KEY_APP_LOGO_VARIANT,
+                        SystemParameter::KEY_APP_LOGO_COLOR_PATH,
+                        SystemParameter::KEY_APP_LOGO_MONO_PATH,
+                    ];
+
+                    $stored = SystemParameter::query()
+                        ->whereIn('key', $keys)
+                        ->pluck('value', 'key')
+                        ->all();
+
+                    // Distinguish missing row (use default) from explicit empty string '' (hidden by superuser).
+                    $subtitle = array_key_exists(SystemParameter::KEY_APP_SUBTITLE, $stored)
+                        ? trim((string) ($stored[SystemParameter::KEY_APP_SUBTITLE] ?? ''))
+                        : SystemParameter::DEFAULT_APP_SUBTITLE;
+
+                    $accentText = array_key_exists(SystemParameter::KEY_APP_TITLE_ACCENT_TEXT, $stored)
+                        ? trim((string) ($stored[SystemParameter::KEY_APP_TITLE_ACCENT_TEXT] ?? ''))
+                        : SystemParameter::DEFAULT_APP_TITLE_ACCENT_TEXT;
+
+                    $rawPrimaryColor = trim((string) ($stored[SystemParameter::KEY_APP_TITLE_PRIMARY_COLOR] ?? ''));
+                    $primaryColor = preg_match('/^#[0-9A-Fa-f]{6}$/', $rawPrimaryColor) === 1
+                        ? strtoupper($rawPrimaryColor)
+                        : SystemParameter::DEFAULT_APP_TITLE_PRIMARY_COLOR;
+
+                    $rawAccentColor = trim((string) ($stored[SystemParameter::KEY_APP_TITLE_ACCENT_COLOR] ?? ''));
+                    $accentColor = preg_match('/^#[0-9A-Fa-f]{6}$/', $rawAccentColor) === 1
+                        ? strtoupper($rawAccentColor)
+                        : SystemParameter::DEFAULT_APP_TITLE_ACCENT_COLOR;
+
+                    $rawVariant = strtolower(trim((string) ($stored[SystemParameter::KEY_APP_LOGO_VARIANT] ?? '')));
+                    $variant = in_array($rawVariant, [SystemParameter::LOGO_VARIANT_COLOR, SystemParameter::LOGO_VARIANT_MONO], true)
+                        ? $rawVariant
+                        : SystemParameter::DEFAULT_LOGO_VARIANT;
+
+                    $colorPath = trim((string) ($stored[SystemParameter::KEY_APP_LOGO_COLOR_PATH] ?? ''));
+                    $hasCustomColor = $this->isValidStoredBrandingPath($colorPath);
+                    $logoColorUrl = $hasCustomColor
+                        ? '/storage/'.ltrim($colorPath, '/')
+                        : SystemParameter::DEFAULT_LOGO_COLOR_URL;
+
+                    $monoPath = trim((string) ($stored[SystemParameter::KEY_APP_LOGO_MONO_PATH] ?? ''));
+                    $hasCustomMono = $this->isValidStoredBrandingPath($monoPath);
+                    $logoMonoUrl = $hasCustomMono
+                        ? '/storage/'.ltrim($monoPath, '/')
+                        : SystemParameter::DEFAULT_LOGO_MONO_URL;
+
+                    return [
+                        'subtitle' => $subtitle,
+                        'title_accent_text' => $accentText,
+                        'title_primary_color' => $primaryColor,
+                        'title_accent_color' => $accentColor,
+                        'logo_variant' => $variant,
+                        'logo_color_url' => $logoColorUrl,
+                        'logo_mono_url' => $logoMonoUrl,
+                        'active_logo_url' => $variant === SystemParameter::LOGO_VARIANT_MONO ? $logoMonoUrl : $logoColorUrl,
+                        'is_custom_logo_color' => $hasCustomColor,
+                        'is_custom_logo_mono' => $hasCustomMono,
+                    ];
+                },
+            );
+
+            return [
+                'app_name' => $appName,
+                ...$cached,
+            ];
+        } catch (Throwable) {
+            return $this->defaultBrandingPayload($appName);
+        }
+    }
+
+    /**
+     * @return array{
+     *     app_name: string,
      *     default_app_name: string,
      *     is_custom_app_name: bool,
+     *     app_subtitle: string,
+     *     default_app_subtitle: string,
+     *     app_title_accent_text: string,
+     *     default_app_title_accent_text: string,
+     *     app_title_primary_color: string,
+     *     default_app_title_primary_color: string,
+     *     app_title_accent_color: string,
+     *     default_app_title_accent_color: string,
+     *     app_logo_variant: 'color'|'mono',
+     *     default_app_logo_variant: 'color'|'mono',
+     *     logo_color_url: string,
+     *     default_logo_color_url: string,
+     *     logo_mono_url: string,
+     *     default_logo_mono_url: string,
+     *     active_logo_url: string,
+     *     is_custom_logo_color: bool,
+     *     is_custom_logo_mono: bool,
+     *     is_custom_branding: bool,
      *     appointment_max_file_size_mb: int,
      *     default_appointment_max_file_size_mb: int,
      *     min_appointment_max_file_size_mb: int,
@@ -242,6 +380,13 @@ class SystemParameterService implements SystemParameterServiceInterface
             ->with('updatedBy:id,name,email')
             ->whereIn('key', [
                 SystemParameter::KEY_APP_NAME,
+                SystemParameter::KEY_APP_SUBTITLE,
+                SystemParameter::KEY_APP_TITLE_ACCENT_TEXT,
+                SystemParameter::KEY_APP_TITLE_PRIMARY_COLOR,
+                SystemParameter::KEY_APP_TITLE_ACCENT_COLOR,
+                SystemParameter::KEY_APP_LOGO_VARIANT,
+                SystemParameter::KEY_APP_LOGO_COLOR_PATH,
+                SystemParameter::KEY_APP_LOGO_MONO_PATH,
                 SystemParameter::KEY_APPOINTMENT_MAX_FILE_SIZE_MB,
                 SystemParameter::KEY_USER_PRIVATE_STORAGE_QUOTA_MB,
                 SystemParameter::KEY_AUTO_CONFIRM_APPOINTMENTS,
@@ -254,6 +399,7 @@ class SystemParameterService implements SystemParameterServiceInterface
         $latestRecord = $records->first();
         $activeName = $this->getAppName();
         $defaultName = $this->getDefaultAppName();
+        $branding = $this->getBrandingPayload();
         $activeMaxFileSizeMb = $this->getAppointmentMaxFileSizeMb();
         $defaultMaxFileSizeMb = $this->getDefaultAppointmentMaxFileSizeMb();
         $activeStorageQuotaMb = $this->getUserPrivateStorageQuotaMb();
@@ -263,10 +409,36 @@ class SystemParameterService implements SystemParameterServiceInterface
         $activeNoShowPenalty = $this->isNoShowPenaltyEnabled();
         $defaultNoShowPenalty = SystemParameter::DEFAULT_NO_SHOW_PENALTY_ENABLED;
 
+        $isCustomBranding = $branding['subtitle'] !== SystemParameter::DEFAULT_APP_SUBTITLE
+            || $branding['title_accent_text'] !== SystemParameter::DEFAULT_APP_TITLE_ACCENT_TEXT
+            || $branding['title_primary_color'] !== SystemParameter::DEFAULT_APP_TITLE_PRIMARY_COLOR
+            || $branding['title_accent_color'] !== SystemParameter::DEFAULT_APP_TITLE_ACCENT_COLOR
+            || $branding['logo_variant'] !== SystemParameter::DEFAULT_LOGO_VARIANT
+            || $branding['is_custom_logo_color']
+            || $branding['is_custom_logo_mono'];
+
         return [
             'app_name' => $activeName,
             'default_app_name' => $defaultName,
             'is_custom_app_name' => $activeName !== $defaultName,
+            'app_subtitle' => $branding['subtitle'],
+            'default_app_subtitle' => SystemParameter::DEFAULT_APP_SUBTITLE,
+            'app_title_accent_text' => $branding['title_accent_text'],
+            'default_app_title_accent_text' => SystemParameter::DEFAULT_APP_TITLE_ACCENT_TEXT,
+            'app_title_primary_color' => $branding['title_primary_color'],
+            'default_app_title_primary_color' => SystemParameter::DEFAULT_APP_TITLE_PRIMARY_COLOR,
+            'app_title_accent_color' => $branding['title_accent_color'],
+            'default_app_title_accent_color' => SystemParameter::DEFAULT_APP_TITLE_ACCENT_COLOR,
+            'app_logo_variant' => $branding['logo_variant'],
+            'default_app_logo_variant' => SystemParameter::DEFAULT_LOGO_VARIANT,
+            'logo_color_url' => $branding['logo_color_url'],
+            'default_logo_color_url' => SystemParameter::DEFAULT_LOGO_COLOR_URL,
+            'logo_mono_url' => $branding['logo_mono_url'],
+            'default_logo_mono_url' => SystemParameter::DEFAULT_LOGO_MONO_URL,
+            'active_logo_url' => $branding['active_logo_url'],
+            'is_custom_logo_color' => $branding['is_custom_logo_color'],
+            'is_custom_logo_mono' => $branding['is_custom_logo_mono'],
+            'is_custom_branding' => $isCustomBranding,
             'appointment_max_file_size_mb' => $activeMaxFileSizeMb,
             'default_appointment_max_file_size_mb' => $defaultMaxFileSizeMb,
             'min_appointment_max_file_size_mb' => SystemParameter::MIN_APPOINTMENT_MAX_FILE_SIZE_MB,
@@ -390,13 +562,235 @@ class SystemParameterService implements SystemParameterServiceInterface
         return $record;
     }
 
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function updateBranding(
+        array $data,
+        ?UploadedFile $logoColorFile,
+        ?UploadedFile $logoMonoFile,
+        User $actor,
+    ): void {
+        if (array_key_exists('app_subtitle', $data)) {
+            $rawSubtitle = (string) ($data['app_subtitle'] ?? '');
+            $normalizedSubtitle = trim((string) (preg_replace('/\s+/', ' ', $rawSubtitle) ?? $rawSubtitle));
+
+            SystemParameter::query()->updateOrCreate(
+                ['key' => SystemParameter::KEY_APP_SUBTITLE],
+                [
+                    'value' => $normalizedSubtitle,
+                    'group' => SystemParameter::GROUP_BRANDING,
+                    'label' => 'Subtítulo de marca',
+                    'description' => 'Texto secundario mostrado bajo el nombre comercial en el logotipo.',
+                    'updated_by' => $actor->id,
+                ],
+            );
+        }
+
+        if (array_key_exists('app_title_accent_text', $data)) {
+            $rawAccent = (string) ($data['app_title_accent_text'] ?? '');
+            $normalizedAccent = trim((string) (preg_replace('/\s+/', ' ', $rawAccent) ?? $rawAccent));
+
+            SystemParameter::query()->updateOrCreate(
+                ['key' => SystemParameter::KEY_APP_TITLE_ACCENT_TEXT],
+                [
+                    'value' => $normalizedAccent,
+                    'group' => SystemParameter::GROUP_BRANDING,
+                    'label' => 'Segmento resaltado del título',
+                    'description' => 'Fragmento del nombre de la aplicación mostrado en color secundario.',
+                    'updated_by' => $actor->id,
+                ],
+            );
+        }
+
+        if (array_key_exists('app_title_primary_color', $data) && is_string($data['app_title_primary_color'])) {
+            SystemParameter::query()->updateOrCreate(
+                ['key' => SystemParameter::KEY_APP_TITLE_PRIMARY_COLOR],
+                [
+                    'value' => strtoupper(trim($data['app_title_primary_color'])),
+                    'group' => SystemParameter::GROUP_BRANDING,
+                    'label' => 'Color primario del título',
+                    'description' => 'Color hexadecimal principal del logotipo tipográfico.',
+                    'updated_by' => $actor->id,
+                ],
+            );
+        }
+
+        if (array_key_exists('app_title_accent_color', $data) && is_string($data['app_title_accent_color'])) {
+            SystemParameter::query()->updateOrCreate(
+                ['key' => SystemParameter::KEY_APP_TITLE_ACCENT_COLOR],
+                [
+                    'value' => strtoupper(trim($data['app_title_accent_color'])),
+                    'group' => SystemParameter::GROUP_BRANDING,
+                    'label' => 'Color secundario del título',
+                    'description' => 'Color hexadecimal de acento del logotipo tipográfico.',
+                    'updated_by' => $actor->id,
+                ],
+            );
+        }
+
+        if (array_key_exists('app_logo_variant', $data) && is_string($data['app_logo_variant'])) {
+            $variant = strtolower(trim($data['app_logo_variant']));
+            if (in_array($variant, [SystemParameter::LOGO_VARIANT_COLOR, SystemParameter::LOGO_VARIANT_MONO], true)) {
+                SystemParameter::query()->updateOrCreate(
+                    ['key' => SystemParameter::KEY_APP_LOGO_VARIANT],
+                    [
+                        'value' => $variant,
+                        'group' => SystemParameter::GROUP_BRANDING,
+                        'label' => 'Variante activa del logotipo',
+                        'description' => 'Selecciona si la interfaz muestra la versión a color o monocromática.',
+                        'updated_by' => $actor->id,
+                    ],
+                );
+            }
+        }
+
+        if ($logoColorFile instanceof UploadedFile) {
+            $this->storeBrandLogoFile(
+                $logoColorFile,
+                SystemParameter::KEY_APP_LOGO_COLOR_PATH,
+                'logo-color',
+                'Logotipo a color',
+                $actor,
+            );
+        } elseif (! empty($data['reset_logo_color'])) {
+            $this->resetBrandLogoFile(SystemParameter::KEY_APP_LOGO_COLOR_PATH);
+        }
+
+        if ($logoMonoFile instanceof UploadedFile) {
+            $this->storeBrandLogoFile(
+                $logoMonoFile,
+                SystemParameter::KEY_APP_LOGO_MONO_PATH,
+                'logo-mono',
+                'Logotipo monocromático',
+                $actor,
+            );
+        } elseif (! empty($data['reset_logo_mono'])) {
+            $this->resetBrandLogoFile(SystemParameter::KEY_APP_LOGO_MONO_PATH);
+        }
+
+        $this->forgetCache();
+    }
+
     public function forgetCache(): void
     {
         Cache::forget(self::CACHE_KEY_APP_NAME);
+        Cache::forget(self::CACHE_KEY_BRANDING);
         Cache::forget(self::CACHE_KEY_APPOINTMENT_MAX_FILE_SIZE_MB);
         Cache::forget(self::CACHE_KEY_USER_PRIVATE_STORAGE_QUOTA_MB);
         Cache::forget(self::CACHE_KEY_AUTO_CONFIRM_APPOINTMENTS);
         Cache::forget(self::CACHE_KEY_NO_SHOW_PENALTY_ENABLED);
+    }
+
+    /**
+     * @return array{
+     *     app_name: string,
+     *     subtitle: string,
+     *     title_accent_text: string,
+     *     title_primary_color: string,
+     *     title_accent_color: string,
+     *     logo_variant: 'color'|'mono',
+     *     logo_color_url: string,
+     *     logo_mono_url: string,
+     *     active_logo_url: string,
+     *     is_custom_logo_color: bool,
+     *     is_custom_logo_mono: bool
+     * }
+     */
+    private function defaultBrandingPayload(string $appName): array
+    {
+        return [
+            'app_name' => $appName,
+            'subtitle' => SystemParameter::DEFAULT_APP_SUBTITLE,
+            'title_accent_text' => SystemParameter::DEFAULT_APP_TITLE_ACCENT_TEXT,
+            'title_primary_color' => SystemParameter::DEFAULT_APP_TITLE_PRIMARY_COLOR,
+            'title_accent_color' => SystemParameter::DEFAULT_APP_TITLE_ACCENT_COLOR,
+            'logo_variant' => SystemParameter::DEFAULT_LOGO_VARIANT,
+            'logo_color_url' => SystemParameter::DEFAULT_LOGO_COLOR_URL,
+            'logo_mono_url' => SystemParameter::DEFAULT_LOGO_MONO_URL,
+            'active_logo_url' => SystemParameter::DEFAULT_LOGO_COLOR_URL,
+            'is_custom_logo_color' => false,
+            'is_custom_logo_mono' => false,
+        ];
+    }
+
+    private function isValidStoredBrandingPath(string $path): bool
+    {
+        if ($path === '' || ! str_starts_with($path, 'branding/')) {
+            return false;
+        }
+
+        if (str_contains($path, '..')) {
+            return false;
+        }
+
+        return Storage::disk('public')->exists($path);
+    }
+
+    private function storeBrandLogoFile(
+        UploadedFile $file,
+        string $parameterKey,
+        string $prefix,
+        string $label,
+        User $actor,
+    ): void {
+        $existingPath = trim((string) (SystemParameter::query()->where('key', $parameterKey)->value('value') ?? ''));
+        $ext = strtolower($file->getClientOriginalExtension());
+        $mime = strtolower((string) $file->getMimeType());
+        $isSvg = $ext === 'svg' || str_contains($mime, 'svg');
+
+        if ($isSvg) {
+            $rawContent = (string) file_get_contents($file->getRealPath());
+            $sanitized = SvgSanitizer::sanitizeBrandSvg($rawContent);
+
+            if ($sanitized === null) {
+                throw new \InvalidArgumentException('El archivo SVG contiene elementos no permitidos o no es válido.');
+            }
+
+            $newPath = 'branding/'.$prefix.'-'.Str::uuid().'.svg';
+            Storage::disk('public')->put($newPath, $sanitized);
+        } else {
+            $safeExt = match ($ext) {
+                'jpeg', 'jpg' => 'jpg',
+                'webp' => 'webp',
+                default => 'png',
+            };
+
+            $newPath = 'branding/'.$prefix.'-'.Str::uuid().'.'.$safeExt;
+            Storage::disk('public')->putFileAs('branding', $file, basename($newPath));
+        }
+
+        if ($this->isValidStoredBrandingPath($existingPath) && $existingPath !== $newPath) {
+            Storage::disk('public')->delete($existingPath);
+        }
+
+        SystemParameter::query()->updateOrCreate(
+            ['key' => $parameterKey],
+            [
+                'value' => $newPath,
+                'group' => SystemParameter::GROUP_BRANDING,
+                'label' => $label,
+                'description' => 'Archivo de logotipo personalizado almacenado en el disco público.',
+                'updated_by' => $actor->id,
+            ],
+        );
+    }
+
+    private function resetBrandLogoFile(string $parameterKey): void
+    {
+        $record = SystemParameter::query()->where('key', $parameterKey)->first();
+
+        if ($record === null) {
+            return;
+        }
+
+        $existingPath = trim((string) ($record->value ?? ''));
+
+        if ($this->isValidStoredBrandingPath($existingPath)) {
+            Storage::disk('public')->delete($existingPath);
+        }
+
+        $record->delete();
     }
 
     private function resolveBooleanParameter(string $key, string $cacheKey, bool $default): bool

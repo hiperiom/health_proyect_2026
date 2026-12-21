@@ -8,6 +8,19 @@
     $lightClinicalPresets = ['surgical-emerald', 'serene-hospital-blue', 'pediatric-mint'];
     $isDarkInitial = $clinicalThemePreset === 'night-guard-dark'
         || ($clinicalThemePreset === 'default' && ($appearance ?? 'system') === 'dark');
+
+    try {
+        $brandingPayload = app(\App\Contracts\SystemParameterServiceInterface::class)->getBrandingPayload();
+    } catch (\Throwable) {
+        $brandingPayload = [
+            'app_name' => config('app.name', 'MedicAraguaney'),
+            'active_logo_url' => '/brand/medicaraguaney-logo-color.png',
+        ];
+    }
+    $activeFaviconUrl = is_string($brandingPayload['active_logo_url'] ?? null) && $brandingPayload['active_logo_url'] !== ''
+        ? $brandingPayload['active_logo_url']
+        : '/brand/medicaraguaney-logo-color.png';
+    $activeFaviconType = str_ends_with(strtolower($activeFaviconUrl), '.svg') ? 'image/svg+xml' : 'image/png';
 @endphp
 <!DOCTYPE html>
 <html
@@ -18,10 +31,15 @@
 >
     <head>
         <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
         <meta name="csrf-token" content="{{ csrf_token() }}">
-        <meta name="theme-color" content="#0d9488">
-        <link rel="manifest" href="/manifest.webmanifest">
+        <meta name="theme-color" media="(prefers-color-scheme: light)" content="#0d9488">
+        <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b1220">
+        <meta name="mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-status-bar-style" content="default">
+        <meta name="apple-mobile-web-app-title" content="{{ $brandingPayload['app_name'] ?? config('app.name', 'MedicAraguaney') }}">
+        <link rel="manifest" href="/pwa/manifest.webmanifest" crossorigin="use-credentials">
 
         {{-- Inline script to apply clinical theme & system dark mode preference immediately before paint --}}
         <script>
@@ -115,7 +133,7 @@
             }
         </style>
 
-        <link rel="icon" href="/favicon.ico" sizes="any">
+        <link rel="icon" href="{{ $activeFaviconUrl }}" type="{{ $activeFaviconType }}" data-dynamic-favicon>
         <link rel="icon" href="/favicon.svg" type="image/svg+xml">
         <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 
@@ -123,7 +141,7 @@
 
         @vite(['resources/css/app.css', 'resources/js/app.ts', "resources/js/pages/{$page['component']}.vue"])
         <x-inertia::head>
-            <title>{{ config('app.name', 'MedicalApp') }}</title>
+            <title>{{ config('app.name', 'MedicAraguaney') }}</title>
         </x-inertia::head>
     </head>
     <body class="font-sans antialiased">

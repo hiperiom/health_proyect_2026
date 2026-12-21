@@ -41,7 +41,14 @@ const HALF_HOUR_PX = 34;
 const TOTAL_HALF_HOURS = (END_HOUR - START_HOUR) * 2;
 const DAY_NAMES_SHORT = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 
-const timeRows = computed<Array<{ time: string; label: string; isHour: boolean; isStandardWorkHour: boolean }>>(() => {
+const timeRows = computed<
+    Array<{
+        time: string;
+        label: string;
+        isHour: boolean;
+        isStandardWorkHour: boolean;
+    }>
+>(() => {
     const rows = [];
     for (let h = START_HOUR; h < END_HOUR; h++) {
         for (const m of [0, 30]) {
@@ -125,7 +132,9 @@ const days = computed<
                 const matchesDate =
                     nwd.date === iso ||
                     (nwd.isRecurring && nwd.date.slice(5) === mmdd);
-                if (!matchesDate) return false;
+                if (!matchesDate) {
+                    return false;
+                }
                 const matchesSpec =
                     nwd.medicalSpecialtyId === null ||
                     (props.selectedSpecialtyId !== null &&
@@ -212,7 +221,10 @@ function onCellDrop(
         return;
     }
 
-    const duration = Math.max(30, toMinutes(slot.endTime) - toMinutes(slot.startTime));
+    const duration = Math.max(
+        30,
+        toMinutes(slot.endTime) - toMinutes(slot.startTime),
+    );
     const newStartMin = toMinutes(time);
     const newEndMin = Math.min(END_HOUR * 60, newStartMin + duration);
     const newStartTime = fromMinutes(newStartMin);
@@ -318,86 +330,78 @@ function slotStyle(slot: AppointmentSlotModel): Record<string, string> {
 }
 
 function slotDisplayEnd(slot: AppointmentSlotModel): string {
-    if (resizingSlot.value?.id === slot.id && resizePreviewEndMin.value !== null) {
+    if (
+        resizingSlot.value?.id === slot.id &&
+        resizePreviewEndMin.value !== null
+    ) {
         return fromMinutes(resizePreviewEndMin.value);
     }
 
     return slot.endTime;
 }
 
-function slotClasses(slot: AppointmentSlotModel): string {
+function slotVariantClass(slot: AppointmentSlotModel): string {
     if (slot.slotType === 'break') {
-        return 'border-l-4 border-muted-foreground/60 bg-muted/90 text-foreground hover:bg-muted';
+        return 'timeline-slot--break';
     }
 
     if (slot.status === 'booked') {
-        return 'border-l-4 border-emerald-600 bg-emerald-500/15 text-foreground hover:bg-emerald-500/20';
+        return 'timeline-slot--booked';
     }
 
     if (slot.visibility === 'private') {
-        return 'border-l-4 border-amber-500 bg-amber-500/15 text-foreground hover:bg-amber-500/20';
+        return 'timeline-slot--private';
     }
 
-    return 'border-l-4 border-primary bg-primary/12 text-foreground hover:bg-primary/20';
+    return 'timeline-slot--public';
 }
 
 const columnMinWidthClass = computed(() =>
-    days.value.length > 7 ? 'min-w-[140px]' : days.value.length === 1 ? 'min-w-[320px]' : 'min-w-[150px]',
+    days.value.length > 7
+        ? 'timeline-col--compact'
+        : days.value.length === 1
+          ? 'timeline-col--single'
+          : 'timeline-col--standard',
 );
 </script>
 
 <template>
-    <div
-        class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xs"
-    >
-        <div class="overflow-x-auto overflow-y-auto" style="max-height: 68vh">
-            <div class="min-w-max">
+    <div class="card clinic-glass-surface timeline-card">
+        <div class="timeline-scroll">
+            <div class="timeline-grid-inner">
                 <!-- Encabezado de días sticky -->
-                <div
-                    class="sticky top-0 z-20 flex border-b border-border bg-muted/40 backdrop-blur-xs"
-                >
-                    <div
-                        class="flex w-20 shrink-0 items-center justify-center border-r border-border px-2 py-2.5 text-[11px] font-semibold uppercase text-muted-foreground"
-                    >
-                        Hora
-                    </div>
+                <div class="timeline-header">
+                    <div class="timeline-axis-head">Hora</div>
                     <div
                         v-for="day in days"
                         :key="day.iso"
-                        class="flex-1 border-r border-border px-2 py-2 text-center last:border-r-0"
+                        class="timeline-day-head"
                         :class="[
                             columnMinWidthClass,
-                            day.nonWorking
-                                ? 'bg-destructive/10'
-                                : day.isWeekend
-                                  ? 'bg-muted/35'
-                                  : '',
+                            {
+                                'is-nonworking': Boolean(day.nonWorking),
+                                'is-weekend': !day.nonWorking && day.isWeekend,
+                            },
                         ]"
                     >
-                        <p
-                            class="text-[11px] font-semibold uppercase text-muted-foreground"
-                        >
+                        <p class="timeline-day-name mb-0">
                             {{ day.dayName }}
                         </p>
-                        <div class="mt-0.5 flex items-center justify-center">
+                        <div class="d-flex justify-content-center mt-1">
                             <span
-                                class="inline-flex size-7 items-center justify-center rounded-full text-sm font-bold tabular-nums"
-                                :class="
-                                    day.isToday
-                                        ? 'bg-primary text-primary-foreground'
-                                        : 'text-foreground'
-                                "
+                                class="timeline-day-num clinic-tabular"
+                                :class="{ 'is-today': day.isToday }"
                             >
                                 {{ day.dayNum }}
                             </span>
                         </div>
                         <p
                             v-if="day.nonWorking"
-                            class="mt-1 inline-flex max-w-full items-center gap-1 truncate rounded-full bg-destructive/15 px-2 py-0.5 text-[10px] font-medium text-destructive"
+                            class="timeline-nwd-pill mb-0"
                             :title="day.nonWorking.title"
                         >
-                            <CalendarOff class="size-2.5 shrink-0" />
-                            <span class="truncate">
+                            <CalendarOff :size="11" class="flex-shrink-0" aria-hidden="true" />
+                            <span class="text-truncate">
                                 {{ day.nonWorking.title }}
                             </span>
                         </p>
@@ -405,18 +409,14 @@ const columnMinWidthClass = computed(() =>
                 </div>
 
                 <!-- Cuerpo de línea de tiempo -->
-                <div class="flex">
+                <div class="d-flex">
                     <!-- Columna de horas -->
-                    <div class="w-20 shrink-0 border-r border-border bg-muted/15">
+                    <div class="timeline-axis-col">
                         <div
                             v-for="row in timeRows"
                             :key="row.time"
-                            class="flex items-start justify-end border-b px-2 pt-1 text-[11px] text-muted-foreground tabular-nums"
-                            :class="
-                                row.isHour
-                                    ? 'border-border/50'
-                                    : 'border-border/90'
-                            "
+                            class="timeline-axis-cell clinic-tabular"
+                            :class="row.isHour ? 'is-hour' : 'is-half'"
                             :style="{ height: `${HALF_HOUR_PX}px` }"
                         >
                             <span v-if="row.label">{{ row.label }}</span>
@@ -427,36 +427,32 @@ const columnMinWidthClass = computed(() =>
                     <div
                         v-for="day in days"
                         :key="day.iso"
-                        class="relative flex-1 border-r border-border last:border-r-0"
+                        class="timeline-day-col"
                         :class="[
                             columnMinWidthClass,
-                            day.nonWorking
-                                ? 'bg-destructive/5'
-                                : day.isWeekend
-                                  ? 'bg-muted/20'
-                                  : '',
+                            {
+                                'is-nonworking': Boolean(day.nonWorking),
+                                'is-weekend': !day.nonWorking && day.isWeekend,
+                            },
                         ]"
-                        :style="{ height: `${TOTAL_HALF_HOURS * HALF_HOUR_PX}px` }"
+                        :style="{
+                            height: `${TOTAL_HALF_HOURS * HALF_HOUR_PX}px`,
+                        }"
                     >
                         <!-- Celdas clicables / drop zones de 30 min -->
                         <div
                             v-for="row in timeRows"
                             :key="row.time"
-                            class="border-b transition-colors"
-                            :class="[
-                                row.isHour
-                                    ? 'border-border/40'
-                                    : 'border-border/80',
-                                !row.isStandardWorkHour && !day.nonWorking
-                                    ? 'bg-muted/20'
-                                    : '',
-                                day.nonWorking
-                                    ? 'cursor-not-allowed'
-                                    : 'cursor-pointer hover:bg-primary/5',
-                                dragOverKey === `${day.iso}|${row.time}`
-                                    ? 'bg-primary/15 outline-2 -outline-offset-2 outline-dashed outline-primary'
-                                    : '',
-                            ]"
+                            class="timeline-cell"
+                            :class="{
+                                'is-hour': row.isHour,
+                                'is-half': !row.isHour,
+                                'is-off-hour':
+                                    !row.isStandardWorkHour && !day.nonWorking,
+                                'is-blocked': Boolean(day.nonWorking),
+                                'is-drag-over':
+                                    dragOverKey === `${day.iso}|${row.time}`,
+                            }"
                             :style="{ height: `${HALF_HOUR_PX}px` }"
                             @dragover="
                                 onCellDragOver(
@@ -484,40 +480,51 @@ const columnMinWidthClass = computed(() =>
                             "
                         />
 
-                        <!-- Bloques de atención y descansos (arrastrables y redimensionables) -->
+                        <!-- Bloques de atención y descansos -->
                         <div
                             v-for="slot in slotsByDate[day.iso] ?? []"
                             :key="slot.id"
                             draggable="true"
-                            class="group absolute right-1 left-1 z-10 flex cursor-grab flex-col justify-between overflow-hidden rounded-md px-2 py-1 text-left shadow-xs select-none active:cursor-grabbing"
-                            :class="slotClasses(slot)"
+                            tabindex="0"
+                            role="button"
+                            class="timeline-slot"
+                            :class="slotVariantClass(slot)"
                             :style="slotStyle(slot)"
+                            :aria-label="
+                                slot.slotType === 'break'
+                                    ? `Descanso ${format12h(slot.startTime)} a ${format12h(slotDisplayEnd(slot))}`
+                                    : `${slot.patientName || slot.medicalSpecialtyName}, ${format12h(slot.startTime)} a ${format12h(slotDisplayEnd(slot))}, ${slot.visibility === 'public' ? 'Público' : 'Privado'}`
+                            "
                             @dragstart="onDragStart($event, slot)"
                             @dragend="onDragEnd"
                             @click.stop="emit('selectSlot', slot)"
+                            @keydown.enter.prevent="emit('selectSlot', slot)"
+                            @keydown.space.prevent="emit('selectSlot', slot)"
                         >
-                            <div class="min-w-0">
-                                <div
-                                    class="flex items-center justify-between gap-1"
-                                >
-                                    <span
-                                        class="flex min-w-0 items-center gap-1 truncate text-[11px] font-semibold"
-                                    >
+                            <div class="timeline-slot-inner">
+                                <div class="d-flex align-items-center justify-content-between gap-1">
+                                    <span class="timeline-slot-title">
                                         <Coffee
                                             v-if="slot.slotType === 'break'"
-                                            class="size-3 shrink-0 text-muted-foreground"
+                                            :size="12"
+                                            class="flex-shrink-0 timeline-slot-icon-muted"
+                                            aria-hidden="true"
                                         />
                                         <Lock
                                             v-else-if="
                                                 slot.visibility === 'private'
                                             "
-                                            class="size-3 shrink-0 text-amber-600 dark:text-amber-400"
+                                            :size="12"
+                                            class="flex-shrink-0 timeline-slot-icon-private"
+                                            aria-hidden="true"
                                         />
                                         <Globe
                                             v-else
-                                            class="size-3 shrink-0 text-primary"
+                                            :size="12"
+                                            class="flex-shrink-0 timeline-slot-icon-public"
+                                            aria-hidden="true"
                                         />
-                                        <span class="truncate">
+                                        <span class="text-truncate">
                                             {{
                                                 slot.slotType === 'break'
                                                     ? 'Descanso'
@@ -530,11 +537,11 @@ const columnMinWidthClass = computed(() =>
                                     <button
                                         v-if="slot.slotType === 'attention'"
                                         type="button"
-                                        class="shrink-0 rounded px-1 py-0.5 text-[9px] font-semibold opacity-80 hover:opacity-100"
+                                        class="timeline-vis-btn flex-shrink-0"
                                         :class="
                                             slot.visibility === 'public'
-                                                ? 'bg-primary/15 text-primary'
-                                                : 'bg-amber-500/20 text-amber-800 dark:text-amber-300'
+                                                ? 'is-public'
+                                                : 'is-private'
                                         "
                                         :aria-label="`Cambiar visibilidad de bloque ${slot.startTime}`"
                                         title="Clic para alternar Público / Privado"
@@ -550,9 +557,7 @@ const columnMinWidthClass = computed(() =>
                                     </button>
                                 </div>
 
-                                <p
-                                    class="truncate text-[10px] text-muted-foreground tabular-nums"
-                                >
+                                <p class="timeline-slot-meta text-truncate clinic-tabular mb-0">
                                     {{ format12h(slot.startTime) }} –
                                     {{ format12h(slotDisplayEnd(slot)) }}
                                     <template
@@ -568,13 +573,12 @@ const columnMinWidthClass = computed(() =>
 
                             <!-- Tirador de redimensionado (pasos de 30 min) -->
                             <div
-                                class="absolute right-0 bottom-0 left-0 flex h-2.5 cursor-ns-resize items-center justify-center opacity-0 transition-opacity group-hover:opacity-100"
+                                class="timeline-resize-handle"
                                 title="Arrastra para redimensionar en pasos de 30 min"
+                                aria-hidden="true"
                                 @pointerdown="startResize($event, slot)"
                             >
-                                <GripHorizontal
-                                    class="size-3 text-muted-foreground"
-                                />
+                                <GripHorizontal :size="12" />
                             </div>
                         </div>
                     </div>
@@ -583,3 +587,351 @@ const columnMinWidthClass = computed(() =>
         </div>
     </div>
 </template>
+
+<style scoped>
+.timeline-card {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius-xl, 0.75rem);
+}
+
+.timeline-scroll {
+    overflow-x: auto;
+    overflow-y: auto;
+    max-height: 68vh;
+}
+
+.timeline-grid-inner {
+    min-width: max-content;
+}
+
+.timeline-header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    border-bottom: 1px solid var(--bs-border-color);
+    background-color: var(--clinic-glass-overlay-bg, var(--bs-tertiary-bg));
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+}
+
+.timeline-axis-head {
+    width: 5rem;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.65rem 0.5rem;
+    border-right: 1px solid var(--bs-border-color);
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--bs-secondary-color);
+}
+
+.timeline-day-head {
+    flex: 1 1 0;
+    padding: 0.5rem;
+    text-align: center;
+    border-right: 1px solid var(--bs-border-color);
+}
+
+.timeline-day-head:last-child {
+    border-right: 0;
+}
+
+.timeline-day-head.is-nonworking {
+    background-color: rgba(var(--bs-danger-rgb), 0.1);
+}
+
+.timeline-day-head.is-weekend {
+    background-color: rgba(var(--bs-secondary-rgb), 0.08);
+}
+
+.timeline-col--compact {
+    min-width: 8.75rem;
+}
+
+.timeline-col--standard {
+    min-width: 9.5rem;
+}
+
+.timeline-col--single {
+    min-width: 20rem;
+}
+
+.timeline-day-name {
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--bs-secondary-color);
+}
+
+.timeline-day-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.85rem;
+    height: 1.85rem;
+    border-radius: 9999px;
+    font-size: var(--clinic-text-sm);
+    font-weight: 700;
+    color: var(--bs-body-color);
+}
+
+.timeline-day-num.is-today {
+    background-color: var(--bs-primary);
+    color: var(--clinic-primary-fg, var(--bs-white));
+}
+
+.timeline-nwd-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    max-width: 100%;
+    margin-top: 0.25rem;
+    padding: 0.1rem 0.45rem;
+    border-radius: 9999px;
+    background-color: var(--bs-danger-bg-subtle);
+    color: var(--bs-danger-text-emphasis);
+    border: 1px solid var(--bs-danger-border-subtle);
+    font-size: 0.68rem;
+    font-weight: 600;
+}
+
+.timeline-axis-col {
+    width: 5rem;
+    flex-shrink: 0;
+    border-right: 1px solid var(--bs-border-color);
+    background-color: rgba(var(--bs-secondary-rgb), 0.04);
+}
+
+.timeline-axis-cell {
+    display: flex;
+    align-items: flex-start;
+    justify-content: flex-end;
+    padding: 0.2rem 0.5rem 0;
+    font-size: 0.7rem;
+    color: var(--bs-secondary-color);
+    border-bottom: 1px solid var(--bs-border-color);
+}
+
+.timeline-axis-cell.is-hour {
+    border-bottom-color: rgba(var(--bs-secondary-rgb), 0.22);
+}
+
+.timeline-day-col {
+    position: relative;
+    flex: 1 1 0;
+    border-right: 1px solid var(--bs-border-color);
+}
+
+.timeline-day-col:last-child {
+    border-right: 0;
+}
+
+.timeline-day-col.is-nonworking {
+    background-color: rgba(var(--bs-danger-rgb), 0.04);
+}
+
+.timeline-day-col.is-weekend {
+    background-color: rgba(var(--bs-secondary-rgb), 0.05);
+}
+
+.timeline-cell {
+    border-bottom: 1px solid var(--bs-border-color);
+    cursor: pointer;
+    transition: background-color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out);
+}
+
+.timeline-cell.is-hour {
+    border-bottom-color: rgba(var(--bs-secondary-rgb), 0.18);
+}
+
+.timeline-cell.is-off-hour {
+    background-color: rgba(var(--bs-secondary-rgb), 0.04);
+}
+
+.timeline-cell:not(.is-blocked):hover {
+    background-color: rgba(var(--bs-primary-rgb), 0.06);
+}
+
+.timeline-cell.is-blocked {
+    cursor: not-allowed;
+}
+
+.timeline-cell.is-drag-over {
+    background-color: rgba(var(--bs-primary-rgb), 0.15);
+    outline: 2px dashed var(--bs-primary);
+    outline-offset: -2px;
+}
+
+.timeline-slot {
+    position: absolute;
+    left: 0.25rem;
+    right: 0.25rem;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    overflow: hidden;
+    padding: 0.25rem 0.45rem;
+    border-radius: var(--bs-border-radius);
+    border: 1px solid var(--bs-border-color);
+    text-align: left;
+    cursor: grab;
+    user-select: none;
+    transition:
+        background-color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
+        border-color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
+        box-shadow var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out);
+}
+
+.timeline-slot:active {
+    cursor: grabbing;
+}
+
+.timeline-slot:focus-visible {
+    outline: 0;
+    box-shadow: 0 0 0 var(--bs-focus-ring-width, 3px) var(--bs-focus-ring-color);
+    z-index: 15;
+}
+
+.timeline-slot--public {
+    border-color: var(--bs-primary-border-subtle);
+    background-color: rgba(var(--bs-primary-rgb), 0.12);
+    color: var(--bs-body-color);
+}
+
+.timeline-slot--public:hover {
+    background-color: rgba(var(--bs-primary-rgb), 0.2);
+}
+
+.timeline-slot--private {
+    border-color: var(--bs-warning-border-subtle);
+    background-color: rgba(var(--bs-warning-rgb), 0.16);
+    color: var(--bs-body-color);
+}
+
+.timeline-slot--private:hover {
+    background-color: rgba(var(--bs-warning-rgb), 0.24);
+}
+
+.timeline-slot--booked {
+    border-color: var(--bs-success-border-subtle);
+    background-color: rgba(var(--bs-success-rgb), 0.16);
+    color: var(--bs-body-color);
+}
+
+.timeline-slot--booked:hover {
+    background-color: rgba(var(--bs-success-rgb), 0.24);
+}
+
+.timeline-slot--break {
+    border-color: var(--bs-border-color);
+    background-color: var(--bs-tertiary-bg);
+    color: var(--bs-body-color);
+}
+
+.timeline-slot--break:hover {
+    background-color: var(--bs-secondary-bg);
+}
+
+.timeline-slot-inner {
+    min-width: 0;
+}
+
+.timeline-slot-title {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-width: 0;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--bs-body-color);
+}
+
+.timeline-slot-icon-public {
+    color: var(--bs-primary-text-emphasis);
+}
+
+.timeline-slot-icon-private {
+    color: var(--bs-warning-text-emphasis);
+}
+
+.timeline-slot-icon-muted {
+    color: var(--bs-secondary-color);
+}
+
+.timeline-slot-meta {
+    font-size: 0.67rem;
+    color: var(--bs-secondary-color);
+}
+
+.timeline-vis-btn {
+    padding: 0.05rem 0.35rem;
+    border: 0;
+    border-radius: 0.25rem;
+    font-size: 0.62rem;
+    font-weight: 600;
+    cursor: pointer;
+    opacity: 0.92;
+    transition:
+        opacity var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
+        background-color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out);
+}
+
+.timeline-vis-btn:hover {
+    opacity: 1;
+}
+
+.timeline-vis-btn:focus-visible {
+    outline: 0;
+    box-shadow: 0 0 0 2px var(--bs-focus-ring-color);
+}
+
+.timeline-vis-btn.is-public {
+    background-color: rgba(var(--bs-primary-rgb), 0.18);
+    color: var(--bs-primary-text-emphasis);
+}
+
+.timeline-vis-btn.is-private {
+    background-color: rgba(var(--bs-warning-rgb), 0.24);
+    color: var(--bs-warning-text-emphasis);
+}
+
+.timeline-resize-handle {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 0.65rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: ns-resize;
+    color: var(--bs-secondary-color);
+    opacity: 0;
+    transition: opacity var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out);
+}
+
+.timeline-slot:hover .timeline-resize-handle,
+.timeline-slot:focus-within .timeline-resize-handle {
+    opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .timeline-cell,
+    .timeline-slot,
+    .timeline-vis-btn,
+    .timeline-resize-handle {
+        transition: none;
+    }
+}
+</style>

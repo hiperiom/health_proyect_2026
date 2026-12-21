@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import {
-    ArrowLeft,
     Baby,
     Calendar,
     Check,
@@ -9,6 +8,7 @@ import {
     Eye,
     FileUp,
     GitFork,
+    HelpCircle,
     IdCard,
     Mail,
     MapPin,
@@ -21,6 +21,8 @@ import {
     Users,
     X,
 } from '@lucide/vue';
+import type { Driver } from 'driver.js';
+import 'driver.js/dist/driver.css';
 import { computed, onUnmounted, ref } from 'vue';
 import { toast } from 'vue-sonner';
 import Heading from '@/components/Heading.vue';
@@ -36,6 +38,13 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
+import { buildPatientRelativesTourSteps } from '@/lib/patientRelativesTour';
 import { dashboard } from '@/routes';
 import {
     familyTree as familyTreeRoute,
@@ -108,8 +117,15 @@ const removeFlashListener = router.on('flash', (event) => {
     }
 });
 
+let activeTour: Driver | null = null;
+
 onUnmounted(() => {
     removeFlashListener();
+
+    if (activeTour) {
+        activeTour.destroy();
+        activeTour = null;
+    }
 });
 
 async function copyTemporaryPassword(): Promise<void> {
@@ -277,6 +293,59 @@ function revokeDelegation(item: PatientRelativeItem): void {
         },
     );
 }
+async function startRelativesTour(): Promise<void> {
+    if (typeof window === 'undefined') {
+        return;
+    }
+
+    if (activeTour) {
+        activeTour.destroy();
+        activeTour = null;
+    }
+
+    const prefersReducedMotion = window.matchMedia(
+        '(prefers-reduced-motion: reduce)',
+    ).matches;
+
+    const steps = buildPatientRelativesTourSteps({
+        hasRelatives: filteredRelatives.value.length > 0,
+        totalRelatives: props.summary.total,
+        parentsCount: parentsRegisteredCount.value,
+        childrenCount: props.summary.childrenCount,
+        hasActiveFilter: hasActiveFilter.value,
+    });
+
+    try {
+        const { driver } = await import('driver.js');
+
+        activeTour = driver({
+            showProgress: true,
+            progressText: '{{current}} de {{total}}',
+            animate: !prefersReducedMotion,
+            smoothScroll: !prefersReducedMotion,
+            allowClose: true,
+            allowKeyboardControl: true,
+            skipMissingElement: true,
+            overlayOpacity: 0.52,
+            stagePadding: 8,
+            stageRadius: 14,
+            popoverClass: 'clinic-driver-popover',
+            nextBtnText: 'Siguiente →',
+            prevBtnText: '← Anterior',
+            doneBtnText: 'Finalizar',
+            steps,
+            onDestroyed: () => {
+                activeTour = null;
+            },
+        });
+
+        activeTour.drive();
+    } catch {
+        toast.error('No se pudo iniciar el recorrido guiado', {
+            description: 'Recarga la página e inténtalo nuevamente.',
+        });
+    }
+}
 </script>
 
 <template>
@@ -286,18 +355,9 @@ function revokeDelegation(item: PatientRelativeItem): void {
         <div class="mx-auto d-flex flex-column gap-4" style="max-width: 82rem">
             <!-- Cabecera -->
             <div
-                class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-lg-between gap-3"
+                class="d-flex flex-column flex-xl-row align-items-xl-center justify-content-xl-between gap-3"
             >
-                <div class="d-flex flex-column gap-2">
-                    <div class="d-flex align-items-center gap-2">
-                        <Link
-                            :href="patientDashboardIndexRoute()"
-                            class="btn btn-sm btn-outline-secondary rounded-pill d-inline-flex align-items-center gap-1 clinic-text-xs"
-                        >
-                            <ArrowLeft :size="14" aria-hidden="true" />
-                            <span>Volver al Dashboard</span>
-                        </Link>
-                    </div>
+                <div class="relatives-header-copy d-flex flex-column gap-2">
                     <Heading
                         variant="page"
                         title="Mis Familiares"
@@ -305,25 +365,52 @@ function revokeDelegation(item: PatientRelativeItem): void {
                     />
                 </div>
 
-                <div class="d-flex flex-wrap align-items-center gap-2">
+                <div class="relatives-header-actions">
                     <Link
                         id="go-to-family-tree-btn"
                         :href="familyTreeRoute()"
-                        class="btn btn-outline-primary d-inline-flex align-items-center gap-2"
+                        class="btn btn-outline-primary relatives-action-btn"
+                        aria-label="Ver árbol genealógico"
                     >
-                        <GitFork :size="16" aria-hidden="true" />
-                        <span>Ver árbol genealógico</span>
+                        <GitFork :size="16" class="flex-shrink-0" aria-hidden="true" />
+                        <span class="d-none d-sm-inline">Ver árbol genealógico</span>
+                        <span class="d-sm-none">Árbol</span>
                     </Link>
 
                     <Button
                         id="open-register-relative-btn"
                         type="button"
-                        class="d-inline-flex align-items-center gap-2"
+                        class="relatives-action-btn"
+                        aria-label="Registrar familiar"
                         @click="openRegisterSheet(null)"
                     >
-                        <UserPlus :size="16" aria-hidden="true" />
-                        <span>Registrar familiar</span>
+                        <UserPlus :size="16" class="flex-shrink-0" aria-hidden="true" />
+                        <span class="d-none d-sm-inline">Registrar familiar</span>
+                        <span class="d-sm-none">Registrar</span>
                     </Button>
+
+                    <TooltipProvider :delay-duration="150">
+                        <Tooltip>
+                            <TooltipTrigger as-child>
+                                <button
+                                    id="tour-relatives-help-btn"
+                                    type="button"
+                                    class="relative-tour-btn flex-shrink-0"
+                                    aria-label="¿Cómo funciona Mis Familiares?"
+                                    @click="startRelativesTour"
+                                >
+                                    <HelpCircle
+                                        :size="16"
+                                        class="relative-tour-icon"
+                                        aria-hidden="true"
+                                    />
+                                </button>
+                            </TooltipTrigger>
+                            <TooltipContent side="bottom">
+                                ¿Cómo funciona Mis Familiares?
+                            </TooltipContent>
+                        </Tooltip>
+                    </TooltipProvider>
                 </div>
             </div>
 
@@ -374,97 +461,97 @@ function revokeDelegation(item: PatientRelativeItem): void {
             </div>
 
             <!-- KPIs del grupo familiar -->
-            <div class="row g-3">
-                <div class="col-12 col-sm-4">
-                    <div
-                        class="card clinic-glass-surface border-1 rounded-4 h-100"
-                    >
-                        <div
-                            class="card-body d-flex align-items-center justify-content-between gap-3 py-3"
-                        >
-                            <div>
-                                <div
-                                    class="clinic-text-xs text-body-secondary text-uppercase fw-semibold"
-                                >
-                                    Familiares vinculados
-                                </div>
-                                <div
-                                    class="clinic-text-page fw-bold clinic-tabular text-body mt-1"
-                                >
-                                    {{ summary.total }}
-                                </div>
-                            </div>
-                            <span
-                                class="relative-kpi-icon bg-primary-subtle text-primary-emphasis"
-                                aria-hidden="true"
+            <div id="tour-relatives-kpis" class="relatives-kpi-grid">
+                <div
+                    class="card clinic-glass-surface border-1 rounded-4 h-100 relative-kpi-card"
+                >
+                    <div class="card-body relative-kpi-body">
+                        <div class="relative-kpi-content">
+                            <div
+                                class="clinic-text-xs text-body-secondary text-uppercase fw-semibold relative-kpi-label"
                             >
-                                <Users :size="20" />
-                            </span>
+                                <span class="d-none d-sm-inline"
+                                    >Familiares vinculados</span
+                                >
+                                <span class="d-sm-none">Familiares</span>
+                            </div>
+                            <div
+                                class="clinic-text-page fw-bold clinic-tabular text-body relative-kpi-value"
+                            >
+                                {{ summary.total }}
+                            </div>
                         </div>
+                        <span
+                            class="relative-kpi-icon bg-primary-subtle text-primary-emphasis"
+                            aria-hidden="true"
+                        >
+                            <Users :size="20" />
+                        </span>
                     </div>
                 </div>
 
-                <div class="col-12 col-sm-4">
-                    <div
-                        class="card clinic-glass-surface border-1 rounded-4 h-100"
-                    >
-                        <div
-                            class="card-body d-flex align-items-center justify-content-between gap-3 py-3"
-                        >
-                            <div>
-                                <div
-                                    class="clinic-text-xs text-body-secondary text-uppercase fw-semibold"
-                                >
-                                    Padres registrados
-                                </div>
-                                <div
-                                    class="clinic-text-page fw-bold clinic-tabular text-body mt-1"
-                                >
-                                    {{ parentsRegisteredCount }} / 2
-                                </div>
-                            </div>
-                            <span
-                                class="relative-kpi-icon bg-info-subtle text-info-emphasis"
-                                aria-hidden="true"
+                <div
+                    class="card clinic-glass-surface border-1 rounded-4 h-100 relative-kpi-card"
+                >
+                    <div class="card-body relative-kpi-body">
+                        <div class="relative-kpi-content">
+                            <div
+                                class="clinic-text-xs text-body-secondary text-uppercase fw-semibold relative-kpi-label"
                             >
-                                <UserCheck :size="20" />
-                            </span>
+                                <span class="d-none d-sm-inline"
+                                    >Padres registrados</span
+                                >
+                                <span class="d-sm-none">Padres</span>
+                            </div>
+                            <div
+                                class="clinic-text-page fw-bold clinic-tabular text-body relative-kpi-value"
+                            >
+                                {{ parentsRegisteredCount }} / 2
+                            </div>
                         </div>
+                        <span
+                            class="relative-kpi-icon bg-info-subtle text-info-emphasis"
+                            aria-hidden="true"
+                        >
+                            <UserCheck :size="20" />
+                        </span>
                     </div>
                 </div>
 
-                <div class="col-12 col-sm-4">
-                    <div
-                        class="card clinic-glass-surface border-1 rounded-4 h-100"
-                    >
-                        <div
-                            class="card-body d-flex align-items-center justify-content-between gap-3 py-3"
-                        >
-                            <div>
-                                <div
-                                    class="clinic-text-xs text-body-secondary text-uppercase fw-semibold"
-                                >
-                                    Hijos registrados
-                                </div>
-                                <div
-                                    class="clinic-text-page fw-bold clinic-tabular text-body mt-1"
-                                >
-                                    {{ summary.childrenCount }}
-                                </div>
-                            </div>
-                            <span
-                                class="relative-kpi-icon bg-success-subtle text-success-emphasis"
-                                aria-hidden="true"
+                <div
+                    class="card clinic-glass-surface border-1 rounded-4 h-100 relative-kpi-card"
+                >
+                    <div class="card-body relative-kpi-body">
+                        <div class="relative-kpi-content">
+                            <div
+                                class="clinic-text-xs text-body-secondary text-uppercase fw-semibold relative-kpi-label"
                             >
-                                <Baby :size="20" />
-                            </span>
+                                <span class="d-none d-sm-inline"
+                                    >Hijos registrados</span
+                                >
+                                <span class="d-sm-none">Hijos</span>
+                            </div>
+                            <div
+                                class="clinic-text-page fw-bold clinic-tabular text-body relative-kpi-value"
+                            >
+                                {{ summary.childrenCount }}
+                            </div>
                         </div>
+                        <span
+                            class="relative-kpi-icon bg-success-subtle text-success-emphasis"
+                            aria-hidden="true"
+                        >
+                            <Baby :size="20" />
+                        </span>
                     </div>
                 </div>
             </div>
 
             <!-- Filtros y búsqueda -->
-            <div class="card clinic-glass-surface border-1 rounded-4">
+            <div
+                id="tour-relatives-filters"
+                class="card clinic-glass-surface border-1 rounded-4"
+            >
                 <div
                     class="card-body py-3 d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3"
                 >
@@ -544,12 +631,13 @@ function revokeDelegation(item: PatientRelativeItem): void {
             </div>
 
             <!-- Lista de familiares -->
-            <div v-if="filteredRelatives.length > 0" class="row g-3">
-                <div
-                    v-for="item in filteredRelatives"
-                    :key="item.id"
-                    class="col-12 col-md-6 col-xl-4"
-                >
+            <div id="tour-relatives-list">
+                <div v-if="filteredRelatives.length > 0" class="row g-3">
+                    <div
+                        v-for="(item, index) in filteredRelatives"
+                        :key="item.id"
+                        class="col-12 col-md-6 col-xl-4"
+                    >
                     <article
                         class="card clinic-glass-surface border-1 rounded-4 h-100 relative-card"
                     >
@@ -733,6 +821,11 @@ function revokeDelegation(item: PatientRelativeItem): void {
                             </dl>
 
                             <div
+                                :id="
+                                    index === 0
+                                        ? 'tour-relatives-first-card-actions'
+                                        : undefined
+                                "
                                 class="pt-3 mt-auto border-top border-secondary-subtle d-flex flex-wrap align-items-center justify-content-between gap-2"
                             >
                                 <span
@@ -804,7 +897,8 @@ function revokeDelegation(item: PatientRelativeItem): void {
                         }}
                     </h2>
                     <p
-                        class="clinic-text-sm text-body-secondary mb-3"
+                        class="clinic-text-sm text-body-secondary"
+                        :class="hasActiveFilter ? 'mb-3' : 'mb-0'"
                         style="max-width: 34rem"
                     >
                         {{
@@ -814,9 +908,11 @@ function revokeDelegation(item: PatientRelativeItem): void {
                         }}
                     </p>
 
-                    <div class="d-flex flex-wrap justify-content-center gap-2">
+                    <div
+                        v-if="hasActiveFilter"
+                        class="d-flex flex-wrap justify-content-center gap-2"
+                    >
                         <Button
-                            v-if="hasActiveFilter"
                             type="button"
                             variant="outline"
                             size="sm"
@@ -824,17 +920,9 @@ function revokeDelegation(item: PatientRelativeItem): void {
                         >
                             Mostrar todos
                         </Button>
-                        <Button
-                            type="button"
-                            size="sm"
-                            class="d-inline-flex align-items-center gap-2"
-                            @click="openRegisterSheet(null)"
-                        >
-                            <UserPlus :size="15" aria-hidden="true" />
-                            <span>Registrar familiar</span>
-                        </Button>
                     </div>
                 </div>
+            </div>
             </div>
         </div>
     </div>
@@ -1045,14 +1133,138 @@ function revokeDelegation(item: PatientRelativeItem): void {
 </template>
 
 <style scoped>
+.relatives-header-copy {
+    min-width: 0;
+}
+
+.relatives-header-actions {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: flex-end;
+    align-self: flex-end;
+    gap: 0.5rem;
+    flex-shrink: 0;
+    max-width: 100%;
+}
+
+@media (min-width: 1200px) {
+    .relatives-header-actions {
+        align-self: center;
+    }
+}
+
+.relatives-action-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    height: 2.75rem;
+    min-height: 2.75rem;
+    padding-inline: 0.85rem;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+@media (min-width: 576px) {
+    .relatives-action-btn {
+        gap: 0.5rem;
+        padding-inline: 1rem;
+    }
+}
+
+.relatives-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+}
+
+.relative-kpi-card {
+    min-width: 0;
+}
+
+.relative-kpi-body {
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    padding: 0.7rem 0.45rem;
+    text-align: center;
+    min-width: 0;
+}
+
+.relative-kpi-content {
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: center;
+    gap: 0.2rem;
+    min-width: 0;
+    width: 100%;
+}
+
+.relative-kpi-label {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    line-height: 1.2;
+}
+
+.relative-kpi-value {
+    line-height: 1.1;
+    white-space: nowrap;
+}
+
 .relative-kpi-icon {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 2.75rem;
-    height: 2.75rem;
-    border-radius: var(--bs-border-radius-lg);
+    width: 2rem;
+    height: 2rem;
+    border-radius: var(--bs-border-radius);
     flex-shrink: 0;
+}
+
+.relative-kpi-icon :deep(svg) {
+    width: 1rem;
+    height: 1rem;
+}
+
+@media (min-width: 576px) {
+    .relatives-kpi-grid {
+        gap: 1rem;
+    }
+
+    .relative-kpi-body {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 1rem 1.15rem;
+        text-align: left;
+    }
+
+    .relative-kpi-content {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.25rem;
+    }
+
+    .relative-kpi-label {
+        white-space: normal;
+    }
+
+    .relative-kpi-icon {
+        width: 2.75rem;
+        height: 2.75rem;
+        border-radius: var(--bs-border-radius-lg);
+    }
+
+    .relative-kpi-icon :deep(svg) {
+        width: 1.25rem;
+        height: 1.25rem;
+    }
 }
 
 .relative-search-icon {
@@ -1091,9 +1303,60 @@ function revokeDelegation(item: PatientRelativeItem): void {
     flex-shrink: 0;
 }
 
+.relative-tour-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    flex-shrink: 0;
+    padding: 0;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius);
+    background-color: var(--clinic-surface, var(--bs-body-bg));
+    color: var(--bs-body-color);
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+        background-color var(--clinic-duration-fast, 150ms)
+            var(--clinic-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+        border-color var(--clinic-duration-fast, 150ms)
+            var(--clinic-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+        color var(--clinic-duration-fast, 150ms)
+            var(--clinic-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+        transform 120ms
+            var(--clinic-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+.relative-tour-btn:hover {
+    border-color: var(--bs-primary-border-subtle);
+    background-color: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
+}
+
+.relative-tour-btn:focus-visible {
+    outline: 0;
+    box-shadow: 0 0 0 var(--bs-focus-ring-width, 3px) var(--bs-focus-ring-color);
+}
+
+.relative-tour-btn:active {
+    transform: scale(0.98);
+}
+
+.relative-tour-icon {
+    flex-shrink: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
-    .relative-card {
+    .relative-card,
+    .relative-tour-btn {
         transition: none;
+    }
+
+    .relative-tour-btn:active {
+        transform: none;
     }
 }
 </style>

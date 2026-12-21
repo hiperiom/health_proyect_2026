@@ -8,18 +8,22 @@ use App\Models\User;
 use App\Models\UsersProfile;
 use Inertia\Testing\AssertableInertia as Assert;
 
-test('registration screen can be rendered', function (): void {
+test('registration screen can be rendered with password rules prop', function (): void {
     $response = $this->get(route('register'));
 
-    $response->assertOk();
+    $response->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('auth/Register')
+            ->where('passwordRules', fn (string $rules): bool => $rules !== '')
+        );
 });
 
 test('new users registering via register form receive the paciente role and are redirected to the welcome choice screen', function (): void {
     $response = $this->post(route('register.store'), [
         'name' => 'María Pérez',
         'email' => 'maria.perez@example.com',
-        'password' => 'password',
-        'password_confirmation' => 'password',
+        'password' => 'Clinica#2026',
+        'password_confirmation' => 'Clinica#2026',
     ]);
 
     $this->assertAuthenticated();
@@ -60,8 +64,8 @@ test('choosing to go to login logs out the user and requires completing profile 
     $this->post(route('register.store'), [
         'name' => 'Carlos Gómez',
         'email' => 'carlos.gomez@example.com',
-        'password' => 'password',
-        'password_confirmation' => 'password',
+        'password' => 'Clinica#2026',
+        'password_confirmation' => 'Clinica#2026',
     ])->assertRedirect(route('register.welcome'));
 
     $this->post(route('register.welcome.login'))
@@ -72,7 +76,7 @@ test('choosing to go to login logs out the user and requires completing profile 
 
     $loginResponse = $this->post(route('login.store'), [
         'email' => 'carlos.gomez@example.com',
-        'password' => 'password',
+        'password' => 'Clinica#2026',
     ]);
 
     $this->assertAuthenticated();
@@ -83,8 +87,8 @@ test('newly registered patient cannot enter dashboards or book appointments unti
     $this->post(route('register.store'), [
         'name' => 'Lucía Rojas',
         'email' => 'lucia.rojas@example.com',
-        'password' => 'password',
-        'password_confirmation' => 'password',
+        'password' => 'Clinica#2026',
+        'password_confirmation' => 'Clinica#2026',
     ]);
 
     $this->get(route('dashboard'))
@@ -104,8 +108,8 @@ test('patient profile completion page renders with pre-split first and last name
     $this->post(route('register.store'), [
         'name' => 'Ana Sofía Martínez',
         'email' => 'ana.martinez@example.com',
-        'password' => 'password',
-        'password_confirmation' => 'password',
+        'password' => 'Clinica#2026',
+        'password_confirmation' => 'Clinica#2026',
     ]);
 
     $this->get(route('patient.profile.complete'))
@@ -167,8 +171,8 @@ test('completing patient profile saves users_profiles record, clears flag, and u
     $this->post(route('register.store'), [
         'name' => 'Pedro Blanco',
         'email' => 'pedro.blanco@example.com',
-        'password' => 'password',
-        'password_confirmation' => 'password',
+        'password' => 'Clinica#2026',
+        'password_confirmation' => 'Clinica#2026',
     ])->assertRedirect(route('register.welcome'));
 
     $response = $this->post(route('patient.profile.complete.store'), [
@@ -230,3 +234,24 @@ test('completing profile through settings also clears requires_profile_completio
 
     $this->get(route('patient-dashboard.index'))->assertOk();
 });
+
+test('registration rejects passwords that do not meet strength or confirmation requirements', function (string $password, string $confirmation): void {
+    $response = $this->from(route('register'))->post(route('register.store'), [
+        'name' => 'Usuario Prueba',
+        'email' => 'prueba.clave@example.com',
+        'password' => $password,
+        'password_confirmation' => $confirmation,
+    ]);
+
+    $response->assertRedirect(route('register'))
+        ->assertSessionHasErrors('password');
+
+    $this->assertGuest();
+})->with([
+    'too short' => ['Aa1!', 'Aa1!'],
+    'missing uppercase' => ['clinica#2026', 'clinica#2026'],
+    'missing lowercase' => ['CLINICA#2026', 'CLINICA#2026'],
+    'missing number' => ['Clinica#Abcd', 'Clinica#Abcd'],
+    'missing special character' => ['Clinica2026', 'Clinica2026'],
+    'mismatched confirmation' => ['Clinica#2026', 'Clinica#2027'],
+]);

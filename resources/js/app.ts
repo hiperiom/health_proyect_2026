@@ -5,6 +5,7 @@ import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { createSSRApp, h } from 'vue';
 import type { DefineComponent } from 'vue';
 import { initializeTheme } from '@/composables/useAppearance';
+import { bootstrapAppBrandingFromInertia } from '@/composables/useAppBranding';
 import {
     bootstrapAppNameFromInertia,
     getCurrentAppName,
@@ -33,6 +34,7 @@ createInertiaApp({
             case name === 'errors/ErrorPage':
             case name === 'auth/Login':
             case name === 'auth/Register':
+            case name === 'auth/ForgotPassword':
             case name === 'auth/RegisterWelcome':
             case name === 'auth/CompletePatientProfile':
                 return null;
@@ -42,7 +44,6 @@ createInertiaApp({
             case name === 'auth/FacilitySelect':
             case name === 'auth/BranchSelect':
                 return RoleSelectLayout;
-            case name === 'auth/ForgotPassword':
             case name === 'auth/ResetPassword':
                 return AuthSplitLayout;
             case name.startsWith('auth/'):
@@ -80,6 +81,7 @@ createInertiaApp({
         // Must run after `app.mount(el)` so `usePage()` resolves against
         // the mounted Vue app.
         bootstrapAppNameFromInertia();
+        bootstrapAppBrandingFromInertia();
         bootstrapI18nFromInertia();
         bootstrapClinicalThemeFromInertia();
     },
@@ -93,7 +95,9 @@ createInertiaApp({
 
     if ('serviceWorker' in navigator) {
         window.addEventListener('load', () => {
-            void navigator.serviceWorker.register('/sw.js').catch(() => {});
+            void navigator.serviceWorker
+                .register('/sw.js', { scope: '/' })
+                .catch(() => {});
         });
     }
 });

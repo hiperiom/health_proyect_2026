@@ -9,9 +9,11 @@ use App\Enums\SlotVisibility;
 use App\Models\Ambulatory;
 use App\Models\AppointmentSchedule;
 use App\Models\AppointmentSlot;
+use App\Models\BranchFloor;
 use App\Models\ConsultingRoom;
 use App\Models\Doctor;
 use App\Models\DoctorBranchSpecialty;
+use App\Models\FacilitySpace;
 use App\Models\HealthCenter;
 use App\Models\MedicalSpecialty;
 use App\Models\Module;
@@ -37,6 +39,8 @@ function createOrganizerSuperuser(): User
  * @return array{
  *     healthCenter: HealthCenter,
  *     branch: Ambulatory,
+ *     floor: BranchFloor,
+ *     space: FacilitySpace,
  *     specialty: MedicalSpecialty,
  *     doctor: Doctor
  * }
@@ -47,6 +51,15 @@ function createScheduleHierarchy(?string $specialtyName = 'Cardiología'): array
     $branch = Ambulatory::factory()->create([
         'health_center_id' => $healthCenter->id,
         'is_active' => true,
+    ]);
+    $floor = BranchFloor::factory()->groundFloor()->create([
+        'ambulatory_id' => $branch->id,
+        'is_active' => true,
+    ]);
+    $space = FacilitySpace::factory()->office()->create([
+        'branch_floor_id' => $floor->id,
+        'is_active' => true,
+        'is_bookable' => true,
     ]);
     $specialty = MedicalSpecialty::factory()->create([
         'name' => $specialtyName ?? 'Cardiología',
@@ -68,6 +81,8 @@ function createScheduleHierarchy(?string $specialtyName = 'Cardiología'): array
     return [
         'healthCenter' => $healthCenter,
         'branch' => $branch,
+        'floor' => $floor,
+        'space' => $space,
         'specialty' => $specialty,
         'doctor' => $doctor,
     ];
@@ -283,6 +298,7 @@ it('generates weekly Mon-Fri slots with default 8am-4pm schedule, 12pm-1pm break
             'ambulatory_id' => $branch->id,
             'medical_specialty_id' => $specialty->id,
             'doctor_id' => $doctor->id,
+            'facility_space_id' => $hierarchy['space']->id,
             'consulting_room' => 'Consultorio 1',
             'period_type' => SchedulePeriod::Weekly->value,
             'start_date' => '2026-12-14',
@@ -369,6 +385,7 @@ it('renders weekly, monthly, and annual views with all 8 period options and supp
             'ambulatory_id' => $hierarchy['branch']->id,
             'medical_specialty_id' => $hierarchy['specialty']->id,
             'doctor_id' => $hierarchy['doctor']->id,
+            'facility_space_id' => $hierarchy['space']->id,
             'period_type' => SchedulePeriod::Daily->value,
             'start_date' => '2026-12-19', // Saturday
             'shift_preset' => ScheduleShiftPreset::Morning->value,
@@ -456,14 +473,34 @@ it('shows only available consulting rooms for the chosen days/times and blocks d
 
     $roomA = ConsultingRoom::query()->orderBy('code')->firstOrFail();
     $roomB = ConsultingRoom::query()->orderBy('code')->skip(1)->firstOrFail();
+    // Ensure seeded consulting rooms belong to the test branch floor for branch-scoped validation
+    if ($roomA->branch_floor_id !== null) {
+        $roomFloor = BranchFloor::query()->find($roomA->branch_floor_id);
+        if ($roomFloor !== null) {
+            $roomBranch = Ambulatory::query()->findOrFail($roomFloor->ambulatory_id);
+            $roomCenter = HealthCenter::query()->findOrFail($roomBranch->health_center_id);
+            $roomCenter->medicalSpecialties()->syncWithoutDetaching([$specialty->id]);
+            $roomBranch->medicalSpecialties()->syncWithoutDetaching([$specialty->id]);
+            $roomCenter->doctors()->syncWithoutDetaching([$hierarchy['doctor']->id]);
+            $roomBranch->doctors()->syncWithoutDetaching([$hierarchy['doctor']->id]);
+            DoctorBranchSpecialty::query()->firstOrCreate([
+                'doctor_id' => $hierarchy['doctor']->id,
+                'ambulatory_id' => $roomBranch->id,
+                'medical_specialty_id' => $specialty->id,
+            ]);
+            $hierarchy['healthCenter'] = $roomCenter;
+            $hierarchy['branch'] = $roomBranch;
+        }
+    }
 
-    // 1. Before any schedules, all 10 seeded active consulting rooms are available
+    // 1. Before any schedules, all active consulting rooms are available (10 seeded + 1 hierarchy space)
+    $expectedRooms = ConsultingRoom::query()->where('is_active', true)->count();
     $this->actingAs($admin)
         ->getJson('/appointment-organizer/available-consulting-rooms?start_date=2026-12-14&period_type=weekly&start_time=08:00&end_time=12:00&work_days=1,2,3,4,5')
         ->assertOk()
-        ->assertJsonPath('totalActive', 10)
+        ->assertJsonPath('totalActive', $expectedRooms)
         ->assertJsonPath('occupiedCount', 0)
-        ->assertJsonCount(10, 'rooms');
+        ->assertJsonCount($expectedRooms, 'rooms');
 
     // 2. Book roomA for Mon-Fri Morning (08:00-12:00) on week of 2026-12-14
     $this->actingAs($admin)
@@ -489,13 +526,13 @@ it('shows only available consulting rooms for the chosen days/times and blocks d
     expect($schedule->consulting_room_id)->toBe($roomA->id)
         ->and($schedule->consulting_room)->toBe($roomA->name);
 
-    // 3. Query overlapping window (09:00-13:00 Mon-Fri): roomA must NOT appear; 9 rooms available, 1 occupied
+    // 3. Query overlapping window (09:00-13:00 Mon-Fri): roomA must NOT appear; 1 occupied
     $overlappingResponse = $this->actingAs($admin)
         ->getJson('/appointment-organizer/available-consulting-rooms?start_date=2026-12-14&period_type=weekly&start_time=09:00&end_time=13:00&work_days=1,2,3,4,5')
         ->assertOk()
-        ->assertJsonPath('totalActive', 10)
+        ->assertJsonPath('totalActive', $expectedRooms)
         ->assertJsonPath('occupiedCount', 1)
-        ->assertJsonCount(9, 'rooms');
+        ->assertJsonCount($expectedRooms - 1, 'rooms');
 
     $availableIds = collect($overlappingResponse->json('rooms'))->pluck('id')->all();
     expect($availableIds)->not->toContain($roomA->id)
@@ -506,7 +543,7 @@ it('shows only available consulting rooms for the chosen days/times and blocks d
         ->getJson('/appointment-organizer/available-consulting-rooms?start_date=2026-12-14&period_type=weekly&start_time=13:00&end_time=17:00&work_days=1,2,3,4,5')
         ->assertOk()
         ->assertJsonPath('occupiedCount', 0)
-        ->assertJsonCount(10, 'rooms');
+        ->assertJsonCount($expectedRooms, 'rooms');
 
     expect(collect($afternoonResponse->json('rooms'))->pluck('id')->all())->toContain($roomA->id);
 
@@ -515,7 +552,7 @@ it('shows only available consulting rooms for the chosen days/times and blocks d
         ->getJson('/appointment-organizer/available-consulting-rooms?start_date=2026-12-19&period_type=daily&start_time=08:00&end_time=12:00&work_days=6')
         ->assertOk()
         ->assertJsonPath('occupiedCount', 0)
-        ->assertJsonCount(10, 'rooms');
+        ->assertJsonCount($expectedRooms, 'rooms');
 
     expect(collect($saturdayResponse->json('rooms'))->pluck('id')->all())->toContain($roomA->id);
 
@@ -605,6 +642,7 @@ it('assigns sequential queue numbers, supports mixed appointment modalities per 
             'ambulatory_id' => $branch->id,
             'medical_specialty_id' => $specialty->id,
             'doctor_id' => $doctor->id,
+            'facility_space_id' => $hierarchy['space']->id,
             'period_type' => SchedulePeriod::Daily->value,
             'start_date' => '2026-12-15',
             'shift_preset' => ScheduleShiftPreset::Morning->value,
@@ -701,6 +739,7 @@ it('loads personal organizer mode scoped to a focused doctor and isolates their 
             'ambulatory_id' => $hierarchyA['branch']->id,
             'medical_specialty_id' => $hierarchyA['specialty']->id,
             'doctor_id' => $hierarchyA['doctor']->id,
+            'facility_space_id' => $hierarchyA['space']->id,
             'period_type' => SchedulePeriod::Daily->value,
             'start_date' => '2026-12-15',
             'shift_preset' => ScheduleShiftPreset::Morning->value,
@@ -719,6 +758,7 @@ it('loads personal organizer mode scoped to a focused doctor and isolates their 
             'ambulatory_id' => $hierarchyB['branch']->id,
             'medical_specialty_id' => $hierarchyB['specialty']->id,
             'doctor_id' => $hierarchyB['doctor']->id,
+            'facility_space_id' => $hierarchyB['space']->id,
             'period_type' => SchedulePeriod::Daily->value,
             'start_date' => '2026-12-15',
             'shift_preset' => ScheduleShiftPreset::Morning->value,

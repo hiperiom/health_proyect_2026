@@ -34,9 +34,15 @@ export type DoctorPracticeLocation = {
 export type DoctorDirectoryCenterOption = {
     id: number;
     name: string;
+    center_type: string;
+    center_type_label: string;
+    phone: string | null;
     description: string | null;
+    google_maps_url: string | null;
     image: string | null;
     branches_count: number;
+    specialties_count: number;
+    has_available_agenda: boolean;
 };
 
 export type DoctorDirectoryBranchOption = {
@@ -44,9 +50,43 @@ export type DoctorDirectoryBranchOption = {
     health_center_id: number;
     health_center_name: string;
     name: string;
+    code: string | null;
+    description: string | null;
+    google_maps_url: string | null;
+    image: string | null;
+    specialties_count: number;
+    doctors_count: number;
+    has_available_agenda: boolean;
+};
+
+export type DoctorDirectorySpecialtyOption = {
+    id: number;
+    name: string;
     description: string | null;
     image: string | null;
+    parent_id: number | null;
+    parent_name: string | null;
     doctors_count: number;
+    has_available_agenda: boolean;
+    modalities: string[];
+};
+
+export type DoctorScheduleSummaryItem = {
+    id: number;
+    shiftPreset: string;
+    shiftLabel: string;
+    startTime: string;
+    endTime: string;
+    timeRangeFormatted: string;
+    modality: string;
+    modalityLabel: string;
+    workDays: number[];
+    consultingRoom: string | null;
+};
+
+export type DoctorModalityOption = {
+    value: string;
+    label: string;
 };
 
 export type DoctorTitleItem = {
@@ -56,6 +96,29 @@ export type DoctorTitleItem = {
     year: number | null;
     is_verified: boolean;
     sort_order?: number;
+};
+
+export type DoctorAttentionDaySummary = {
+    day: number;
+    short: string;
+    label: string;
+    attends: boolean;
+    bookingsCount: number;
+};
+
+export type DoctorAttentionSummary = {
+    hasActiveSchedule: boolean;
+    totalUpcomingBookings: number;
+    days: DoctorAttentionDaySummary[];
+};
+
+export type DoctorProfileCompletion = {
+    percentage: number;
+    completed: number;
+    total: number;
+    hasSignature: boolean;
+    hasStamp: boolean;
+    missingLabels: string[];
 };
 
 export type DoctorModel = {
@@ -69,6 +132,8 @@ export type DoctorModel = {
     licenseNumber: string | null;
     hireDate: string | null;
     bio: string | null;
+    ratingAverage?: number;
+    ratingCount?: number;
     signatureUrl: string | null;
     stampUrl: string | null;
     isActive: boolean;
@@ -97,6 +162,11 @@ export type DoctorModel = {
     branchSpecialties?: Record<number, number[]>;
     practiceLocations: DoctorPracticeLocation[];
     attentionDays: number[];
+    scheduleSummaries?: DoctorScheduleSummaryItem[];
+    primaryShiftLabel?: string | null;
+    modalities?: DoctorModalityOption[];
+    attentionSummary?: DoctorAttentionSummary;
+    profileCompletion?: DoctorProfileCompletion;
     hasAgenda: boolean;
     bookableSpecialtyId: number | null;
     titles: DoctorTitleItem[];

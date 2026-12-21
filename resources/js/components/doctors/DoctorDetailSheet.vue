@@ -22,7 +22,10 @@ import {
     SheetHeader,
     SheetTitle,
 } from '@/components/ui/sheet';
-import type { DoctorModel } from '@/types/doctors';
+import type {
+    DoctorAttentionDaySummary,
+    DoctorModel,
+} from '@/types/doctors';
 import type {
     UserGenderOption,
     UserNacionalityOption,
@@ -179,14 +182,14 @@ const fullLocation = computed<string>(() => {
 const accountStatusDotClass = computed<string>(() => {
     switch (props.item?.status) {
         case 'active':
-            return 'bg-emerald-500';
+            return 'is-active';
         case 'pending':
-            return 'bg-amber-500';
+            return 'is-pending';
         case 'suspended':
         case 'inactive':
-            return 'bg-destructive';
+            return 'is-inactive';
         default:
-            return 'bg-muted-foreground';
+            return 'is-muted';
     }
 });
 
@@ -195,6 +198,7 @@ const specialtyNameMap = computed<Map<number, string>>(() => {
     for (const spec of props.item?.specialties ?? []) {
         map.set(spec.id, spec.name);
     }
+
     return map;
 });
 
@@ -206,6 +210,22 @@ function branchSpecialtyNames(branchSpecialtyIds?: number[]): string[] {
     return branchSpecialtyIds
         .map((id) => specialtyNameMap.value.get(id))
         .filter((name): name is string => Boolean(name));
+}
+
+function dayPillClass(day: DoctorAttentionDaySummary): string {
+    if (day.attends && day.bookingsCount > 0) {
+        return 'is-booked';
+    }
+
+    if (day.attends) {
+        return 'is-open';
+    }
+
+    if (day.bookingsCount > 0) {
+        return 'is-extra';
+    }
+
+    return 'is-off';
 }
 
 function handleEdit(): void {
@@ -220,68 +240,55 @@ function handleEdit(): void {
 
 <template>
     <Sheet :open="open" @update:open="(value) => emit('update:open', value)">
-        <SheetContent
-            class="flex h-full flex-col gap-0 overflow-hidden p-0 sm:max-w-xl"
-        >
-            <SheetHeader class="border-b border-border px-6 py-4">
-                <div class="flex items-center gap-2.5 pr-8">
-                    <SheetTitle class="text-base font-semibold">
+        <SheetContent class="doctor-detail-sheet p-0 d-flex flex-column overflow-hidden">
+            <SheetHeader class="border-bottom px-4 py-3">
+                <div class="d-flex align-items-center gap-2 pe-5">
+                    <SheetTitle class="clinic-text-base fw-semibold mb-0">
                         Detalles del Doctor
                     </SheetTitle>
-                    <span
-                        class="inline-flex items-center rounded-full border border-border bg-muted px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground"
-                    >
+                    <span class="doctor-readonly-badge">
                         Solo lectura
                     </span>
                 </div>
-                <SheetDescription class="text-xs">
+                <SheetDescription class="clinic-text-xs mb-0">
                     Información y credenciales del profesional médico
                     registrado.
                 </SheetDescription>
             </SheetHeader>
 
-            <div v-if="item" class="flex-1 space-y-6 overflow-y-auto px-6 py-5">
-                <!-- Cabecera de identidad del doctor -->
-                <div class="flex items-center gap-4 border-b border-border pb-5">
-                    <Avatar
-                        class="size-16 shrink-0 border border-border bg-muted/40"
-                    >
+            <div
+                v-if="item"
+                class="flex-grow-1 overflow-y-auto px-4 py-4 d-flex flex-column gap-4"
+            >
+                <!-- Cabecera de identidad -->
+                <div class="d-flex align-items-center gap-3 border-bottom pb-4">
+                    <Avatar class="doctor-detail-avatar flex-shrink-0">
                         <AvatarImage
                             v-if="item.photoUrl"
                             :src="item.photoUrl"
                             :alt="item.name"
                         />
-                        <AvatarFallback
-                            class="bg-primary/10 text-base font-semibold text-primary"
-                        >
+                        <AvatarFallback class="doctor-detail-avatar-fallback">
                             {{ initials(item.name || 'DR') }}
                         </AvatarFallback>
                     </Avatar>
 
-                    <div class="min-w-0 flex-1 space-y-1">
-                        <h3
-                            class="truncate text-base font-semibold text-foreground"
-                        >
+                    <div class="min-w-0 flex-grow-1 d-flex flex-column gap-1">
+                        <h3 class="clinic-text-base fw-semibold text-body text-truncate mb-0">
                             {{ item.name }}
                         </h3>
-                        <div class="flex flex-wrap items-center gap-2">
-                            <p class="text-xs text-muted-foreground">
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <p class="clinic-text-xs text-body-secondary mb-0">
                                 {{ specialtySubtitle }}
                             </p>
                             <span
-                                class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium"
-                                :class="
-                                    item.isActive
-                                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
-                                        : 'bg-muted text-muted-foreground'
-                                "
+                                class="doctor-status-badge"
+                                :class="item.isActive ? 'is-active' : 'is-inactive'"
                             >
                                 {{ item.isActive ? 'Activo' : 'Inactivo' }}
                             </span>
                         </div>
-                        <p
-                            class="text-xs text-muted-foreground tabular-nums"
-                        >
+                        <p class="clinic-text-xs text-body-secondary clinic-tabular mb-0">
                             ID: {{ documentDisplay }}
                             <template v-if="item.licenseNumber">
                                 &nbsp;|&nbsp; {{ item.licenseNumber }}
@@ -290,81 +297,128 @@ function handleEdit(): void {
                     </div>
                 </div>
 
-                <!-- Sección: Datos de Cuenta y Contacto -->
-                <section class="space-y-3">
-                    <h4 class="text-sm font-semibold text-foreground">
+                <!-- Resumen de Atención y Completitud de Perfil -->
+                <section
+                    v-if="item.attentionSummary || item.profileCompletion"
+                    class="doctor-summary-card d-flex flex-column gap-3 p-3 rounded-3"
+                >
+                    <div v-if="item.attentionSummary">
+                        <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                            <span class="clinic-text-xs fw-semibold text-body">
+                                Atención / Pacientes vigentes
+                            </span>
+                            <span class="clinic-text-xs text-body-secondary clinic-tabular">
+                                {{ item.attentionSummary.totalUpcomingBookings }} cita(s)
+                            </span>
+                        </div>
+                        <div
+                            v-if="item.attentionSummary.hasActiveSchedule || item.attentionSummary.totalUpcomingBookings > 0"
+                            class="doctor-detail-days"
+                        >
+                            <div
+                                v-for="day in item.attentionSummary.days"
+                                :key="day.day"
+                                class="doctor-detail-day clinic-tabular"
+                                :class="dayPillClass(day)"
+                                :title="`${day.label}: ${day.attends ? `${day.bookingsCount} cita(s)` : 'no atiende'}`"
+                            >
+                                <span class="doctor-day-short">{{ day.short }}</span>
+                                <span class="doctor-day-num">
+                                    {{ day.bookingsCount > 0 ? day.bookingsCount : day.attends ? '0' : '—' }}
+                                </span>
+                            </div>
+                        </div>
+                        <p v-else class="clinic-text-xs text-body-secondary mb-0">
+                            Sin agenda activa registrada.
+                        </p>
+                    </div>
+
+                    <div v-if="item.profileCompletion">
+                        <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+                            <span class="clinic-text-xs fw-semibold text-body">
+                                Completitud del perfil
+                            </span>
+                            <span class="clinic-text-xs fw-semibold text-body clinic-tabular">
+                                {{ item.profileCompletion.percentage }}%
+                                ({{ item.profileCompletion.completed }}/{{ item.profileCompletion.total }})
+                            </span>
+                        </div>
+                        <div
+                            class="doctor-detail-progress"
+                            role="progressbar"
+                            aria-valuemin="0"
+                            aria-valuemax="100"
+                            :aria-valuenow="item.profileCompletion.percentage"
+                        >
+                            <span
+                                class="doctor-detail-progress-fill"
+                                :style="{ width: `${item.profileCompletion.percentage}%` }"
+                            />
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Datos de Cuenta y Contacto -->
+                <section class="d-flex flex-column gap-3">
+                    <h4 class="clinic-text-sm fw-semibold text-body mb-0">
                         Datos de Cuenta y Contacto
                     </h4>
-                    <dl class="grid grid-cols-1 gap-x-6 gap-y-3.5 sm:grid-cols-2">
-                        <div>
-                            <dt class="text-xs text-muted-foreground">
+                    <dl class="row g-3 mb-0">
+                        <div class="col-12 col-sm-6">
+                            <dt class="clinic-text-xs fw-normal text-body-secondary">
                                 Correo electrónico
                             </dt>
-                            <dd
-                                class="mt-0.5 truncate text-sm font-medium text-foreground"
-                            >
+                            <dd class="clinic-text-sm fw-medium text-body text-truncate mt-1 mb-0">
                                 {{ item.email }}
                             </dd>
                         </div>
-                        <div>
-                            <dt class="text-xs text-muted-foreground">
+                        <div class="col-12 col-sm-6">
+                            <dt class="clinic-text-xs fw-normal text-body-secondary">
                                 Matrícula / MPPS
                             </dt>
-                            <dd
-                                class="mt-0.5 text-sm font-medium text-foreground tabular-nums"
-                            >
+                            <dd class="clinic-text-sm fw-medium text-body clinic-tabular mt-1 mb-0">
                                 {{ item.licenseNumber || 'No registrada' }}
                             </dd>
                         </div>
-                        <div>
-                            <dt class="text-xs text-muted-foreground">
+                        <div class="col-12 col-sm-6">
+                            <dt class="clinic-text-xs fw-normal text-body-secondary">
                                 Documento de Identidad
                             </dt>
-                            <dd
-                                class="mt-0.5 text-sm font-medium text-foreground tabular-nums"
-                            >
+                            <dd class="clinic-text-sm fw-medium text-body clinic-tabular mt-1 mb-0">
                                 {{ documentDisplay }}
                             </dd>
                         </div>
-                        <div>
-                            <dt class="text-xs text-muted-foreground">
+                        <div class="col-12 col-sm-6">
+                            <dt class="clinic-text-xs fw-normal text-body-secondary">
                                 Teléfono móvil
                             </dt>
-                            <dd
-                                class="mt-0.5 text-sm font-medium text-foreground tabular-nums"
-                            >
+                            <dd class="clinic-text-sm fw-medium text-body clinic-tabular mt-1 mb-0">
                                 {{ item.phoneMobile || 'No registrado' }}
                             </dd>
                         </div>
-                        <div v-if="item.phoneLandline">
-                            <dt class="text-xs text-muted-foreground">
+                        <div v-if="item.phoneLandline" class="col-12 col-sm-6">
+                            <dt class="clinic-text-xs fw-normal text-body-secondary">
                                 Teléfono local
                             </dt>
-                            <dd
-                                class="mt-0.5 text-sm font-medium text-foreground tabular-nums"
-                            >
+                            <dd class="clinic-text-sm fw-medium text-body clinic-tabular mt-1 mb-0">
                                 {{ item.phoneLandline }}
                             </dd>
                         </div>
-                        <div>
-                            <dt class="text-xs text-muted-foreground">
+                        <div class="col-12 col-sm-6">
+                            <dt class="clinic-text-xs fw-normal text-body-secondary">
                                 Fecha de ingreso
                             </dt>
-                            <dd
-                                class="mt-0.5 text-sm font-medium text-foreground tabular-nums"
-                            >
+                            <dd class="clinic-text-sm fw-medium text-body clinic-tabular mt-1 mb-0">
                                 {{ formatLongDate(item.hireDate) }}
                             </dd>
                         </div>
-                        <div>
-                            <dt class="text-xs text-muted-foreground">
+                        <div class="col-12 col-sm-6">
+                            <dt class="clinic-text-xs fw-normal text-body-secondary">
                                 Estatus de cuenta
                             </dt>
-                            <dd
-                                class="mt-0.5 flex items-center gap-1.5 text-sm font-medium text-foreground"
-                            >
+                            <dd class="clinic-text-sm fw-medium text-body d-flex align-items-center gap-2 mt-1 mb-0">
                                 <span
-                                    class="size-2 rounded-full"
+                                    class="doctor-account-dot"
                                     :class="accountStatusDotClass"
                                 />
                                 <span>
@@ -378,260 +432,219 @@ function handleEdit(): void {
                     </dl>
                 </section>
 
-                <!-- Sección: Datos Personales y Ubicación -->
-                <section class="space-y-3 border-t border-border pt-5">
-                    <h4 class="text-sm font-semibold text-foreground">
+                <!-- Datos Personales y Ubicación -->
+                <section class="d-flex flex-column gap-3 border-top pt-4">
+                    <h4 class="clinic-text-sm fw-semibold text-body mb-0">
                         Datos Personales y Ubicación
                     </h4>
-                    <dl class="grid grid-cols-1 gap-x-4 gap-y-3.5 sm:grid-cols-3">
-                        <div>
-                            <dt class="text-xs text-muted-foreground">
+                    <dl class="row g-3 mb-0">
+                        <div class="col-12 col-sm-4">
+                            <dt class="clinic-text-xs fw-normal text-body-secondary">
                                 Fecha de nacimiento
                             </dt>
-                            <dd
-                                class="mt-0.5 text-sm font-medium text-foreground tabular-nums"
-                            >
+                            <dd class="clinic-text-sm fw-medium text-body clinic-tabular mt-1 mb-0">
                                 {{ formatBirthDateWithAge(item.birthDate) }}
                             </dd>
                         </div>
-                        <div>
-                            <dt class="text-xs text-muted-foreground">
+                        <div class="col-12 col-sm-4">
+                            <dt class="clinic-text-xs fw-normal text-body-secondary">
                                 Género
                             </dt>
-                            <dd class="mt-0.5 text-sm font-medium text-foreground">
+                            <dd class="clinic-text-sm fw-medium text-body mt-1 mb-0">
                                 {{ genderLabel }}
                             </dd>
                         </div>
-                        <div>
-                            <dt class="text-xs text-muted-foreground">
+                        <div class="col-12 col-sm-4">
+                            <dt class="clinic-text-xs fw-normal text-body-secondary">
                                 Nacionalidad
                             </dt>
-                            <dd class="mt-0.5 text-sm font-medium text-foreground">
+                            <dd class="clinic-text-sm fw-medium text-body mt-1 mb-0">
                                 {{ nacionalityLabel }}
                             </dd>
                         </div>
                     </dl>
                     <div>
-                        <p class="text-xs text-muted-foreground">Dirección</p>
-                        <p class="mt-0.5 text-sm font-medium text-foreground">
+                        <p class="clinic-text-xs text-body-secondary mb-1">Dirección</p>
+                        <p class="clinic-text-sm fw-medium text-body mb-0">
                             {{ fullLocation }}
                         </p>
                     </div>
                 </section>
 
-                <!-- Sección: Perfil Profesional y Especialidades -->
-                <section class="space-y-4 border-t border-border pt-5">
-                    <h4 class="text-sm font-semibold text-foreground">
+                <!-- Perfil Profesional y Especialidades -->
+                <section class="d-flex flex-column gap-3 border-top pt-4">
+                    <h4 class="clinic-text-sm fw-semibold text-body mb-0">
                         Perfil Profesional y Especialidades
                     </h4>
 
                     <div>
-                        <p class="text-xs text-muted-foreground">
+                        <p class="clinic-text-xs text-body-secondary mb-2">
                             Especialidades médicas
                         </p>
                         <div
                             v-if="item.specialties.length > 0"
-                            class="mt-1.5 flex flex-wrap gap-1.5"
+                            class="d-flex flex-wrap gap-2"
                         >
                             <span
                                 v-for="spec in item.specialties"
                                 :key="spec.id"
-                                class="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary"
+                                class="doctor-spec-pill"
                             >
                                 {{ spec.name }}
                             </span>
                         </div>
-                        <p
-                            v-else
-                            class="mt-1 text-sm text-muted-foreground"
-                        >
+                        <p v-else class="clinic-text-sm text-body-secondary mb-0">
                             Sin especialidades registradas.
                         </p>
                     </div>
 
                     <div>
-                        <p class="text-xs text-muted-foreground">
+                        <p class="clinic-text-xs text-body-secondary mb-2">
                             Centros de salud y sucursales habilitadas
                         </p>
                         <div
                             v-if="item.practiceLocations.length > 0"
-                            class="mt-1.5 space-y-2"
+                            class="d-flex flex-column gap-2"
                         >
                             <div
                                 v-for="loc in item.practiceLocations"
                                 :key="loc.id"
-                                class="rounded-lg border border-border bg-muted/20 p-2.5"
+                                class="doctor-location-card rounded-3 p-3"
                             >
-                                <div class="flex flex-wrap items-center gap-1.5 text-xs font-medium text-foreground">
-                                    <Hospital class="size-3.5 text-primary" />
+                                <div class="d-flex flex-wrap align-items-center gap-2 clinic-text-xs fw-medium text-body">
+                                    <Hospital :size="14" class="text-primary" aria-hidden="true" />
                                     <span>{{ loc.healthCenterName ?? 'Centro asignado' }}</span>
-                                    <span class="text-muted-foreground">·</span>
-                                    <Building2 class="size-3.5 text-muted-foreground" />
+                                    <span class="text-body-secondary">·</span>
+                                    <Building2 :size="14" class="text-body-secondary" aria-hidden="true" />
                                     <span>{{ loc.name }}</span>
                                 </div>
                                 <div
                                     v-if="branchSpecialtyNames(loc.specialtyIds).length > 0"
-                                    class="mt-1.5 flex flex-wrap gap-1"
+                                    class="d-flex flex-wrap gap-1 mt-2"
                                 >
                                     <span
                                         v-for="specName in branchSpecialtyNames(loc.specialtyIds)"
                                         :key="`${loc.id}-${specName}`"
-                                        class="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary"
+                                        class="doctor-spec-pill is-compact"
                                     >
                                         {{ specName }}
                                     </span>
                                 </div>
                             </div>
                         </div>
-                        <p
-                            v-else
-                            class="mt-1 text-sm text-muted-foreground"
-                        >
+                        <p v-else class="clinic-text-sm text-body-secondary mb-0">
                             Sin centros de salud ni sucursales asignadas.
                         </p>
                     </div>
 
                     <div>
-                        <p class="text-xs text-muted-foreground">
+                        <p class="clinic-text-xs text-body-secondary mb-2">
                             Descripción / Biografía
                         </p>
                         <blockquote
                             v-if="item.bio"
-                            class="mt-1.5 border-l-2 border-primary/40 pl-3 text-sm leading-relaxed text-foreground/90"
+                            class="doctor-bio-quote clinic-text-sm mb-0"
                         >
                             <RichTextContent :content="item.bio" compact />
                         </blockquote>
-                        <p
-                            v-else
-                            class="mt-1 text-sm text-muted-foreground"
-                        >
+                        <p v-else class="clinic-text-sm text-body-secondary mb-0">
                             Sin descripción personal registrada.
                         </p>
                     </div>
 
                     <div>
-                        <p class="text-xs text-muted-foreground">
+                        <p class="clinic-text-xs text-body-secondary mb-2">
                             Títulos profesionales
                         </p>
                         <ul
                             v-if="item.titles.length > 0"
-                            class="mt-2 space-y-2.5"
+                            class="list-unstyled d-flex flex-column gap-2 mb-0"
                         >
                             <li
                                 v-for="(title, index) in item.titles"
                                 :key="title.id ?? index"
-                                class="flex items-start gap-2.5"
+                                class="d-flex align-items-start gap-2"
                             >
                                 <span
-                                    class="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full"
-                                    :class="
-                                        title.is_verified
-                                            ? 'text-emerald-600 dark:text-emerald-400'
-                                            : 'text-muted-foreground'
-                                    "
+                                    class="doctor-title-icon flex-shrink-0 mt-1"
+                                    :class="title.is_verified ? 'is-verified' : 'is-pending'"
                                 >
-                                    <Check
-                                        v-if="title.is_verified"
-                                        class="size-4"
-                                    />
-                                    <Clock v-else class="size-3.5" />
+                                    <Check v-if="title.is_verified" :size="15" aria-hidden="true" />
+                                    <Clock v-else :size="14" aria-hidden="true" />
                                 </span>
                                 <div class="min-w-0">
-                                    <p
-                                        class="text-sm font-medium text-foreground"
-                                    >
+                                    <p class="clinic-text-sm fw-medium text-body mb-0">
                                         {{ title.title }}
                                     </p>
-                                    <p
-                                        class="text-xs text-muted-foreground tabular-nums"
-                                    >
+                                    <p class="clinic-text-xs text-body-secondary clinic-tabular mb-0">
                                         <template v-if="title.institution">
                                             {{ title.institution }}
                                         </template>
-                                        <template
-                                            v-if="
-                                                title.institution && title.year
-                                            "
-                                        >
+                                        <template v-if="title.institution && title.year">
                                             ·
                                         </template>
                                         <template v-if="title.year">
                                             {{ title.year }}
                                         </template>
-                                        <template
-                                            v-if="
-                                                title.institution || title.year
-                                            "
-                                        >
+                                        <template v-if="title.institution || title.year">
                                             &nbsp;
                                         </template>
                                         <span>
-                                            ({{
-                                                title.is_verified
-                                                    ? 'Verificado'
-                                                    : 'Por verificar'
-                                            }})
+                                            ({{ title.is_verified ? 'Verificado' : 'Por verificar' }})
                                         </span>
                                     </p>
                                 </div>
                             </li>
                         </ul>
-                        <p
-                            v-else
-                            class="mt-1 text-sm text-muted-foreground"
-                        >
+                        <p v-else class="clinic-text-sm text-body-secondary mb-0">
                             Sin títulos profesionales registrados.
                         </p>
                     </div>
                 </section>
 
-                <!-- Sección: Firma y Sello Digital -->
-                <section class="space-y-3 border-t border-border pt-5">
-                    <h4 class="text-sm font-semibold text-foreground">
+                <!-- Firma y Sello Digital -->
+                <section class="d-flex flex-column gap-3 border-top pt-4">
+                    <h4 class="clinic-text-sm fw-semibold text-body mb-0">
                         Firma y Sello Digital
                     </h4>
-                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <div class="space-y-1.5">
-                            <p class="text-xs text-muted-foreground">
+                    <div class="row g-3">
+                        <div class="col-12 col-sm-6">
+                            <p class="clinic-text-xs text-body-secondary mb-2">
                                 Firma registrada
                             </p>
-                            <div
-                                class="flex h-28 items-center justify-center overflow-hidden rounded-lg border border-border bg-muted/25 p-3"
-                            >
+                            <div class="doctor-media-box rounded-3 p-3">
                                 <img
                                     v-if="item.signatureUrl"
                                     :src="item.signatureUrl"
                                     :alt="`Firma de ${item.name}`"
-                                    class="max-h-full max-w-full object-contain"
+                                    class="doctor-media-img"
                                 />
                                 <div
                                     v-else
-                                    class="flex flex-col items-center gap-1 text-xs text-muted-foreground"
+                                    class="d-flex flex-column align-items-center gap-1 clinic-text-xs text-body-secondary"
                                 >
-                                    <PenTool class="size-4" />
+                                    <PenTool :size="16" aria-hidden="true" />
                                     <span>Sin firma</span>
                                 </div>
                             </div>
                         </div>
 
-                        <div class="space-y-1.5">
-                            <p class="text-xs text-muted-foreground">
+                        <div class="col-12 col-sm-6">
+                            <p class="clinic-text-xs text-body-secondary mb-2">
                                 Sello médico registrado
                             </p>
-                            <div
-                                class="flex h-28 items-center justify-center overflow-hidden rounded-lg border border-border bg-muted/25 p-3"
-                            >
+                            <div class="doctor-media-box rounded-3 p-3">
                                 <img
                                     v-if="item.stampUrl"
                                     :src="item.stampUrl"
                                     :alt="`Sello de ${item.name}`"
-                                    class="max-h-full max-w-full object-contain"
+                                    class="doctor-media-img"
                                 />
                                 <div
                                     v-else
-                                    class="flex flex-col items-center gap-1 text-xs text-muted-foreground"
+                                    class="d-flex flex-column align-items-center gap-1 clinic-text-xs text-body-secondary"
                                 >
-                                    <Stamp class="size-4" />
+                                    <Stamp :size="16" aria-hidden="true" />
                                     <span>Sin sello</span>
                                 </div>
                             </div>
@@ -640,9 +653,7 @@ function handleEdit(): void {
                 </section>
             </div>
 
-            <SheetFooter
-                class="flex-row items-center justify-between border-t border-border bg-card px-6 py-4"
-            >
+            <SheetFooter class="doctor-detail-footer border-top px-4 py-3 d-flex flex-row align-items-center justify-content-between">
                 <SheetClose as-child>
                     <Button type="button" variant="outline">Cerrar</Button>
                 </SheetClose>
@@ -653,13 +664,11 @@ function handleEdit(): void {
                         variant="outline"
                         @click="item && emit('manageAgenda', item)"
                     >
-                        <CalendarDays
-                            style="width: 1rem; height: 1rem"
-                        />
+                        <CalendarDays :size="15" aria-hidden="true" />
                         Gestionar agenda
                     </Button>
                     <Button v-if="item && canEdit" type="button" @click="handleEdit">
-                        <SquarePen class="size-4" />
+                        <SquarePen :size="15" aria-hidden="true" />
                         Editar
                     </Button>
                 </div>
@@ -667,3 +676,217 @@ function handleEdit(): void {
         </SheetContent>
     </Sheet>
 </template>
+
+<style scoped>
+:deep(.doctor-detail-sheet) {
+    width: 100%;
+    max-width: 36rem;
+    height: 100%;
+}
+
+.doctor-readonly-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.15rem 0.55rem;
+    border-radius: 9999px;
+    border: 1px solid var(--bs-border-color);
+    background-color: var(--bs-tertiary-bg);
+    color: var(--bs-secondary-color);
+    font-size: 0.7rem;
+    font-weight: 500;
+}
+
+:deep(.doctor-detail-avatar) {
+    width: 4rem;
+    height: 4rem;
+    border: 1px solid var(--bs-border-color);
+    background-color: var(--bs-tertiary-bg);
+}
+
+:deep(.doctor-detail-avatar-fallback) {
+    background-color: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
+    font-weight: 700;
+}
+
+.doctor-status-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.14rem 0.5rem;
+    border-radius: 9999px;
+    font-size: 0.7rem;
+    font-weight: 600;
+}
+
+.doctor-status-badge.is-active {
+    background-color: var(--bs-success-bg-subtle);
+    color: var(--bs-success-text-emphasis);
+}
+
+.doctor-status-badge.is-inactive {
+    background-color: var(--bs-secondary-bg);
+    color: var(--bs-secondary-color);
+}
+
+.doctor-summary-card {
+    background-color: var(--bs-tertiary-bg);
+    border: 1px solid var(--bs-border-color);
+}
+
+.doctor-detail-days {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 0.35rem;
+}
+
+.doctor-detail-day {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 0.32rem 0.2rem;
+    border-radius: 0.45rem;
+    border: 1px solid transparent;
+    line-height: 1.1;
+}
+
+.doctor-day-short {
+    font-size: 0.65rem;
+    font-weight: 700;
+}
+
+.doctor-day-num {
+    font-size: 0.7rem;
+    font-weight: 600;
+    margin-top: 0.12rem;
+}
+
+.doctor-detail-day.is-booked {
+    background-color: var(--bs-primary);
+    color: var(--clinic-primary-fg, #fff);
+    border-color: var(--bs-primary);
+}
+
+.doctor-detail-day.is-open {
+    background-color: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
+    border-color: var(--bs-primary-border-subtle);
+}
+
+.doctor-detail-day.is-extra {
+    background-color: var(--bs-secondary-bg);
+    color: var(--bs-body-color);
+    border-color: var(--bs-border-color);
+}
+
+.doctor-detail-day.is-off {
+    background-color: var(--bs-body-bg);
+    color: var(--bs-secondary-color);
+    border-color: var(--bs-border-color-translucent);
+    opacity: 0.72;
+}
+
+.doctor-detail-progress {
+    width: 100%;
+    height: 0.48rem;
+    border-radius: 9999px;
+    background-color: var(--bs-secondary-bg);
+    overflow: hidden;
+}
+
+.doctor-detail-progress-fill {
+    display: block;
+    height: 100%;
+    border-radius: 9999px;
+    background-color: var(--bs-primary);
+    transition: width var(--clinic-duration-normal, 220ms) var(--clinic-ease-out, ease-out);
+}
+
+.doctor-account-dot {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 9999px;
+    display: inline-block;
+    background-color: var(--bs-secondary-color);
+}
+
+.doctor-account-dot.is-active {
+    background-color: var(--bs-success);
+}
+
+.doctor-account-dot.is-pending {
+    background-color: var(--bs-warning);
+}
+
+.doctor-account-dot.is-inactive {
+    background-color: var(--bs-danger);
+}
+
+.doctor-spec-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.2rem 0.65rem;
+    border-radius: 9999px;
+    background-color: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
+    border: 1px solid var(--bs-primary-border-subtle);
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+.doctor-spec-pill.is-compact {
+    padding: 0.14rem 0.5rem;
+    font-size: 0.7rem;
+}
+
+.doctor-location-card {
+    border: 1px solid var(--bs-border-color);
+    background-color: var(--bs-tertiary-bg);
+}
+
+.doctor-bio-quote {
+    border-left: 2px solid var(--bs-primary-border-subtle);
+    padding-left: 0.85rem;
+    color: var(--bs-body-color);
+    line-height: 1.55;
+}
+
+.doctor-title-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.1rem;
+    height: 1.1rem;
+    color: var(--bs-secondary-color);
+}
+
+.doctor-title-icon.is-verified {
+    color: var(--bs-success-text-emphasis);
+}
+
+.doctor-media-box {
+    height: 7rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--bs-border-color);
+    background-color: var(--bs-tertiary-bg);
+    overflow: hidden;
+}
+
+.doctor-media-img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+}
+
+.doctor-detail-footer {
+    background-color: var(--clinic-surface, var(--bs-body-bg));
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .doctor-detail-progress-fill {
+        transition: none;
+    }
+}
+</style>

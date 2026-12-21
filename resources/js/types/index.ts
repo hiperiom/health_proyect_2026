@@ -44,4 +44,5 @@ export * from './icd11';
 export * from './admin_dashboard';
 export * from './system_parameters';
 export * from './non_working_days';
+export * from './notifications';
 export * from './patient_promotions';

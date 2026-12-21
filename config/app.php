@@ -13,9 +13,9 @@ return [
     |
     */
 
-    'name' => env('APP_NAME', 'MedicalApp'),
+    'name' => env('APP_NAME', 'MedicAraguaney'),
 
-    'default_name' => env('APP_NAME', 'MedicalApp'),
+    'default_name' => env('APP_NAME', 'MedicAraguaney'),
 
     /*
     |--------------------------------------------------------------------------
@@ -68,6 +68,8 @@ return [
     */
 
     'timezone' => 'UTC',
+
+    'clinic_timezone' => env('CLINIC_TIMEZONE', 'America/Caracas'),
 
     /*
     |--------------------------------------------------------------------------

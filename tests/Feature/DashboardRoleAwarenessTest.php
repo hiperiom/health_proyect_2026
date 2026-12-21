@@ -131,7 +131,7 @@ it('forbids the dashboard when the active role has no accessible modules', funct
         ->assertForbidden();
 });
 
-it('limits the patient role default modules to patient-dashboard and new-appointment', function (): void {
+it('limits the patient role default modules to doctor-directory, new-appointment, and patient-dashboard', function (): void {
     $patientRole = Role::query()->where('slug', 'paciente')->firstOrFail();
     $patient = User::factory()->create(['active_role_id' => $patientRole->id]);
     $patient->roles()->sync([$patientRole->id]);
@@ -139,8 +139,9 @@ it('limits the patient role default modules to patient-dashboard and new-appoint
     $moduleNames = $patientRole->modules()->orderBy('name')->pluck('name')->all();
     $permissionSlugs = $patientRole->modulePermissions()->orderBy('slug')->pluck('slug')->all();
 
-    expect($moduleNames)->toBe(['new-appointment', 'patient-dashboard'])
+    expect($moduleNames)->toBe(['doctor-directory', 'new-appointment', 'patient-dashboard'])
         ->and($permissionSlugs)->toBe([
+            'doctor-directory.read',
             'new-appointment.create',
             'new-appointment.read',
             'patient-dashboard.read',
@@ -151,9 +152,10 @@ it('limits the patient role default modules to patient-dashboard and new-appoint
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('auth.hasFacilities', false)
-            ->where('auth.accessibleModules', fn ($mods): bool => collect($mods)->sort()->values()->all() === ['new-appointment', 'patient-dashboard'])
+            ->where('auth.accessibleModules', fn ($mods): bool => collect($mods)->sort()->values()->all() === ['doctor-directory', 'new-appointment', 'patient-dashboard'])
         );
 
+    $this->get('/doctor-directory')->assertOk();
     $this->get('/new-appointment')->assertOk();
     $this->get('/home-care')->assertForbidden();
 });

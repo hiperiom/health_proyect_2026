@@ -173,6 +173,16 @@ class User extends Authenticatable implements PasskeyUser
     }
 
     /**
+     * Registered PWA Web Push subscriptions for this user.
+     *
+     * @return HasMany<PushSubscription, $this>
+     */
+    public function pushSubscriptions(): HasMany
+    {
+        return $this->hasMany(PushSubscription::class);
+    }
+
+    /**
      * The doctor profile linked to this user account, if any.
      *
      * @return HasOne<Doctor, $this>

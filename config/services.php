@@ -54,4 +54,10 @@ return [
         'timeout' => (int) env('ICD11_TIMEOUT', 3),
     ],
 
+    'webpush' => [
+        'vapid_subject' => env('VAPID_SUBJECT', 'mailto:soporte@medicaraguaney.local'),
+        'vapid_public_key' => env('VAPID_PUBLIC_KEY', ''),
+        'vapid_private_key' => env('VAPID_PRIVATE_KEY', ''),
+    ],
+
 ];

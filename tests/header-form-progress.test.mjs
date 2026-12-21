@@ -269,3 +269,11 @@ test('AppSidebarLayout uses clinic-overflow-x-clip instead of overflow-x-hidden 
     assert.match(result.body, /data-slot="sidebar-inset"[^>]*clinic-overflow-x-clip/);
     assert.doesNotMatch(result.body, /data-slot="sidebar-inset"[^>]*overflow-x-hidden/);
 });
+
+test('Header does not render search input or mobile search button on patient dashboard', async () => {
+    const html = await renderWithHeader(null, {}, 'patient_dashboard/Index');
+
+    assert.doesNotMatch(html, /id="patient-quick-search"/);
+    assert.doesNotMatch(html, /patient-topbar-search/);
+    assert.doesNotMatch(html, /Buscar médicos o citas/);
+});

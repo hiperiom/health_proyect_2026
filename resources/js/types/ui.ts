@@ -15,11 +15,22 @@ export type BreadcrumbItem = {
 };
 
 export interface NavItem {
+    id?: string;
     title: string;
     href?: string;
     icon?: any;
+    badge?: number | string | null;
+    matchPrefixes?: string[];
+    alwaysVisible?: boolean;
     isActive?: boolean;
     unavailable?: boolean;
     visibilityKey?: string;
     items?: NavItem[];
+}
+
+export interface NavGroup {
+    id: string;
+    label?: string;
+    visibilityKey?: string;
+    items: NavItem[];
 }

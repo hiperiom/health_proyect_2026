@@ -31,7 +31,7 @@ import {
     Video,
 } from '@lucide/vue';
 import type { Component } from 'vue';
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import SelectableCardCarousel from '@/components/appointment_organizer/SelectableCardCarousel.vue';
 import type { CarouselCardItem } from '@/components/appointment_organizer/SelectableCardCarousel.vue';
 import InputError from '@/components/InputError.vue';
@@ -124,10 +124,12 @@ const WEEK_DAYS = [
 
 const hasBreak = ref(true);
 const availableRooms = ref<AvailableConsultingRoomOption[]>([]);
+const occupiedRooms = ref<AvailableConsultingRoomOption[]>([]);
 const occupiedRoomsCount = ref(0);
 const totalActiveRooms = ref(0);
 const loadingRooms = ref(false);
 const roomResetNotice = ref<string | null>(null);
+const roomsLoadError = ref<string | null>(null);
 
 let roomAbortController: AbortController | null = null;
 let roomDebounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -182,6 +184,21 @@ const form = useForm<{
     notes: '',
 });
 
+function autoPreselectSingleRoom(): void {
+    if (
+        !requiresPhysicalSpace.value ||
+        form.consulting_room_id !== NONE_VALUE ||
+        availableRooms.value.length !== 1
+    ) {
+        return;
+    }
+
+    const onlyRoom = availableRooms.value[0];
+    form.consulting_room_id = String(
+        onlyRoom.id ?? `space:${onlyRoom.facilitySpaceId}`,
+    );
+}
+
 async function fetchAvailableRooms(): Promise<void> {
     if (!props.open || !form.start_date || !form.start_time || !form.end_time) {
         return;
@@ -194,6 +211,7 @@ async function fetchAvailableRooms(): Promise<void> {
     roomAbortController = new AbortController();
     const seq = ++roomRequestSeq;
     loadingRooms.value = true;
+    roomsLoadError.value = null;
 
     const params = new URLSearchParams({
         start_date: form.start_date,
@@ -202,6 +220,19 @@ async function fetchAvailableRooms(): Promise<void> {
         end_time: form.end_time,
         work_days: form.work_days.join(','),
     });
+
+    if (form.health_center_id !== '') {
+        params.set('health_center_id', form.health_center_id);
+    }
+
+    if (form.ambulatory_id !== '') {
+        params.set('ambulatory_id', form.ambulatory_id);
+    }
+
+    if (hasBreak.value && form.break_start_time && form.break_end_time) {
+        params.set('break_start_time', form.break_start_time);
+        params.set('break_end_time', form.break_end_time);
+    }
 
     if (form.medical_specialty_id !== '') {
         params.set('medical_specialty_id', form.medical_specialty_id);
@@ -225,27 +256,44 @@ async function fetchAvailableRooms(): Promise<void> {
         );
 
         if (!response.ok || seq !== roomRequestSeq) {
+            if (seq === roomRequestSeq && !response.ok) {
+                roomsLoadError.value =
+                    'No se pudieron cargar los consultorios disponibles. Intenta nuevamente.';
+            }
+
             return;
         }
 
         const payload =
             (await response.json()) as AvailableConsultingRoomsResponse;
         availableRooms.value = payload.rooms ?? [];
+        occupiedRooms.value = payload.occupiedRooms ?? [];
         occupiedRoomsCount.value = Number(payload.occupiedCount ?? 0);
         totalActiveRooms.value = Number(payload.totalActive ?? 0);
 
         if (
             form.consulting_room_id !== NONE_VALUE &&
             !availableRooms.value.some(
-                (room) => String(room.id) === form.consulting_room_id,
+                (room) =>
+                    String(room.id ?? `space:${room.facilitySpaceId}`) ===
+                    form.consulting_room_id,
             )
         ) {
             form.consulting_room_id = NONE_VALUE;
             roomResetNotice.value =
-                'El consultorio elegido ya está ocupado en este horario y fue restablecido.';
+                'El espacio elegido ya está ocupado o dejó de estar disponible en esta sucursal/horario y fue restablecido.';
         }
-    } catch {
-        // Ignore aborted fetches when inputs change rapidly.
+
+        autoPreselectSingleRoom();
+    } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') {
+            return;
+        }
+
+        if (seq === roomRequestSeq) {
+            roomsLoadError.value =
+                'No se pudieron cargar los consultorios disponibles. Intenta nuevamente.';
+        }
     } finally {
         if (seq === roomRequestSeq) {
             loadingRooms.value = false;
@@ -423,6 +471,92 @@ const isAssignmentComplete = computed<boolean>(
         selectedDoctor.value !== null,
 );
 
+const isHealthCenterAutoResolved = computed<boolean>(
+    () =>
+        effectiveHealthCenters.value.length === 1 &&
+        selectedHealthCenter.value !== null,
+);
+
+const isBranchAutoResolved = computed<boolean>(
+    () =>
+        filteredBranches.value.length === 1 && selectedBranch.value !== null,
+);
+
+const isSpecialtyAutoResolved = computed<boolean>(
+    () =>
+        filteredSpecialties.value.length === 1 &&
+        selectedSpecialty.value !== null,
+);
+
+const isDoctorLockedByPersonalMode = computed<boolean>(() =>
+    Boolean(props.lockedDoctorId && lockedDoctor.value),
+);
+
+const isDoctorAutoResolved = computed<boolean>(
+    () =>
+        isDoctorLockedByPersonalMode.value ||
+        (filteredDoctors.value.length === 1 && selectedDoctor.value !== null),
+);
+
+type ResolvedContextItem = {
+    key: 'health_center' | 'branch' | 'specialty' | 'doctor';
+    label: string;
+    value: string;
+    locked?: boolean;
+};
+
+const resolvedContextItems = computed<ResolvedContextItem[]>(() => {
+    const items: ResolvedContextItem[] = [];
+
+    if (isHealthCenterAutoResolved.value && selectedHealthCenter.value) {
+        items.push({
+            key: 'health_center',
+            label: 'Centro de salud',
+            value: selectedHealthCenter.value.name,
+        });
+    }
+
+    if (isBranchAutoResolved.value && selectedBranch.value) {
+        items.push({
+            key: 'branch',
+            label: 'Sucursal',
+            value: selectedBranch.value.name,
+        });
+    }
+
+    if (isSpecialtyAutoResolved.value && selectedSpecialty.value) {
+        items.push({
+            key: 'specialty',
+            label: 'Especialidad',
+            value: selectedSpecialty.value.name,
+        });
+    }
+
+    if (isDoctorAutoResolved.value) {
+        const docName =
+            selectedDoctor.value?.name ?? lockedDoctor.value?.name ?? null;
+
+        if (docName) {
+            items.push({
+                key: 'doctor',
+                label: 'Doctor',
+                value: docName,
+                locked: isDoctorLockedByPersonalMode.value,
+            });
+        }
+    }
+
+    return items;
+});
+
+const hasManualAssignmentStep = computed<boolean>(
+    () =>
+        !isHealthCenterAutoResolved.value ||
+        !isBranchAutoResolved.value ||
+        !isSpecialtyAutoResolved.value ||
+        !isDoctorAutoResolved.value,
+);
+
 function syncAssignmentCascade(): void {
     if (
         form.health_center_id !== '' &&
@@ -474,20 +608,30 @@ function syncAssignmentCascade(): void {
         form.doctor_id = '';
     }
 
-    if (form.doctor_id === '' && filteredDoctors.value.length === 1) {
+    if (
+        lockedDoctor.value &&
+        filteredDoctors.value.some((d) => d.id === lockedDoctor.value?.id)
+    ) {
+        form.doctor_id = String(lockedDoctor.value.id);
+    } else if (form.doctor_id === '' && filteredDoctors.value.length === 1) {
         form.doctor_id = String(filteredDoctors.value[0].id);
     }
 }
 
 watch(
-    () => props.open,
-    (isOpen) => {
+    () => [props.open, props.lockedDoctorId] as const,
+    ([isOpen]) => {
         if (isOpen) {
             form.clearErrors();
             roomResetNotice.value = null;
+            roomsLoadError.value = null;
             form.start_date = props.defaultDate;
             syncAssignmentCascade();
-            scheduleFetchAvailableRooms(true);
+            void nextTick(() => {
+                if (props.open) {
+                    scheduleFetchAvailableRooms(true);
+                }
+            });
         }
     },
 );
@@ -495,10 +639,15 @@ watch(
 watch(
     () =>
         [
+            form.health_center_id,
+            form.ambulatory_id,
             form.start_date,
             form.period_type,
             form.start_time,
             form.end_time,
+            hasBreak.value,
+            form.break_start_time,
+            form.break_end_time,
             form.work_days.join(','),
             form.medical_specialty_id,
             form.doctor_id,
@@ -999,6 +1148,39 @@ return 'Lab';
     return 'Presencial';
 }
 
+const requiresPhysicalSpace = computed<boolean>(
+    () =>
+        modalityCountsPreview.value.in_person +
+            modalityCountsPreview.value.laboratory >
+        0,
+);
+
+watch(requiresPhysicalSpace, (needsSpace) => {
+    if (needsSpace) {
+        autoPreselectSingleRoom();
+    }
+});
+
+function resolveSelectedSpacePayload(rawValue: string): {
+    consulting_room_id: string;
+    facility_space_id: string;
+} {
+    if (!rawValue || rawValue === NONE_VALUE) {
+        return { consulting_room_id: '', facility_space_id: '' };
+    }
+
+    const match = availableRooms.value.find(
+        (room) => String(room.id ?? `space:${room.facilitySpaceId}`) === rawValue,
+    );
+
+    return {
+        consulting_room_id: match?.id ? String(match.id) : '',
+        facility_space_id: match?.facilitySpaceId
+            ? String(match.facilitySpaceId)
+            : '',
+    };
+}
+
 function submit(): void {
     const computedMap: Record<string, AppointmentModalityValue> = {};
 
@@ -1006,12 +1188,12 @@ function submit(): void {
         computedMap[String(turn.queueNumber)] = turn.modality;
     }
 
+    const spacePayload = resolveSelectedSpacePayload(form.consulting_room_id);
+
     form.transform((data) => ({
         ...data,
-        consulting_room_id:
-            data.consulting_room_id === NONE_VALUE
-                ? ''
-                : data.consulting_room_id,
+        consulting_room_id: spacePayload.consulting_room_id,
+        facility_space_id: spacePayload.facility_space_id,
         break_start_time: hasBreak.value ? data.break_start_time : '',
         break_end_time: hasBreak.value ? data.break_end_time : '',
         slot_modalities: computedMap,
@@ -1032,112 +1214,194 @@ function submit(): void {
 
 <template>
     <Sheet :open="open" @update:open="(value) => emit('update:open', value)">
-        <SheetContent class="overflow-y-auto sm:max-w-3xl">
+        <SheetContent class="schedule-sheet-content overflow-y-auto">
             <SheetHeader>
                 <SheetTitle>Nueva Agenda de Citas</SheetTitle>
                 <SheetDescription>
-                    Selecciona en orden el centro de salud, la sucursal, la
-                    especialidad y el doctor a quien se le hará la agenda; luego
-                    define período, turno, descanso y cupos.
+                    {{
+                        hasManualAssignmentStep
+                            ? 'Completa los campos pendientes para la asignación; luego elige el espacio físico disponible (si aplica) y define período, turno, descanso y cupos.'
+                            : 'La asignación ya está preseleccionada para esta agenda. Elige el espacio físico disponible (si aplica) y define período, turno, descanso y cupos.'
+                    }}
                 </SheetDescription>
             </SheetHeader>
 
-            <form class="space-y-5 px-4 pt-4" @submit.prevent="submit">
-                <!-- 1. Centro de Salud, Sucursal, Especialidad y Doctor -->
+            <form class="d-flex flex-column gap-4 px-4 pt-3" @submit.prevent="submit">
+                <!-- 1. Asignación y Espacio Físico -->
                 <div class="d-flex flex-column gap-3">
                     <h3
                         class="clinic-text-sm fw-semibold text-body border-bottom border-secondary-subtle pb-2 mb-0"
                     >
-                        1. Centro de Salud, Sucursal, Especialidad y Doctor
+                        1. Asignación y Espacio Físico
                     </h3>
 
-                    <!-- Paso 1.1: Centro de Salud -->
-                    <div class="d-flex flex-column gap-1">
-                        <SelectableCardCarousel
-                            v-model="form.health_center_id"
-                            :items="healthCenterCarouselItems"
-                            label="1. Centro de salud"
-                            :required="true"
-                            input-id="schedule-health-center-search"
-                            search-placeholder="Buscar centro de salud..."
-                            empty-message="No hay centros de salud activos disponibles."
-                            :badge-text="healthCentersBadgeText"
-                        />
-                        <InputError :message="form.errors.health_center_id" />
-                    </div>
-
-                    <!-- Paso 1.2: Sucursal -->
+                    <!-- Resumen compacto de valores auto-resueltos / bloqueados -->
                     <div
-                        class="d-flex flex-column gap-1 border-top border-secondary-subtle pt-3"
+                        v-if="resolvedContextItems.length > 0"
+                        class="schedule-context-card d-flex flex-column gap-2"
+                        aria-label="Asignación preseleccionada"
                     >
-                        <SelectableCardCarousel
-                            v-model="form.ambulatory_id"
-                            :items="branchCarouselItems"
-                            label="2. Sucursal"
-                            :required="true"
-                            input-id="schedule-branch-search"
-                            search-placeholder="Buscar sucursal..."
-                            :empty-message="branchEmptyMessage"
-                            :badge-text="branchesBadgeText"
-                        />
-                        <InputError :message="form.errors.ambulatory_id" />
-                    </div>
+                        <div
+                            class="d-flex flex-wrap align-items-center justify-content-between gap-2"
+                        >
+                            <span class="clinic-text-xs fw-semibold text-body">
+                                {{
+                                    hasManualAssignmentStep
+                                        ? 'Preseleccionado automáticamente'
+                                        : 'Asignación preseleccionada'
+                                }}
+                            </span>
+                            <span
+                                v-if="isDoctorLockedByPersonalMode"
+                                class="schedule-context-badge"
+                            >
+                                <Lock :size="12" aria-hidden="true" />
+                                <span>Agenda personal</span>
+                            </span>
+                        </div>
 
-                    <!-- Paso 1.3: Especialidad Médica -->
-                    <div
-                        class="d-flex flex-column gap-1 border-top border-secondary-subtle pt-3"
-                    >
-                        <SelectableCardCarousel
-                            v-model="form.medical_specialty_id"
-                            :items="specialtyCarouselItems"
-                            label="3. Especialidad médica"
-                            :required="true"
-                            input-id="schedule-specialty-search"
-                            search-placeholder="Buscar especialidad..."
-                            :empty-message="specialtyEmptyMessage"
-                            :badge-text="specialtiesBadgeText"
+                        <div class="d-flex flex-wrap gap-2">
+                            <span
+                                v-for="item in resolvedContextItems"
+                                :key="item.key"
+                                class="schedule-context-pill"
+                                :class="{ 'is-locked': item.locked }"
+                            >
+                                <Lock
+                                    v-if="item.locked"
+                                    :size="11"
+                                    aria-hidden="true"
+                                />
+                                <span class="schedule-context-pill-label">
+                                    {{ item.label }}:
+                                </span>
+                                <span class="fw-semibold">
+                                    {{ item.value }}
+                                </span>
+                            </span>
+                        </div>
+
+                        <InputError
+                            v-if="isHealthCenterAutoResolved"
+                            :message="form.errors.health_center_id"
                         />
                         <InputError
+                            v-if="isBranchAutoResolved"
+                            :message="form.errors.ambulatory_id"
+                        />
+                        <InputError
+                            v-if="isSpecialtyAutoResolved"
                             :message="form.errors.medical_specialty_id"
                         />
-                    </div>
-
-                    <!-- Paso 1.4: Doctor (a quien se le hará la agenda) -->
-                    <div
-                        class="d-flex flex-column gap-1 border-top border-secondary-subtle pt-3"
-                    >
-                        <SelectableCardCarousel
-                            v-model="form.doctor_id"
-                            :items="doctorCarouselItems"
-                            label="4. Doctor (a quien se le hará la agenda)"
-                            :required="true"
-                            input-id="schedule-doctor-search"
-                            search-placeholder="Buscar doctor o matrícula..."
-                            :empty-message="doctorEmptyMessage"
-                            :badge-text="doctorsBadgeText"
+                        <InputError
+                            v-if="isDoctorAutoResolved"
+                            :message="form.errors.doctor_id"
                         />
-                        <InputError :message="form.errors.doctor_id" />
                     </div>
 
-                    <div class="border-t border-border/70 pt-3.5">
-                        <div class="grid gap-2">
-                            <div class="flex items-center justify-between gap-2">
+                    <div
+                        v-if="hasManualAssignmentStep"
+                        class="schedule-carousel-stack d-flex flex-column gap-3"
+                    >
+                        <!-- Centro de Salud -->
+                        <div
+                            v-if="!isHealthCenterAutoResolved"
+                            class="schedule-carousel-item d-flex flex-column gap-1"
+                        >
+                            <SelectableCardCarousel
+                                v-model="form.health_center_id"
+                                :items="healthCenterCarouselItems"
+                                label="Centro de salud"
+                                :required="true"
+                                input-id="schedule-health-center-search"
+                                search-placeholder="Buscar centro de salud..."
+                                empty-message="No hay centros de salud activos disponibles."
+                                :badge-text="healthCentersBadgeText"
+                            />
+                            <InputError :message="form.errors.health_center_id" />
+                        </div>
+
+                        <!-- Sucursal -->
+                        <div
+                            v-if="!isBranchAutoResolved"
+                            class="schedule-carousel-item d-flex flex-column gap-1"
+                        >
+                            <SelectableCardCarousel
+                                v-model="form.ambulatory_id"
+                                :items="branchCarouselItems"
+                                label="Sucursal"
+                                :required="true"
+                                input-id="schedule-branch-search"
+                                search-placeholder="Buscar sucursal..."
+                                :empty-message="branchEmptyMessage"
+                                :badge-text="branchesBadgeText"
+                            />
+                            <InputError :message="form.errors.ambulatory_id" />
+                        </div>
+
+                        <!-- Especialidad Médica -->
+                        <div
+                            v-if="!isSpecialtyAutoResolved"
+                            class="schedule-carousel-item d-flex flex-column gap-1"
+                        >
+                            <SelectableCardCarousel
+                                v-model="form.medical_specialty_id"
+                                :items="specialtyCarouselItems"
+                                label="Especialidad médica"
+                                :required="true"
+                                input-id="schedule-specialty-search"
+                                search-placeholder="Buscar especialidad..."
+                                :empty-message="specialtyEmptyMessage"
+                                :badge-text="specialtiesBadgeText"
+                            />
+                            <InputError
+                                :message="form.errors.medical_specialty_id"
+                            />
+                        </div>
+
+                        <!-- Doctor -->
+                        <div
+                            v-if="!isDoctorAutoResolved"
+                            class="schedule-carousel-item d-flex flex-column gap-1"
+                        >
+                            <SelectableCardCarousel
+                                v-model="form.doctor_id"
+                                :items="doctorCarouselItems"
+                                label="Doctor"
+                                :required="true"
+                                input-id="schedule-doctor-search"
+                                search-placeholder="Buscar doctor o matrícula..."
+                                :empty-message="doctorEmptyMessage"
+                                :badge-text="doctorsBadgeText"
+                            />
+                            <InputError :message="form.errors.doctor_id" />
+                        </div>
+                    </div>
+
+                    <div
+                        :class="{
+                            'border-top border-secondary-subtle pt-3':
+                                hasManualAssignmentStep,
+                        }"
+                    >
+                        <div class="d-flex flex-column gap-2">
+                            <div class="d-flex align-items-center justify-content-between gap-2">
                                 <Label for="schedule-room">
                                     Consultorio (disponibles)
                                 </Label>
                                 <span
                                     v-if="loadingRooms"
-                                    class="inline-flex items-center gap-1 text-[11px] text-muted-foreground"
+                                    class="d-inline-flex align-items-center gap-1 clinic-text-xs text-body-secondary"
                                 >
-                                    <Loader2 class="size-3 animate-spin" />
-                                    Verificando...
+                                    <Loader2 :size="12" class="schedule-spin" aria-hidden="true" />
+                                    <span>Verificando...</span>
                                 </span>
                                 <span
                                     v-else-if="totalActiveRooms > 0"
-                                    class="text-[11px] font-medium tabular-nums"
+                                    class="clinic-text-xs fw-medium clinic-tabular"
                                     :class="
                                         availableRooms.length === 0
-                                            ? 'text-destructive'
+                                            ? 'text-danger'
                                             : 'text-primary'
                                     "
                                 >
@@ -1150,38 +1414,55 @@ function submit(): void {
 
                             <Select
                                 v-model="form.consulting_room_id"
-                                :disabled="loadingRooms"
+                                :disabled="loadingRooms || !form.ambulatory_id"
                             >
                                 <SelectTrigger
                                     id="schedule-room"
-                                    class="w-full"
+                                    class="w-100"
                                 >
                                     <SelectValue
-                                        placeholder="Seleccione consultorio disponible"
+                                        :placeholder="
+                                            !form.ambulatory_id
+                                                ? 'Seleccione primero una sucursal'
+                                                : requiresPhysicalSpace
+                                                  ? 'Seleccione consultorio, cubículo o laboratorio (obligatorio)'
+                                                  : 'Opcional (100% videollamada)'
+                                        "
                                     />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem :value="NONE_VALUE">
-                                        Sin consultorio asignado
+                                    <SelectItem
+                                        v-if="!requiresPhysicalSpace"
+                                        :value="NONE_VALUE"
+                                    >
+                                        Sin espacio físico (100% videollamada)
                                     </SelectItem>
                                     <SelectItem
                                         v-for="room in availableRooms"
-                                        :key="room.id"
-                                        :value="String(room.id)"
+                                        :key="String(room.id ?? `space:${room.facilitySpaceId}`)"
+                                        :value="String(room.id ?? `space:${room.facilitySpaceId}`)"
                                     >
-                                        <span class="inline-flex items-center gap-1.5">
+                                        <span class="d-inline-flex align-items-center gap-1 flex-wrap">
                                             <Building2
-                                                class="size-3.5 text-muted-foreground"
+                                                :size="14"
+                                                class="text-primary"
+                                                aria-hidden="true"
                                             />
-                                            <span class="font-mono text-xs">
+                                            <span class="font-monospace clinic-text-xs">
                                                 {{ room.code }}
                                             </span>
                                             <span>· {{ room.name }}</span>
                                             <span
-                                                v-if="room.floor"
-                                                class="text-xs text-muted-foreground"
+                                                v-if="room.spaceTypeLabel"
+                                                class="badge bg-primary-subtle text-primary-emphasis clinic-text-xs"
                                             >
-                                                ({{ room.floor }})
+                                                {{ room.spaceTypeLabel }}
+                                            </span>
+                                            <span
+                                                v-if="room.floorCode || room.floor"
+                                                class="clinic-text-xs text-body-secondary"
+                                            >
+                                                ({{ room.floorCode || room.floor }})
                                             </span>
                                         </span>
                                     </SelectItem>
@@ -1189,32 +1470,86 @@ function submit(): void {
                             </Select>
 
                             <p
-                                v-if="roomResetNotice"
-                                class="text-[11px] text-amber-700 dark:text-amber-300"
+                                v-if="roomsLoadError"
+                                class="clinic-text-xs text-danger mb-0"
+                                role="alert"
+                            >
+                                {{ roomsLoadError }}
+                            </p>
+                            <p
+                                v-else-if="!requiresPhysicalSpace"
+                                class="clinic-text-xs text-body-secondary mb-0"
+                            >
+                                Agenda 100% videollamada: no requiere reservar
+                                consultorio físico.
+                            </p>
+                            <p
+                                v-else-if="roomResetNotice"
+                                class="clinic-text-xs text-warning-emphasis mb-0"
+                                role="alert"
                             >
                                 {{ roomResetNotice }}
                             </p>
                             <p
                                 v-else-if="
                                     !loadingRooms &&
+                                    form.ambulatory_id &&
                                     totalActiveRooms > 0 &&
                                     availableRooms.length === 0
                                 "
-                                class="text-[11px] text-destructive"
+                                class="clinic-text-xs text-danger mb-0"
+                                role="alert"
                             >
-                                Todos los consultorios están comprometidos en el
-                                día y horario seleccionados.
+                                Todos los espacios agendables de esta sucursal
+                                están ocupados en los días y horarios
+                                seleccionados.
                             </p>
                             <p
                                 v-else-if="
-                                    !loadingRooms && occupiedRoomsCount > 0
+                                    !loadingRooms &&
+                                    form.ambulatory_id &&
+                                    totalActiveRooms === 0
                                 "
-                                class="text-[11px] text-muted-foreground tabular-nums"
+                                class="clinic-text-xs text-warning-emphasis mb-0"
                             >
-                                Solo se muestran consultorios libres ·
-                                {{ occupiedRoomsCount }} ocupado(s) en este
-                                horario.
+                                Esta sucursal aún no tiene consultorios,
+                                cubículos o laboratorios activos y agendables.
+                                Regístralos en Centros de Salud.
                             </p>
+
+                            <div
+                                v-if="!loadingRooms && occupiedRooms.length > 0"
+                                class="rounded-3 border border-secondary-subtle bg-body-tertiary p-2 d-flex flex-column gap-1"
+                                aria-label="Espacios ocupados en este horario"
+                            >
+                                <span
+                                    class="clinic-text-xs fw-semibold text-body-secondary"
+                                >
+                                    Espacios ocupados (no disponibles en este
+                                    turno):
+                                </span>
+                                <div
+                                    v-for="occ in occupiedRooms"
+                                    :key="`occ-${occ.facilitySpaceId ?? occ.id}-${occ.code}`"
+                                    class="d-flex flex-wrap align-items-center justify-content-between gap-2 px-2 py-1 rounded-2 bg-body opacity-75 border border-secondary-subtle"
+                                    aria-disabled="true"
+                                >
+                                    <span class="clinic-text-xs text-body">
+                                        <span class="font-monospace fw-semibold">{{ occ.code }}</span>
+                                        · {{ occ.name }}
+                                        <span v-if="occ.floorCode || occ.floor" class="text-body-secondary">
+                                            ({{ occ.floorCode || occ.floor }})
+                                        </span>
+                                    </span>
+                                    <span
+                                        v-if="occ.conflict"
+                                        class="clinic-text-xs text-danger-emphasis fw-medium clinic-tabular"
+                                    >
+                                        Ocupado por {{ occ.conflict.doctorName }}
+                                        ({{ occ.conflict.startTime }}–{{ occ.conflict.endTime }})
+                                    </span>
+                                </div>
+                            </div>
                             <InputError
                                 :message="form.errors.consulting_room_id"
                             />
@@ -1223,23 +1558,23 @@ function submit(): void {
                 </div>
 
                 <!-- 2. Período y Días Laborables -->
-                <div class="space-y-3">
+                <div class="d-flex flex-column gap-3">
                     <h3
-                        class="border-b border-border pb-1.5 text-sm font-semibold text-foreground"
+                        class="clinic-text-sm fw-semibold text-body border-bottom border-secondary-subtle pb-2 mb-0"
                     >
                         2. Período y Días Laborables
                     </h3>
 
-                    <div class="grid gap-3 sm:grid-cols-2">
-                        <div class="grid gap-2">
+                    <div class="row g-3">
+                        <div class="col-12 col-sm-6 d-flex flex-column gap-1">
                             <Label for="schedule-period">
                                 Período de generación
-                                <span class="text-destructive">*</span>
+                                <span class="text-danger">*</span>
                             </Label>
                             <Select v-model="form.period_type">
                                 <SelectTrigger
                                     id="schedule-period"
-                                    class="w-full"
+                                    class="w-100"
                                 >
                                     <SelectValue placeholder="Seleccione" />
                                 </SelectTrigger>
@@ -1256,10 +1591,10 @@ function submit(): void {
                             <InputError :message="form.errors.period_type" />
                         </div>
 
-                        <div class="grid gap-2">
+                        <div class="col-12 col-sm-6 d-flex flex-column gap-1">
                             <Label for="schedule-start-date">
                                 Fecha de inicio
-                                <span class="text-destructive">*</span>
+                                <span class="text-danger">*</span>
                             </Label>
                             <Input
                                 id="schedule-start-date"
@@ -1272,27 +1607,25 @@ function submit(): void {
                         </div>
                     </div>
 
-                    <div class="space-y-2">
-                        <div class="flex items-center justify-between">
-                            <Label>Días hábiles</Label>
-                            <span class="text-xs text-muted-foreground">
+                    <div class="d-flex flex-column gap-2">
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                            <Label class="mb-0">Días hábiles</Label>
+                            <span class="clinic-text-xs text-body-secondary">
                                 Lunes a Viernes por defecto · Fines de semana
                                 opcionales
                             </span>
                         </div>
-                        <div class="grid grid-cols-7 gap-1.5">
+                        <div class="schedule-weekdays-grid">
                             <button
                                 v-for="day in WEEK_DAYS"
                                 :key="day.iso"
                                 type="button"
-                                class="rounded-md border px-2 py-2 text-xs font-semibold transition-colors"
-                                :class="
-                                    form.work_days.includes(day.iso)
-                                        ? 'border-primary bg-primary text-primary-foreground'
-                                        : day.weekend
-                                          ? 'border-dashed border-border bg-muted/40 text-muted-foreground hover:border-primary/50 hover:text-foreground'
-                                          : 'border-border bg-card text-muted-foreground hover:border-primary/50'
-                                "
+                                class="schedule-day-btn"
+                                :class="{
+                                    'is-selected': form.work_days.includes(day.iso),
+                                    'is-weekend': !form.work_days.includes(day.iso) && day.weekend,
+                                }"
+                                :aria-pressed="form.work_days.includes(day.iso)"
                                 @click="toggleWorkDay(day.iso)"
                             >
                                 {{ day.short }}
@@ -1303,44 +1636,43 @@ function submit(): void {
                 </div>
 
                 <!-- 3. Turno, Horario Base y Descanso -->
-                <div class="space-y-3">
+                <div class="d-flex flex-column gap-3">
                     <h3
-                        class="border-b border-border pb-1.5 text-sm font-semibold text-foreground"
+                        class="clinic-text-sm fw-semibold text-body border-bottom border-secondary-subtle pb-2 mb-0"
                     >
                         3. Turno, Horario y Bloque de Descanso
                     </h3>
 
-                    <div class="grid grid-cols-3 gap-2">
+                    <div class="schedule-presets-grid">
                         <button
                             v-for="preset in availableShiftPresets"
                             :key="preset.value"
                             type="button"
-                            class="rounded-lg border px-3 py-2 text-left transition-colors"
-                            :class="
-                                form.shift_preset === preset.value
-                                    ? 'border-primary bg-primary/10 text-primary'
-                                    : 'border-border bg-card text-muted-foreground hover:text-foreground'
-                            "
+                            class="schedule-option-btn"
+                            :class="{
+                                'is-selected': form.shift_preset === preset.value,
+                            }"
+                            :aria-pressed="form.shift_preset === preset.value"
                             @click="applyShiftPreset(preset.value)"
                         >
-                            <p class="text-xs font-semibold">
+                            <p class="clinic-text-xs fw-semibold mb-0">
                                 {{ preset.label }}
                             </p>
-                            <p class="text-[11px] opacity-80 tabular-nums">
+                            <p class="schedule-option-sub clinic-tabular mb-0">
                                 {{ preset.startTime }} – {{ preset.endTime }}
                             </p>
                         </button>
                     </div>
 
-                    <div class="grid gap-3 sm:grid-cols-2">
-                        <div class="grid gap-2">
+                    <div class="row g-3">
+                        <div class="col-12 col-sm-6 d-flex flex-column gap-1">
                             <Label for="schedule-start-time">
                                 Hora de inicio
                             </Label>
                             <Select v-model="form.start_time">
                                 <SelectTrigger
                                     id="schedule-start-time"
-                                    class="w-full"
+                                    class="w-100"
                                 >
                                     <SelectValue />
                                 </SelectTrigger>
@@ -1357,12 +1689,12 @@ function submit(): void {
                             <InputError :message="form.errors.start_time" />
                         </div>
 
-                        <div class="grid gap-2">
+                        <div class="col-12 col-sm-6 d-flex flex-column gap-1">
                             <Label for="schedule-end-time">Hora de fin</Label>
                             <Select v-model="form.end_time">
                                 <SelectTrigger
                                     id="schedule-end-time"
-                                    class="w-full"
+                                    class="w-100"
                                 >
                                     <SelectValue />
                                 </SelectTrigger>
@@ -1381,19 +1713,19 @@ function submit(): void {
                     </div>
 
                     <!-- Bloque de descanso -->
-                    <div
-                        class="space-y-3 rounded-lg border border-border bg-muted/25 p-3"
-                    >
-                        <div class="flex items-center justify-between">
-                            <div class="flex items-center gap-2">
+                    <div class="schedule-break-box d-flex flex-column gap-3 p-3">
+                        <div class="d-flex align-items-center justify-content-between gap-3">
+                            <div class="d-flex align-items-center gap-2">
                                 <Coffee
-                                    class="size-4 text-muted-foreground"
+                                    :size="16"
+                                    class="text-body-secondary flex-shrink-0"
+                                    aria-hidden="true"
                                 />
                                 <div>
-                                    <Label for="schedule-has-break">
+                                    <Label for="schedule-has-break" class="mb-0">
                                         Incluir bloque de descanso
                                     </Label>
-                                    <p class="text-xs text-muted-foreground">
+                                    <p class="clinic-text-xs text-body-secondary mb-0">
                                         Por defecto 1 hora al mediodía
                                         (12:00 PM – 1:00 PM).
                                     </p>
@@ -1405,12 +1737,8 @@ function submit(): void {
                                 role="switch"
                                 :aria-checked="hasBreak"
                                 aria-label="Incluir bloque de descanso"
-                                class="status-switch"
-                                :class="
-                                    hasBreak
-                                        ? 'bg-primary'
-                                        : 'bg-muted-foreground/30'
-                                "
+                                class="status-switch flex-shrink-0"
+                                :class="{ 'is-checked': hasBreak }"
                                 @click="
                                     hasBreak = !hasBreak;
                                     if (hasBreak && !form.break_start_time) {
@@ -1419,29 +1747,22 @@ function submit(): void {
                                     }
                                 "
                             >
-                                <span
-                                    class="status-switch-thumb"
-                                    :class="
-                                        hasBreak
-                                            ? 'translate-x-4'
-                                            : 'translate-x-0.5'
-                                    "
-                                />
+                                <span class="status-switch-thumb" />
                             </button>
                         </div>
 
                         <div
                             v-if="hasBreak"
-                            class="grid gap-3 pt-1 sm:grid-cols-2"
+                            class="row g-3 pt-1"
                         >
-                            <div class="grid gap-1.5">
+                            <div class="col-12 col-sm-6 d-flex flex-column gap-1">
                                 <Label for="schedule-break-start">
                                     Inicio descanso
                                 </Label>
                                 <Select v-model="form.break_start_time">
                                     <SelectTrigger
                                         id="schedule-break-start"
-                                        class="w-full bg-card"
+                                        class="w-100"
                                     >
                                         <SelectValue />
                                     </SelectTrigger>
@@ -1459,14 +1780,14 @@ function submit(): void {
                                     :message="form.errors.break_start_time"
                                 />
                             </div>
-                            <div class="grid gap-1.5">
+                            <div class="col-12 col-sm-6 d-flex flex-column gap-1">
                                 <Label for="schedule-break-end">
                                     Fin descanso
                                 </Label>
                                 <Select v-model="form.break_end_time">
                                     <SelectTrigger
                                         id="schedule-break-end"
-                                        class="w-full bg-card"
+                                        class="w-100"
                                     >
                                         <SelectValue />
                                     </SelectTrigger>
@@ -1489,57 +1810,51 @@ function submit(): void {
                 </div>
 
                 <!-- 4. Capacidad y Visibilidad -->
-                <div class="space-y-3">
+                <div class="d-flex flex-column gap-3">
                     <h3
-                        class="border-b border-border pb-1.5 text-sm font-semibold text-foreground"
+                        class="clinic-text-sm fw-semibold text-body border-bottom border-secondary-subtle pb-2 mb-0"
                     >
                         4. Capacidad de Cupos y Visibilidad
                     </h3>
 
-                    <div class="grid gap-3 sm:grid-cols-2">
-                        <div class="space-y-2">
-                            <Label>
+                    <div class="row g-3">
+                        <div class="col-12 col-sm-6 d-flex flex-column gap-2">
+                            <Label class="mb-0">
                                 Pacientes por hora (máx. 2)
-                                <span class="text-destructive">*</span>
+                                <span class="text-danger">*</span>
                             </Label>
-                            <div class="grid grid-cols-2 gap-2">
+                            <div class="schedule-two-col-grid">
                                 <button
                                     type="button"
-                                    class="flex flex-col items-start rounded-lg border p-2.5 text-left transition-colors"
-                                    :class="
-                                        form.patients_per_hour === 1
-                                            ? 'border-primary bg-primary/10 text-primary'
-                                            : 'border-border bg-card text-muted-foreground hover:text-foreground'
-                                    "
+                                    class="schedule-option-btn"
+                                    :class="{
+                                        'is-selected': form.patients_per_hour === 1,
+                                    }"
+                                    :aria-pressed="form.patients_per_hour === 1"
                                     @click="form.patients_per_hour = 1"
                                 >
-                                    <span
-                                        class="flex items-center gap-1 text-xs font-semibold"
-                                    >
-                                        <Users class="size-3.5" />
-                                        1 / hora
+                                    <span class="d-inline-flex align-items-center gap-1 clinic-text-xs fw-semibold">
+                                        <Users :size="14" aria-hidden="true" />
+                                        <span>1 / hora</span>
                                     </span>
-                                    <span class="text-[11px] opacity-80">
+                                    <span class="schedule-option-sub d-block">
                                         Citas de 60 min
                                     </span>
                                 </button>
                                 <button
                                     type="button"
-                                    class="flex flex-col items-start rounded-lg border p-2.5 text-left transition-colors"
-                                    :class="
-                                        form.patients_per_hour === 2
-                                            ? 'border-primary bg-primary/10 text-primary'
-                                            : 'border-border bg-card text-muted-foreground hover:text-foreground'
-                                    "
+                                    class="schedule-option-btn"
+                                    :class="{
+                                        'is-selected': form.patients_per_hour === 2,
+                                    }"
+                                    :aria-pressed="form.patients_per_hour === 2"
                                     @click="form.patients_per_hour = 2"
                                 >
-                                    <span
-                                        class="flex items-center gap-1 text-xs font-semibold"
-                                    >
-                                        <Users class="size-3.5" />
-                                        2 / hora (Máx.)
+                                    <span class="d-inline-flex align-items-center gap-1 clinic-text-xs fw-semibold">
+                                        <Users :size="14" aria-hidden="true" />
+                                        <span>2 / hora (Máx.)</span>
                                     </span>
-                                    <span class="text-[11px] opacity-80">
+                                    <span class="schedule-option-sub d-block">
                                         Citas de 30 min
                                     </span>
                                 </button>
@@ -1549,49 +1864,43 @@ function submit(): void {
                             />
                         </div>
 
-                        <div class="space-y-2">
-                            <Label>
+                        <div class="col-12 col-sm-6 d-flex flex-column gap-2">
+                            <Label class="mb-0">
                                 Visibilidad de los cupos
-                                <span class="text-destructive">*</span>
+                                <span class="text-danger">*</span>
                             </Label>
-                            <div class="grid grid-cols-2 gap-2">
+                            <div class="schedule-two-col-grid">
                                 <button
                                     type="button"
-                                    class="flex flex-col items-start rounded-lg border p-2.5 text-left transition-colors"
-                                    :class="
-                                        form.visibility === 'public'
-                                            ? 'border-primary bg-primary/10 text-primary'
-                                            : 'border-border bg-card text-muted-foreground hover:text-foreground'
-                                    "
+                                    class="schedule-option-btn"
+                                    :class="{
+                                        'is-selected': form.visibility === 'public',
+                                    }"
+                                    :aria-pressed="form.visibility === 'public'"
                                     @click="form.visibility = 'public'"
                                 >
-                                    <span
-                                        class="flex items-center gap-1 text-xs font-semibold"
-                                    >
-                                        <Globe class="size-3.5" />
-                                        Público
+                                    <span class="d-inline-flex align-items-center gap-1 clinic-text-xs fw-semibold">
+                                        <Globe :size="14" aria-hidden="true" />
+                                        <span>Público</span>
                                     </span>
-                                    <span class="text-[11px] opacity-80">
+                                    <span class="schedule-option-sub d-block">
                                         Portal pacientes
                                     </span>
                                 </button>
                                 <button
                                     type="button"
-                                    class="flex flex-col items-start rounded-lg border p-2.5 text-left transition-colors"
-                                    :class="
-                                        form.visibility === 'private'
-                                            ? 'border-amber-500 bg-amber-500/15 text-amber-800 dark:text-amber-300'
-                                            : 'border-border bg-card text-muted-foreground hover:text-foreground'
-                                    "
+                                    class="schedule-option-btn"
+                                    :class="{
+                                        'is-warning': form.visibility === 'private',
+                                    }"
+                                    :aria-pressed="form.visibility === 'private'"
                                     @click="form.visibility = 'private'"
                                 >
-                                    <span
-                                        class="flex items-center gap-1 text-xs font-semibold"
-                                    >
-                                        <Lock class="size-3.5" />
-                                        Privado
+                                    <span class="d-inline-flex align-items-center gap-1 clinic-text-xs fw-semibold">
+                                        <Lock :size="14" aria-hidden="true" />
+                                        <span>Privado</span>
                                     </span>
-                                    <span class="text-[11px] opacity-80">
+                                    <span class="schedule-option-sub d-block">
                                         Uso interno / VIP
                                     </span>
                                 </button>
@@ -1600,14 +1909,12 @@ function submit(): void {
                         </div>
                     </div>
 
-                    <div
-                        class="flex items-center justify-between rounded-lg border border-primary/30 bg-primary/5 px-3.5 py-2.5 text-xs"
-                    >
-                        <span class="text-muted-foreground">
+                    <div class="schedule-preview-summary d-flex flex-wrap align-items-center justify-content-between gap-2 clinic-text-xs">
+                        <span class="text-body-secondary">
                             Cupos por orden de llegada por día hábil (omitiendo
                             días no laborables):
                         </span>
-                        <strong class="font-semibold text-primary tabular-nums">
+                        <strong class="fw-semibold text-primary clinic-tabular">
                             {{ slotsPerDayPreview }} turno(s) numerado(s) (#1 –
                             #{{ slotsPerDayPreview }})
                         </strong>
@@ -1882,3 +2189,209 @@ function submit(): void {
         </SheetContent>
     </Sheet>
 </template>
+
+<style>
+.schedule-sheet-content {
+    max-width: 48rem;
+}
+</style>
+
+<style scoped>
+.schedule-context-card {
+    padding: 0.75rem 0.9rem;
+    border: 1px solid var(--bs-primary-border-subtle);
+    border-radius: var(--bs-border-radius-lg);
+    background-color: var(--bs-primary-bg-subtle);
+}
+
+.schedule-context-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.15rem 0.55rem;
+    border: 1px solid var(--bs-primary-border-subtle);
+    border-radius: var(--bs-border-radius-pill);
+    background-color: var(--clinic-surface, var(--bs-body-bg));
+    color: var(--bs-primary-text-emphasis);
+    font-size: var(--clinic-text-xs);
+    font-weight: 600;
+}
+
+.schedule-context-pill {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.28rem 0.65rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius-pill);
+    background-color: var(--clinic-surface, var(--bs-body-bg));
+    color: var(--bs-body-color);
+    font-size: var(--clinic-text-xs);
+}
+
+.schedule-context-pill.is-locked {
+    border-color: var(--bs-primary-border-subtle);
+    color: var(--bs-primary-text-emphasis);
+}
+
+.schedule-context-pill-label {
+    color: var(--bs-secondary-color);
+}
+
+.schedule-carousel-stack > .schedule-carousel-item + .schedule-carousel-item {
+    border-top: 1px solid var(--bs-border-color-translucent);
+    padding-top: 0.9rem;
+}
+
+.schedule-weekdays-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 0.375rem;
+}
+
+.schedule-day-btn {
+    padding: 0.45rem 0.25rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius);
+    background-color: var(--clinic-surface, var(--bs-body-bg));
+    color: var(--bs-secondary-color);
+    font-size: var(--clinic-text-xs);
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+        background-color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
+        border-color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
+        color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
+        transform 120ms var(--clinic-ease-out, ease-out);
+}
+
+.schedule-day-btn:hover {
+    border-color: var(--bs-primary-border-subtle);
+    color: var(--bs-body-color);
+}
+
+.schedule-day-btn:focus-visible,
+.schedule-option-btn:focus-visible {
+    outline: 0;
+    box-shadow: 0 0 0 var(--bs-focus-ring-width, 3px) var(--bs-focus-ring-color);
+}
+
+.schedule-day-btn:active,
+.schedule-option-btn:active {
+    transform: scale(0.985);
+}
+
+.schedule-day-btn.is-weekend {
+    border-style: dashed;
+    background-color: var(--bs-tertiary-bg);
+}
+
+.schedule-day-btn.is-selected {
+    border-color: var(--bs-primary);
+    background-color: var(--bs-primary);
+    color: var(--clinic-primary-fg, var(--bs-white));
+}
+
+.schedule-presets-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+}
+
+@media (max-width: 575.98px) {
+    .schedule-presets-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.schedule-two-col-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+}
+
+.schedule-option-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.1rem;
+    padding: 0.55rem 0.7rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius-lg);
+    background-color: var(--clinic-surface, var(--bs-body-bg));
+    color: var(--bs-secondary-color);
+    text-align: left;
+    cursor: pointer;
+    transition:
+        background-color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
+        border-color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
+        color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
+        transform 120ms var(--clinic-ease-out, ease-out);
+}
+
+.schedule-option-btn:hover {
+    border-color: var(--bs-primary-border-subtle);
+    color: var(--bs-body-color);
+}
+
+.schedule-option-btn.is-selected {
+    border-color: var(--bs-primary);
+    background-color: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
+}
+
+.schedule-option-btn.is-warning {
+    border-color: var(--bs-warning);
+    background-color: var(--bs-warning-bg-subtle);
+    color: var(--bs-warning-text-emphasis);
+}
+
+.schedule-option-sub {
+    font-size: 0.7rem;
+    opacity: 0.85;
+}
+
+.schedule-break-box {
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius-lg);
+    background-color: var(--bs-tertiary-bg);
+}
+
+.schedule-preview-summary {
+    padding: 0.65rem 0.9rem;
+    border: 1px solid var(--bs-primary-border-subtle);
+    border-radius: var(--bs-border-radius-lg);
+    background-color: rgba(var(--bs-primary-rgb), 0.06);
+}
+
+@keyframes schedule-spin {
+    from {
+        transform: rotate(0deg);
+    }
+
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.schedule-spin {
+    animation: schedule-spin 0.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .schedule-day-btn,
+    .schedule-option-btn {
+        transition: none;
+    }
+
+    .schedule-day-btn:active,
+    .schedule-option-btn:active {
+        transform: none;
+    }
+
+    .schedule-spin {
+        animation: none;
+    }
+}
+</style>

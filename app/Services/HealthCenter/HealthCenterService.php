@@ -2,9 +2,12 @@
 
 namespace App\Services\HealthCenter;
 
+use App\Actions\Infrastructure\ToggleInfrastructureActiveAction;
 use App\Contracts\HealthCenterServiceInterface;
 use App\Models\Ambulatory;
 use App\Models\HealthCenter;
+use App\Models\User;
+use App\Queries\Infrastructure\InfrastructureHierarchyQuery;
 use App\Services\Doctor\FacilitySpecialtySyncService;
 use App\Support\RichTextSanitizer;
 use Illuminate\Http\UploadedFile;
@@ -18,6 +21,8 @@ class HealthCenterService implements HealthCenterServiceInterface
 
     public function __construct(
         protected FacilitySpecialtySyncService $facilitySpecialtySync,
+        protected InfrastructureHierarchyQuery $hierarchyQuery,
+        protected ToggleInfrastructureActiveAction $toggleActiveAction,
     ) {}
 
     /**
@@ -27,7 +32,7 @@ class HealthCenterService implements HealthCenterServiceInterface
     public function getList(array $filters): LengthAwarePaginator
     {
         $query = HealthCenter::query()
-            ->with(['branches:id,health_center_id,name,is_active,google_maps_url'])
+            ->with(['branches:id,uuid,health_center_id,name,is_active,google_maps_url'])
             ->withCount('branches');
 
         if (! empty($filters['search'])) {
@@ -70,6 +75,28 @@ class HealthCenterService implements HealthCenterServiceInterface
             ->orderBy('name')
             ->paginate($perPage)
             ->withQueryString();
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return array{
+     *     centers: list<array<string, mixed>>,
+     *     stats: array{
+     *         totalCenters: int,
+     *         activeCenters: int,
+     *         totalBranches: int,
+     *         activeBranches: int,
+     *         totalFloors: int,
+     *         totalSpaces: int,
+     *         operationalSpaces: int,
+     *         blockedSpaces: int,
+     *         spacesByType: array<string, int>
+     *     }
+     * }
+     */
+    public function getHierarchyWorkspace(array $filters, ?User $user = null): array
+    {
+        return $this->hierarchyQuery->getWorkspace($filters, $user);
     }
 
     /**
@@ -174,18 +201,8 @@ class HealthCenterService implements HealthCenterServiceInterface
 
     public function toggleActive(HealthCenter $item): HealthCenter
     {
-        return DB::transaction(function () use ($item): HealthCenter {
-            $item->update([
-                'is_active' => ! $item->is_active,
-            ]);
-
-            $this->facilitySpecialtySync->syncForFacilities(
-                $item->branches()->pluck('id')->all(),
-                [$item->id],
-            );
-
-            return $item->refresh();
-        });
+        /** @var HealthCenter */
+        return $this->toggleActiveAction->execute($item);
     }
 
     public function destroy(HealthCenter $item): bool

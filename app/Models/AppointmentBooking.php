@@ -48,6 +48,8 @@ use Illuminate\Support\Carbon;
  * @property int|null $cancelled_by_user_id
  * @property string|null $cancellation_reason
  * @property Carbon|null $expired_at
+ * @property Carbon|null $reminder_48h_sent_at
+ * @property Carbon|null $reminder_24h_sent_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property Carbon|null $deleted_at
@@ -93,6 +95,8 @@ use Illuminate\Support\Carbon;
     'cancelled_by_user_id',
     'cancellation_reason',
     'expired_at',
+    'reminder_48h_sent_at',
+    'reminder_24h_sent_at',
 ])]
 class AppointmentBooking extends Model
 {
@@ -124,6 +128,8 @@ class AppointmentBooking extends Model
             'cancelled_at' => 'datetime',
             'cancelled_by_user_id' => 'integer',
             'expired_at' => 'datetime',
+            'reminder_48h_sent_at' => 'datetime',
+            'reminder_24h_sent_at' => 'datetime',
         ];
     }
 

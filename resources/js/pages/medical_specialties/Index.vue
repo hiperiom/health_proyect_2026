@@ -634,18 +634,6 @@ const startTour = () => {
                     </Select>
 
                     <Button
-                        type="button"
-                        variant="outline"
-                        size="icon"
-                        class="shrink-0 bg-card"
-                        aria-label="Guía del módulo"
-                        title="Guía del módulo"
-                        @click="startTour"
-                    >
-                        <HelpCircle class="size-4" />
-                    </Button>
-
-                    <Button
                         id="tour-new-btn"
                         type="button"
                         class="shrink-0"
@@ -656,6 +644,18 @@ const startTour = () => {
                             Nueva especialidad
                         </span>
                         <span class="sm:hidden">Nueva</span>
+                    </Button>
+
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        class="shrink-0 bg-card"
+                        aria-label="Guía del módulo"
+                        title="Guía del módulo"
+                        @click="startTour"
+                    >
+                        <HelpCircle class="size-4" />
                     </Button>
                 </div>
             </div>

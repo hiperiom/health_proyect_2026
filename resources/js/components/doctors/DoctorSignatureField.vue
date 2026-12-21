@@ -335,10 +335,6 @@ watch(cropDialogOpen, async (isOpen) => {
     }
 });
 
-/**
- * Strip light paper background from photographed signatures so the final PNG
- * sits cleanly on clinical prescriptions and reports.
- */
 function stripLightBackground(canvas: HTMLCanvasElement): void {
     const ctx = canvas.getContext('2d');
     if (!ctx) {
@@ -429,10 +425,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div class="space-y-3">
-        <!-- Modo selector -->
+    <div class="d-flex flex-column gap-3">
+        <!-- Selector de modo -->
         <div
-            class="inline-flex rounded-lg border border-border bg-muted/40 p-1"
+            class="sig-tabs"
             role="tablist"
             aria-label="Método de captura de firma"
         >
@@ -440,82 +436,70 @@ onBeforeUnmount(() => {
                 type="button"
                 role="tab"
                 :aria-selected="mode === 'draw'"
-                class="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors"
-                :class="
-                    mode === 'draw'
-                        ? 'bg-card text-foreground shadow-2xs'
-                        : 'text-muted-foreground hover:text-foreground'
-                "
+                class="sig-tab-btn"
+                :class="{ 'is-active': mode === 'draw' }"
                 @click="mode = 'draw'"
             >
-                <PenTool class="size-3.5" />
+                <PenTool :size="14" aria-hidden="true" />
                 Escribir a mano
             </button>
             <button
                 type="button"
                 role="tab"
                 :aria-selected="mode === 'upload'"
-                class="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors"
-                :class="
-                    mode === 'upload'
-                        ? 'bg-card text-foreground shadow-2xs'
-                        : 'text-muted-foreground hover:text-foreground'
-                "
+                class="sig-tab-btn"
+                :class="{ 'is-active': mode === 'upload' }"
                 @click="mode = 'upload'"
             >
-                <ImagePlus class="size-3.5" />
+                <ImagePlus :size="14" aria-hidden="true" />
                 Subir fotografía
             </button>
         </div>
 
-        <!-- Modo: Dibujar a mano -->
-        <div v-if="mode === 'draw'" class="space-y-2">
-            <div
-                class="relative overflow-hidden rounded-lg border border-dashed border-border bg-card"
-            >
+        <!-- Modo: Dibujar -->
+        <div v-if="mode === 'draw'" class="d-flex flex-column gap-2">
+            <div class="sig-canvas-wrap rounded-3">
                 <canvas
                     ref="canvasRef"
                     :width="outputWidth"
                     :height="outputHeight"
-                    class="block h-36 w-full cursor-crosshair touch-none bg-card"
+                    class="sig-canvas"
                     @pointerdown="onPointerDown"
                     @pointermove="onPointerMove"
                     @pointerup="onPointerUp"
                     @pointercancel="onPointerUp"
                 />
-                <div
-                    class="pointer-events-none absolute right-6 bottom-6 left-6 border-b border-dashed border-border/80"
-                />
+                <div class="sig-baseline" aria-hidden="true" />
                 <span
                     v-if="strokes.length === 0"
-                    class="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-muted-foreground"
+                    class="sig-placeholder clinic-text-xs"
                 >
                     Firma aquí con el mouse, trackpad o pantalla táctil
                 </span>
             </div>
 
-            <div class="flex flex-wrap items-center justify-between gap-2">
-                <div class="flex items-center gap-1.5">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div class="d-flex align-items-center gap-2">
                     <Button
                         type="button"
                         variant="outline"
                         size="sm"
-                        class="bg-card"
+                        class="sig-surface-btn"
                         :disabled="strokes.length === 0"
                         @click="undoStroke"
                     >
-                        <Undo2 class="size-3.5" />
+                        <Undo2 :size="14" aria-hidden="true" />
                         Deshacer
                     </Button>
                     <Button
                         type="button"
                         variant="outline"
                         size="sm"
-                        class="bg-card"
+                        class="sig-surface-btn"
                         :disabled="strokes.length === 0"
                         @click="clearCanvas"
                     >
-                        <Eraser class="size-3.5" />
+                        <Eraser :size="14" aria-hidden="true" />
                         Limpiar
                     </Button>
                 </div>
@@ -526,7 +510,7 @@ onBeforeUnmount(() => {
                     :disabled="strokes.length === 0"
                     @click="applyDrawnSignature"
                 >
-                    <Check class="size-3.5" />
+                    <Check :size="14" aria-hidden="true" />
                     {{
                         hasUnsavedDrawing
                             ? 'Aplicar firma dibujada'
@@ -539,19 +523,19 @@ onBeforeUnmount(() => {
         <!-- Modo: Subir fotografía -->
         <div
             v-else
-            class="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-muted/25 p-5 text-center"
+            class="sig-dropzone rounded-3 p-4 d-flex flex-column align-items-center justify-content-center gap-2 text-center"
         >
             <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                class="bg-card"
+                class="sig-surface-btn"
                 @click="openUploadPicker"
             >
-                <ImagePlus class="size-4" />
+                <ImagePlus :size="15" aria-hidden="true" />
                 Seleccionar fotografía de la firma
             </Button>
-            <p class="text-xs text-muted-foreground tabular-nums">
+            <p class="clinic-text-xs text-body-secondary clinic-tabular mb-0">
                 PNG, JPG o WebP. Se recorta a {{ outputWidth }}×{{
                     outputHeight
                 }}
@@ -559,25 +543,23 @@ onBeforeUnmount(() => {
             </p>
         </div>
 
-        <!-- Vista previa de la firma lista para guardar -->
+        <!-- Vista previa -->
         <div
             v-if="displaySignatureUrl"
-            class="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/20 p-3"
+            class="sig-preview-card rounded-3 p-3 d-flex align-items-center justify-content-between gap-3"
         >
-            <div class="min-w-0 flex-1 space-y-1">
-                <p class="text-xs font-medium text-foreground">
+            <div class="min-w-0 flex-grow-1 d-flex flex-column gap-1">
+                <p class="clinic-text-xs fw-medium text-body mb-0">
                     Firma registrada (PNG {{ outputWidth }}×{{
                         outputHeight
                     }}
                     px)
                 </p>
-                <div
-                    class="flex h-16 items-center justify-center overflow-hidden rounded-md border border-border bg-card px-3"
-                >
+                <div class="sig-preview-box rounded-2 px-3">
                     <img
                         :src="displaySignatureUrl"
                         alt="Vista previa de firma del doctor"
-                        class="max-h-14 max-w-full object-contain"
+                        class="sig-preview-img"
                     />
                 </div>
             </div>
@@ -585,17 +567,17 @@ onBeforeUnmount(() => {
                 type="button"
                 variant="ghost"
                 size="sm"
-                class="shrink-0 text-destructive hover:text-destructive"
+                class="sig-danger-btn flex-shrink-0"
                 @click="removeSignature"
             >
-                <Trash class="size-4" />
+                <Trash :size="15" aria-hidden="true" />
                 Quitar
             </Button>
         </div>
 
         <p
             v-if="hasUnsavedDrawing"
-            class="text-xs font-medium text-amber-600 dark:text-amber-400"
+            class="clinic-text-xs fw-medium sig-warning-text mb-0"
         >
             Pulsa «Aplicar firma dibujada» para adjuntar el trazo antes de
             guardar el doctor.
@@ -607,44 +589,39 @@ onBeforeUnmount(() => {
             ref="fileInput"
             type="file"
             :accept="ACCEPT"
-            class="sr-only"
+            class="visually-hidden"
             @change="onFileChange"
         />
 
-        <!-- Diálogo de recorte de foto de firma -->
+        <!-- Diálogo de recorte -->
         <Dialog v-model:open="cropDialogOpen" :modal="false">
-            <DialogContent class="z-[60] sm:max-w-xl">
+            <DialogContent class="sig-crop-dialog">
                 <DialogHeader>
                     <DialogTitle>Recortar fotografía de firma</DialogTitle>
-                    <DialogDescription class="tabular-nums">
+                    <DialogDescription class="clinic-tabular">
                         Encuadra la firma para exportarla como PNG de
                         {{ outputWidth }}×{{ outputHeight }} px.
                     </DialogDescription>
                 </DialogHeader>
 
-                <div
-                    class="flex items-center justify-center overflow-hidden rounded-lg border border-border bg-muted/40"
-                    style="min-height: 240px; max-height: 45vh"
-                >
+                <div class="sig-crop-stage rounded-3">
                     <img
                         v-if="rawUploadSrc"
                         ref="cropImage"
                         :src="rawUploadSrc"
                         alt="Fotografía de firma a recortar"
-                        class="max-h-[45vh] max-w-full"
+                        class="sig-crop-img"
                     />
                 </div>
 
-                <label
-                    class="flex cursor-pointer items-center gap-2 rounded-md border border-border bg-muted/30 px-3 py-2 text-xs text-foreground"
-                >
+                <label class="sig-option-bar rounded-2 px-3 py-2 d-flex align-items-center gap-2 clinic-text-xs text-body mb-0">
                     <Checkbox
                         :model-value="cleanLightBackground"
                         @update:model-value="
                             (v) => (cleanLightBackground = Boolean(v))
                         "
                     />
-                    <Sparkles class="size-3.5 text-primary" />
+                    <Sparkles :size="14" class="text-primary" aria-hidden="true" />
                     <span>
                         Limpiar fondo claro (convertir papel blanco en fondo
                         transparente)
@@ -660,7 +637,7 @@ onBeforeUnmount(() => {
                         Cancelar
                     </Button>
                     <Button type="button" @click="applyUploadedSignature">
-                        <Check class="size-4" />
+                        <Check :size="15" aria-hidden="true" />
                         Aplicar firma
                     </Button>
                 </DialogFooter>
@@ -668,3 +645,158 @@ onBeforeUnmount(() => {
         </Dialog>
     </div>
 </template>
+
+<style scoped>
+.sig-tabs {
+    display: inline-flex;
+    align-self: flex-start;
+    gap: 0.25rem;
+    padding: 0.25rem;
+    border-radius: var(--bs-border-radius);
+    border: 1px solid var(--bs-border-color);
+    background-color: var(--bs-tertiary-bg);
+}
+
+.sig-tab-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.35rem 0.75rem;
+    border: 1px solid transparent;
+    border-radius: calc(var(--bs-border-radius) - 0.15rem);
+    background-color: transparent;
+    color: var(--bs-secondary-color);
+    font-size: var(--clinic-text-xs);
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+        background-color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
+        color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out);
+}
+
+.sig-tab-btn:hover {
+    color: var(--bs-body-color);
+}
+
+.sig-tab-btn:focus-visible {
+    outline: 0;
+    box-shadow: 0 0 0 var(--bs-focus-ring-width) var(--bs-focus-ring-color);
+}
+
+.sig-tab-btn.is-active {
+    background-color: var(--clinic-surface, var(--bs-body-bg));
+    border-color: var(--bs-border-color);
+    color: var(--bs-body-color);
+    font-weight: 600;
+}
+
+.sig-canvas-wrap {
+    position: relative;
+    overflow: hidden;
+    border: 1px dashed var(--bs-border-color);
+    background-color: #ffffff;
+}
+
+.sig-canvas {
+    display: block;
+    width: 100%;
+    height: 9rem;
+    cursor: crosshair;
+    touch-action: none;
+    background-color: #ffffff;
+}
+
+.sig-baseline {
+    position: absolute;
+    right: 1.5rem;
+    bottom: 1.5rem;
+    left: 1.5rem;
+    border-bottom: 1px dashed #cbd5e1;
+    pointer-events: none;
+}
+
+.sig-placeholder {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #64748b;
+    pointer-events: none;
+}
+
+.sig-surface-btn {
+    background-color: var(--clinic-surface, var(--bs-body-bg));
+}
+
+.sig-dropzone {
+    border: 1px dashed var(--bs-border-color);
+    background-color: var(--bs-tertiary-bg);
+}
+
+.sig-preview-card {
+    border: 1px solid var(--bs-border-color);
+    background-color: var(--bs-tertiary-bg);
+}
+
+.sig-preview-box {
+    height: 4rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border: 1px solid var(--bs-border-color);
+    background-color: #ffffff;
+}
+
+.sig-preview-img {
+    max-width: 100%;
+    max-height: 3.5rem;
+    object-fit: contain;
+}
+
+.sig-danger-btn {
+    color: var(--bs-danger-text-emphasis);
+}
+
+.sig-danger-btn:hover {
+    background-color: var(--bs-danger-bg-subtle);
+}
+
+.sig-warning-text {
+    color: var(--bs-warning-text-emphasis);
+}
+
+:deep(.sig-crop-dialog) {
+    z-index: 1060;
+    max-width: 36rem;
+}
+
+.sig-crop-stage {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 15rem;
+    max-height: 45vh;
+    overflow: hidden;
+    border: 1px solid var(--bs-border-color);
+    background-color: var(--bs-tertiary-bg);
+}
+
+.sig-crop-img {
+    max-width: 100%;
+    max-height: 45vh;
+}
+
+.sig-option-bar {
+    cursor: pointer;
+    border: 1px solid var(--bs-border-color);
+    background-color: var(--bs-tertiary-bg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sig-tab-btn {
+        transition: none;
+    }
+}
+</style>

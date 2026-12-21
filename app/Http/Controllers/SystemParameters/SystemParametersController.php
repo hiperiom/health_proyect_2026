@@ -27,6 +27,7 @@ class SystemParametersController extends Controller
             'parameters' => $this->service->getGeneralParameters(),
             'can' => [
                 'update' => $request->user()?->can('update', SystemParameter::class) ?? false,
+                'updateBranding' => $request->user()?->can('updateBranding', SystemParameter::class) ?? false,
             ],
         ]);
     }
@@ -41,6 +42,15 @@ class SystemParametersController extends Controller
             (string) $validated['app_name'],
             $user,
         );
+
+        if ($user->can('updateBranding', SystemParameter::class) && $request->containsBrandingPayload()) {
+            $this->service->updateBranding(
+                $validated,
+                $request->file('logo_color'),
+                $request->file('logo_mono'),
+                $user,
+            );
+        }
 
         if (array_key_exists('appointment_max_file_size_mb', $validated)) {
             $this->service->updateAppointmentMaxFileSizeMb(

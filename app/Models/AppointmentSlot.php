@@ -19,6 +19,7 @@ use Illuminate\Support\Carbon;
  * @property int $medical_specialty_id
  * @property int $doctor_id
  * @property int|null $consulting_room_id
+ * @property int|null $facility_space_id
  * @property string|null $consulting_room
  * @property Carbon $slot_date
  * @property string $start_time
@@ -40,6 +41,7 @@ use Illuminate\Support\Carbon;
     'medical_specialty_id',
     'doctor_id',
     'consulting_room_id',
+    'facility_space_id',
     'consulting_room',
     'slot_date',
     'start_time',
@@ -105,5 +107,11 @@ class AppointmentSlot extends Model
     public function consultingRoom(): BelongsTo
     {
         return $this->belongsTo(ConsultingRoom::class);
+    }
+
+    /** @return BelongsTo<FacilitySpace, $this> */
+    public function facilitySpace(): BelongsTo
+    {
+        return $this->belongsTo(FacilitySpace::class);
     }
 }

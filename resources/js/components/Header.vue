@@ -1,21 +1,10 @@
 <script setup lang="ts">
-import { Link, usePage } from '@inertiajs/vue3';
+import { usePage } from '@inertiajs/vue3';
 import {
-    Bell,
-    CalendarClock,
     CheckCircle2,
     ChevronDown,
-    FlaskConical,
-    FolderOpen,
-    HeartPulse,
-    Home,
     Moon,
-    Search,
-    Shield,
     Sun,
-    User,
-    Video,
-    X,
 } from '@lucide/vue';
 import {
     computed,
@@ -26,29 +15,22 @@ import {
 } from 'vue';
 import AppLogo from '@/components/AppLogo.vue';
 import Breadcrumbs from '@/components/Breadcrumbs.vue';
+import PatientNotificationBell from '@/components/notifications/PatientNotificationBell.vue';
 import { Button } from '@/components/ui/button';
 import {
     DropdownMenu,
     DropdownMenuContent,
-    DropdownMenuGroup,
-    DropdownMenuItem,
-    DropdownMenuLabel,
-    DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Separator } from '@/components/ui/separator';
 import { SidebarTrigger } from '@/components/ui/sidebar';
+import UserMenuContent from '@/components/UserMenuContent.vue';
 import { useAppearance } from '@/composables/useAppearance';
 import {
     computeDomFormProgress,
     useFormProgressState,
 } from '@/composables/useFormProgress';
-import { usePatientDashboardState } from '@/composables/usePatientDashboard';
-import { index as patientDocumentsIndex } from '@/routes/patient-dashboard/documents';
-import { index as patientHomeCareIndex } from '@/routes/patient-dashboard/home-care';
-import { edit as editProfile } from '@/routes/profile';
-import { edit as editSecurity } from '@/routes/security';
-import type { BreadcrumbItem } from '@/types';
+import type { BreadcrumbItem, User as UserType } from '@/types';
 
 const props = withDefaults(
     defineProps<{
@@ -61,10 +43,7 @@ const props = withDefaults(
 
 type HeaderAuthProps = {
     auth?: {
-        user?: {
-            name?: string | null;
-            email?: string | null;
-        } | null;
+        user?: UserType | null;
         activeRole?: {
             name?: string | null;
             slug?: string | null;
@@ -76,12 +55,6 @@ type HeaderAuthProps = {
 const page = usePage<HeaderAuthProps>();
 const { resolvedAppearance, updateAppearance } = useAppearance();
 const { formProgress, setAutoFormProgress } = useFormProgressState();
-const {
-    patientSearchQuery,
-    openHealthSummary,
-    toggleMobileSearch,
-    clearSearch,
-} = usePatientDashboardState();
 
 const progressAriaLabel = computed(
     () =>
@@ -231,6 +204,25 @@ const isPatientDashboard = computed(
     () => page.component === 'patient_dashboard/Index',
 );
 
+const isPatientRole = computed(
+    () =>
+        Boolean(page.props.auth?.user) &&
+        page.props.auth?.activeRole?.slug === 'paciente',
+);
+
+const isPatientExperience = computed(
+    () =>
+        isPatientRole.value ||
+        page.component === 'patient_dashboard/Index' ||
+        page.component.startsWith('patient_relatives/') ||
+        page.component.startsWith('patient_documents/') ||
+        page.component.startsWith('patient_home_care/'),
+);
+
+const hasPatientBottomNav = computed(
+    () => isPatientExperience.value,
+);
+
 const resolvedBreadcrumbs = computed<BreadcrumbItem[]>(() => {
     if (props.breadcrumbs.length > 0) {
         return props.breadcrumbs;
@@ -260,34 +252,17 @@ const activeRoleName = computed<string | null>(
     () => page.props.auth?.activeRole?.name ?? null,
 );
 
+const authUser = computed<UserType | null>(
+    () => (page.props.auth?.user as UserType | null) ?? null,
+);
+
 const userDisplayName = computed<string>(
-    () => page.props.auth?.user?.name?.trim() || 'Paciente',
+    () => authUser.value?.name?.trim() || 'Paciente',
 );
 
 const userInitial = computed<string>(
     () => userDisplayName.value.charAt(0).toUpperCase() || 'P',
 );
-
-const PATIENT_NOTIFICATIONS = [
-    {
-        id: 'notif-video',
-        icon: Video,
-        title: 'Videoconsulta hoy a las 10:30 AM',
-        detail: 'Dra. Elena Rostova · Medicina General',
-    },
-    {
-        id: 'notif-cardio',
-        icon: CalendarClock,
-        title: 'Consulta presencial mañana 09:15 AM',
-        detail: 'Dr. Lucas Mendoza · Consultorio 304',
-    },
-    {
-        id: 'notif-lab',
-        icon: FlaskConical,
-        title: 'Recordatorio de ayuno (8 horas)',
-        detail: 'Exámenes de Sangre Completos · Jue 17 Dic',
-    },
-];
 
 function toggleAppearance(): void {
     updateAppearance(resolvedAppearance.value === 'dark' ? 'light' : 'dark');
@@ -296,23 +271,26 @@ function toggleAppearance(): void {
 
 <template>
     <header class="app-header-bar">
-        <div class="d-flex align-items-center gap-2 min-w-0">
-            <SidebarTrigger aria-label="Alternar barra lateral" />
+        <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1">
+            <SidebarTrigger
+                aria-label="Alternar barra lateral"
+                :class="{ 'd-none d-md-inline-flex': hasPatientBottomNav }"
+            />
             <Separator
                 orientation="vertical"
                 class="clinic-header-sep me-1"
-                :class="{ 'd-none d-md-block': isPatientDashboard }"
+                :class="{ 'd-none d-md-block': hasPatientBottomNav }"
             />
             <div v-if="isPatientDashboard" class="d-md-none min-w-0">
-                <AppLogo />
+                <AppLogo variant="compact" :show-subtitle="false" />
             </div>
             <Breadcrumbs
                 :breadcrumbs="resolvedBreadcrumbs"
-                :class="{ 'd-none d-md-flex': isPatientDashboard }"
+                :class="['min-w-0', { 'd-none d-md-flex': isPatientDashboard }]"
             />
         </div>
 
-        <div class="d-flex align-items-center gap-2">
+        <div class="d-flex align-items-center gap-2 flex-shrink-0">
             <!-- Indicador compacto de avance de formulario obligatorio -->
             <div
                 v-if="formProgress.active"
@@ -336,118 +314,11 @@ function toggleAppearance(): void {
                 <span class="fw-semibold">{{ formProgress.percentage }}%</span>
             </div>
 
-            <!-- Controles de cabecera específicos del Dashboard de Pacientes -->
-            <template v-if="isPatientDashboard">
-                <!-- Búsqueda rápida -->
-                <div class="patient-topbar-search d-none d-md-flex">
-                    <Search
-                        :size="15"
-                        class="patient-topbar-search-icon"
-                        aria-hidden="true"
-                    />
-                    <input
-                        id="patient-quick-search"
-                        v-model="patientSearchQuery"
-                        name="patient_quick_search"
-                        type="search"
-                        class="form-control form-control-sm patient-topbar-search-input"
-                        placeholder="Buscar médicos, citas..."
-                        aria-label="Buscar médicos, citas o laboratorios"
-                    />
-                    <button
-                        v-if="patientSearchQuery"
-                        type="button"
-                        class="patient-topbar-search-clear"
-                        aria-label="Limpiar búsqueda"
-                        @click="clearSearch"
-                    >
-                        <X :size="14" aria-hidden="true" />
-                    </button>
-                </div>
+            <!-- Campanita de notificaciones en todas las vistas cuando el rol activo es paciente -->
+            <PatientNotificationBell v-if="isPatientRole" />
 
-                <!-- Botón búsqueda rápida en móvil -->
-                <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    class="rounded-circle d-md-none"
-                    aria-label="Buscar médicos o citas"
-                    title="Buscar"
-                    @click="toggleMobileSearch"
-                >
-                    <Search
-                        :size="17"
-                        class="text-body-secondary"
-                        aria-hidden="true"
-                    />
-                </Button>
-
-                <!-- Notificaciones -->
-                <DropdownMenu>
-                    <DropdownMenuTrigger as-child>
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            class="rounded-circle position-relative"
-                            aria-label="Notificaciones de citas"
-                            title="Notificaciones"
-                        >
-                            <Bell
-                                :size="17"
-                                class="text-body-secondary"
-                                aria-hidden="true"
-                            />
-                            <span
-                                class="patient-notif-dot"
-                                aria-hidden="true"
-                            />
-                        </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent
-                        align="end"
-                        style="min-width: 19rem; max-width: 22rem"
-                    >
-                        <DropdownMenuLabel
-                            class="d-flex align-items-center justify-content-between py-2"
-                        >
-                            <span>Notificaciones</span>
-                            <span
-                                class="badge rounded-pill bg-primary-subtle text-primary-emphasis"
-                            >
-                                {{ PATIENT_NOTIFICATIONS.length }} nuevas
-                            </span>
-                        </DropdownMenuLabel>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuGroup>
-                            <DropdownMenuItem
-                                v-for="item in PATIENT_NOTIFICATIONS"
-                                :key="item.id"
-                                class="align-items-start py-2"
-                            >
-                                <component
-                                    :is="item.icon"
-                                    :size="16"
-                                    class="text-primary mt-1 flex-shrink-0"
-                                    aria-hidden="true"
-                                />
-                                <div class="min-w-0">
-                                    <div
-                                        class="clinic-text-xs fw-semibold text-body"
-                                    >
-                                        {{ item.title }}
-                                    </div>
-                                    <div
-                                        class="clinic-text-xs text-body-secondary"
-                                    >
-                                        {{ item.detail }}
-                                    </div>
-                                </div>
-                            </DropdownMenuItem>
-                        </DropdownMenuGroup>
-                    </DropdownMenuContent>
-                </DropdownMenu>
-
+            <!-- Controles de cabecera específicos de la experiencia Paciente -->
+            <template v-if="isPatientExperience">
                 <!-- Dropdown de usuario (Paciente) -->
                 <DropdownMenu>
                     <DropdownMenuTrigger as-child>
@@ -477,53 +348,11 @@ function toggleAppearance(): void {
                     </DropdownMenuTrigger>
                     <DropdownMenuContent
                         align="end"
+                        :side-offset="4"
+                        class="rounded-3"
                         style="min-width: 14.5rem"
                     >
-                        <DropdownMenuGroup>
-                            <DropdownMenuItem :as-child="true">
-                                <Link
-                                    :href="patientHomeCareIndex()"
-                                    class="d-flex align-items-center gap-2 w-100"
-                                >
-                                    <Home :size="16" aria-hidden="true" />
-                                    <span>Atención domiciliaria</span>
-                                </Link>
-                            </DropdownMenuItem>
-                            <DropdownMenuItem :as-child="true">
-                                <Link
-                                    :href="patientDocumentsIndex()"
-                                    class="d-flex align-items-center gap-2 w-100"
-                                >
-                                    <FolderOpen :size="16" aria-hidden="true" />
-                                    <span>Mis documentos</span>
-                                </Link>
-                            </DropdownMenuItem>
-                            <DropdownMenuItem :as-child="true">
-                                <Link
-                                    :href="editProfile()"
-                                    class="d-flex align-items-center gap-2 w-100"
-                                >
-                                    <User :size="16" aria-hidden="true" />
-                                    <span>Perfil</span>
-                                </Link>
-                            </DropdownMenuItem>
-                            <DropdownMenuItem :as-child="true">
-                                <Link
-                                    :href="editSecurity()"
-                                    class="d-flex align-items-center gap-2 w-100"
-                                >
-                                    <Shield :size="16" aria-hidden="true" />
-                                    <span>Seguridad</span>
-                                </Link>
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                                class="d-flex align-items-center gap-2"
-                                @select="openHealthSummary"
-                            >
-                                <HeartPulse :size="16" aria-hidden="true" />
-                                <span>Resumen de salud</span>
-                            </DropdownMenuItem>
-                        </DropdownMenuGroup>
+                        <UserMenuContent v-if="authUser" :user="authUser" />
                     </DropdownMenuContent>
                 </DropdownMenu>
             </template>
@@ -590,58 +419,6 @@ function toggleAppearance(): void {
 </template>
 
 <style scoped>
-.patient-topbar-search {
-    position: relative;
-    align-items: center;
-    width: clamp(12.5rem, 18vw, 17.5rem);
-}
-
-.patient-topbar-search-icon {
-    position: absolute;
-    left: 0.75rem;
-    color: var(--bs-secondary-color);
-    pointer-events: none;
-}
-
-.patient-topbar-search-input {
-    padding-left: 2.15rem;
-    padding-right: 1.9rem;
-    border-radius: var(--bs-border-radius);
-    font-size: var(--clinic-text-xs);
-}
-
-.patient-topbar-search-clear {
-    position: absolute;
-    right: 0.45rem;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 1.35rem;
-    height: 1.35rem;
-    padding: 0;
-    border: 0;
-    border-radius: 9999px;
-    background: transparent;
-    color: var(--bs-secondary-color);
-    cursor: pointer;
-}
-
-.patient-topbar-search-clear:hover {
-    background-color: var(--bs-secondary-bg);
-    color: var(--bs-body-color);
-}
-
-.patient-notif-dot {
-    position: absolute;
-    top: 0.48rem;
-    right: 0.52rem;
-    width: 0.45rem;
-    height: 0.45rem;
-    border-radius: 9999px;
-    background-color: var(--bs-primary);
-    box-shadow: 0 0 0 2px var(--clinic-surface);
-}
-
 .patient-user-trigger {
     display: inline-flex;
     align-items: center;

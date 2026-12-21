@@ -1287,7 +1287,7 @@ function shiftStatusBadge(status: string): { label: string; classes: string } {
                         <Button type="button" variant="outline">Cerrar</Button>
                     </SheetClose>
                     <Button as-child>
-                        <Link href="/ambulatories">
+                        <Link href="/health-centers?tab=branches">
                             Administrar sucursales
                         </Link>
                     </Button>

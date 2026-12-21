@@ -1,5 +1,7 @@
 <?php
 
+use App\Enums\AppointmentModality;
+use App\Enums\Gender;
 use App\Enums\ModuleType;
 use App\Enums\SchedulePeriod;
 use App\Enums\ScheduleShiftPreset;
@@ -10,14 +12,22 @@ use App\Models\Ambulatory;
 use App\Models\AppointmentSchedule;
 use App\Models\AppointmentSlot;
 use App\Models\Doctor;
+use App\Models\DoctorBranchSpecialty;
+use App\Models\DoctorTitle;
 use App\Models\HealthCenter;
 use App\Models\MedicalSpecialty;
 use App\Models\Module;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use App\Models\UsersProfile;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
+
+beforeEach(function (): void {
+    // Migrations seed a default active health center; isolate each test's catalog state.
+    HealthCenter::query()->update(['is_active' => false]);
+});
 
 function createDoctorDirectorySuperuser(): User
 {
@@ -39,7 +49,7 @@ it('redirects guests away from doctor-directory', function (): void {
 it('forbids users whose active role lacks doctor-directory module access', function (): void {
     Module::query()->firstOrCreate(
         ['name' => 'doctor-directory'],
-        ['display_name' => 'Dashboard Directorio Red de Salud', 'type' => ModuleType::Directory->value]
+        ['display_name' => 'Directorio Médico', 'type' => ModuleType::Directory->value]
     );
 
     $customRole = Role::query()->firstOrCreate(
@@ -55,10 +65,11 @@ it('forbids users whose active role lacks doctor-directory module access', funct
         ->assertForbidden();
 });
 
-it('locks the patient role out of the center directory even when the module is assigned', function (): void {
+function createDoctorDirectoryPatient(): User
+{
     $module = Module::query()->firstOrCreate(
         ['name' => 'doctor-directory'],
-        ['display_name' => 'Dashboard Directorio Red de Salud', 'type' => ModuleType::Directory->value]
+        ['display_name' => 'Directorio Médico', 'type' => ModuleType::Directory->value]
     );
     $permission = Permission::query()->firstOrCreate(
         ['slug' => 'doctor-directory.read'],
@@ -85,13 +96,25 @@ it('locks the patient role out of the center directory even when the module is a
 
     $patient = User::factory()->create(['active_role_id' => $patientRole->id]);
     $patient->roles()->sync([$patientRole->id]);
-    HealthCenter::factory()->create(['name' => 'Centro de Salud Norte']);
 
-    // Hard lock: even with the doctor-directory module and permission
-    // assigned, the patient role only ever accesses its own dashboard.
+    return $patient;
+}
+
+it('allows the patient role to browse doctor-directory while keeping management routes locked', function (): void {
+    $patient = createDoctorDirectoryPatient();
+    $center = HealthCenter::factory()->create(['name' => 'Centro de Salud Norte']);
+
     $this->actingAs($patient)
         ->get('/doctor-directory')
-        ->assertForbidden();
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('directoryLevel', 'branches')
+            ->where('selectedHealthCenter.id', $center->id)
+            ->where('filters.health_center_id', $center->id)
+            ->where('autoSkippedLevels.centers', true)
+            ->where('auth.accessibleModules', fn ($mods): bool => collect($mods)->contains('doctor-directory'))
+            ->has('healthCenters', 1)
+        );
 
     $this->actingAs($patient)
         ->get('/doctors')
@@ -102,172 +125,458 @@ it('locks the patient role out of the center directory even when the module is a
         ->assertStatus(405);
 });
 
-it('drills down through health center, branch, and doctor query parameters', function (): void {
+it('drills down through centers, branches, specialties, and doctors with filters and overrides', function (): void {
     $admin = createDoctorDirectorySuperuser();
-    $specialty = MedicalSpecialty::factory()->create(['name' => 'Medicina Interna']);
-    $healthCenter = HealthCenter::factory()->create(['name' => 'Centro Médico Norte']);
+    $cardiology = MedicalSpecialty::factory()->create(['name' => 'Cardiología']);
+    $pediatrics = MedicalSpecialty::factory()->create(['name' => 'Pediatría']);
+    $healthCenter = HealthCenter::factory()->create([
+        'name' => 'Centro Médico Norte',
+        'center_type' => 'clinica',
+        'phone' => '0212-555-0101',
+    ]);
     $branch = Ambulatory::factory()->create([
         'name' => 'Sucursal Norte',
+        'code' => 'NRT-01',
         'health_center_id' => $healthCenter->id,
     ]);
-    $branch->medicalSpecialties()->sync([$specialty->id]);
+    $branch->medicalSpecialties()->sync([$cardiology->id, $pediatrics->id]);
 
-    $noAgendaUser = User::factory()->create(['name' => 'Dra. Laura Méndez']);
+    $noAgendaUser = User::factory()->create(['name' => 'Laura Méndez']);
+    UsersProfile::factory()->create([
+        'user_id' => $noAgendaUser->id,
+        'first_name' => 'Laura',
+        'last_name' => 'Méndez',
+        'gender' => Gender::Female->value,
+    ]);
     $noAgendaDoctor = Doctor::factory()->create([
         'user_id' => $noAgendaUser->id,
         'is_active' => true,
+        'rating_average' => 4.2,
+        'rating_count' => 18,
     ]);
-    $noAgendaDoctor->specialties()->sync([$specialty->id]);
+    $noAgendaDoctor->specialties()->sync([$cardiology->id]);
     $noAgendaDoctor->ambulatories()->sync([$branch->id]);
 
-    $doctorUser = User::factory()->create(['name' => 'Dr. Carlos Alberto Ruiz']);
+    $doctorUser = User::factory()->create(['name' => 'Carlos Alberto Ruiz']);
+    UsersProfile::factory()->create([
+        'user_id' => $doctorUser->id,
+        'first_name' => 'Carlos',
+        'last_name' => 'Ruiz',
+        'gender' => Gender::Male->value,
+    ]);
     $doctor = Doctor::factory()->create([
         'user_id' => $doctorUser->id,
+        'license_number' => 'MPPS-99881',
+        'bio' => '<p>Cardiólogo clínico con experiencia en prevención cardiovascular.</p>',
         'is_active' => true,
+        'rating_average' => 4.9,
+        'rating_count' => 42,
     ]);
-    $doctor->specialties()->sync([$specialty->id]);
+    $doctor->specialties()->sync([$cardiology->id, $pediatrics->id]);
     $doctor->ambulatories()->sync([$branch->id]);
+    DoctorTitle::query()->create([
+        'doctor_id' => $doctor->id,
+        'title' => 'Especialista en Cardiología Clínica',
+        'institution' => 'UCV',
+        'year' => 2018,
+        'is_verified' => true,
+        'sort_order' => 1,
+    ]);
+    // Restrict $doctor exclusively to Cardiology at $branch so they do not appear in Pediatrics.
+    DoctorBranchSpecialty::query()->create([
+        'doctor_id' => $doctor->id,
+        'ambulatory_id' => $branch->id,
+        'medical_specialty_id' => $cardiology->id,
+    ]);
 
     $otherHealthCenter = HealthCenter::factory()->create(['name' => 'Centro Médico Sur']);
     $otherBranch = Ambulatory::factory()->create([
         'name' => 'Sucursal Sur',
         'health_center_id' => $otherHealthCenter->id,
     ]);
-    $otherDoctor = Doctor::factory()->create(['is_active' => true]);
-    $otherDoctor->ambulatories()->sync([$otherBranch->id]);
+    $otherSpecialty = MedicalSpecialty::factory()->create(['name' => 'Dermatología']);
+    $otherBranch->medicalSpecialties()->sync([$otherSpecialty->id]);
 
     $slotDate = now()->addDays(2)->toDateString();
     $bookedSchedule = AppointmentSchedule::query()->create([
-        'name' => 'Agenda ocupada',
-        'medical_specialty_id' => $specialty->id,
+        'name' => 'Agenda tarde ocupada',
+        'health_center_id' => $healthCenter->id,
+        'ambulatory_id' => $branch->id,
+        'medical_specialty_id' => $cardiology->id,
         'doctor_id' => $noAgendaDoctor->id,
         'consulting_room' => 'Consultorio 2',
         'period_type' => SchedulePeriod::Weekly,
         'start_date' => $slotDate,
         'end_date' => now()->addWeeks(2)->toDateString(),
-        'shift_preset' => ScheduleShiftPreset::FullDay,
-        'start_time' => '08:00',
-        'end_time' => '12:00',
+        'shift_preset' => ScheduleShiftPreset::Afternoon,
+        'start_time' => '13:00',
+        'end_time' => '17:00',
         'break_start_time' => null,
         'break_end_time' => null,
         'patients_per_hour' => 2,
         'visibility' => SlotVisibility::Public,
+        'appointment_modality' => AppointmentModality::InPerson,
         'work_days' => [2, 4],
         'is_active' => true,
     ]);
     AppointmentSlot::query()->create([
         'appointment_schedule_id' => $bookedSchedule->id,
-        'medical_specialty_id' => $specialty->id,
+        'health_center_id' => $healthCenter->id,
+        'ambulatory_id' => $branch->id,
+        'medical_specialty_id' => $cardiology->id,
         'doctor_id' => $noAgendaDoctor->id,
         'consulting_room' => 'Consultorio 2',
         'slot_date' => $slotDate,
-        'start_time' => '10:00',
-        'end_time' => '10:30',
+        'start_time' => '14:00',
+        'end_time' => '14:30',
         'slot_type' => SlotType::Attention,
+        'appointment_modality' => AppointmentModality::InPerson,
         'visibility' => SlotVisibility::Public,
         'capacity' => 1,
         'status' => SlotStatus::Booked,
     ]);
 
     $schedule = AppointmentSchedule::query()->create([
-        'name' => 'Agenda de Medicina Interna',
-        'medical_specialty_id' => $specialty->id,
+        'name' => 'Agenda mañana video',
+        'health_center_id' => $healthCenter->id,
+        'ambulatory_id' => $branch->id,
+        'medical_specialty_id' => $cardiology->id,
         'doctor_id' => $doctor->id,
         'consulting_room' => 'Consultorio 1',
         'period_type' => SchedulePeriod::Weekly,
         'start_date' => $slotDate,
         'end_date' => now()->addWeeks(2)->toDateString(),
-        'shift_preset' => ScheduleShiftPreset::FullDay,
+        'shift_preset' => ScheduleShiftPreset::Morning,
         'start_time' => '08:00',
         'end_time' => '12:00',
         'break_start_time' => null,
         'break_end_time' => null,
         'patients_per_hour' => 2,
         'visibility' => SlotVisibility::Public,
+        'appointment_modality' => AppointmentModality::Video,
         'work_days' => [1, 3, 5],
         'is_active' => true,
     ]);
     AppointmentSlot::query()->create([
         'appointment_schedule_id' => $schedule->id,
-        'medical_specialty_id' => $specialty->id,
+        'health_center_id' => $healthCenter->id,
+        'ambulatory_id' => $branch->id,
+        'medical_specialty_id' => $cardiology->id,
         'doctor_id' => $doctor->id,
         'consulting_room' => 'Consultorio 1',
         'slot_date' => $slotDate,
         'start_time' => '10:00',
         'end_time' => '10:30',
         'slot_type' => SlotType::Attention,
+        'appointment_modality' => AppointmentModality::Video,
         'visibility' => SlotVisibility::Public,
         'capacity' => 1,
         'status' => SlotStatus::Available,
     ]);
 
+    // Level 1: Centers (with search)
     $this->actingAs($admin)
         ->get('/doctor-directory')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('directoryLevel', 'centers')
-            ->has('healthCenters')
+            ->has('healthCenters', 2)
             ->where('items', null)
         );
 
     $this->actingAs($admin)
-        ->get("/doctor-directory?health_center_id={$healthCenter->id}")
+        ->get('/doctor-directory?search=Norte')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('directoryLevel', 'centers')
+            ->has('healthCenters', 1)
+            ->where('healthCenters.0.id', $healthCenter->id)
+            ->where('healthCenters.0.specialties_count', 2)
+            ->where('healthCenters.0.has_available_agenda', true)
+        );
+
+    // Level 2: Branches (search must not 404 parent)
+    $this->actingAs($admin)
+        ->get("/doctor-directory?health_center_id={$healthCenter->id}&search=NRT-01")
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('directoryLevel', 'branches')
             ->where('selectedHealthCenter.id', $healthCenter->id)
             ->has('branches', 1)
             ->where('branches.0.id', $branch->id)
+            ->where('branches.0.specialties_count', 2)
+            ->where('branches.0.has_available_agenda', true)
         );
 
+    // Level 3: Specialties (search must not 404 parents)
     $branchQuery = "health_center_id={$healthCenter->id}&ambulatory_id={$branch->id}";
-
     $this->actingAs($admin)
         ->get("/doctor-directory?{$branchQuery}")
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
+            ->where('directoryLevel', 'specialties')
+            ->where('selectedBranch.id', $branch->id)
+            ->has('specialties', 2)
+            ->where('specialties.0.name', 'Cardiología')
+            ->where('specialties.0.doctors_count', 2)
+            ->where('specialties.0.has_available_agenda', true)
+            ->where('specialties.0.modalities', ['Presencial', 'Videollamada'])
+            ->where('specialties.1.name', 'Pediatría')
+            ->where('specialties.1.doctors_count', 0)
+            ->where('specialties.1.has_available_agenda', false)
+        );
+
+    $this->actingAs($admin)
+        ->get("/doctor-directory?{$branchQuery}&search=Cardio")
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('directoryLevel', 'specialties')
+            ->has('specialties', 1)
+            ->where('specialties.0.id', $cardiology->id)
+        );
+
+    // Level 4: Doctors in Cardiology
+    $specQuery = "{$branchQuery}&medical_specialty_id={$cardiology->id}";
+    $this->actingAs($admin)
+        ->get("/doctor-directory?{$specQuery}")
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
             ->where('directoryLevel', 'doctors')
+            ->where('selectedSpecialty.id', $cardiology->id)
             ->where('items.per_page', 9)
             ->has('items.data', 2)
             ->where('items.data.0.id', $doctor->id)
             ->where('items.data.0.hasAgenda', true)
-            ->where('items.data.0.bookableSpecialtyId', $specialty->id)
+            ->where('items.data.0.gender', 'M')
+            ->where('items.data.0.ratingAverage', 4.9)
+            ->where('items.data.0.ratingCount', 42)
+            ->where('items.data.0.primaryShiftLabel', 'Mañana (8:00 AM - 12:00 PM)')
+            ->where('items.data.0.modalities.0.value', 'video')
+            ->has('items.data.0.scheduleSummaries', 1)
             ->where('items.data.0.attentionDays', [1, 3, 5])
-            ->where('items.data.0.practiceLocations.0.healthCenterName', $healthCenter->name)
-            ->where('items.data.0.practiceLocations.0.name', $branch->name)
             ->where('items.data.1.id', $noAgendaDoctor->id)
             ->where('items.data.1.hasAgenda', false)
-            ->where('items.data.1.attentionDays', [2, 4])
+            ->where('items.data.1.gender', 'F')
         );
 
+    // Filters: availability, shift, modality, min_rating, search
     $this->actingAs($admin)
-        ->get("/doctor-directory?{$branchQuery}&doctor_id={$doctor->id}")
+        ->get("/doctor-directory?{$specQuery}&availability=available")
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->where('directoryLevel', 'doctor')
             ->has('items.data', 1)
             ->where('items.data.0.id', $doctor->id)
         );
 
     $this->actingAs($admin)
-        ->get("/doctor-directory?{$branchQuery}&search=Ruiz&per_page=12")
+        ->get("/doctor-directory?{$specQuery}&availability=unavailable")
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->where('directoryLevel', 'doctors')
+            ->has('items.data', 1)
+            ->where('items.data.0.id', $noAgendaDoctor->id)
+        );
+
+    $this->actingAs($admin)
+        ->get("/doctor-directory?{$specQuery}&shift=afternoon")
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('items.data', 1)
+            ->where('items.data.0.id', $noAgendaDoctor->id)
+        );
+
+    $this->actingAs($admin)
+        ->get("/doctor-directory?{$specQuery}&modality=video")
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('items.data', 1)
+            ->where('items.data.0.id', $doctor->id)
+        );
+
+    $this->actingAs($admin)
+        ->get("/doctor-directory?{$specQuery}&min_rating=4.5")
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('items.data', 1)
+            ->where('items.data.0.id', $doctor->id)
+        );
+
+    $this->actingAs($admin)
+        ->get("/doctor-directory?{$specQuery}&search=Ruiz&per_page=12")
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
             ->where('items.per_page', 12)
             ->has('items.data', 1)
             ->where('items.data.0.id', $doctor->id)
         );
 
+    // Override respected: $doctor does not appear in Pediatrics at $branch
+    $this->actingAs($admin)
+        ->get("/doctor-directory?{$branchQuery}&medical_specialty_id={$pediatrics->id}")
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('directoryLevel', 'doctors')
+            ->has('items.data', 0)
+        );
+
+    // Invalid hierarchy returns 404
     $this->actingAs($admin)
         ->get("/doctor-directory?health_center_id={$healthCenter->id}&ambulatory_id={$otherBranch->id}")
         ->assertNotFound();
 
     $this->actingAs($admin)
-        ->get("/doctor-directory?{$branchQuery}&doctor_id={$otherDoctor->id}")
+        ->get("/doctor-directory?{$branchQuery}&medical_specialty_id={$otherSpecialty->id}")
+        ->assertNotFound();
+
+    $this->actingAs($admin)
+        ->get("/doctor-directory?ambulatory_id={$branch->id}")
+        ->assertNotFound();
+
+    $this->actingAs($admin)
+        ->get("/doctor-directory?medical_specialty_id={$cardiology->id}")
+        ->assertNotFound();
+});
+
+it('auto-cascades single-option levels for patient role and preserves manual browsing for search and non-patients', function (): void {
+    $patient = createDoctorDirectoryPatient();
+    $admin = createDoctorDirectorySuperuser();
+
+    $center = HealthCenter::factory()->create(['name' => 'Centro Único']);
+    $branch = Ambulatory::factory()->create([
+        'name' => 'Sucursal Principal',
+        'health_center_id' => $center->id,
+    ]);
+    $cardiology = MedicalSpecialty::factory()->create(['name' => 'Cardiología']);
+    $branch->medicalSpecialties()->sync([$cardiology->id]);
+
+    $doctorUser = User::factory()->create(['name' => 'Elena Díaz']);
+    UsersProfile::factory()->create([
+        'user_id' => $doctorUser->id,
+        'first_name' => 'Elena',
+        'last_name' => 'Díaz',
+        'gender' => Gender::Female->value,
+    ]);
+    $doctor = Doctor::factory()->create([
+        'user_id' => $doctorUser->id,
+        'is_active' => true,
+    ]);
+    $doctor->specialties()->sync([$cardiology->id]);
+    $doctor->ambulatories()->sync([$branch->id]);
+
+    // 1 center, 1 branch, 1 specialty -> patient jumps straight to doctors
+    $this->actingAs($patient)
+        ->get('/doctor-directory')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->where('directoryLevel', 'doctor')
-            ->has('items.data', 0)
+            ->where('directoryLevel', 'doctors')
+            ->where('selectedHealthCenter.id', $center->id)
+            ->where('selectedBranch.id', $branch->id)
+            ->where('selectedSpecialty.id', $cardiology->id)
+            ->where('filters.health_center_id', $center->id)
+            ->where('filters.ambulatory_id', $branch->id)
+            ->where('filters.medical_specialty_id', $cardiology->id)
+            ->where('autoSkippedLevels', [
+                'centers' => true,
+                'branches' => true,
+                'specialties' => true,
+            ])
+            ->has('items.data', 1)
+            ->where('items.data.0.id', $doctor->id)
+        );
+
+    // Non-patient with the exact same 1-1-1 structure stays on centers
+    $this->actingAs($admin)
+        ->get('/doctor-directory')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('directoryLevel', 'centers')
+            ->where('autoSkippedLevels', [
+                'centers' => false,
+                'branches' => false,
+                'specialties' => false,
+            ])
+            ->where('items', null)
+        );
+
+    // Adding a second specialty -> patient stops at specialties
+    $pediatrics = MedicalSpecialty::factory()->create(['name' => 'Pediatría']);
+    $branch->medicalSpecialties()->sync([$cardiology->id, $pediatrics->id]);
+
+    $this->actingAs($patient)
+        ->get('/doctor-directory')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('directoryLevel', 'specialties')
+            ->where('autoSkippedLevels', [
+                'centers' => true,
+                'branches' => true,
+                'specialties' => false,
+            ])
+            ->has('specialties', 2)
+        );
+
+    // Adding a second branch -> patient stops at branches
+    $secondBranch = Ambulatory::factory()->create([
+        'name' => 'Sucursal Este',
+        'health_center_id' => $center->id,
+    ]);
+
+    $this->actingAs($patient)
+        ->get('/doctor-directory')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('directoryLevel', 'branches')
+            ->where('autoSkippedLevels', [
+                'centers' => true,
+                'branches' => false,
+                'specialties' => false,
+            ])
+            ->has('branches', 2)
+        );
+
+    // Searching inside branches when only 1 matches must NOT auto-jump to specialties
+    $this->actingAs($patient)
+        ->get("/doctor-directory?health_center_id={$center->id}&search=Principal")
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('directoryLevel', 'branches')
+            ->has('branches', 1)
+            ->where('branches.0.id', $branch->id)
+        );
+
+    // Adding a second center -> patient stays on centers; choosing a 1-branch/1-specialty center jumps to doctors
+    $secondCenter = HealthCenter::factory()->create(['name' => 'Centro Dos']);
+    $singleBranch = Ambulatory::factory()->create([
+        'name' => 'Sede Única Dos',
+        'health_center_id' => $secondCenter->id,
+    ]);
+    $dermatology = MedicalSpecialty::factory()->create(['name' => 'Dermatología']);
+    $singleBranch->medicalSpecialties()->sync([$dermatology->id]);
+
+    $this->actingAs($patient)
+        ->get('/doctor-directory')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('directoryLevel', 'centers')
+            ->where('autoSkippedLevels', [
+                'centers' => false,
+                'branches' => false,
+                'specialties' => false,
+            ])
+            ->has('healthCenters', 2)
+        );
+
+    $this->actingAs($patient)
+        ->get("/doctor-directory?health_center_id={$secondCenter->id}")
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('directoryLevel', 'doctors')
+            ->where('selectedHealthCenter.id', $secondCenter->id)
+            ->where('selectedBranch.id', $singleBranch->id)
+            ->where('selectedSpecialty.id', $dermatology->id)
+            ->where('autoSkippedLevels', [
+                'centers' => false,
+                'branches' => true,
+                'specialties' => true,
+            ])
         );
 });

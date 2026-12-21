@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property string $start_time
  * @property string $end_time
  * @property string $service_area
+ * @property int|null $facility_space_id
  * @property int|null $staff_user_id
  * @property string $staff_name
  * @property string $staff_category
@@ -34,6 +35,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'start_time',
     'end_time',
     'service_area',
+    'facility_space_id',
     'staff_user_id',
     'staff_name',
     'staff_category',
@@ -73,6 +75,14 @@ class StaffShift extends Model
     public function staffUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'staff_user_id');
+    }
+
+    /**
+     * @return BelongsTo<FacilitySpace, $this>
+     */
+    public function facilitySpace(): BelongsTo
+    {
+        return $this->belongsTo(FacilitySpace::class, 'facility_space_id');
     }
 
     /**

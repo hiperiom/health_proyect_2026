@@ -57,9 +57,13 @@ class DashboardController extends Controller
         $activeRole = $user->activeRole ?? $user->primaryRole();
         $roleSlug = $activeRole?->slug ?? 'paciente';
 
+        if ($activeRole === null) {
+            abort(403, 'Tu cuenta no tiene un rol asignado. Contacta a un administrador o cierra sesión para ingresar con otra cuenta.');
+        }
+
         // Hard rule: the patient role's home is the patient dashboard
         // module; the generic dashboard is never rendered for it.
-        if ($activeRole !== null && $roleSlug === 'paciente') {
+        if ($roleSlug === 'paciente') {
             return redirect()->route('patient-dashboard.index');
         }
 

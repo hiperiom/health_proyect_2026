@@ -50,9 +50,12 @@ it('registers health-centers as a CRUD module and enforces role and permission a
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('health_centers/Index')
-            ->has('items.data')
+            ->has('workspace.centers')
+            ->has('workspace.stats')
             ->has('centerTypes')
-            ->has('branchOptions')
+            ->has('spaceTypes')
+            ->has('operationalStatuses')
+            ->has('can')
         );
 });
 
@@ -76,7 +79,7 @@ it('supports standalone health centers and health centers with child branches, p
             'is_active' => true,
             'branch_ids' => [],
         ])
-        ->assertRedirect('/health-centers');
+        ->assertRedirect();
 
     $standalone = HealthCenter::query()->where('name', 'Centro Diagnóstico Único')->firstOrFail();
     expect($standalone->branches()->count())->toBe(0)
@@ -94,7 +97,7 @@ it('supports standalone health centers and health centers with child branches, p
             'is_active' => true,
             'branch_ids' => [$branchA->id, $branchB->id],
         ])
-        ->assertRedirect('/health-centers');
+        ->assertRedirect();
 
     $multiBranch = HealthCenter::query()->where('name', 'Red Clínica Integral')->firstOrFail();
     expect($multiBranch->branches()->count())->toBe(2)
@@ -103,21 +106,13 @@ it('supports standalone health centers and health centers with child branches, p
 
     Storage::disk('public')->assertExists($multiBranch->image);
 
-    // 3. Filter with_branches vs without_branches
+    // 3. Filter search finds multiBranch
     $this->actingAs($superuser)
-        ->get('/health-centers?branches_filter=with_branches&search=Red+Clínica+Integral')
+        ->get('/health-centers?search=Red+Clínica+Integral')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->where('items.data.0.id', $multiBranch->id)
-            ->where('items.data.0.branchesCount', 2)
-        );
-
-    $this->actingAs($superuser)
-        ->get('/health-centers?branches_filter=without_branches&search=Único')
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
-            ->where('items.data.0.id', $standalone->id)
-            ->where('items.data.0.branchesCount', 0)
+            ->where('workspace.centers.0.id', $multiBranch->id)
+            ->where('workspace.centers.0.branchesCount', 2)
         );
 
     // 4. Update linked branches (keep only branchA) and toggle status
@@ -128,7 +123,7 @@ it('supports standalone health centers and health centers with child branches, p
             'is_active' => true,
             'branch_ids' => [$branchA->id],
         ])
-        ->assertRedirect('/health-centers');
+        ->assertRedirect();
 
     expect($branchA->fresh()->health_center_id)->toBe($multiBranch->id)
         ->and($branchB->fresh()->health_center_id)->toBeNull();

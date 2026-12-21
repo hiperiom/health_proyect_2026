@@ -1,4 +1,4 @@
-import type { NavItem } from '@/types';
+import type { NavGroup, NavItem } from '@/types';
 
 export type GroupVisibilityState = 'checked' | 'unchecked' | 'indeterminate';
 
@@ -179,6 +179,11 @@ export function filterVisibleNavItems(
     const visibleItems: NavItem[] = [];
 
     for (const item of items) {
+        if (item.alwaysVisible) {
+            visibleItems.push(item);
+            continue;
+        }
+
         const itemKey = getItemKey(item);
 
         if (itemKey && hiddenSet.has(itemKey)) {
@@ -187,6 +192,10 @@ export function filterVisibleNavItems(
 
         if (Array.isArray(item.items)) {
             const visibleChildren = item.items.filter((child) => {
+                if (child.alwaysVisible) {
+                    return true;
+                }
+
                 const childKey = getItemKey(child);
 
                 return !childKey || !hiddenSet.has(childKey);
@@ -208,4 +217,39 @@ export function filterVisibleNavItems(
     }
 
     return visibleItems;
+}
+
+/**
+ * Filtra los grupos visibles del sidebar en modo normal y los mantiene
+ * todos visibles cuando el superusuario está en modo edición.
+ */
+export function filterVisibleNavGroups(
+    groups: NavGroup[],
+    hiddenKeys: readonly string[],
+    isEditing: boolean,
+): NavGroup[] {
+    if (isEditing) {
+        return groups;
+    }
+
+    const visibleGroups: NavGroup[] = [];
+
+    for (const group of groups) {
+        const visibleItems = filterVisibleNavItems(
+            group.items,
+            hiddenKeys,
+            false,
+        );
+
+        if (visibleItems.length === 0) {
+            continue;
+        }
+
+        visibleGroups.push({
+            ...group,
+            items: visibleItems,
+        });
+    }
+
+    return visibleGroups;
 }

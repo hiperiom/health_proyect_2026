@@ -630,3 +630,49 @@ it('reopens same-day slot on staff cancellation only when turn has not elapsed a
         CarbonImmutable::setTestNow();
     }
 });
+
+it('shares patientNavCounts on all patient screens and omits them for non-patients on settings', function (): void {
+    $patientRole = Role::query()->where('slug', 'paciente')->firstOrFail();
+    $patient = User::factory()->create(['active_role_id' => $patientRole->id]);
+    $patient->roles()->sync([$patientRole->id]);
+
+    $relativeUser = User::factory()->create(['active_role_id' => $patientRole->id]);
+    PatientRelative::query()->create([
+        'user_id' => $patient->id,
+        'relative_user_id' => $relativeUser->id,
+        'relationship_type' => FamilyRelationshipType::Child->value,
+        'management_mode' => RelativeManagementMode::MinorDependent->value,
+        'delegation_status' => RelativeDelegationStatus::Active->value,
+    ]);
+
+    PatientDocument::factory()->count(2)->create([
+        'patient_user_id' => $patient->id,
+        'uploaded_by_user_id' => $patient->id,
+    ]);
+
+    foreach ([
+        '/patient-dashboard',
+        '/patient-dashboard/relatives',
+        '/patient-dashboard/documents',
+        '/settings/profile',
+    ] as $url) {
+        $this->actingAs($patient)
+            ->get($url)
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('patientNavCounts.relativesCount', 1)
+                ->where('patientNavCounts.documentsCount', 2)
+            );
+    }
+
+    $doctorRole = Role::query()->firstOrCreate(['slug' => 'doctor'], ['name' => 'Doctor']);
+    $doctor = User::factory()->create(['active_role_id' => $doctorRole->id]);
+    $doctor->roles()->sync([$doctorRole->id]);
+
+    $this->actingAs($doctor)
+        ->get('/settings/profile')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('patientNavCounts', null)
+        );
+});

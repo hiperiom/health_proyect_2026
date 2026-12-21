@@ -2,7 +2,9 @@
 
 namespace App\Services\MedicalRecord;
 
+use App\Contracts\AppointmentNotificationServiceInterface;
 use App\Contracts\MedicalRecordServiceInterface;
+use App\Enums\AppointmentNotificationEvent;
 use App\Enums\ClinicalActivityType;
 use App\Enums\ClinicalEpisodeStatus;
 use App\Enums\ClinicalEpisodeType;
@@ -27,6 +29,10 @@ use Illuminate\Support\Str;
 
 class MedicalRecordService implements MedicalRecordServiceInterface
 {
+    public function __construct(
+        protected AppointmentNotificationServiceInterface $appointmentNotifications,
+    ) {}
+
     /**
      * @param  array{search?: string|null, status?: string|null, per_page?: int}  $filters
      * @return LengthAwarePaginator<int, MedicalRecord>
@@ -622,6 +628,12 @@ class MedicalRecordService implements MedicalRecordServiceInterface
             if (($payload['mark_episode_referred'] ?? true) === true) {
                 $episode->update(['status' => ClinicalEpisodeStatus::Referred]);
             }
+
+            $this->appointmentNotifications->notifyEvent(
+                $booking,
+                AppointmentNotificationEvent::Approved,
+                ['specialist_referral' => true],
+            );
 
             return [
                 'booking' => $booking,

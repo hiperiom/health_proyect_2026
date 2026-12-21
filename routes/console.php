@@ -13,3 +13,8 @@ Schedule::call(function () {
 Schedule::command('appointments:expire-unconfirmed')
     ->hourly()
     ->description('Expire unconfirmed appointments whose consultation date has passed');
+
+Schedule::command('appointments:send-reminders')
+    ->everyFifteenMinutes()
+    ->withoutOverlapping()
+    ->description('Send 48h and 24h upcoming appointment reminders');

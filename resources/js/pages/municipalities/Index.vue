@@ -292,9 +292,6 @@
                             <SelectItem value="inactive">Inactivos</SelectItem>
                         </SelectContent>
                     </Select>
-                    <Button variant="outline" size="icon" class="shrink-0 bg-card" @click="startTour" aria-label="Guía del módulo" title="Guía del módulo">
-                        <HelpCircle class="h-4 w-4" />
-                    </Button>
                     <Sheet v-model:open="open">
                         <SheetTrigger as-child id="tour-new-btn">
                             <Button @click="editingItem = null"><Plus class="h-4 w-4" /> Nuevo municipio</Button>
@@ -330,6 +327,9 @@
                         </Form>
                     </SheetContent>
                 </Sheet>
+                    <Button variant="outline" size="icon" class="shrink-0 bg-card" @click="startTour" aria-label="Guía del módulo" title="Guía del módulo">
+                        <HelpCircle class="h-4 w-4" />
+                    </Button>
                 </div>
             </div>
         </div>

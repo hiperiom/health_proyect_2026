@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 use Laravel\Fortify\Features;
 use Laravel\Fortify\Fortify;
@@ -98,7 +99,11 @@ class FortifyServiceProvider extends ServiceProvider
         ]));
 
         Fortify::registerView(fn () => Inertia::render('auth/Register', [
-            'passwordRules' => '',
+            'passwordRules' => Password::min(8)
+                ->mixedCase()
+                ->numbers()
+                ->symbols()
+                ->toPasswordRulesString(),
         ]));
 
         Fortify::twoFactorChallengeView(fn () => Inertia::render('auth/TwoFactorChallenge'));
@@ -135,6 +140,30 @@ class FortifyServiceProvider extends ServiceProvider
 
             return Limit::perMinute(10)->by(
                 ($credentialId ?: $request->session()->getId()).'|'.$request->ip(),
+            );
+        });
+
+        RateLimiter::for('password-recovery-send', function (Request $request) {
+            $email = Str::lower(trim((string) $request->input('email', $request->session()->get('password_recovery.email', ''))));
+
+            return Limit::perMinute(5)->by(
+                ($email !== '' ? $email : $request->session()->getId()).'|'.$request->ip(),
+            );
+        });
+
+        RateLimiter::for('password-recovery-verify', function (Request $request) {
+            $email = Str::lower(trim((string) $request->session()->get('password_recovery.email', '')));
+
+            return Limit::perMinute(10)->by(
+                ($email !== '' ? $email : $request->session()->getId()).'|'.$request->ip(),
+            );
+        });
+
+        RateLimiter::for('password-recovery-reset', function (Request $request) {
+            $email = Str::lower(trim((string) $request->session()->get('password_recovery.email', '')));
+
+            return Limit::perMinute(5)->by(
+                ($email !== '' ? $email : $request->session()->getId()).'|'.$request->ip(),
             );
         });
     }

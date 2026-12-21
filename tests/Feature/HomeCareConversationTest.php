@@ -165,3 +165,34 @@ it('does not allow messages in a closed home-care conversation', function (): vo
         ->where('home_care_conversation_id', $conversation->id)
         ->exists())->toBeFalse();
 });
+
+it('shares activeHomeCareCount in patientNavCounts only when active conversations exist', function (): void {
+    $patientRole = Role::query()->where('slug', 'paciente')->firstOrFail();
+    $patient = User::factory()->create(['active_role_id' => $patientRole->id]);
+    $patient->roles()->sync([$patientRole->id]);
+
+    $this->actingAs($patient)
+        ->get('/patient-dashboard/home-care')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('patientNavCounts.activeHomeCareCount', 0)
+        );
+
+    $fixture = createActiveHomeCareConversation();
+
+    $this->actingAs($fixture['patient'])
+        ->get('/patient-dashboard/home-care')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('patientNavCounts.activeHomeCareCount', 1)
+        );
+
+    $fixture['conversation']->update(['status' => HomeCareConversation::STATUS_CLOSED]);
+
+    $this->actingAs($fixture['patient'])
+        ->get('/patient-dashboard/home-care')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('patientNavCounts.activeHomeCareCount', 0)
+        );
+});

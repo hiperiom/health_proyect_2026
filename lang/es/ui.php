@@ -10,8 +10,8 @@
 return [
 
     'app' => [
-        'name' => 'MedicalApp',
-        'tagline' => 'Gestiona tu salud con confianza',
+        'name' => 'MedicAraguaney',
+        'tagline' => 'Sistema de Historias Médicas',
     ],
 
     'common' => [

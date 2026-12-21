@@ -54,6 +54,7 @@ class PatientDashboardController extends Controller
             ];
 
         return Inertia::render('patient_dashboard/Index', [
+            'initialView' => $request->query('view') === 'completed' ? 'completed' : 'active',
             'documentsCount' => $dashboardData['documentsCount'],
             'relativesCount' => $dashboardData['relativesCount'],
             'relativesSummary' => $dashboardData['relativesSummary'],

@@ -2,6 +2,7 @@
 
 namespace App\Services\StaffShifts;
 
+use App\Contracts\InfrastructureAvailabilityServiceInterface;
 use App\Contracts\StaffShiftServiceInterface;
 use App\Models\NursingAlert;
 use App\Models\NursingCareRecord;
@@ -13,6 +14,10 @@ use Illuminate\Support\Str;
 
 class StaffShiftService implements StaffShiftServiceInterface
 {
+    public function __construct(
+        protected InfrastructureAvailabilityServiceInterface $availability,
+    ) {}
+
     /**
      * @param  array{date?: string|null, shift_type?: string|null, category?: string|null, service?: string|null, search?: string|null}  $filters
      * @return array<string, mixed>
@@ -135,6 +140,11 @@ class StaffShiftService implements StaffShiftServiceInterface
 
         [$defaultStart, $defaultEnd] = $this->defaultTimesForShiftType((string) $payload['shift_type']);
 
+        $facilitySpaceId = ! empty($payload['facility_space_id']) ? (int) $payload['facility_space_id'] : null;
+        if ($facilitySpaceId !== null) {
+            $this->availability->assertSpaceCanBeAssigned($facilitySpaceId, field: 'facility_space_id');
+        }
+
         return StaffShift::query()->create([
             'code' => $code,
             'shift_date' => (string) $payload['shift_date'],
@@ -142,6 +152,7 @@ class StaffShiftService implements StaffShiftServiceInterface
             'start_time' => (string) ($payload['start_time'] ?? $defaultStart),
             'end_time' => (string) ($payload['end_time'] ?? $defaultEnd),
             'service_area' => trim((string) $payload['service_area']),
+            'facility_space_id' => $facilitySpaceId,
             'staff_user_id' => $payload['staff_user_id'] ?? null,
             'staff_name' => trim((string) $payload['staff_name']),
             'staff_category' => (string) $payload['staff_category'],
@@ -176,6 +187,14 @@ class StaffShiftService implements StaffShiftServiceInterface
                 ? RichTextSanitizer::sanitize((string) ($payload['handover_notes'] ?? ''))
                 : $shift->handover_notes,
         ]);
+
+        if (array_key_exists('facility_space_id', $payload)) {
+            $facilitySpaceId = ! empty($payload['facility_space_id']) ? (int) $payload['facility_space_id'] : null;
+            if ($facilitySpaceId !== null) {
+                $this->availability->assertSpaceCanBeAssigned($facilitySpaceId, field: 'facility_space_id');
+            }
+            $shift->facility_space_id = $facilitySpaceId;
+        }
 
         $shift->save();
 

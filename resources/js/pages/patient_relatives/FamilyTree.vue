@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
 import {
-    ArrowLeft,
     Baby,
     Calendar,
     GitFork,
+    HelpCircle,
     IdCard,
     Phone,
     ShieldCheck,
@@ -12,10 +12,20 @@ import {
     UserPlus,
     Users,
 } from '@lucide/vue';
-import { ref } from 'vue';
+import type { Driver } from 'driver.js';
+import 'driver.js/dist/driver.css';
+import { onUnmounted, ref } from 'vue';
+import { toast } from 'vue-sonner';
 import Heading from '@/components/Heading.vue';
 import RelativeFormSheet from '@/components/patient_dashboard/RelativeFormSheet.vue';
 import { Button } from '@/components/ui/button';
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
+import { buildPatientFamilyTreeTourSteps } from '@/lib/patientFamilyTreeTour';
 import { dashboard } from '@/routes';
 import {
     familyTree as familyTreeRoute,
@@ -51,7 +61,7 @@ defineOptions({
     }),
 });
 
-defineProps<{
+const props = defineProps<{
     tree: FamilyTreePayload;
     availableRelationships: FamilyRelationshipOption[];
     availableNacionalities: SelectOption[];
@@ -64,10 +74,73 @@ defineProps<{
 
 const sheetOpen = ref(false);
 const defaultRelationship = ref<FamilyRelationshipValue | null>(null);
+let activeTour: Driver | null = null;
+
+function stopFamilyTreeTour(): void {
+    if (activeTour) {
+        activeTour.destroy();
+        activeTour = null;
+    }
+}
+
+onUnmounted(() => {
+    stopFamilyTreeTour();
+});
 
 function openRegisterFor(role: FamilyRelationshipValue | null): void {
+    stopFamilyTreeTour();
     defaultRelationship.value = role;
     sheetOpen.value = true;
+}
+
+async function startFamilyTreeTour(): Promise<void> {
+    if (typeof window === 'undefined') {
+        return;
+    }
+
+    stopFamilyTreeTour();
+
+    const prefersReducedMotion = window.matchMedia(
+        '(prefers-reduced-motion: reduce)',
+    ).matches;
+
+    const steps = buildPatientFamilyTreeTourSteps({
+        totalRelatives: props.tree.summary.total,
+        hasFather: props.tree.summary.hasFather,
+        hasMother: props.tree.summary.hasMother,
+        childrenCount: props.tree.summary.childrenCount,
+    });
+
+    try {
+        const { driver } = await import('driver.js');
+
+        activeTour = driver({
+            showProgress: true,
+            progressText: '{{current}} de {{total}}',
+            animate: !prefersReducedMotion,
+            smoothScroll: !prefersReducedMotion,
+            allowClose: true,
+            allowKeyboardControl: true,
+            skipMissingElement: true,
+            overlayOpacity: 0.52,
+            stagePadding: 8,
+            stageRadius: 14,
+            popoverClass: 'clinic-driver-popover',
+            nextBtnText: 'Siguiente →',
+            prevBtnText: '← Anterior',
+            doneBtnText: 'Finalizar',
+            steps,
+            onDestroyed: () => {
+                activeTour = null;
+            },
+        });
+
+        activeTour.drive();
+    } catch {
+        toast.error('No se pudo iniciar el recorrido guiado', {
+            description: 'Recarga la página e inténtalo nuevamente.',
+        });
+    }
 }
 </script>
 
@@ -81,22 +154,6 @@ function openRegisterFor(role: FamilyRelationshipValue | null): void {
                 class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-lg-between gap-3"
             >
                 <div class="d-flex flex-column gap-2">
-                    <div class="d-flex flex-wrap align-items-center gap-2">
-                        <Link
-                            :href="relativesIndexRoute()"
-                            class="btn btn-sm btn-outline-secondary rounded-pill d-inline-flex align-items-center gap-1 clinic-text-xs"
-                        >
-                            <ArrowLeft :size="14" aria-hidden="true" />
-                            <span>Volver a Mis familiares</span>
-                        </Link>
-                        <Link
-                            :href="patientDashboardIndexRoute()"
-                            class="btn btn-sm btn-outline-secondary rounded-pill d-inline-flex align-items-center gap-1 clinic-text-xs"
-                        >
-                            <span>Dashboard Pacientes</span>
-                        </Link>
-                    </div>
-
                     <Heading
                         variant="page"
                         title="Árbol Genealógico Familiar"
@@ -104,23 +161,53 @@ function openRegisterFor(role: FamilyRelationshipValue | null): void {
                     />
                 </div>
 
-                <div class="d-flex flex-wrap align-items-center gap-2">
+                <div class="family-tree-header-actions">
                     <Link
+                        id="tree-manage-list-btn"
                         :href="relativesIndexRoute()"
-                        class="btn btn-outline-secondary d-inline-flex align-items-center gap-2"
+                        class="btn btn-outline-secondary family-tree-action-btn"
                     >
-                        <Users :size="16" aria-hidden="true" />
-                        <span>Gestionar lista ({{ tree.summary.total }})</span>
+                        <Users :size="16" class="flex-shrink-0" aria-hidden="true" />
+                        <span class="d-none d-sm-inline">
+                            Gestionar lista ({{ tree.summary.total }})
+                        </span>
+                        <span class="d-sm-none">
+                            Lista ({{ tree.summary.total }})
+                        </span>
                     </Link>
                     <Button
                         id="tree-register-relative-btn"
                         type="button"
-                        class="d-inline-flex align-items-center gap-2"
+                        class="family-tree-action-btn"
+                        aria-label="Registrar familiar"
                         @click="openRegisterFor(null)"
                     >
-                        <UserPlus :size="16" aria-hidden="true" />
-                        <span>Registrar familiar</span>
+                        <UserPlus :size="16" class="flex-shrink-0" aria-hidden="true" />
+                        <span class="d-none d-sm-inline">Registrar familiar</span>
+                        <span class="d-sm-none">Registrar</span>
                     </Button>
+                    <TooltipProvider :delay-duration="150">
+                        <Tooltip>
+                            <TooltipTrigger as-child>
+                                <button
+                                    id="tour-family-tree-help-btn"
+                                    type="button"
+                                    class="family-tree-tour-btn flex-shrink-0"
+                                    aria-label="¿Cómo funciona el Árbol Genealógico?"
+                                    @click="startFamilyTreeTour"
+                                >
+                                    <HelpCircle
+                                        :size="16"
+                                        class="family-tree-tour-icon"
+                                        aria-hidden="true"
+                                    />
+                                </button>
+                            </TooltipTrigger>
+                            <TooltipContent side="bottom">
+                                ¿Cómo funciona el Árbol Genealógico?
+                            </TooltipContent>
+                        </Tooltip>
+                    </TooltipProvider>
                 </div>
             </div>
 
@@ -148,7 +235,7 @@ function openRegisterFor(role: FamilyRelationshipValue | null): void {
 
                 <div class="family-tree-canvas d-flex flex-column align-items-center">
                     <!-- GENERACIÓN 1: PADRES -->
-                    <div class="w-100">
+                    <div id="tour-family-tree-parents" class="w-100">
                         <div class="text-center mb-3">
                             <span
                                 class="badge rounded-pill bg-secondary-subtle text-body-emphasis clinic-text-xs text-uppercase"
@@ -347,7 +434,10 @@ function openRegisterFor(role: FamilyRelationshipValue | null): void {
                     </div>
 
                     <!-- GENERACIÓN 2: TITULAR (TÚ) -->
-                    <div class="w-100 d-flex flex-column align-items-center">
+                    <div
+                        id="tour-family-tree-self"
+                        class="w-100 d-flex flex-column align-items-center"
+                    >
                         <div class="text-center mb-2">
                             <span
                                 class="badge rounded-pill bg-primary text-white clinic-text-xs text-uppercase"
@@ -432,7 +522,7 @@ function openRegisterFor(role: FamilyRelationshipValue | null): void {
                     </div>
 
                     <!-- GENERACIÓN 3: HIJOS -->
-                    <div class="w-100">
+                    <div id="tour-family-tree-children" class="w-100">
                         <div class="text-center mb-3">
                             <span
                                 class="badge rounded-pill bg-success-subtle text-success-emphasis border border-success-subtle clinic-text-xs text-uppercase"
@@ -553,6 +643,87 @@ function openRegisterFor(role: FamilyRelationshipValue | null): void {
 </template>
 
 <style scoped>
+.family-tree-header-actions {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: flex-end;
+    align-self: flex-end;
+    gap: 0.5rem;
+    flex-shrink: 0;
+    max-width: 100%;
+}
+
+@media (min-width: 992px) {
+    .family-tree-header-actions {
+        align-self: center;
+    }
+}
+
+.family-tree-action-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    height: 2.75rem;
+    min-height: 2.75rem;
+    padding-inline: 0.85rem;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+@media (min-width: 576px) {
+    .family-tree-action-btn {
+        gap: 0.5rem;
+        padding-inline: 1rem;
+    }
+}
+
+.family-tree-tour-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    flex-shrink: 0;
+    padding: 0;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius);
+    background-color: var(--clinic-surface, var(--bs-body-bg));
+    color: var(--bs-body-color);
+    cursor: pointer;
+    transition:
+        background-color var(--clinic-duration-fast, 150ms)
+            var(--clinic-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+        border-color var(--clinic-duration-fast, 150ms)
+            var(--clinic-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+        color var(--clinic-duration-fast, 150ms)
+            var(--clinic-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+        transform 120ms
+            var(--clinic-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+.family-tree-tour-btn:hover {
+    border-color: var(--bs-primary-border-subtle);
+    background-color: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
+}
+
+.family-tree-tour-btn:focus-visible {
+    outline: 0;
+    box-shadow: 0 0 0 var(--bs-focus-ring-width, 3px) var(--bs-focus-ring-color);
+}
+
+.family-tree-tour-btn:active {
+    transform: scale(0.98);
+}
+
+.family-tree-tour-icon {
+    flex-shrink: 0;
+}
+
 .tree-connector-stem {
     position: relative;
     width: 2px;
@@ -639,11 +810,13 @@ function openRegisterFor(role: FamilyRelationshipValue | null): void {
 
 @media (prefers-reduced-motion: reduce) {
     .tree-node-card,
-    .tree-empty-slot {
+    .tree-empty-slot,
+    .family-tree-tour-btn {
         transition: none;
     }
 
-    .tree-empty-slot:active {
+    .tree-empty-slot:active,
+    .family-tree-tour-btn:active {
         transform: none;
     }
 }

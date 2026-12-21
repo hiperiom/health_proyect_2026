@@ -9,6 +9,10 @@ use App\Enums\SlotVisibility;
 use App\Models\Ambulatory;
 use App\Models\AppointmentSchedule;
 use App\Models\Doctor;
+use App\Rules\Infrastructure\EffectivelyActiveBranch;
+use App\Rules\Infrastructure\EffectivelyActiveConsultingRoom;
+use App\Rules\Infrastructure\EffectivelyActiveHealthCenter;
+use App\Rules\Infrastructure\EffectivelyActiveSpace;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -24,7 +28,7 @@ class StoreScheduleRequest extends FormRequest
     {
         $merge = [];
 
-        foreach (['name', 'health_center_id', 'ambulatory_id', 'doctor_id', 'consulting_room_id', 'consulting_room', 'break_start_time', 'break_end_time', 'notes'] as $nullable) {
+        foreach (['name', 'health_center_id', 'ambulatory_id', 'doctor_id', 'facility_space_id', 'consulting_room_id', 'consulting_room', 'break_start_time', 'break_end_time', 'notes'] as $nullable) {
             if ($this->has($nullable) && trim((string) $this->input($nullable)) === '') {
                 $merge[$nullable] = null;
             }
@@ -46,11 +50,12 @@ class StoreScheduleRequest extends FormRequest
     {
         return [
             'name' => ['nullable', 'string', 'max:150'],
-            'health_center_id' => ['required', 'integer', Rule::exists('health_centers', 'id')->whereNull('deleted_at')->where('is_active', true)],
-            'ambulatory_id' => ['required', 'integer', Rule::exists('ambulatories', 'id')->whereNull('deleted_at')->where('is_active', true)],
+            'health_center_id' => ['required', 'integer', Rule::exists('health_centers', 'id')->whereNull('deleted_at'), new EffectivelyActiveHealthCenter],
+            'ambulatory_id' => ['required', 'integer', Rule::exists('ambulatories', 'id')->whereNull('deleted_at'), new EffectivelyActiveBranch($this->integer('health_center_id') ?: null)],
             'medical_specialty_id' => ['required', 'integer', Rule::exists('medical_specialties', 'id')->whereNull('deleted_at')->where('is_active', true)],
             'doctor_id' => ['required', 'integer', Rule::exists('doctors', 'id')->whereNull('deleted_at')->where('is_active', true)],
-            'consulting_room_id' => ['nullable', 'integer', Rule::exists('consulting_rooms', 'id')->whereNull('deleted_at')->where('is_active', true)],
+            'facility_space_id' => ['nullable', 'integer', Rule::exists('facility_spaces', 'id')->whereNull('deleted_at'), new EffectivelyActiveSpace($this->integer('ambulatory_id') ?: null, requireBookable: true)],
+            'consulting_room_id' => ['nullable', 'integer', Rule::exists('consulting_rooms', 'id')->whereNull('deleted_at'), new EffectivelyActiveConsultingRoom($this->integer('ambulatory_id') ?: null)],
             'consulting_room' => ['nullable', 'string', 'max:100'],
             'period_type' => ['required', 'string', Rule::in(array_map(fn (SchedulePeriod $p): string => $p->value, SchedulePeriod::cases()))],
             'start_date' => ['required', 'date'],

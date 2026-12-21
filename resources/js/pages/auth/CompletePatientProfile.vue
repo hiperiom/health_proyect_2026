@@ -16,7 +16,7 @@ import {
 } from '@lucide/vue';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import AppBackground from '@/components/AppBackground.vue';
-import AppLogoIcon from '@/components/AppLogoIcon.vue';
+import AppLogo from '@/components/AppLogo.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -34,7 +34,6 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
-import { useAppName } from '@/composables/useAppName';
 import { store as storeCompleteProfile } from '@/routes/patient/profile/complete';
 import { checkDni } from '@/routes/profile';
 import { login as logoutToLogin } from '@/routes/register/welcome';
@@ -68,7 +67,6 @@ const props = defineProps<{
     availableMunicipalities: MunicipalityOption[];
 }>();
 
-const { appName } = useAppName();
 const loggingOut = ref(false);
 const geoOpen = ref(
     Boolean(
@@ -377,10 +375,7 @@ function handleLogoutToLogin(): void {
                 </button>
 
                 <div class="onboarding-brand">
-                    <span class="onboarding-brand-mark" aria-hidden="true">
-                        <AppLogoIcon class="onboarding-brand-svg" />
-                    </span>
-                    <span class="onboarding-brand-name">{{ appName }}</span>
+                    <AppLogo variant="compact" />
                 </div>
 
                 <div class="onboarding-topbar-spacer" aria-hidden="true" />

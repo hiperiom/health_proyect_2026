@@ -111,31 +111,31 @@ function removeItem(index: number): void {
 </script>
 
 <template>
-    <div class="space-y-3">
-        <!-- Barra para agregar un título al todolist -->
-        <div class="space-y-2 rounded-lg border border-border bg-muted/25 p-3">
-            <div class="grid gap-2 sm:grid-cols-12">
-                <div class="sm:col-span-6">
+    <div class="d-flex flex-column gap-3">
+        <!-- Barra para agregar un título -->
+        <div class="titles-composer rounded-3 p-3 d-flex flex-column gap-2">
+            <div class="row g-2">
+                <div class="col-12 col-sm-6">
                     <Input
                         id="doctor-title-draft"
                         name="doctor_title_draft"
                         v-model="draftTitle"
-                        placeholder="Ej. Médico Cirujano / Especialista en Cardiología"
-                        class="bg-card"
+                        placeholder="Ej. Médico Cirujano / Especialista"
+                        class="titles-input"
                         @keydown.enter.prevent="addTitle"
                     />
                 </div>
-                <div class="sm:col-span-4">
+                <div class="col-12 col-sm-4">
                     <Input
                         id="doctor-institution-draft"
                         name="doctor_institution_draft"
                         v-model="draftInstitution"
                         placeholder="Institución (ej. UCV)"
-                        class="bg-card"
+                        class="titles-input"
                         @keydown.enter.prevent="addTitle"
                     />
                 </div>
-                <div class="sm:col-span-2">
+                <div class="col-12 col-sm-2">
                     <Input
                         id="doctor-year-draft"
                         name="doctor_year_draft"
@@ -144,14 +144,14 @@ function removeItem(index: number): void {
                         min="1950"
                         :max="currentYear + 1"
                         placeholder="Año"
-                        class="bg-card tabular-nums"
+                        class="titles-input clinic-tabular"
                         @keydown.enter.prevent="addTitle"
                     />
                 </div>
             </div>
 
-            <div class="flex items-center justify-between gap-2">
-                <p class="text-xs text-muted-foreground tabular-nums">
+            <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
+                <p class="clinic-text-xs text-body-secondary clinic-tabular mb-0">
                     <template v-if="modelValue.length > 0">
                         {{ verifiedCount }} de {{ modelValue.length }}
                         título(s) verificado(s)
@@ -164,10 +164,10 @@ function removeItem(index: number): void {
                     type="button"
                     variant="outline"
                     size="sm"
-                    class="bg-card"
+                    class="titles-btn"
                     @click="addTitle"
                 >
-                    <Plus class="size-3.5" />
+                    <Plus :size="14" aria-hidden="true" />
                     Agregar título
                 </Button>
             </div>
@@ -176,37 +176,40 @@ function removeItem(index: number): void {
         </div>
 
         <!-- Lista de títulos agregados -->
-        <ul v-if="modelValue.length > 0" class="space-y-2">
+        <ul
+            v-if="modelValue.length > 0"
+            class="list-unstyled d-flex flex-column gap-2 mb-0"
+        >
             <li
                 v-for="(item, index) in modelValue"
                 :key="`${item.id ?? 'new'}-${index}`"
-                class="flex items-start justify-between gap-3 rounded-lg border border-border bg-card px-3 py-2.5"
+                class="titles-item rounded-3 px-3 py-2 d-flex align-items-start justify-content-between gap-3"
             >
-                <label class="flex min-w-0 flex-1 cursor-pointer items-start gap-2.5">
+                <label class="titles-check-label d-flex align-items-start gap-2 flex-grow-1 min-w-0 mb-0">
                     <Checkbox
-                        class="mt-0.5"
+                        class="mt-1"
                         :model-value="item.is_verified"
                         :aria-label="`Marcar título ${item.title} como verificado`"
                         @update:model-value="
                             (checked) => toggleVerified(index, checked)
                         "
                     />
-                    <div class="min-w-0 flex-1">
-                        <div class="flex flex-wrap items-center gap-1.5">
-                            <span class="text-sm font-medium text-foreground">
+                    <div class="min-w-0 flex-grow-1">
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <span class="clinic-text-sm fw-medium text-body">
                                 {{ item.title }}
                             </span>
                             <span
                                 v-if="item.is_verified"
-                                class="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                                class="titles-verified-badge"
                             >
-                                <CheckCircle2 class="size-3" />
+                                <CheckCircle2 :size="12" aria-hidden="true" />
                                 Verificado
                             </span>
                         </div>
                         <p
                             v-if="item.institution || item.year"
-                            class="text-xs text-muted-foreground tabular-nums"
+                            class="clinic-text-xs text-body-secondary clinic-tabular mb-0"
                         >
                             {{ item.institution ?? 'Institución no indicada' }}
                             <template v-if="item.year">
@@ -216,38 +219,38 @@ function removeItem(index: number): void {
                     </div>
                 </label>
 
-                <div class="flex shrink-0 items-center gap-0.5">
+                <div class="d-flex align-items-center gap-1 flex-shrink-0">
                     <Button
                         type="button"
                         variant="ghost"
                         size="icon"
-                        class="size-7"
+                        class="titles-icon-btn"
                         :disabled="index === 0"
                         aria-label="Subir título"
                         @click="moveItem(index, -1)"
                     >
-                        <ArrowUp class="size-3.5" />
+                        <ArrowUp :size="14" aria-hidden="true" />
                     </Button>
                     <Button
                         type="button"
                         variant="ghost"
                         size="icon"
-                        class="size-7"
+                        class="titles-icon-btn"
                         :disabled="index === modelValue.length - 1"
                         aria-label="Bajar título"
                         @click="moveItem(index, 1)"
                     >
-                        <ArrowDown class="size-3.5" />
+                        <ArrowDown :size="14" aria-hidden="true" />
                     </Button>
                     <Button
                         type="button"
                         variant="ghost"
                         size="icon"
-                        class="size-7 text-destructive hover:text-destructive"
+                        class="titles-icon-btn is-danger"
                         aria-label="Eliminar título"
                         @click="removeItem(index)"
                     >
-                        <Trash class="size-3.5" />
+                        <Trash :size="14" aria-hidden="true" />
                     </Button>
                 </div>
             </li>
@@ -255,12 +258,63 @@ function removeItem(index: number): void {
 
         <div
             v-else
-            class="flex items-center justify-center gap-2 rounded-lg border border-dashed border-border py-5 text-xs text-muted-foreground"
+            class="titles-empty rounded-3 py-4 px-3 d-flex align-items-center justify-content-center gap-2 clinic-text-xs text-body-secondary"
         >
-            <Award class="size-4" />
+            <Award :size="16" aria-hidden="true" />
             <span>Aún no se han agregado títulos profesionales.</span>
         </div>
 
         <InputError :message="error" />
     </div>
 </template>
+
+<style scoped>
+.titles-composer {
+    border: 1px solid var(--bs-border-color);
+    background-color: var(--bs-tertiary-bg);
+}
+
+:deep(.titles-input),
+.titles-btn {
+    background-color: var(--clinic-surface, var(--bs-body-bg));
+}
+
+.titles-item {
+    border: 1px solid var(--bs-border-color);
+    background-color: var(--clinic-surface, var(--bs-body-bg));
+}
+
+.titles-check-label {
+    cursor: pointer;
+}
+
+.titles-verified-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.14rem 0.5rem;
+    border-radius: 9999px;
+    background-color: var(--bs-success-bg-subtle);
+    color: var(--bs-success-text-emphasis);
+    font-size: 0.7rem;
+    font-weight: 600;
+}
+
+.titles-icon-btn {
+    width: 1.75rem;
+    height: 1.75rem;
+}
+
+.titles-icon-btn.is-danger {
+    color: var(--bs-danger-text-emphasis);
+}
+
+.titles-icon-btn.is-danger:hover {
+    background-color: var(--bs-danger-bg-subtle);
+}
+
+.titles-empty {
+    border: 1px dashed var(--bs-border-color);
+    background-color: var(--bs-tertiary-bg);
+}
+</style>

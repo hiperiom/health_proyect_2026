@@ -139,7 +139,7 @@ function typeBadgeClass(type: string): string {
 
 <template>
     <Sheet :open="open" @update:open="(value) => emit('update:open', value)">
-        <SheetContent class="overflow-y-auto sm:max-w-xl">
+        <SheetContent class="nwd-sheet-content overflow-y-auto">
             <SheetHeader>
                 <div class="d-flex flex-wrap align-items-center gap-2">
                     <SheetTitle class="mb-0">
@@ -225,7 +225,7 @@ function typeBadgeClass(type: string): string {
                         Excepciones vigentes
                     </h4>
                     <span
-                        class="badge rounded-pill text-bg-secondary bg-opacity-10 text-body-secondary border clinic-text-xs tabular-nums"
+                        class="badge rounded-pill text-bg-secondary bg-opacity-10 text-body-secondary border clinic-text-xs clinic-tabular"
                     >
                         {{ filteredDays.length }} de {{ nonWorkingDays.length }}
                     </span>
@@ -268,7 +268,7 @@ function typeBadgeClass(type: string): string {
                                 >
                                     <CalendarOff :size="16" />
                                 </span>
-                                <div class="flex-grow-1 min-w-0">
+                                <div class="flex-grow-1 nwd-min-w-0">
                                     <div
                                         class="d-flex flex-wrap align-items-center justify-content-between gap-2"
                                     >
@@ -278,7 +278,7 @@ function typeBadgeClass(type: string): string {
                                             {{ day.title }}
                                         </p>
                                         <span
-                                            class="clinic-text-xs fw-semibold text-body-secondary tabular-nums"
+                                            class="clinic-text-xs fw-semibold text-body-secondary clinic-tabular"
                                         >
                                             {{ formatDate(day.date) }}
                                         </span>
@@ -350,7 +350,17 @@ function typeBadgeClass(type: string): string {
     </Sheet>
 </template>
 
+<style>
+.nwd-sheet-content {
+    max-width: 36rem;
+}
+</style>
+
 <style scoped>
+.nwd-min-w-0 {
+    min-width: 0;
+}
+
 .nwd-sheet-card {
     border: 1px solid var(--bs-border-color);
     border-radius: var(--bs-border-radius-lg);

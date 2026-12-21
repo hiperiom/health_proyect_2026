@@ -293,32 +293,28 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div class="space-y-2.5">
-        <div
-            class="flex items-center gap-4 rounded-lg border border-border bg-muted/25 p-3"
-        >
-            <div
-                class="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-card text-muted-foreground"
-            >
+    <div class="d-flex flex-column gap-3">
+        <div class="photo-card rounded-3 p-3 d-flex align-items-center gap-3">
+            <div class="photo-preview-circle flex-shrink-0">
                 <img
                     v-if="displayPhotoUrl"
                     :src="displayPhotoUrl"
                     alt="Fotografía o avatar del perfil"
-                    class="size-full object-cover"
+                    class="photo-preview-img"
                 />
-                <UserIcon v-else class="size-7" />
+                <UserIcon v-else :size="28" aria-hidden="true" />
             </div>
 
-            <div class="flex min-w-0 flex-1 flex-col gap-2">
-                <div class="flex flex-wrap items-center gap-2">
+            <div class="d-flex flex-column gap-2 min-w-0 flex-grow-1">
+                <div class="d-flex flex-wrap align-items-center gap-2">
                     <Button
                         type="button"
                         variant="outline"
                         size="sm"
-                        class="bg-card"
+                        class="photo-surface-btn"
                         @click="openFilePicker"
                     >
-                        <Camera class="size-4" />
+                        <Camera :size="15" aria-hidden="true" />
                         {{
                             displayPhotoUrl
                                 ? 'Subir y recortar'
@@ -330,10 +326,10 @@ onBeforeUnmount(() => {
                         type="button"
                         :variant="showAvatarPicker ? 'secondary' : 'outline'"
                         size="sm"
-                        :class="showAvatarPicker ? '' : 'bg-card'"
+                        :class="{ 'photo-surface-btn': !showAvatarPicker }"
                         @click="showAvatarPicker = !showAvatarPicker"
                     >
-                        <Sparkles class="size-4" />
+                        <Sparkles :size="15" aria-hidden="true" />
                         Elegir avatar
                     </Button>
                     <Button
@@ -341,14 +337,14 @@ onBeforeUnmount(() => {
                         type="button"
                         variant="ghost"
                         size="sm"
-                        class="text-destructive hover:text-destructive"
+                        class="photo-danger-btn"
                         @click="removePhoto"
                     >
-                        <Trash class="size-4" />
+                        <Trash :size="15" aria-hidden="true" />
                         Quitar
                     </Button>
                 </div>
-                <p class="text-xs text-muted-foreground tabular-nums">
+                <p class="clinic-text-xs text-body-secondary clinic-tabular mb-0">
                     PNG, JPG o WebP (máx. 5 MB, {{ outputWidth }}×{{
                         outputHeight
                     }}
@@ -363,14 +359,14 @@ onBeforeUnmount(() => {
 
         <div
             v-if="showAvatarPicker && avatarPresets.length > 0"
-            class="space-y-3 rounded-lg border border-border bg-card p-3"
+            class="photo-picker-panel rounded-3 p-3 d-flex flex-column gap-3"
         >
-            <div class="flex items-center justify-between gap-2">
+            <div class="d-flex align-items-center justify-content-between gap-2">
                 <div>
-                    <p class="text-xs font-semibold text-foreground">
+                    <p class="clinic-text-xs fw-semibold text-body mb-0">
                         Avatares SVG disponibles
                     </p>
-                    <p class="text-[11px] text-muted-foreground">
+                    <p class="clinic-text-xs text-body-secondary mb-0">
                         Selecciona un diseño si no deseas subir una fotografía.
                     </p>
                 </div>
@@ -378,15 +374,15 @@ onBeforeUnmount(() => {
                     type="button"
                     variant="ghost"
                     size="icon"
-                    class="size-7"
+                    class="photo-close-btn"
                     aria-label="Cerrar selector de avatares"
                     @click="showAvatarPicker = false"
                 >
-                    <X class="size-4" />
+                    <X :size="15" aria-hidden="true" />
                 </Button>
             </div>
 
-            <div class="grid grid-cols-5 gap-2">
+            <div class="doctors-avatar-grid">
                 <button
                     v-for="preset in avatarPresets"
                     :key="preset.path"
@@ -394,39 +390,27 @@ onBeforeUnmount(() => {
                     :title="preset.label"
                     :aria-label="`Seleccionar avatar ${preset.label}`"
                     :aria-pressed="activePresetPath === preset.path"
-                    class="group relative flex flex-col items-center gap-1 rounded-lg border p-1.5 text-center transition-colors"
-                    :class="
-                        activePresetPath === preset.path
-                            ? 'border-primary bg-primary/10 ring-2 ring-primary/30'
-                            : 'border-border bg-muted/20 hover:border-primary/50 hover:bg-muted/50'
-                    "
+                    class="doctors-avatar-option"
+                    :class="{ 'is-selected': activePresetPath === preset.path }"
                     @click="selectAvatarPreset(preset)"
                 >
-                    <div
-                        class="relative size-12 overflow-hidden rounded-full border border-border/60 bg-card"
-                    >
+                    <div class="doctors-avatar-thumb">
                         <img
                             :src="preset.url"
                             :alt="preset.label"
-                            class="size-full object-cover"
+                            class="photo-preview-img"
                             loading="lazy"
                         />
                     </div>
-                    <span
-                        class="w-full truncate text-[10px] font-medium text-muted-foreground group-hover:text-foreground"
-                        :class="
-                            activePresetPath === preset.path
-                                ? 'text-primary'
-                                : ''
-                        "
-                    >
+                    <span class="doctors-avatar-label text-truncate">
                         {{ preset.label }}
                     </span>
                     <span
                         v-if="activePresetPath === preset.path"
-                        class="absolute top-1 right-1 flex size-4 items-center justify-center rounded-full bg-primary text-primary-foreground"
+                        class="doctors-avatar-check"
+                        aria-hidden="true"
                     >
-                        <Check class="size-2.5" />
+                        <Check :size="10" />
                     </span>
                 </button>
             </div>
@@ -438,35 +422,32 @@ onBeforeUnmount(() => {
             ref="fileInput"
             type="file"
             :accept="ACCEPT"
-            class="sr-only"
+            class="visually-hidden"
             @change="onFileChange"
         />
 
         <Dialog v-model:open="cropDialogOpen" :modal="false">
-            <DialogContent class="z-[60] sm:max-w-xl">
+            <DialogContent class="doctor-crop-dialog">
                 <DialogHeader>
                     <DialogTitle>Editar y recortar fotografía</DialogTitle>
-                    <DialogDescription class="tabular-nums">
+                    <DialogDescription class="clinic-tabular">
                         Ajusta el encuadre, zoom o rotación. La imagen se
                         guardará con dimensiones exactas de
                         {{ outputWidth }}×{{ outputHeight }} px.
                     </DialogDescription>
                 </DialogHeader>
 
-                <div
-                    class="flex items-center justify-center overflow-hidden rounded-lg border border-border bg-muted/40"
-                    style="min-height: 320px; max-height: 48vh"
-                >
+                <div class="doctor-crop-stage rounded-3">
                     <img
                         v-if="rawPreviewSrc"
                         ref="cropImage"
                         :src="rawPreviewSrc"
                         alt="Fotografía a recortar"
-                        class="max-h-[48vh] max-w-full"
+                        class="doctor-crop-img"
                     />
                 </div>
 
-                <div class="flex flex-wrap items-center justify-center gap-2">
+                <div class="d-flex flex-wrap align-items-center justify-content-center gap-2">
                     <Button
                         type="button"
                         variant="outline"
@@ -474,7 +455,7 @@ onBeforeUnmount(() => {
                         aria-label="Acercar"
                         @click="cropper?.zoom?.(0.15)"
                     >
-                        <ZoomIn class="size-4" />
+                        <ZoomIn :size="15" aria-hidden="true" />
                         Acercar
                     </Button>
                     <Button
@@ -484,7 +465,7 @@ onBeforeUnmount(() => {
                         aria-label="Alejar"
                         @click="cropper?.zoom?.(-0.15)"
                     >
-                        <ZoomOut class="size-4" />
+                        <ZoomOut :size="15" aria-hidden="true" />
                         Alejar
                     </Button>
                     <Button
@@ -494,7 +475,7 @@ onBeforeUnmount(() => {
                         aria-label="Rotar 90 grados"
                         @click="cropper?.rotate?.(90)"
                     >
-                        <RotateCw class="size-4" />
+                        <RotateCw :size="15" aria-hidden="true" />
                         Rotar
                     </Button>
                     <Button
@@ -504,7 +485,7 @@ onBeforeUnmount(() => {
                         aria-label="Restablecer encuadre"
                         @click="cropper?.reset?.()"
                     >
-                        <RotateCcw class="size-4" />
+                        <RotateCcw :size="15" aria-hidden="true" />
                         Restablecer
                     </Button>
                 </div>
@@ -518,7 +499,7 @@ onBeforeUnmount(() => {
                         Cancelar
                     </Button>
                     <Button type="button" @click="applyCrop">
-                        <Check class="size-4" />
+                        <Check :size="15" aria-hidden="true" />
                         Aplicar recorte
                     </Button>
                 </DialogFooter>
@@ -526,3 +507,157 @@ onBeforeUnmount(() => {
         </Dialog>
     </div>
 </template>
+
+<style scoped>
+.photo-card {
+    border: 1px solid var(--bs-border-color);
+    background-color: var(--bs-tertiary-bg);
+}
+
+.photo-preview-circle {
+    width: 5rem;
+    height: 5rem;
+    border-radius: 9999px;
+    border: 1px solid var(--bs-border-color);
+    background-color: var(--clinic-surface, var(--bs-body-bg));
+    color: var(--bs-secondary-color);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+}
+
+.photo-preview-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.photo-surface-btn {
+    background-color: var(--clinic-surface, var(--bs-body-bg));
+}
+
+.photo-danger-btn {
+    color: var(--bs-danger-text-emphasis);
+}
+
+.photo-danger-btn:hover {
+    background-color: var(--bs-danger-bg-subtle);
+}
+
+.photo-picker-panel {
+    border: 1px solid var(--bs-border-color);
+    background-color: var(--clinic-surface, var(--bs-body-bg));
+}
+
+.photo-close-btn {
+    width: 1.75rem;
+    height: 1.75rem;
+}
+
+.doctors-avatar-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.5rem;
+}
+
+@media (max-width: 575.98px) {
+    .doctors-avatar-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+.doctors-avatar-option {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.4rem;
+    border-radius: var(--bs-border-radius);
+    border: 1px solid var(--bs-border-color);
+    background-color: var(--bs-tertiary-bg);
+    cursor: pointer;
+    transition:
+        border-color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
+        background-color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out);
+}
+
+.doctors-avatar-option:hover {
+    border-color: var(--bs-primary-border-subtle);
+    background-color: var(--bs-secondary-bg);
+}
+
+.doctors-avatar-option:focus-visible {
+    outline: 0;
+    box-shadow: 0 0 0 var(--bs-focus-ring-width) var(--bs-focus-ring-color);
+}
+
+.doctors-avatar-option.is-selected {
+    border-color: var(--bs-primary);
+    background-color: var(--bs-primary-bg-subtle);
+}
+
+.doctors-avatar-thumb {
+    width: 3rem;
+    height: 3rem;
+    border-radius: 9999px;
+    border: 1px solid var(--bs-border-color);
+    background-color: var(--clinic-surface, var(--bs-body-bg));
+    overflow: hidden;
+}
+
+.doctors-avatar-label {
+    width: 100%;
+    font-size: 0.65rem;
+    font-weight: 500;
+    color: var(--bs-secondary-color);
+    text-align: center;
+}
+
+.doctors-avatar-option.is-selected .doctors-avatar-label {
+    color: var(--bs-primary-text-emphasis);
+    font-weight: 600;
+}
+
+.doctors-avatar-check {
+    position: absolute;
+    top: 0.25rem;
+    right: 0.25rem;
+    width: 1rem;
+    height: 1rem;
+    border-radius: 9999px;
+    background-color: var(--bs-primary);
+    color: var(--clinic-primary-fg, #fff);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+:deep(.doctor-crop-dialog) {
+    z-index: 1060;
+    max-width: 36rem;
+}
+
+.doctor-crop-stage {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 20rem;
+    max-height: 48vh;
+    overflow: hidden;
+    border: 1px solid var(--bs-border-color);
+    background-color: var(--bs-tertiary-bg);
+}
+
+.doctor-crop-img {
+    max-width: 100%;
+    max-height: 48vh;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .doctors-avatar-option {
+        transition: none;
+    }
+}
+</style>

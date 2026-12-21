@@ -5,20 +5,23 @@ import {
     HeartPulse,
     Lock,
     Mail,
+    Shield,
     ShieldCheck,
     User,
     Users,
 } from '@lucide/vue';
+import { computed, ref } from 'vue';
 import AppBackground from '@/components/AppBackground.vue';
-import AppLogoIcon from '@/components/AppLogoIcon.vue';
+import AppLogo from '@/components/AppLogo.vue';
 import InputError from '@/components/InputError.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
+import PasswordStrengthChecklist from '@/components/PasswordStrengthChecklist.vue';
 import TextLink from '@/components/TextLink.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
-import { useAppName } from '@/composables/useAppName';
+import { evaluatePasswordStrength } from '@/lib/passwordStrength';
 import { home, login } from '@/routes';
 import { store } from '@/routes/register';
 
@@ -26,7 +29,23 @@ defineProps<{
     passwordRules: string;
 }>();
 
-const { appName } = useAppName();
+const password = ref('');
+const passwordConfirmation = ref('');
+
+const passwordEvaluation = computed(() =>
+    evaluatePasswordStrength(password.value, passwordConfirmation.value),
+);
+
+const hasConfirmationMismatch = computed(
+    () =>
+        passwordConfirmation.value.length > 0 &&
+        password.value !== passwordConfirmation.value,
+);
+
+function resetPasswordFields(): void {
+    password.value = '';
+    passwordConfirmation.value = '';
+}
 </script>
 
 <template>
@@ -39,12 +58,7 @@ const { appName } = useAppName();
                 <aside class="register-brand-panel">
                     <div class="register-brand-top">
                         <Link :href="home()" class="register-brand-link">
-                            <span class="register-brand-mark">
-                                <AppLogoIcon class="register-brand-svg" />
-                            </span>
-                            <span class="register-brand-name">{{
-                                appName
-                            }}</span>
+                            <AppLogo variant="hero" tone="on-brand" />
                         </Link>
 
                         <div class="register-brand-copy">
@@ -99,12 +113,7 @@ const { appName } = useAppName();
                                 :href="home()"
                                 class="register-mobile-brand-link"
                             >
-                                <span class="register-mobile-mark">
-                                    <AppLogoIcon class="register-icon-sm" />
-                                </span>
-                                <span class="register-mobile-name">{{
-                                    appName
-                                }}</span>
+                                <AppLogo variant="compact" />
                             </Link>
                         </div>
 
@@ -123,6 +132,7 @@ const { appName } = useAppName();
                                 'password',
                                 'password_confirmation',
                             ]"
+                            @success="resetPasswordFields"
                             v-slot="{ errors, processing }"
                             class="register-form"
                         >
@@ -206,11 +216,13 @@ const { appName } = useAppName();
                                         </span>
                                         <PasswordInput
                                             id="password"
+                                            v-model="password"
                                             required
                                             :tabindex="3"
                                             autocomplete="new-password"
                                             name="password"
-                                            placeholder="••••••••"
+                                            placeholder="Mínimo 8 caracteres"
+                                            aria-describedby="register-password-requirements"
                                             :passwordrules="passwordRules"
                                             class="register-control"
                                         />
@@ -222,6 +234,12 @@ const { appName } = useAppName();
                                         />
                                     </Transition>
                                 </div>
+
+                                <PasswordStrengthChecklist
+                                    id="register-password-requirements"
+                                    :password="password"
+                                    :confirmation="passwordConfirmation"
+                                />
 
                                 <div class="register-field">
                                     <Label
@@ -235,19 +253,31 @@ const { appName } = useAppName();
                                     >
                                         <span
                                             class="register-input-icon"
+                                            :class="{
+                                                'register-input-icon--matched':
+                                                    passwordEvaluation.matchesConfirmation,
+                                            }"
                                             aria-hidden="true"
                                         >
                                             <ShieldCheck
+                                                v-if="
+                                                    passwordEvaluation.matchesConfirmation
+                                                "
+                                                class="register-icon-sm"
+                                            />
+                                            <Shield
+                                                v-else
                                                 class="register-icon-sm"
                                             />
                                         </span>
                                         <PasswordInput
                                             id="password_confirmation"
+                                            v-model="passwordConfirmation"
                                             required
                                             :tabindex="4"
                                             autocomplete="new-password"
                                             name="password_confirmation"
-                                            placeholder="••••••••"
+                                            placeholder="Repite tu contraseña"
                                             :passwordrules="passwordRules"
                                             class="register-control"
                                         />
@@ -259,6 +289,13 @@ const { appName } = useAppName();
                                                 errors.password_confirmation
                                             "
                                         />
+                                        <p
+                                            v-else-if="hasConfirmationMismatch"
+                                            class="register-mismatch-hint"
+                                            role="status"
+                                        >
+                                            Las contraseñas no coinciden.
+                                        </p>
                                     </Transition>
                                 </div>
 
@@ -266,7 +303,11 @@ const { appName } = useAppName();
                                     type="submit"
                                     class="register-submit-btn"
                                     :tabindex="5"
-                                    :disabled="processing"
+                                    :disabled="
+                                        processing ||
+                                        (password.length > 0 &&
+                                            !passwordEvaluation.isReady)
+                                    "
                                     data-test="register-user-button"
                                 >
                                     <Spinner v-if="processing" />
@@ -512,7 +553,7 @@ const { appName } = useAppName();
 
 .register-form-container {
     width: 100%;
-    max-width: 24.5rem;
+    max-width: 26.5rem;
     min-width: 0;
     display: flex;
     flex-direction: column;
@@ -640,6 +681,18 @@ const { appName } = useAppName();
     transform: scale(1.06);
 }
 
+.register-input-icon--matched,
+.register-input-wrap:focus-within .register-input-icon--matched {
+    color: var(--bs-success);
+}
+
+.register-mismatch-hint {
+    margin: 0;
+    font-size: var(--clinic-text-xs);
+    line-height: 1.35;
+    color: var(--bs-danger-text-emphasis);
+}
+
 .register-input-wrap :deep([data-slot='input']) {
     min-height: 2.875rem;
     padding-left: 2.55rem;
@@ -730,7 +783,10 @@ const { appName } = useAppName();
 }
 
 .register-submit-btn:disabled {
-    opacity: 0.72;
+    opacity: 1;
+    background-color: var(--bs-secondary-bg);
+    border-color: var(--bs-border-color);
+    color: var(--bs-secondary-color);
     cursor: not-allowed;
     transform: none;
     box-shadow: none;
@@ -770,14 +826,14 @@ const { appName } = useAppName();
 /* Tablet breakpoint: balanced breathing room */
 @media (min-width: 640px) {
     .register-shell {
-        max-width: 31rem;
+        max-width: 33rem;
     }
 }
 
 /* Desktop breakpoint: asymmetric clinical split layout */
 @media (min-width: 992px) {
     .register-shell {
-        max-width: 58rem;
+        max-width: 60rem;
         grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
     }
 

@@ -3,27 +3,78 @@
 namespace App\Policies;
 
 use App\Models\Ambulatory;
+use App\Models\Role;
 use App\Models\User;
 
 class AmbulatoryPolicy
 {
     public function viewAny(User $user): bool
     {
-        return in_array('ambulatories.read', $user->permissionSlugs(), true);
+        return $this->hasAnyPermission($user, ['health-centers.read', 'ambulatories.read']);
+    }
+
+    public function view(User $user, Ambulatory $ambulatory): bool
+    {
+        if (! $this->viewAny($user)) {
+            return false;
+        }
+
+        return $this->withinDoctorScope($user, $ambulatory->id);
     }
 
     public function create(User $user): bool
     {
-        return in_array('ambulatories.create', $user->permissionSlugs(), true);
+        return $this->hasAnyPermission($user, ['health-centers.create', 'ambulatories.create']);
     }
 
     public function update(User $user, Ambulatory $ambulatory): bool
     {
-        return in_array('ambulatories.update', $user->permissionSlugs(), true);
+        if (! $this->hasAnyPermission($user, ['health-centers.update', 'ambulatories.update'])) {
+            return false;
+        }
+
+        return $this->withinDoctorScope($user, $ambulatory->id);
     }
 
     public function delete(User $user, Ambulatory $ambulatory): bool
     {
-        return in_array('ambulatories.delete', $user->permissionSlugs(), true);
+        if (! $this->hasAnyPermission($user, ['health-centers.delete', 'ambulatories.delete'])) {
+            return false;
+        }
+
+        return $this->withinDoctorScope($user, $ambulatory->id);
+    }
+
+    /**
+     * @param  list<string>  $slugs
+     */
+    private function hasAnyPermission(User $user, array $slugs): bool
+    {
+        $permissions = $user->permissionSlugs();
+
+        foreach ($slugs as $slug) {
+            if (in_array($slug, $permissions, true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function withinDoctorScope(User $user, int $branchId): bool
+    {
+        $activeRole = $user->activeRole ?? $user->primaryRole();
+        if ($activeRole?->slug === Role::SUPERUSER_SLUG || $activeRole?->slug === 'administrador') {
+            return true;
+        }
+
+        if ($activeRole?->slug === 'doctor') {
+            $doctor = $user->doctor()->first();
+
+            return $doctor !== null
+                && $doctor->ambulatories()->where('ambulatories.id', $branchId)->exists();
+        }
+
+        return true;
     }
 }

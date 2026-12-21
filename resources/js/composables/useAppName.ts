@@ -2,7 +2,7 @@ import { usePage } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 import type { ComputedRef } from 'vue';
 
-const DEFAULT_APP_NAME = import.meta.env.VITE_APP_NAME || 'MedicalApp';
+const DEFAULT_APP_NAME = import.meta.env.VITE_APP_NAME || 'MedicAraguaney';
 const currentAppName = ref<string>(DEFAULT_APP_NAME);
 
 function normalizeAppName(value: unknown): string | null {

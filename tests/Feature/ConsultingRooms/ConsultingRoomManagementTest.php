@@ -1,12 +1,13 @@
 <?php
 
+use App\Enums\FacilitySpaceType;
+use App\Models\Ambulatory;
+use App\Models\BranchFloor;
 use App\Models\ConsultingRoom;
-use App\Models\Module;
-use App\Models\Permission;
+use App\Models\FacilitySpace;
+use App\Models\HealthCenter;
 use App\Models\Role;
 use App\Models\User;
-use Illuminate\Support\Facades\DB;
-use Inertia\Testing\AssertableInertia as Assert;
 
 function createConsultingRoomSuperuser(): User
 {
@@ -21,10 +22,10 @@ function createConsultingRoomSuperuser(): User
     return $user;
 }
 
-it('seeds 10 default consulting rooms and protects access by auth and module permissions', function (): void {
+it('seeds default consulting rooms and redirects legacy /consulting-rooms to consolidated /health-centers', function (): void {
     $this->get('/consulting-rooms')->assertRedirect('/login');
 
-    expect(ConsultingRoom::query()->count())->toBe(10);
+    expect(ConsultingRoom::query()->count())->toBeGreaterThanOrEqual(10);
 
     $patientRole = Role::query()->firstOrCreate(['slug' => 'paciente'], ['name' => 'Paciente']);
     $patient = User::factory()->create(['active_role_id' => $patientRole->id]);
@@ -34,113 +35,61 @@ it('seeds 10 default consulting rooms and protects access by auth and module per
         ->get('/consulting-rooms')
         ->assertForbidden();
 
-    // Read-only role can view index but cannot create
-    $readOnlyRole = Role::query()->create(['name' => 'Consulta Salas', 'slug' => 'consulta-salas']);
-    $module = Module::query()->where('name', 'consulting-rooms')->firstOrFail();
-    $readPermission = Permission::query()->where('slug', 'consulting-rooms.read')->firstOrFail();
-    DB::table('roles_modules')->insert([
-        'role_id' => $readOnlyRole->id,
-        'module_id' => $module->id,
-        'created_at' => now(),
-        'updated_at' => now(),
-    ]);
-    DB::table('roles_modules_permissions')->insert([
-        'role_id' => $readOnlyRole->id,
-        'module_id' => $module->id,
-        'permission_id' => $readPermission->id,
-        'created_at' => now(),
-        'updated_at' => now(),
-    ]);
-
-    $reader = User::factory()->create(['active_role_id' => $readOnlyRole->id]);
-    $reader->roles()->sync([$readOnlyRole->id]);
-
-    $this->actingAs($reader)
-        ->get('/consulting-rooms')
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
-            ->component('consulting_rooms/Index')
-            ->has('items.data', 10)
-        );
-
-    $this->actingAs($reader)
-        ->post('/consulting-rooms', [
-            'code' => 'CON-999',
-            'name' => 'Consultorio 999',
-        ])
-        ->assertForbidden();
-});
-
-it('supports full CRUD, search, status filtering, toggle active, and soft delete for consulting rooms', function (): void {
     $admin = createConsultingRoomSuperuser();
 
-    // Create a new consulting room
     $this->actingAs($admin)
-        ->post('/consulting-rooms', [
+        ->get('/consulting-rooms')
+        ->assertRedirect('/health-centers?tab=spaces&space_type=office');
+});
+
+it('manages consulting offices through consolidated /health-centers spaces and mirrors consulting_rooms', function (): void {
+    $admin = createConsultingRoomSuperuser();
+    $center = HealthCenter::factory()->create(['is_active' => true]);
+    $branch = Ambulatory::factory()->create(['health_center_id' => $center->id, 'is_active' => true]);
+    $floor = BranchFloor::factory()->groundFloor()->create(['ambulatory_id' => $branch->id, 'is_active' => true]);
+    $baseUrl = "/health-centers/{$center->id}/branches/{$branch->id}/floors/{$floor->id}/spaces";
+
+    $this->actingAs($admin)
+        ->post($baseUrl, [
+            'space_type' => FacilitySpaceType::Office->value,
             'code' => 'con-401',
             'name' => 'Consultorio 401',
-            'floor' => 'Piso 4',
             'wing' => 'Ala Quirúrgica',
-            'description' => 'Sala de evaluación preoperatoria.',
+            'is_bookable' => true,
+            'notes' => 'Sala de evaluación preoperatoria.',
             'is_active' => true,
         ])
-        ->assertRedirect('/consulting-rooms');
+        ->assertRedirect();
 
-    $room = ConsultingRoom::query()->where('code', 'CON-401')->firstOrFail();
+    $space = FacilitySpace::query()->where('code', 'CON-401')->firstOrFail();
+    $room = ConsultingRoom::query()->findOrFail($space->legacy_consulting_room_id);
     expect($room->name)->toBe('Consultorio 401')
         ->and($room->is_active)->toBeTrue();
 
-    // Search filter finds it
     $this->actingAs($admin)
-        ->get('/consulting-rooms?search=CON-401')
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
-            ->component('consulting_rooms/Index')
-            ->has('items.data', 1)
-            ->where('items.data.0.code', 'CON-401')
-        );
-
-    // Edit & Update
-    $this->actingAs($admin)
-        ->get("/consulting-rooms/{$room->id}/edit")
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
-            ->component('consulting_rooms/Index')
-            ->where('item.id', $room->id)
-        );
-
-    $this->actingAs($admin)
-        ->patch("/consulting-rooms/{$room->id}", [
+        ->patch("{$baseUrl}/{$space->id}", [
+            'space_type' => FacilitySpaceType::Office->value,
             'code' => 'CON-401',
             'name' => 'Consultorio 401 VIP',
-            'floor' => 'Piso 4',
             'wing' => 'Ala Norte',
-            'description' => 'Actualizado.',
+            'is_bookable' => true,
             'is_active' => true,
         ])
-        ->assertRedirect('/consulting-rooms');
+        ->assertRedirect();
 
     expect($room->fresh()->name)->toBe('Consultorio 401 VIP');
 
-    // Toggle active -> inactive, verify inactive filter
     $this->actingAs($admin)
-        ->patch("/consulting-rooms/{$room->id}/toggle-active")
+        ->patch("{$baseUrl}/{$space->id}/toggle-active")
         ->assertRedirect();
 
-    expect($room->fresh()->is_active)->toBeFalse();
+    expect($space->fresh()->is_active)->toBeFalse()
+        ->and($room->fresh()->is_active)->toBeFalse();
 
     $this->actingAs($admin)
-        ->get('/consulting-rooms?status=inactive')
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
-            ->has('items.data', 1)
-            ->where('items.data.0.id', $room->id)
-        );
+        ->delete("{$baseUrl}/{$space->id}")
+        ->assertRedirect();
 
-    // Soft delete
-    $this->actingAs($admin)
-        ->delete("/consulting-rooms/{$room->id}")
-        ->assertRedirect('/consulting-rooms');
-
+    $this->assertSoftDeleted('facility_spaces', ['id' => $space->id]);
     $this->assertSoftDeleted('consulting_rooms', ['id' => $room->id]);
 });

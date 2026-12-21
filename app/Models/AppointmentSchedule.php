@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'medical_specialty_id',
     'doctor_id',
     'consulting_room_id',
+    'facility_space_id',
     'consulting_room',
     'period_type',
     'start_date',
@@ -88,6 +89,12 @@ class AppointmentSchedule extends Model
     public function consultingRoom(): BelongsTo
     {
         return $this->belongsTo(ConsultingRoom::class);
+    }
+
+    /** @return BelongsTo<FacilitySpace, $this> */
+    public function facilitySpace(): BelongsTo
+    {
+        return $this->belongsTo(FacilitySpace::class);
     }
 
     /** @return BelongsTo<User, $this> */

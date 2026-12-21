@@ -87,7 +87,7 @@ const rightNavItems: NavItem[] = [];
                                 >Menú de navegación</SheetTitle
                             >
                             <SheetHeader class="flex justify-start text-left">
-                                <AppLogo />
+                                <AppLogo variant="compact" />
                             </SheetHeader>
                             <div
                                 class="flex h-full flex-1 flex-col justify-between space-y-4 py-6"
@@ -136,7 +136,7 @@ const rightNavItems: NavItem[] = [];
                 </div>
 
                 <Link :href="dashboardUrl" class="flex items-center gap-x-2">
-                    <AppLogo />
+                    <AppLogo variant="compact" />
                 </Link>
 
                 <div class="hidden h-full lg:flex lg:flex-1">
