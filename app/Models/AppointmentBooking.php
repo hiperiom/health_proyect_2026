@@ -33,6 +33,8 @@ use Illuminate\Support\Carbon;
  * @property int|null $appointment_slot_id
  * @property AppointmentModality|null $appointment_modality
  * @property int|null $queue_number
+ * @property int|null $arrival_order
+ * @property string|null $arrival_order_slot_hour
  * @property string|null $doctor_name
  * @property string|null $doctor_specialty_label
  * @property Carbon|null $appointment_date
@@ -44,10 +46,20 @@ use Illuminate\Support\Carbon;
  * @property string|null $referral_notes
  * @property Carbon|null $confirmed_at
  * @property int|null $confirmed_by_user_id
+ * @property Carbon|null $checked_in_at
+ * @property int|null $checked_in_by_user_id
+ * @property Carbon|null $called_at
+ * @property int|null $called_by_user_id
+ * @property int $call_count
+ * @property Carbon|null $deferred_at
+ * @property int|null $deferred_by_user_id
+ * @property int $deferred_count
  * @property Carbon|null $cancelled_at
  * @property int|null $cancelled_by_user_id
  * @property string|null $cancellation_reason
  * @property Carbon|null $expired_at
+ * @property Carbon|null $rescheduled_at
+ * @property int|null $rescheduled_by_user_id
  * @property Carbon|null $reminder_48h_sent_at
  * @property Carbon|null $reminder_24h_sent_at
  * @property Carbon|null $created_at
@@ -80,6 +92,8 @@ use Illuminate\Support\Carbon;
     'appointment_slot_id',
     'appointment_modality',
     'queue_number',
+    'arrival_order',
+    'arrival_order_slot_hour',
     'doctor_name',
     'doctor_specialty_label',
     'appointment_date',
@@ -91,10 +105,20 @@ use Illuminate\Support\Carbon;
     'referral_notes',
     'confirmed_at',
     'confirmed_by_user_id',
+    'checked_in_at',
+    'checked_in_by_user_id',
+    'called_at',
+    'called_by_user_id',
+    'call_count',
+    'deferred_at',
+    'deferred_by_user_id',
+    'deferred_count',
     'cancelled_at',
     'cancelled_by_user_id',
     'cancellation_reason',
     'expired_at',
+    'rescheduled_at',
+    'rescheduled_by_user_id',
     'reminder_48h_sent_at',
     'reminder_24h_sent_at',
 ])]
@@ -122,15 +146,56 @@ class AppointmentBooking extends Model
             'appointment_modality' => AppointmentModality::class,
             'finalization_outcome' => AppointmentFinalizationOutcome::class,
             'queue_number' => 'integer',
+            'arrival_order' => 'integer',
             'lab_exams' => 'array',
             'confirmed_at' => 'datetime',
             'confirmed_by_user_id' => 'integer',
+            'checked_in_at' => 'datetime',
+            'checked_in_by_user_id' => 'integer',
+            'called_at' => 'datetime',
+            'called_by_user_id' => 'integer',
+            'call_count' => 'integer',
+            'deferred_at' => 'datetime',
+            'deferred_by_user_id' => 'integer',
+            'deferred_count' => 'integer',
             'cancelled_at' => 'datetime',
             'cancelled_by_user_id' => 'integer',
             'expired_at' => 'datetime',
+            'rescheduled_at' => 'datetime',
+            'rescheduled_by_user_id' => 'integer',
             'reminder_48h_sent_at' => 'datetime',
             'reminder_24h_sent_at' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $booking): void {
+            $booking->arrival_order_slot_hour = self::extractSlotHour($booking->appointment_time);
+        });
+    }
+
+    public static function extractSlotHour(?string $appointmentTime): ?string
+    {
+        if ($appointmentTime === null) {
+            return null;
+        }
+
+        $trimmed = trim($appointmentTime);
+
+        if ($trimmed === '') {
+            return null;
+        }
+
+        if (preg_match('/^(\d{1,2}):\d{2}/', $trimmed, $matches) === 1) {
+            $hour = (int) $matches[1];
+
+            if ($hour >= 0 && $hour <= 23) {
+                return str_pad((string) $hour, 2, '0', STR_PAD_LEFT);
+            }
+        }
+
+        return null;
     }
 
     public function statusEnum(): AppointmentBookingStatus
@@ -197,9 +262,41 @@ class AppointmentBooking extends Model
     /**
      * @return BelongsTo<User, $this>
      */
+    public function checkedInBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'checked_in_by_user_id');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function calledBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'called_by_user_id');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function deferredBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'deferred_by_user_id');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function cancelledBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'cancelled_by_user_id');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function rescheduledBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'rescheduled_by_user_id');
     }
 
     /**

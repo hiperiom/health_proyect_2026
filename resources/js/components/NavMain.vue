@@ -130,15 +130,48 @@ const currentPath = computed<string>(() => {
     return path;
 });
 
+const currentSearchParams = computed<URLSearchParams>(() => {
+    const queryIndex = currentUrl.value.indexOf('?');
+
+    if (queryIndex < 0) {
+        return new URLSearchParams();
+    }
+
+    return new URLSearchParams(currentUrl.value.slice(queryIndex + 1));
+});
+
 /**
  * Active match for top-level items:
- *   - exact match against `item.href`
+ *   - exact match against `item.href` (and query params when present)
+ *   - optional exactQuery check so base links do not stay active when a filter param is set
  *   - optional prefix match only when `item.matchPrefixes` is explicitly set
  */
 const isItemActive = (item: NavItem): boolean => {
     const href = normalizeHref(item.href);
 
     if (href && currentPath.value === href) {
+        if (item.exactQuery && currentSearchParams.value.has('stage')) {
+            return false;
+        }
+
+        const rawHref = item.href ?? '';
+        const queryIndex = rawHref.indexOf('?');
+
+        if (queryIndex >= 0) {
+            const targetParams = new URLSearchParams(
+                rawHref.slice(queryIndex + 1),
+            );
+            let allMatch = true;
+
+            targetParams.forEach((value, key) => {
+                if (currentSearchParams.value.get(key) !== value) {
+                    allMatch = false;
+                }
+            });
+
+            return allMatch;
+        }
+
         return true;
     }
 
@@ -232,32 +265,20 @@ const isGroupIndeterminate = (item: NavItem): boolean =>
     >
         <div
             v-if="
-                group.label ||
-                (groupIndex === visibilityHeaderGroupIndex && canEditVisibility)
+                groupIndex === visibilityHeaderGroupIndex && canEditVisibility
             "
-            class="clinic-sidebar-group-header"
+            class="clinic-sidebar-vis-bar group-data-[collapsible=icon]:hidden"
         >
-            <SidebarGroupLabel
-                v-if="group.label"
-                class="clinic-sidebar-section-label"
-            >
-                {{ group.label }}
-            </SidebarGroupLabel>
-            <span v-else class="clinic-sidebar-section-spacer" />
-
-            <TooltipProvider
-                v-if="
-                    groupIndex === visibilityHeaderGroupIndex &&
-                    canEditVisibility
-                "
-                :delay-duration="150"
-            >
+            <span class="clinic-sidebar-vis-bar-label">
+                Visibilidad del menú
+            </span>
+            <TooltipProvider :delay-duration="150">
                 <Tooltip>
                     <TooltipTrigger as-child>
                         <button
                             id="sidebar-visibility-toggle-btn"
                             type="button"
-                            class="clinic-sidebar-vis-btn group-data-[collapsible=icon]:hidden"
+                            class="clinic-sidebar-vis-btn"
                             :class="{ 'is-editing': isEditingVisibility }"
                             :aria-pressed="isEditingVisibility"
                             :aria-label="
@@ -296,6 +317,25 @@ const isGroupIndeterminate = (item: NavItem): boolean =>
                     </TooltipContent>
                 </Tooltip>
             </TooltipProvider>
+        </div>
+
+        <div
+            v-if="group.label"
+            class="clinic-sidebar-group-header"
+        >
+            <SidebarGroupLabel class="clinic-sidebar-section-label">
+                {{ group.label }}
+            </SidebarGroupLabel>
+
+            <span
+                v-if="
+                    group.badge !== undefined &&
+                    group.badge !== null
+                "
+                class="clinic-sidebar-group-badge clinic-text-xs"
+            >
+                {{ group.badge }}
+            </span>
         </div>
 
         <div

@@ -35,4 +35,20 @@ class AppointmentBookingFactory extends Factory
             'status' => 'confirmed',
         ];
     }
+
+    public function pendingConfirmation(): static
+    {
+        return $this->state(fn (): array => [
+            'status' => 'pending_confirmation',
+        ]);
+    }
+
+    public function checkedIn(?int $byUserId = null): static
+    {
+        return $this->state(fn (): array => [
+            'status' => 'waiting_attention',
+            'checked_in_at' => now(),
+            'checked_in_by_user_id' => $byUserId,
+        ]);
+    }
 }

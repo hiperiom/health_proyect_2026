@@ -356,6 +356,7 @@ class DoctorService implements DoctorServiceInterface
             if ($trashed !== null && $trashed->trashed()) {
                 $trashed->restore();
                 $trashed->update([
+                    'professional_prefix' => $data['professional_prefix'] ?? null,
                     'license_number' => $data['license_number'] ?? null,
                     'hire_date' => $data['hire_date'] ?? null,
                     'bio' => RichTextSanitizer::sanitize(is_string($data['bio'] ?? null) ? $data['bio'] : null),
@@ -366,6 +367,7 @@ class DoctorService implements DoctorServiceInterface
             } else {
                 $doctor = Doctor::query()->create([
                     'user_id' => $user->id,
+                    'professional_prefix' => $data['professional_prefix'] ?? null,
                     'license_number' => $data['license_number'] ?? null,
                     'hire_date' => $data['hire_date'] ?? null,
                     'bio' => RichTextSanitizer::sanitize(is_string($data['bio'] ?? null) ? $data['bio'] : null),
@@ -434,6 +436,7 @@ class DoctorService implements DoctorServiceInterface
             }
 
             $doctorPayload = [
+                'professional_prefix' => $data['professional_prefix'] ?? null,
                 'license_number' => $data['license_number'] ?? null,
                 'hire_date' => $data['hire_date'] ?? null,
                 'bio' => RichTextSanitizer::sanitize(is_string($data['bio'] ?? null) ? $data['bio'] : null),

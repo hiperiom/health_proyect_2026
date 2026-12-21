@@ -17,7 +17,10 @@ import {
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
 import { useSidebarRolePreview } from '@/composables/useSidebarRolePreview';
-import { resolveSidebarGroups } from '@/config/sidebarMenus';
+import {
+    type AssistanceNavCounts,
+    resolveSidebarGroups,
+} from '@/config/sidebarMenus';
 import {
     collectNavGroupVisibilityKeys,
     filterVisibleNavGroups,
@@ -60,6 +63,9 @@ type PageProps = {
         documentsCount?: number;
         activeHomeCareCount?: number;
     } | null;
+    assistanceNavCounts?: Partial<AssistanceNavCounts> | null;
+    stageCounts?: Partial<AssistanceNavCounts> | null;
+    selectedDate?: string | null;
 };
 
 const page = usePage<PageProps>();
@@ -109,6 +115,40 @@ const patientNavCounts = computed(() => ({
     activeHomeCareCount: page.props.patientNavCounts?.activeHomeCareCount ?? 0,
 }));
 
+const assistanceNavCounts = computed<AssistanceNavCounts>(() => {
+    const source = page.props.stageCounts ?? page.props.assistanceNavCounts;
+
+    return {
+        pending_confirmation: source?.pending_confirmation ?? 0,
+        to_check: source?.to_check ?? 0,
+        preconsultation: source?.preconsultation ?? 0,
+        cancelled: source?.cancelled ?? 0,
+        rescheduled: source?.rescheduled ?? 0,
+        in_consultation: source?.in_consultation ?? 0,
+        completed: source?.completed ?? 0,
+    };
+});
+
+const assistanceSelectedDate = computed<string | null>(() => {
+    const url = (page.url as string | undefined) ?? '';
+    const queryIndex = url.indexOf('?');
+
+    if (queryIndex >= 0) {
+        const params = new URLSearchParams(url.slice(queryIndex + 1));
+        const queryDate = params.get('date');
+
+        if (queryDate && /^\d{4}-\d{2}-\d{2}$/.test(queryDate)) {
+            return queryDate;
+        }
+    }
+
+    const propDate = page.props.selectedDate;
+
+    return typeof propDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(propDate)
+        ? propDate
+        : null;
+});
+
 const {
     roleMenuPreviews,
     activePreviewRole,
@@ -126,6 +166,8 @@ const navGroups = computed<NavGroup[]>(() => {
             visibleModules: activePreviewRole.value.accessibleModules,
             moduleDisplayNames: moduleDisplayNames.value,
             patientNavCounts: patientNavCounts.value,
+            assistanceNavCounts: assistanceNavCounts.value,
+            assistanceSelectedDate: assistanceSelectedDate.value,
         });
     }
 
@@ -137,6 +179,8 @@ const navGroups = computed<NavGroup[]>(() => {
         visibleModules: visibleModules.value,
         moduleDisplayNames: moduleDisplayNames.value,
         patientNavCounts: patientNavCounts.value,
+        assistanceNavCounts: assistanceNavCounts.value,
+        assistanceSelectedDate: assistanceSelectedDate.value,
     });
 });
 

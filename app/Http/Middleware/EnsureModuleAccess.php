@@ -2,9 +2,12 @@
 
 namespace App\Http\Middleware;
 
+use App\Contracts\AppointmentBookingAuditServiceInterface;
 use App\Http\Controllers\PlaceholderModuleController;
+use App\Models\AppointmentBooking;
 use App\Models\Module;
 use App\Models\Role;
+use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -122,9 +125,34 @@ class EnsureModuleAccess
         $userModuleNames = $activeRole?->modules()->pluck('name')->all() ?? [];
 
         if (! in_array($matchedModuleName, $userModuleNames, true)) {
+            $this->auditDeniedBookingIfPresent($request, $user, $matchedModuleName);
+
             abort(403, 'No tienes acceso a este módulo.');
         }
 
         return $next($request);
+    }
+
+    private function auditDeniedBookingIfPresent(Request $request, User $user, string $moduleName): void
+    {
+        $rawBooking = $request->route('booking');
+        $booking = match (true) {
+            $rawBooking instanceof AppointmentBooking => $rawBooking,
+            is_numeric($rawBooking) => AppointmentBooking::query()->find((int) $rawBooking),
+            default => null,
+        };
+
+        if ($booking === null) {
+            return;
+        }
+
+        $action = (string) ($request->route()?->getName() ?? $request->method());
+        app(AppointmentBookingAuditServiceInterface::class)->recordDeniedAccess(
+            booking: $booking,
+            actor: $user,
+            action: $action,
+            reason: "Acceso denegado al módulo {$moduleName} para el rol activo.",
+            source: str_replace('-', '_', $moduleName),
+        );
     }
 }

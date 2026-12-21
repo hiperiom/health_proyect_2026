@@ -212,6 +212,8 @@ class DoctorResource extends JsonResource
             'status' => $user?->status?->value,
             'statusLabel' => $user?->status?->label(),
             'statusColorClass' => $user?->status?->colorClass(),
+            'professionalPrefix' => $this->professional_prefix?->value,
+            'resolvedPrefix' => $this->resolvedPrefix($profile),
             'licenseNumber' => $this->license_number,
             'hireDate' => $this->hire_date?->toDateString(),
             'bio' => $this->bio,

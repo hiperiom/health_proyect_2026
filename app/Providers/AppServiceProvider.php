@@ -6,10 +6,12 @@ use App\Console\Commands\ImportIcd11Command;
 use App\Console\Commands\MakeCrudCommand;
 use App\Contracts\AdminDashboardQueryServiceInterface;
 use App\Contracts\AmbulatoryServiceInterface;
+use App\Contracts\AppointmentBookingAuditServiceInterface;
 use App\Contracts\AppointmentBookingRegistrationServiceInterface;
 use App\Contracts\AppointmentLifecycleServiceInterface;
 use App\Contracts\AppointmentNotificationServiceInterface;
 use App\Contracts\AppointmentOrganizerServiceInterface;
+use App\Contracts\AssistanceDashboardServiceInterface;
 use App\Contracts\AssistanceStaffServiceInterface;
 use App\Contracts\AttendanceClockServiceInterface;
 use App\Contracts\AuditLogQueryServiceInterface;
@@ -19,6 +21,7 @@ use App\Contracts\BranchInfrastructureServiceInterface;
 use App\Contracts\ClinicalTimelineQueryServiceInterface;
 use App\Contracts\ConsultingRoomServiceInterface;
 use App\Contracts\DeviceEnrollmentServiceInterface;
+use App\Contracts\DigitalQueueServiceInterface;
 use App\Contracts\DoctorDirectoryServiceInterface;
 use App\Contracts\DoctorServiceInterface;
 use App\Contracts\FacilitySpaceServiceInterface;
@@ -54,6 +57,8 @@ use App\Contracts\TelemedicineServiceInterface;
 use App\Contracts\TotemChallengeServiceInterface;
 use App\Contracts\UserServiceInterface;
 use App\Contracts\WebPushDispatcherInterface;
+use App\Events\DigitalQueueUpdated;
+use App\Listeners\PublishDigitalQueueUpdate;
 use App\Models\Ambulatory;
 use App\Models\AppointmentBooking;
 use App\Models\AuditLog;
@@ -75,6 +80,7 @@ use App\Models\State;
 use App\Models\SystemParameter;
 use App\Models\TelemedicineSession;
 use App\Models\User;
+use App\Observers\AppointmentBookingObserver;
 use App\Policies\AmbulatoryPolicy;
 use App\Policies\AppointmentBookingPolicy;
 use App\Policies\AuditLogPolicy;
@@ -99,7 +105,9 @@ use App\Policies\UserPolicy;
 use App\Services\AdminDashboard\AdminDashboardQueryService;
 use App\Services\Ambulatory\AmbulatoryService;
 use App\Services\AppointmentOrganizer\AppointmentOrganizerService;
+use App\Services\Appointments\AppointmentBookingAuditService;
 use App\Services\Appointments\AppointmentLifecycleService;
+use App\Services\AssistanceDashboard\AssistanceDashboardService;
 use App\Services\AssistanceStaff\AssistanceStaffService;
 use App\Services\Attendance\AttendanceClockService;
 use App\Services\Attendance\DeviceEnrollmentService;
@@ -109,6 +117,7 @@ use App\Services\Auth\PasswordRecoveryCodeGenerator;
 use App\Services\Auth\PasswordRecoveryService;
 use App\Services\ClinicalTimeline\ClinicalTimelineQueryService;
 use App\Services\ConsultingRoom\ConsultingRoomService;
+use App\Services\DigitalQueue\DigitalQueueService;
 use App\Services\Doctor\DoctorService;
 use App\Services\DoctorDirectory\DoctorDirectoryService;
 use App\Services\Geo\GeoCatalogCache;
@@ -172,6 +181,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(GeoCatalogCacheInterface::class, GeoCatalogCache::class);
+        $this->app->singleton(AppointmentBookingAuditServiceInterface::class, AppointmentBookingAuditService::class);
         $this->app->singleton(RoleRedirectResolverInterface::class, RoleRedirectResolver::class);
         $this->app->singleton(SystemParameterServiceInterface::class, SystemParameterService::class);
         $this->app->bind(AdminDashboardQueryServiceInterface::class, AdminDashboardQueryService::class);
@@ -180,6 +190,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(AppointmentLifecycleServiceInterface::class, AppointmentLifecycleService::class);
         $this->app->bind(AppointmentNotificationServiceInterface::class, AppointmentNotificationService::class);
         $this->app->bind(AppointmentOrganizerServiceInterface::class, AppointmentOrganizerService::class);
+        $this->app->bind(AssistanceDashboardServiceInterface::class, AssistanceDashboardService::class);
         $this->app->bind(AssistanceStaffServiceInterface::class, AssistanceStaffService::class);
         $this->app->bind(AttendanceClockServiceInterface::class, AttendanceClockService::class);
         $this->app->bind(AuditLogQueryServiceInterface::class, AuditLogQueryService::class);
@@ -189,6 +200,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(ClinicalTimelineQueryServiceInterface::class, ClinicalTimelineQueryService::class);
         $this->app->bind(ConsultingRoomServiceInterface::class, ConsultingRoomService::class);
         $this->app->bind(DeviceEnrollmentServiceInterface::class, DeviceEnrollmentService::class);
+        $this->app->bind(DigitalQueueServiceInterface::class, DigitalQueueService::class);
         $this->app->bind(DoctorDirectoryServiceInterface::class, DoctorDirectoryService::class);
         $this->app->bind(DoctorServiceInterface::class, DoctorService::class);
         $this->app->bind(FacilitySpaceServiceInterface::class, FacilitySpaceService::class);
@@ -232,6 +244,9 @@ class AppServiceProvider extends ServiceProvider
 
         $this->configureDefaults();
         $this->configureSecurityHardening();
+
+        AppointmentBooking::observe(AppointmentBookingObserver::class);
+        Event::listen(DigitalQueueUpdated::class, PublishDigitalQueueUpdate::class);
 
         Gate::define('viewDoctorDirectory', fn (User $user): bool => in_array('doctor-directory.read', $user->permissionSlugs(), true));
         Gate::define('viewPatientTracking', fn (User $user): bool => in_array('patient-tracking.read', $user->permissionSlugs(), true));

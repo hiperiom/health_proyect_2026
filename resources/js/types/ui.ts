@@ -21,6 +21,7 @@ export interface NavItem {
     icon?: any;
     badge?: number | string | null;
     matchPrefixes?: string[];
+    exactQuery?: boolean;
     alwaysVisible?: boolean;
     isActive?: boolean;
     unavailable?: boolean;
@@ -31,6 +32,7 @@ export interface NavItem {
 export interface NavGroup {
     id: string;
     label?: string;
+    badge?: string | number | null;
     visibilityKey?: string;
     items: NavItem[];
 }

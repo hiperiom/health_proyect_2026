@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Doctors;
 
 use App\Contracts\DoctorServiceInterface;
+use App\Enums\DoctorPrefix;
 use App\Enums\Gender;
 use App\Enums\Nacionality;
 use App\Enums\UserStatus;
@@ -223,6 +224,7 @@ class DoctorsController extends Controller
                     'label' => $gender->label(),
                 ])
                 ->all(),
+            'availablePrefixes' => fn (): array => DoctorPrefix::options(),
             'availableSpecialties' => fn (): array => $this->service->getSpecialtyOptions(),
             'availableHealthCenters' => fn (): array => $this->service->getHealthCenterOptions(),
             'availableStates' => fn (): array => $this->service->getStateOptions(),

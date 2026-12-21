@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Doctor;
 
+use App\Enums\DoctorPrefix;
 use App\Enums\Gender;
 use App\Enums\Nacionality;
 use App\Enums\UserStatus;
@@ -28,7 +29,7 @@ class UpdateDoctorRequest extends FormRequest
     {
         $merge = [];
 
-        foreach (['state_id', 'municipality_id', 'parish_id', 'license_number', 'hire_date', 'phone_landline', 'address', 'bio', 'avatar_preset'] as $nullable) {
+        foreach (['professional_prefix', 'state_id', 'municipality_id', 'parish_id', 'license_number', 'hire_date', 'phone_landline', 'address', 'bio', 'avatar_preset'] as $nullable) {
             if ($this->has($nullable) && trim((string) $this->input($nullable)) === '') {
                 $merge[$nullable] = null;
             }
@@ -86,6 +87,7 @@ class UpdateDoctorRequest extends FormRequest
             'parish_id' => ['nullable', 'integer', Rule::exists('parishes', 'id')->whereNull('deleted_at')],
             'address' => ['nullable', 'string', 'max:500'],
 
+            'professional_prefix' => ['nullable', 'string', Rule::in(DoctorPrefix::values())],
             'license_number' => [
                 'nullable',
                 'string',

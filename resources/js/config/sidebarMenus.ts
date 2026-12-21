@@ -11,10 +11,13 @@ import {
     Building,
     Building2,
     Calculator,
+    CalendarCheck,
     CalendarClock,
     CalendarDays,
     CalendarOff,
     CalendarPlus,
+    CalendarSync,
+    CheckCircle2,
     ClipboardCheck,
     ClipboardList,
     ClipboardPlus,
@@ -59,6 +62,7 @@ import {
     Video,
     Wallet,
     Wrench,
+    XCircle,
 } from '@lucide/vue';
 import type { Component } from 'vue';
 import { toSidebarSectionKey } from '@/lib/sidebarVisibility';
@@ -70,6 +74,16 @@ export interface PatientNavCounts {
     activeHomeCareCount?: number;
 }
 
+export interface AssistanceNavCounts {
+    pending_confirmation: number;
+    to_check: number;
+    preconsultation: number;
+    cancelled: number;
+    rescheduled: number;
+    in_consultation: number;
+    completed: number;
+}
+
 export interface SidebarMenuContext {
     roleSlug: string | null;
     isSuperuser: boolean;
@@ -78,6 +92,8 @@ export interface SidebarMenuContext {
     visibleModules: string[];
     moduleDisplayNames: Record<string, string>;
     patientNavCounts?: PatientNavCounts | null;
+    assistanceNavCounts?: AssistanceNavCounts | null;
+    assistanceSelectedDate?: string | null;
 }
 
 export type RoleSidebarMenuBuilder = (ctx: SidebarMenuContext) => NavGroup[];
@@ -893,12 +909,126 @@ export function buildDefaultHisSidebarGroups(
 }
 
 /**
+ * Menú operativo exclusivo para el rol Personal Asistencial.
+ * Reemplaza Plataforma y secciones administrativas por el flujo médico filtrable.
+ */
+export function buildAssistanceSidebarGroups(
+    ctx: SidebarMenuContext,
+): NavGroup[] {
+    const counts = ctx.assistanceNavCounts;
+    const validDate =
+        ctx.assistanceSelectedDate &&
+        /^\d{4}-\d{2}-\d{2}$/.test(ctx.assistanceSelectedDate)
+            ? ctx.assistanceSelectedDate
+            : null;
+    const buildHref = (stage?: string): string => {
+        const params = new URLSearchParams();
+
+        if (stage) {
+            params.set('stage', stage);
+        }
+
+        if (validDate) {
+            params.set('date', validDate);
+        }
+
+        const qs = params.toString();
+
+        return qs
+            ? `/assistance-dashboard?${qs}`
+            : '/assistance-dashboard';
+    };
+
+    return [
+        {
+            id: 'home',
+            items: [
+                {
+                    id: 'assistance-home-link',
+                    title: 'Inicio',
+                    href: buildHref(),
+                    icon: Home,
+                    visibilityKey: 'item:home',
+                    alwaysVisible: true,
+                    exactQuery: true,
+                },
+            ],
+        },
+        {
+            id: 'assistance-medical-flow',
+            label: 'ATENCIÓN Y FLUJO MÉDICO',
+            badge: 'Activos',
+            visibilityKey: toSidebarSectionKey('Atención y Flujo Médico'),
+            items: [
+                {
+                    id: 'assistance-stage-pending-confirmation',
+                    title: 'Por Confirmar',
+                    href: buildHref('pending_confirmation'),
+                    icon: CalendarCheck,
+                    badge: counts?.pending_confirmation ?? 0,
+                    visibilityKey: 'item:assistance-stage-pending-confirmation',
+                },
+                {
+                    id: 'assistance-stage-to-check',
+                    title: 'Confirmadas',
+                    href: buildHref('to_check'),
+                    icon: ClipboardCheck,
+                    badge: counts?.to_check ?? 0,
+                    visibilityKey: 'item:assistance-stage-to-check',
+                },
+                {
+                    id: 'assistance-stage-preconsultation',
+                    title: 'En Preconsulta',
+                    href: buildHref('preconsultation'),
+                    icon: Stethoscope,
+                    badge: counts?.preconsultation ?? 0,
+                    visibilityKey: 'item:assistance-stage-preconsultation',
+                },
+                {
+                    id: 'assistance-stage-in-consultation',
+                    title: 'En Consulta',
+                    href: buildHref('in_consultation'),
+                    icon: UserCheck,
+                    badge: counts?.in_consultation ?? 0,
+                    visibilityKey: 'item:assistance-stage-in-consultation',
+                },
+                {
+                    id: 'assistance-stage-completed',
+                    title: 'Finalizadas',
+                    href: buildHref('completed'),
+                    icon: CheckCircle2,
+                    badge: counts?.completed ?? 0,
+                    visibilityKey: 'item:assistance-stage-completed',
+                },
+                {
+                    id: 'assistance-stage-rescheduled',
+                    title: 'Reprogramadas',
+                    href: buildHref('rescheduled'),
+                    icon: CalendarSync,
+                    badge: counts?.rescheduled ?? 0,
+                    visibilityKey: 'item:assistance-stage-rescheduled',
+                },
+                {
+                    id: 'assistance-stage-cancelled',
+                    title: 'Canceladas',
+                    href: buildHref('cancelled'),
+                    icon: XCircle,
+                    badge: counts?.cancelled ?? 0,
+                    visibilityKey: 'item:assistance-stage-cancelled',
+                },
+            ],
+        },
+    ];
+}
+
+/**
  * Registro extensible de constructores de menú por slug de rol.
  * En futuras iteraciones se pueden agregar `doctor`, `enfermeria`,
- * `asistencial`, `administrador`, etc. sin modificar los componentes.
+ * `administrador`, etc. sin modificar los componentes.
  */
 export const ROLE_MENU_BUILDERS: Record<string, RoleSidebarMenuBuilder> = {
     paciente: buildPatientSidebarGroups,
+    asistencial: buildAssistanceSidebarGroups,
 };
 
 export function resolveSidebarGroups(ctx: SidebarMenuContext): NavGroup[] {

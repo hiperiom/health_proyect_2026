@@ -198,8 +198,16 @@ test('NavMain shows visibility toggle button only for superuser and renders left
         isEditingVisibility: true,
         hiddenKeys: ['module:users'],
     });
+    assert.match(superEditHtml, /clinic-sidebar-vis-bar/);
+    assert.match(superEditHtml, /Visibilidad del menú/);
     assert.match(superEditHtml, /id="sidebar-visibility-toggle-btn"/);
     assert.match(superEditHtml, /id="sidebar-visibility-banner"/);
+    // Visibility toggle bar sits before the section label header so both never compete horizontally
+    assert.ok(
+        superEditHtml.indexOf('id="sidebar-visibility-toggle-btn"') <
+            superEditHtml.indexOf('clinic-sidebar-group-header'),
+        'Expected visibility toggle button in dedicated bar above group header',
+    );
     assert.match(superEditHtml, /Mostrar sección Dashboard/);
     assert.match(superEditHtml, /Mostrar Usuarios/);
     assert.match(superEditHtml, /is-hidden-preview/);
@@ -217,6 +225,9 @@ async function renderAppSidebar({
     accessibleModules,
     url,
     patientNavCounts = null,
+    assistanceNavCounts = null,
+    stageCounts = null,
+    selectedDate = null,
     extraModuleDisplayNames = {},
     sidebarHiddenItems = [],
 }) {
@@ -276,6 +287,9 @@ async function renderAppSidebar({
                 },
                 sidebarHiddenItems,
                 patientNavCounts,
+                assistanceNavCounts,
+                stageCounts,
+                selectedDate,
             },
             url,
             version: null,
@@ -666,4 +680,116 @@ test('non-patient non-doctor HIS roles hide doctor-directory in sidebar while su
     const directoryPos = superMarkup.indexOf('href="/doctor-directory"');
     assert.ok(dashboardPos >= 0 && directoryPos > dashboardPos);
     assert.match(superMarkup, /Directorio Médico/);
+});
+
+test('asistencial sidebar replaces Plataforma with ATENCIÓN Y FLUJO MÉDICO (Activos) and the 7 filterable stages', async () => {
+    const html = await renderAppSidebar({
+        isSuperuser: false,
+        roleSlug: 'asistencial',
+        homeUrl: '/assistance-dashboard',
+        accessibleModules: ['assistance-dashboard', 'users', 'roles'],
+        url: '/assistance-dashboard?stage=to_check',
+    });
+
+    const renderedMarkup = html.replace(
+        /<script\b[^>]*data-page="app"[^>]*>[\s\S]*?<\/script>/,
+        '',
+    );
+
+    assert.match(renderedMarkup, /id="assistance-home-link"/);
+    assert.match(renderedMarkup, /ATENCIÓN Y FLUJO MÉDICO/);
+    assert.match(renderedMarkup, /Activos/);
+    assert.doesNotMatch(renderedMarkup, /Plataforma/);
+    assert.doesNotMatch(renderedMarkup, /Talento Humano/);
+    assert.doesNotMatch(renderedMarkup, /Configuración y Seguridad/);
+    assert.doesNotMatch(renderedMarkup, /EXPERIMENTALES/);
+
+    const expectedLabels = [
+        'Por Confirmar',
+        'Confirmadas',
+        'En Preconsulta',
+        'En Consulta',
+        'Finalizadas',
+        'Reprogramadas',
+        'Canceladas',
+    ];
+    let lastPos = -1;
+    for (const label of expectedLabels) {
+        const pos = renderedMarkup.indexOf(label);
+        assert.ok(pos > lastPos, `Expected "${label}" in order in asistencial sidebar`);
+        lastPos = pos;
+    }
+
+    const homeLink = renderedMarkup.match(
+        /<a\b[^>]*id="assistance-home-link"[^>]*>/,
+    );
+    const activeStageLink = renderedMarkup.match(
+        /<a\b[^>]*id="assistance-stage-to-check"[^>]*>/,
+    );
+    const otherStageLink = renderedMarkup.match(
+        /<a\b[^>]*id="assistance-stage-pending-confirmation"[^>]*>/,
+    );
+
+    assert.ok(homeLink && activeStageLink && otherStageLink);
+    assert.doesNotMatch(homeLink[0], /aria-current="page"/);
+    assert.match(activeStageLink[0], /aria-current="page"/);
+    assert.doesNotMatch(otherStageLink[0], /aria-current="page"/);
+});
+
+test('asistencial sidebar renders live Por Confirmar and stage counts and preserves active ?date= query param', async () => {
+    const html = await renderAppSidebar({
+        isSuperuser: false,
+        roleSlug: 'asistencial',
+        homeUrl: '/assistance-dashboard',
+        accessibleModules: ['assistance-dashboard'],
+        url: '/assistance-dashboard?date=2026-12-22',
+        assistanceNavCounts: {
+            pending_confirmation: 1,
+            to_check: 0,
+            preconsultation: 0,
+            cancelled: 0,
+            rescheduled: 0,
+            in_consultation: 0,
+            completed: 0,
+        },
+        stageCounts: {
+            pending_confirmation: 7,
+            to_check: 3,
+            preconsultation: 2,
+            cancelled: 1,
+            rescheduled: 4,
+            in_consultation: 5,
+            completed: 9,
+        },
+        selectedDate: '2026-12-22',
+    });
+
+    const renderedMarkup = html.replace(
+        /<script\b[^>]*data-page="app"[^>]*>[\s\S]*?<\/script>/,
+        '',
+    );
+
+    const pendingLink = renderedMarkup.match(
+        /<a\b[^>]*id="assistance-stage-pending-confirmation"[^>]*>[\s\S]*?<\/a>/,
+    );
+    assert.ok(pendingLink, 'Expected Por Confirmar link');
+    assert.match(
+        pendingLink[0],
+        /href="\/assistance-dashboard\?stage=pending_confirmation&amp;date=2026-12-22"/,
+    );
+    assert.match(
+        pendingLink[0],
+        /clinic-sidebar-item-badge[^>]*>\s*7\s*</,
+        'Expected Por Confirmar count to prefer live stageCounts (7)',
+    );
+
+    const homeLink = renderedMarkup.match(
+        /<a\b[^>]*id="assistance-home-link"[^>]*>/,
+    );
+    assert.ok(homeLink);
+    assert.match(
+        homeLink[0],
+        /href="\/assistance-dashboard\?date=2026-12-22"/,
+    );
+    assert.match(homeLink[0], /aria-current="page"/);
 });

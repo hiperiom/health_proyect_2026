@@ -46,6 +46,7 @@ import type {
     DoctorHealthCenterOption,
     DoctorModel,
     DoctorParishOption,
+    DoctorPrefixOption,
     DoctorSpecialtyItem,
 } from '@/types/doctors';
 import type {
@@ -103,6 +104,7 @@ type Props = {
     availableStatuses?: UserStatusOption[];
     availableNacionalities?: UserNacionalityOption[];
     availableGenders?: UserGenderOption[];
+    availablePrefixes?: DoctorPrefixOption[];
     availableSpecialties?: DoctorSpecialtyItem[];
     availableHealthCenters?: DoctorHealthCenterOption[];
     availableStates?: StateOption[];
@@ -121,6 +123,7 @@ const props = withDefaults(defineProps<Props>(), {
     availableStatuses: () => [],
     availableNacionalities: () => [],
     availableGenders: () => [],
+    availablePrefixes: () => [],
     availableSpecialties: () => [],
     availableHealthCenters: () => [],
     availableStates: () => [],
@@ -651,6 +654,7 @@ const startTour = (): void => {
             :available-statuses="availableStatuses"
             :available-nacionalities="availableNacionalities"
             :available-genders="availableGenders"
+            :available-prefixes="availablePrefixes"
             :available-specialties="availableSpecialties"
             :available-health-centers="availableHealthCenters"
             :available-states="availableStates"

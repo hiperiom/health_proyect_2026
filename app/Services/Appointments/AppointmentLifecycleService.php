@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Appointments;
 
+use App\Contracts\AppointmentBookingAuditServiceInterface;
 use App\Contracts\AppointmentBookingRegistrationServiceInterface;
 use App\Contracts\AppointmentLifecycleServiceInterface;
 use App\Contracts\AppointmentNotificationServiceInterface;
@@ -29,29 +30,35 @@ class AppointmentLifecycleService implements AppointmentLifecycleServiceInterfac
     public function __construct(
         protected SystemParameterServiceInterface $systemParameters,
         protected AppointmentNotificationServiceInterface $appointmentNotifications,
+        protected AppointmentBookingAuditServiceInterface $bookingAudit,
     ) {}
 
     public function recordInitialCreation(AppointmentBooking $booking, User $actor): AppointmentBookingStatusHistory
     {
-        $actorRole = $this->resolveActorRoleSlug($actor);
-
-        $history = AppointmentBookingStatusHistory::query()->create([
-            'appointment_booking_id' => $booking->id,
-            'from_status' => null,
-            'to_status' => (string) $booking->status,
-            'event_type' => 'created',
-            'changed_by_user_id' => $actor->id,
-            'changed_by_role' => $actorRole,
-            'notes' => $booking->parent_booking_id !== null
+        $history = $this->bookingAudit->record(
+            booking: $booking,
+            eventType: 'created',
+            actor: $actor,
+            fromStatus: null,
+            toStatus: (string) $booking->status,
+            notes: $booking->parent_booking_id !== null
                 ? "Cita sucesiva #{$booking->sequence_number} generada en seguimiento clínico."
                 : 'Solicitud inicial de cita registrada.',
-            'metadata' => [
+            newValues: array_filter([
+                'status' => (string) $booking->status,
+                'appointment_date' => $booking->appointment_date?->toDateString(),
+                'appointment_time' => $booking->appointment_time,
+                'queue_number' => $booking->queue_number,
+                'doctor_name' => $booking->doctor_name,
+                'outpatient_location' => $booking->outpatient_location,
+            ], static fn ($value): bool => $value !== null && $value !== ''),
+            metadata: [
                 'patient_user_id' => $booking->patient_user_id,
                 'booked_by_user_id' => $booking->booked_by_user_id ?? $actor->id,
                 'auto_confirmed' => $booking->status === AppointmentBookingStatus::Confirmed->value,
             ],
-            'created_at' => now(),
-        ]);
+            source: 'appointment_lifecycle',
+        );
 
         if ($booking->status === AppointmentBookingStatus::Confirmed->value) {
             $this->appointmentNotifications->notifyEvent(
@@ -193,23 +200,34 @@ class AppointmentLifecycleService implements AppointmentLifecycleServiceInterfac
                 'status' => $targetStatus->value,
             ];
 
+            $oldValues = ['status' => $currentStatus->value];
+            $newValues = ['status' => $targetStatus->value];
+
             if ($targetStatus === AppointmentBookingStatus::Confirmed && $locked->confirmed_at === null) {
                 $updates['confirmed_at'] = now();
                 $updates['confirmed_by_user_id'] = $actor->id;
+                $oldValues['confirmed_at'] = null;
+                $newValues['confirmed_at'] = $updates['confirmed_at']->toIso8601String();
             }
 
-            $locked->update($updates);
+            $this->bookingAudit->withoutObserverAudit($locked->id, fn () => $locked->update($updates));
 
-            AppointmentBookingStatusHistory::query()->create([
-                'appointment_booking_id' => $locked->id,
-                'from_status' => $currentStatus->value,
-                'to_status' => $targetStatus->value,
-                'event_type' => 'transition',
-                'changed_by_user_id' => $actor->id,
-                'changed_by_role' => $this->resolveActorRoleSlug($actor),
-                'notes' => $notes !== null && trim($notes) !== '' ? trim($notes) : null,
-                'created_at' => now(),
-            ]);
+            $eventType = match ($targetStatus) {
+                AppointmentBookingStatus::Confirmed => 'confirmed',
+                AppointmentBookingStatus::Preconsultation => 'preconsultation_sent',
+                default => 'transition',
+            };
+
+            $this->bookingAudit->record(
+                booking: $locked,
+                eventType: $eventType,
+                actor: $actor,
+                fromStatus: $currentStatus->value,
+                toStatus: $targetStatus->value,
+                notes: $notes !== null && trim($notes) !== '' ? trim($notes) : null,
+                oldValues: $oldValues,
+                newValues: $newValues,
+            );
 
             if ($targetStatus === AppointmentBookingStatus::NoShow) {
                 $beneficiary = $locked->patient;
@@ -278,29 +296,37 @@ class AppointmentLifecycleService implements AppointmentLifecycleServiceInterfac
                 $cleanReason = 'Cancelada desde el portal.';
             }
 
-            $locked->update([
+            $previousArrivalOrder = $locked->arrival_order;
+            $this->bookingAudit->withoutObserverAudit($locked->id, fn () => $locked->update([
                 'status' => AppointmentBookingStatus::Cancelled->value,
                 'cancelled_at' => now(),
                 'cancelled_by_user_id' => $actor->id,
                 'cancellation_reason' => $cleanReason,
-            ]);
+            ]));
 
             $slotReopened = $this->releaseSlotSafely($locked);
 
-            AppointmentBookingStatusHistory::query()->create([
-                'appointment_booking_id' => $locked->id,
-                'from_status' => $currentStatus->value,
-                'to_status' => AppointmentBookingStatus::Cancelled->value,
-                'event_type' => 'cancelled',
-                'changed_by_user_id' => $actor->id,
-                'changed_by_role' => $this->resolveActorRoleSlug($actor),
-                'notes' => $cleanReason,
-                'metadata' => [
+            $this->bookingAudit->record(
+                booking: $locked,
+                eventType: 'cancelled',
+                actor: $actor,
+                fromStatus: $currentStatus->value,
+                toStatus: AppointmentBookingStatus::Cancelled->value,
+                notes: $cleanReason,
+                oldValues: [
+                    'status' => $currentStatus->value,
+                    'cancellation_reason' => $locked->getOriginal('cancellation_reason'),
+                ],
+                newValues: [
+                    'status' => AppointmentBookingStatus::Cancelled->value,
+                    'cancellation_reason' => $cleanReason,
+                ],
+                metadata: [
                     'enforced_24h_window' => $enforce24HourWindow,
                     'slot_reopened' => $slotReopened,
+                    'previous_arrival_order' => $previousArrivalOrder,
                 ],
-                'created_at' => now(),
-            ]);
+            );
 
             $refreshed = $locked->refresh();
 
@@ -531,32 +557,47 @@ class AppointmentLifecycleService implements AppointmentLifecycleServiceInterfac
                 ]);
             }
 
-            $locked->update([
+            $oldQueueNumber = $locked->queue_number;
+            $oldArrivalOrder = $locked->arrival_order;
+            $this->bookingAudit->withoutObserverAudit($locked->id, fn () => $locked->update([
                 'appointment_date' => $targetDateStr,
                 'appointment_time' => $newSlotTime,
                 'appointment_slot_id' => $newSlot->id,
                 'queue_number' => $nextQueue,
+                'arrival_order' => null,
+                'rescheduled_at' => now(),
+                'rescheduled_by_user_id' => $actor->id,
                 'reminder_48h_sent_at' => null,
                 'reminder_24h_sent_at' => null,
-            ]);
+            ]));
 
-            AppointmentBookingStatusHistory::query()->create([
-                'appointment_booking_id' => $locked->id,
-                'from_status' => $currentStatus->value,
-                'to_status' => $locked->status,
-                'event_type' => 'rescheduled',
-                'changed_by_user_id' => $actor->id,
-                'changed_by_role' => $this->resolveActorRoleSlug($actor),
-                'notes' => "Reprogramada del {$oldDateStr} ({$oldTimeStr}) al {$targetDateStr} (Turno #{$nextQueue}).",
-                'metadata' => [
+            $this->bookingAudit->record(
+                booking: $locked,
+                eventType: 'rescheduled',
+                actor: $actor,
+                fromStatus: $currentStatus->value,
+                toStatus: $locked->status,
+                notes: "Reprogramada del {$oldDateStr} ({$oldTimeStr}) al {$targetDateStr} (Turno #{$nextQueue}).",
+                oldValues: [
+                    'appointment_date' => $oldDateStr,
+                    'appointment_time' => $oldTimeStr,
+                    'queue_number' => $oldQueueNumber,
+                    'arrival_order' => $oldArrivalOrder,
+                ],
+                newValues: [
+                    'appointment_date' => $targetDateStr,
+                    'appointment_time' => $newSlotTime,
+                    'queue_number' => $nextQueue,
+                    'arrival_order' => null,
+                ],
+                metadata: [
                     'previous_date' => $oldDateStr,
                     'previous_time' => $oldTimeStr,
                     'new_date' => $targetDateStr,
                     'new_slot_id' => $newSlot->id,
                     'new_queue_number' => $nextQueue,
                 ],
-                'created_at' => now(),
-            ]);
+            );
 
             $refreshed = $locked->refresh();
 
@@ -599,23 +640,24 @@ class AppointmentLifecycleService implements AppointmentLifecycleServiceInterfac
                     return;
                 }
 
-                $locked->update([
+                $this->bookingAudit->withoutObserverAudit($locked->id, fn () => $locked->update([
                     'status' => AppointmentBookingStatus::Expired->value,
                     'expired_at' => now(),
-                ]);
+                ]));
 
                 $this->releaseSlotSafely($locked);
 
-                AppointmentBookingStatusHistory::query()->create([
-                    'appointment_booking_id' => $locked->id,
-                    'from_status' => AppointmentBookingStatus::PendingConfirmation->value,
-                    'to_status' => AppointmentBookingStatus::Expired->value,
-                    'event_type' => 'expired',
-                    'changed_by_user_id' => null,
-                    'changed_by_role' => 'system',
-                    'notes' => 'Cita expirada automáticamente por falta de confirmación previa a la fecha pautada.',
-                    'created_at' => now(),
-                ]);
+                $this->bookingAudit->record(
+                    booking: $locked,
+                    eventType: 'expired',
+                    actor: null,
+                    fromStatus: AppointmentBookingStatus::PendingConfirmation->value,
+                    toStatus: AppointmentBookingStatus::Expired->value,
+                    notes: 'Cita expirada automáticamente por falta de confirmación previa a la fecha pautada.',
+                    oldValues: ['status' => AppointmentBookingStatus::PendingConfirmation->value],
+                    newValues: ['status' => AppointmentBookingStatus::Expired->value],
+                    source: 'system_scheduler',
+                );
 
                 $expiredCount += 1;
             });

@@ -105,6 +105,8 @@
     --clinic-banner-end: #184b52;
     --clinic-shadow-2xs: 0 1px 2px rgba(15, 23, 42, 0.04);
     --clinic-shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.05);
+    --clinic-shadow-sm:
+        0 4px 12px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.05);
     --clinic-shadow-glass:
         0 8px 30px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
     --clinic-shadow-overlay: 0 12px 32px rgba(15, 23, 42, 0.12);
@@ -143,6 +145,7 @@
     --clinic-sidebar-width: 20rem;
     --clinic-sidebar-width-icon: 3.5rem;
     --clinic-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    --clinic-ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
     --clinic-ease-page: cubic-bezier(0.22, 1, 0.36, 1);
     --clinic-duration-fast: 150ms;
     --clinic-duration-panel: 250ms;
@@ -171,6 +174,8 @@
     --clinic-booking-tile-hover-icon: var(--bs-primary-text-emphasis);
     --clinic-booking-tile-focus-ring: rgba(255, 255, 255, 0.55);
     --clinic-star-filled: var(--bs-warning);
+    --clinic-gender-female: #db2777;
+    --clinic-gender-male: #2563eb;
     --clinic-video-join-fg: var(--clinic-primary-fg);
     --clinic-video-join-hover-bg: color-mix(
         in srgb,
@@ -255,6 +260,8 @@
     --clinic-banner-end: #142733;
     --clinic-shadow-2xs: 0 1px 2px rgba(0, 0, 0, 0.2);
     --clinic-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.28);
+    --clinic-shadow-sm:
+        0 6px 16px rgba(0, 0, 0, 0.36), 0 2px 4px rgba(0, 0, 0, 0.24);
     --clinic-shadow-glass:
         0 10px 32px rgba(0, 0, 0, 0.34), 0 1px 2px rgba(0, 0, 0, 0.24);
     --clinic-shadow-overlay: 0 14px 36px rgba(0, 0, 0, 0.5);
@@ -327,6 +334,8 @@
     --clinic-booking-tile-hover-icon: var(--bs-primary-text-emphasis);
     --clinic-booking-tile-focus-ring: rgba(var(--bs-primary-rgb), 0.45);
     --clinic-star-filled: var(--bs-warning-text-emphasis);
+    --clinic-gender-female: #f472b6;
+    --clinic-gender-male: #60a5fa;
     --clinic-video-join-fg: var(--clinic-primary-fg);
     --clinic-video-join-hover-bg: color-mix(
         in srgb,
@@ -1705,6 +1714,8 @@ h3 {
 }
 
 [data-collapsible='icon'] .clinic-sidebar-group-header,
+[data-collapsible='icon'] .clinic-sidebar-group-badge,
+[data-collapsible='icon'] .clinic-sidebar-vis-bar,
 [data-collapsible='icon'] .clinic-sidebar-vis-banner,
 [data-collapsible='icon'] .clinic-sidebar-section-label,
 [data-collapsible='icon'] .clinic-sidebar-item-badge,
@@ -1796,11 +1807,23 @@ ul[data-slot='sidebar-menu-sub'] {
 }
 
 /* Sidebar groups, labels & counter badges */
+[data-sidebar='content'] {
+    overflow-x: hidden;
+}
+
 .clinic-sidebar-nav-group {
     padding: 0.35rem 0.5rem;
+    min-width: 0;
+    max-width: 100%;
 }
 
 .clinic-sidebar-section-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-shrink: 1 !important;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: var(--clinic-text-xs);
     font-weight: 600;
     letter-spacing: 0.03em;
@@ -1845,12 +1868,51 @@ ul[data-slot='sidebar-menu-sub'] {
 }
 
 /* Sidebar visibility editor */
+.clinic-sidebar-vis-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-width: 0;
+    max-width: 100%;
+    padding: 0 0.5rem 0.35rem;
+    margin-bottom: 0.25rem;
+    border-bottom: 1px solid var(--clinic-sidebar-border);
+}
+
+.clinic-sidebar-vis-bar-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--clinic-text-xs);
+    font-weight: 500;
+    color: var(--bs-secondary-color);
+}
+
 .clinic-sidebar-group-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
+    min-width: 0;
+    max-width: 100%;
     padding-right: 0.25rem;
+}
+
+.clinic-sidebar-group-badge {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    padding: 0.125rem 0.5rem;
+    border-radius: var(--bs-border-radius-sm);
+    border: 1px solid var(--bs-border-color);
+    background-color: var(--bs-secondary-bg);
+    color: var(--bs-secondary-color);
+    font-weight: 600;
+    line-height: 1.25;
+    white-space: nowrap;
 }
 
 .clinic-sidebar-vis-btn {

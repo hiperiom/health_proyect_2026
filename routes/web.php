@@ -383,6 +383,20 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleA
     ->name('assistance-dashboard.')
     ->group(function () {
         Route::get('/', [AssistanceDashboardController::class, 'index'])->name('index');
+        Route::get('/bookings/{booking}/details', [AssistanceDashboardController::class, 'showDetails'])->name('bookings.details');
+        Route::get('/bookings/{booking}/reschedule-options', [AssistanceDashboardController::class, 'rescheduleOptions'])->name('bookings.reschedule-options');
+        Route::get('/bookings/{booking}/reschedule-availability', [AssistanceDashboardController::class, 'rescheduleAvailability'])->name('bookings.reschedule-availability');
+
+        Route::middleware('throttle:60,1')->group(function () {
+            Route::patch('/bookings/{booking}/arrival-order', [AssistanceDashboardController::class, 'updateArrivalOrder'])->name('bookings.arrival-order');
+            Route::patch('/bookings/{booking}/check-in', [AssistanceDashboardController::class, 'toggleCheckIn'])->name('bookings.check-in');
+            Route::post('/bookings/{booking}/confirm', [AssistanceDashboardController::class, 'confirm'])->name('bookings.confirm');
+            Route::post('/bookings/{booking}/preconsultation', [AssistanceDashboardController::class, 'sendToPreconsultation'])->name('bookings.preconsultation');
+            Route::post('/bookings/{booking}/call', [AssistanceDashboardController::class, 'callPatient'])->name('bookings.call');
+            Route::post('/bookings/{booking}/defer', [AssistanceDashboardController::class, 'markDeferred'])->name('bookings.defer');
+            Route::post('/bookings/{booking}/cancel', [AssistanceDashboardController::class, 'cancel'])->name('bookings.cancel');
+            Route::post('/bookings/{booking}/reschedule', [AssistanceDashboardController::class, 'reschedule'])->name('bookings.reschedule');
+        });
     });
 
 Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
@@ -418,6 +432,9 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleA
     ->name('digital-queue.')
     ->group(function () {
         Route::get('/', [DigitalQueueController::class, 'index'])->name('index');
+        Route::get('/state', [DigitalQueueController::class, 'state'])->middleware('throttle:120,1')->name('state');
+        Route::get('/stream', [DigitalQueueController::class, 'stream'])->name('stream');
+        Route::post('/bookings/{booking}/call', [DigitalQueueController::class, 'call'])->middleware('throttle:60,1')->name('bookings.call');
     });
 
 Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])

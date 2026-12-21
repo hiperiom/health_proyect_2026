@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Enums\DoctorPrefix;
+use App\Enums\Gender;
 use Database\Factories\DoctorFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -18,6 +20,7 @@ use Illuminate\Support\Facades\Storage;
 /**
  * @property int $id
  * @property int $user_id
+ * @property DoctorPrefix|null $professional_prefix
  * @property string|null $license_number
  * @property Carbon|null $hire_date
  * @property string|null $bio
@@ -43,6 +46,7 @@ use Illuminate\Support\Facades\Storage;
  */
 #[Fillable([
     'user_id',
+    'professional_prefix',
     'license_number',
     'hire_date',
     'bio',
@@ -65,6 +69,7 @@ class Doctor extends Model
     {
         return [
             'user_id' => 'integer',
+            'professional_prefix' => DoctorPrefix::class,
             'hire_date' => 'date',
             'rating_average' => 'float',
             'rating_count' => 'integer',
@@ -291,6 +296,21 @@ class Doctor extends Model
         return $this->hasMany(DoctorTitle::class)
             ->orderBy('sort_order')
             ->orderBy('id');
+    }
+
+    public function resolvedPrefix(?UsersProfile $profile = null): string
+    {
+        if ($this->professional_prefix instanceof DoctorPrefix) {
+            return $this->professional_prefix->value;
+        }
+
+        if ($profile === null && $this->relationLoaded('user') && $this->user?->relationLoaded('usersProfile')) {
+            $profile = $this->user->usersProfile->first();
+        }
+
+        return $profile?->gender === Gender::Female
+            ? DoctorPrefix::Dra->value
+            : DoctorPrefix::Dr->value;
     }
 
     /**

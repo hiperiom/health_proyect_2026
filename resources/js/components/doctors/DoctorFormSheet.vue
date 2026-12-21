@@ -49,6 +49,7 @@ import type {
     DoctorHealthCenterOption,
     DoctorModel,
     DoctorParishOption,
+    DoctorPrefixOption,
     DoctorSpecialtyItem,
     DoctorTitleItem,
     LinkableDoctorUser,
@@ -68,6 +69,7 @@ const props = withDefaults(
         availableStatuses: UserStatusOption[];
         availableNacionalities: UserNacionalityOption[];
         availableGenders: UserGenderOption[];
+        availablePrefixes?: DoctorPrefixOption[];
         availableSpecialties: DoctorSpecialtyItem[];
         availableHealthCenters?: DoctorHealthCenterOption[];
         availableStates: StateOption[];
@@ -76,6 +78,7 @@ const props = withDefaults(
         availableAvatars: AvatarPresetOption[];
     }>(),
     {
+        availablePrefixes: () => [],
         availableHealthCenters: () => [],
     },
 );
@@ -123,6 +126,7 @@ const form = useForm<{
     municipality_id: string;
     parish_id: string;
     address: string;
+    professional_prefix: string;
     license_number: string;
     hire_date: string;
     bio: string;
@@ -155,6 +159,7 @@ const form = useForm<{
     municipality_id: '',
     parish_id: '',
     address: '',
+    professional_prefix: 'Dr.',
     license_number: '',
     hire_date: '',
     bio: '',
@@ -172,6 +177,38 @@ const form = useForm<{
     stamp: null,
     remove_stamp: false,
 });
+
+const prefixOptions = computed<DoctorPrefixOption[]>(() =>
+    props.availablePrefixes.length > 0
+        ? props.availablePrefixes
+        : [
+              { value: 'Dr.', label: 'Dr. (Doctor)' },
+              { value: 'Dra.', label: 'Dra. (Doctora)' },
+              { value: 'Lic.', label: 'Lic. (Licenciado)' },
+              { value: 'Licda.', label: 'Licda. (Licenciada)' },
+              { value: 'Od.', label: 'Od. (Odontólogo/a)' },
+              { value: 'Bioan.', label: 'Bioan. (Bioanalista)' },
+              { value: 'T.S.U.', label: 'T.S.U. (Técnico Superior)' },
+              { value: 'MSc.', label: 'MSc. (Magíster)' },
+              { value: 'Esp.', label: 'Esp. (Especialista)' },
+          ],
+);
+
+watch(
+    () => form.gender,
+    (newGender) => {
+        if (isHydrating.value || props.editingItem) {
+            return;
+        }
+
+        if (
+            form.professional_prefix === 'Dr.' ||
+            form.professional_prefix === 'Dra.'
+        ) {
+            form.professional_prefix = newGender === 'F' ? 'Dra.' : 'Dr.';
+        }
+    },
+);
 
 const initialPhotoUrl = computed<string | null>(() => {
     if (props.editingItem) {
@@ -624,6 +661,10 @@ async function hydrateFromItem(item: DoctorModel | null): Promise<void> {
         : '';
     form.parish_id = item?.parishId ? String(item.parishId) : '';
     form.address = item?.address ?? '';
+    form.professional_prefix =
+        item?.professionalPrefix ??
+        item?.resolvedPrefix ??
+        (item?.gender === 'F' ? 'Dra.' : 'Dr.');
     form.license_number = item?.licenseNumber ?? '';
     form.hire_date = item?.hireDate ?? '';
     form.bio = item?.bio ?? '';
@@ -1251,6 +1292,32 @@ const todayIso = new Date().toISOString().slice(0, 10);
                     </div>
 
                     <div class="row g-3">
+                        <div class="col-12 col-sm-6 d-flex flex-column gap-2">
+                            <Label for="doctor-professional-prefix">
+                                Prefijo profesional
+                            </Label>
+                            <Select v-model="form.professional_prefix">
+                                <SelectTrigger
+                                    id="doctor-professional-prefix"
+                                    class="w-100"
+                                >
+                                    <SelectValue placeholder="Seleccione" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem
+                                        v-for="option in prefixOptions"
+                                        :key="option.value"
+                                        :value="option.value"
+                                    >
+                                        {{ option.label }}
+                                    </SelectItem>
+                                </SelectContent>
+                            </Select>
+                            <InputError
+                                :message="form.errors.professional_prefix"
+                            />
+                        </div>
+
                         <div class="col-12 col-sm-6 d-flex flex-column gap-2">
                             <Label for="doctor-license">
                                 Matrícula / MPPS / Colegio Médico

@@ -2,6 +2,7 @@
 
 namespace App\Services\NewAppointment;
 
+use App\Contracts\AppointmentBookingAuditServiceInterface;
 use App\Contracts\AppointmentBookingRegistrationServiceInterface;
 use App\Contracts\AppointmentLifecycleServiceInterface;
 use App\Contracts\PatientDocumentServiceInterface;
@@ -35,6 +36,7 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
         protected SystemParameterServiceInterface $systemParameters,
         protected AppointmentLifecycleServiceInterface $lifecycleService,
         protected PatientRelativeServiceInterface $relativeService,
+        protected AppointmentBookingAuditServiceInterface $bookingAudit,
     ) {}
 
     /**
@@ -975,7 +977,7 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
                 ? AppointmentBookingStatus::Confirmed
                 : AppointmentBookingStatus::PendingConfirmation;
 
-            $booking = AppointmentBooking::query()->create([
+            $booking = $this->bookingAudit->withoutCreationObserverAudit(fn (): AppointmentBooking => AppointmentBooking::query()->create([
                 'code' => $code,
                 'patient_user_id' => $beneficiary->id,
                 'booked_by_user_id' => $user->id,
@@ -998,7 +1000,7 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
                 'lab_exams' => $storedExams,
                 'status' => $initialStatus->value,
                 'confirmed_at' => $initialStatus === AppointmentBookingStatus::Confirmed ? now() : null,
-            ]);
+            ]));
 
             $this->lifecycleService->recordInitialCreation($booking, $user);
 

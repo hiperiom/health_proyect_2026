@@ -121,6 +121,11 @@ export type DoctorProfileCompletion = {
     missingLabels: string[];
 };
 
+export type DoctorPrefixOption = {
+    value: string;
+    label: string;
+};
+
 export type DoctorModel = {
     id: number;
     userId: number;
@@ -129,6 +134,8 @@ export type DoctorModel = {
     status: string | null;
     statusLabel: string | null;
     statusColorClass: string | null;
+    professionalPrefix?: string | null;
+    resolvedPrefix?: string;
     licenseNumber: string | null;
     hireDate: string | null;
     bio: string | null;
