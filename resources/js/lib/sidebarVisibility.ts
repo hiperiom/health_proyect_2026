@@ -220,6 +220,34 @@ export function filterVisibleNavItems(
 }
 
 /**
+ * Recorre los grupos y subelementos del menú y devuelve todas las claves
+ * `visibilityKey` únicas editables (omitiendo ítems marcados como `alwaysVisible`).
+ */
+export function collectNavGroupVisibilityKeys(
+    groups: readonly NavGroup[],
+): string[] {
+    const keys = new Set<string>();
+
+    for (const group of groups) {
+        for (const item of group.items) {
+            if (!item.alwaysVisible && item.visibilityKey) {
+                keys.add(item.visibilityKey);
+            }
+
+            if (Array.isArray(item.items)) {
+                for (const child of item.items) {
+                    if (!child.alwaysVisible && child.visibilityKey) {
+                        keys.add(child.visibilityKey);
+                    }
+                }
+            }
+        }
+    }
+
+    return Array.from(keys);
+}
+
+/**
  * Filtra los grupos visibles del sidebar en modo normal y los mantiene
  * todos visibles cuando el superusuario está en modo edición.
  */

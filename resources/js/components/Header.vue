@@ -3,8 +3,10 @@ import { usePage } from '@inertiajs/vue3';
 import {
     CheckCircle2,
     ChevronDown,
+    Eye,
     Moon,
     Sun,
+    X,
 } from '@lucide/vue';
 import {
     computed,
@@ -30,6 +32,7 @@ import {
     computeDomFormProgress,
     useFormProgressState,
 } from '@/composables/useFormProgress';
+import { useSidebarRolePreview } from '@/composables/useSidebarRolePreview';
 import type { BreadcrumbItem, User as UserType } from '@/types';
 
 const props = withDefaults(
@@ -44,6 +47,7 @@ const props = withDefaults(
 type HeaderAuthProps = {
     auth?: {
         user?: UserType | null;
+        isSuperuser?: boolean;
         activeRole?: {
             name?: string | null;
             slug?: string | null;
@@ -55,6 +59,8 @@ type HeaderAuthProps = {
 const page = usePage<HeaderAuthProps>();
 const { resolvedAppearance, updateAppearance } = useAppearance();
 const { formProgress, setAutoFormProgress } = useFormProgressState();
+const { isSuperuser, activePreviewRole, clearPreviewRole } =
+    useSidebarRolePreview();
 
 const progressAriaLabel = computed(
     () =>
@@ -313,6 +319,29 @@ function toggleAppearance(): void {
                 >
                 <span class="fw-semibold">{{ formProgress.percentage }}%</span>
             </div>
+
+            <Transition name="clinic-sidebar-fade">
+                <div
+                    v-if="isSuperuser && activePreviewRole"
+                    id="header-role-preview-pill"
+                    class="clinic-header-preview-pill"
+                    role="status"
+                >
+                    <Eye :size="14" class="flex-shrink-0" aria-hidden="true" />
+                    <span class="text-truncate">
+                        <span class="d-none d-lg-inline">Vista menú: </span>{{ activePreviewRole.name }}
+                    </span>
+                    <button
+                        type="button"
+                        class="clinic-header-preview-close"
+                        aria-label="Volver a la vista de Superusuario"
+                        title="Volver a la vista de Superusuario"
+                        @click="clearPreviewRole"
+                    >
+                        <X :size="13" aria-hidden="true" />
+                    </button>
+                </div>
+            </Transition>
 
             <!-- Campanita de notificaciones en todas las vistas cuando el rol activo es paciente -->
             <PatientNotificationBell v-if="isPatientRole" />

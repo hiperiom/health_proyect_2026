@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import UserInfo from '@/components/UserInfo.vue';
 import { useClinicalTheme } from '@/composables/useClinicalTheme';
+import { clearSidebarRolePreviewStorage } from '@/composables/useSidebarRolePreview';
 import { logout } from '@/routes';
 import { edit } from '@/routes/profile';
 import type { RoleModel, User as UserType } from '@/types';
@@ -221,6 +222,7 @@ function switchFacility(option: FacilityOption): void {
 }
 
 const handleLogout = () => {
+    clearSidebarRolePreviewStorage();
     router.flushAll();
 };
 </script>

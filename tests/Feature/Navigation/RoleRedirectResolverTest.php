@@ -21,7 +21,13 @@ it('resolves home route, homeUrl prop, and post-process redirects strictly from 
     expect($resolver->homeRouteName($patient))->toBe('patient-dashboard.index')
         ->and($resolver->homeUrl($patient))->toBe(route('patient-dashboard.index'))
         ->and($resolver->homeRouteName($doctor))->toBe('dashboard')
-        ->and($resolver->homeUrl($doctor))->toBe(route('dashboard'));
+        ->and($resolver->homeUrl($doctor))->toBe(route('dashboard'))
+        ->and($resolver->homeRouteNameForRoleSlug('paciente'))->toBe('patient-dashboard.index')
+        ->and($resolver->homeUrlForRoleSlug('paciente'))->toBe(route('patient-dashboard.index'))
+        ->and($resolver->homeRouteNameForRoleSlug('doctor'))->toBe('dashboard')
+        ->and($resolver->homeUrlForRoleSlug('doctor'))->toBe(route('dashboard'))
+        ->and($resolver->homeRouteNameForRoleSlug(null))->toBe('dashboard')
+        ->and($resolver->homeUrlForRoleSlug(null))->toBe(route('dashboard'));
 
     // redirectAfterProcess applies role overrides when active role matches and falls back to defaultRoute otherwise
     $patientResponse = $resolver->redirectAfterProcess(

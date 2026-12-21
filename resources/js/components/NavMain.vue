@@ -23,8 +23,8 @@ import {
     TooltipProvider,
     TooltipTrigger,
 } from '@/components/ui/tooltip';
-import { getGroupVisibilityState } from '@/lib/sidebarVisibility';
 import { usePatientDashboardState } from '@/composables/usePatientDashboard';
+import { getGroupVisibilityState } from '@/lib/sidebarVisibility';
 import type { NavGroup, NavItem } from '@/types';
 
 const props = withDefaults(
@@ -34,6 +34,7 @@ const props = withDefaults(
         canEditVisibility?: boolean;
         isEditingVisibility?: boolean;
         hiddenKeys?: string[];
+        hiddenCount?: number;
         isSavingVisibility?: boolean;
     }>(),
     {
@@ -42,6 +43,7 @@ const props = withDefaults(
         canEditVisibility: false,
         isEditingVisibility: false,
         hiddenKeys: () => [],
+        hiddenCount: undefined,
         isSavingVisibility: false,
     },
 );
@@ -200,7 +202,9 @@ const handleUnavailableClick = (): void => {
     }
 };
 
-const hiddenCount = computed(() => props.hiddenKeys.length);
+const hiddenCount = computed(
+    () => props.hiddenCount ?? props.hiddenKeys.length,
+);
 
 const isKeyHidden = (key?: string): boolean => {
     if (!key) {

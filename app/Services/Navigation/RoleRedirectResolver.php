@@ -41,15 +41,23 @@ class RoleRedirectResolver implements RoleRedirectResolverInterface
         return $this->activeRoleSlug($user) === $roleSlug;
     }
 
-    public function homeRouteName(User $user): string
+    public function homeRouteNameForRoleSlug(?string $roleSlug): string
     {
-        $roleSlug = $this->activeRoleSlug($user);
-
         if ($roleSlug !== null && isset(self::ROLE_HOME_ROUTES[$roleSlug])) {
             return self::ROLE_HOME_ROUTES[$roleSlug];
         }
 
         return 'dashboard';
+    }
+
+    public function homeUrlForRoleSlug(?string $roleSlug): string
+    {
+        return route($this->homeRouteNameForRoleSlug($roleSlug));
+    }
+
+    public function homeRouteName(User $user): string
+    {
+        return $this->homeRouteNameForRoleSlug($this->activeRoleSlug($user));
     }
 
     public function homeUrl(User $user): string

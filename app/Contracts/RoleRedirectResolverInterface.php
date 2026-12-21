@@ -18,6 +18,16 @@ interface RoleRedirectResolverInterface
     public function isActingAs(User $user, string $roleSlug): bool;
 
     /**
+     * Resolve the canonical home route name for a given role slug.
+     */
+    public function homeRouteNameForRoleSlug(?string $roleSlug): string;
+
+    /**
+     * Resolve the canonical home URL for a given role slug.
+     */
+    public function homeUrlForRoleSlug(?string $roleSlug): string;
+
+    /**
      * Resolve the canonical home route name for the user's active role.
      */
     public function homeRouteName(User $user): string;

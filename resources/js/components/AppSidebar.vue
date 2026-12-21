@@ -5,6 +5,7 @@ import AppLogo from '@/components/AppLogo.vue';
 import NavFooter from '@/components/NavFooter.vue';
 import NavMain from '@/components/NavMain.vue';
 import NavUser from '@/components/NavUser.vue';
+import SidebarRolePreviewSwitcher from '@/components/SidebarRolePreviewSwitcher.vue';
 import ThemeCustomizerSheet from '@/components/ThemeCustomizerSheet.vue';
 import {
     Sidebar,
@@ -15,8 +16,10 @@ import {
     SidebarMenuButton,
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
+import { useSidebarRolePreview } from '@/composables/useSidebarRolePreview';
 import { resolveSidebarGroups } from '@/config/sidebarMenus';
 import {
+    collectNavGroupVisibilityKeys,
     filterVisibleNavGroups,
     toggleChildVisibility,
     toggleItemVisibility,
@@ -106,8 +109,27 @@ const patientNavCounts = computed(() => ({
     activeHomeCareCount: page.props.patientNavCounts?.activeHomeCareCount ?? 0,
 }));
 
-const navGroups = computed<NavGroup[]>(() =>
-    resolveSidebarGroups({
+const {
+    roleMenuPreviews,
+    activePreviewRole,
+    isPreviewingRole,
+    selectPreviewRole,
+} = useSidebarRolePreview();
+
+const navGroups = computed<NavGroup[]>(() => {
+    if (activePreviewRole.value) {
+        return resolveSidebarGroups({
+            roleSlug: activePreviewRole.value.slug,
+            isSuperuser: false,
+            homeUrl: activePreviewRole.value.homeUrl,
+            dashboardUrl: dashboardUrl.value,
+            visibleModules: activePreviewRole.value.accessibleModules,
+            moduleDisplayNames: moduleDisplayNames.value,
+            patientNavCounts: patientNavCounts.value,
+        });
+    }
+
+    return resolveSidebarGroups({
         roleSlug: activeRoleSlug.value,
         isSuperuser: isSuperuser.value,
         homeUrl: homeUrl.value,
@@ -115,8 +137,8 @@ const navGroups = computed<NavGroup[]>(() =>
         visibleModules: visibleModules.value,
         moduleDisplayNames: moduleDisplayNames.value,
         patientNavCounts: patientNavCounts.value,
-    }),
-);
+    });
+});
 
 const isEditingVisibility = ref(false);
 const isSavingVisibility = ref(false);
@@ -217,7 +239,24 @@ function handleToggleChildVisibility(parent: NavItem, child: NavItem): void {
     schedulePersistHiddenKeys(next);
 }
 
+const currentMenuHiddenCount = computed<number>(() => {
+    const menuKeys = new Set(collectNavGroupVisibilityKeys(navGroups.value));
+
+    return localHiddenKeys.value.filter((key) => menuKeys.has(key)).length;
+});
+
 function handleShowAllVisibility(): void {
+    if (isPreviewingRole.value) {
+        const menuKeys = new Set(
+            collectNavGroupVisibilityKeys(navGroups.value),
+        );
+        const next = localHiddenKeys.value.filter((key) => !menuKeys.has(key));
+        localHiddenKeys.value = next;
+        flushPersistHiddenKeys(next);
+
+        return;
+    }
+
     localHiddenKeys.value = [];
     flushPersistHiddenKeys([]);
 }
@@ -249,6 +288,12 @@ const footerNavItems: NavItem[] = [];
                     </SidebarMenuButton>
                 </SidebarMenuItem>
             </SidebarMenu>
+            <SidebarRolePreviewSwitcher
+                v-if="isSuperuser && roleMenuPreviews.length > 0"
+                :roles="roleMenuPreviews"
+                :active-role="activePreviewRole"
+                @select="selectPreviewRole"
+            />
         </SidebarHeader>
 
         <SidebarContent>
@@ -257,6 +302,7 @@ const footerNavItems: NavItem[] = [];
                 :can-edit-visibility="isSuperuser"
                 :is-editing-visibility="isEditingVisibility"
                 :hidden-keys="localHiddenKeys"
+                :hidden-count="currentMenuHiddenCount"
                 :is-saving-visibility="isSavingVisibility"
                 @toggle-edit-visibility="handleToggleEditVisibility"
                 @toggle-item-visibility="handleToggleItemVisibility"

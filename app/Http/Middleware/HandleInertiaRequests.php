@@ -74,11 +74,36 @@ class HandleInertiaRequests extends Middleware
      *
      * @return list<string>
      */
+    private const SUPERUSER_ONLY_MODULES = [
+        'roles',
+        'permissions',
+        'modules',
+    ];
+
+    private const ROLE_PREVIEW_ORDER = [
+        'administrador',
+        'doctor',
+        'enfermeria',
+        'asistencial',
+        'paciente',
+    ];
+
     private const CONSOLIDATED_INFRASTRUCTURE_MODULES = [
         'ambulatories',
         'hospital-rooms',
         'consulting-rooms',
     ];
+
+    /**
+     * @return list<string>
+     */
+    private function excludedModuleNamesForNonSuperuser(): array
+    {
+        return array_merge(
+            self::SUPERUSER_ONLY_MODULES,
+            self::CONSOLIDATED_INFRASTRUCTURE_MODULES,
+        );
+    }
 
     private function accessibleModuleNames(User $user): array
     {
@@ -98,10 +123,62 @@ class HandleInertiaRequests extends Middleware
         // System administration modules are strictly reserved to an active
         // superusuario; strip them for every other role even if assigned in DB.
         return $activeRole->modules()
-            ->whereNotIn('name', array_merge(['roles', 'permissions', 'modules'], self::CONSOLIDATED_INFRASTRUCTURE_MODULES))
+            ->whereNotIn('name', $this->excludedModuleNamesForNonSuperuser())
             ->pluck('name')
             ->unique()
             ->values()
+            ->all();
+    }
+
+    /**
+     * Build menu preview definitions for all non-superuser roles so an active
+     * superusuario can inspect each role's exact sidebar menu on demand.
+     *
+     * @return list<array{
+     *     id: int,
+     *     name: string,
+     *     slug: string,
+     *     homeUrl: string,
+     *     accessibleModules: list<string>
+     * }>
+     */
+    private function roleMenuPreviews(): array
+    {
+        if (! Schema::hasTable('roles') || ! Schema::hasTable('modules')) {
+            return [];
+        }
+
+        $excludedModules = $this->excludedModuleNamesForNonSuperuser();
+
+        return Role::query()
+            ->where('slug', '!=', Role::SUPERUSER_SLUG)
+            ->with([
+                'modules' => static fn ($query) => $query
+                    ->whereNotIn('name', $excludedModules)
+                    ->select(['modules.id', 'modules.name']),
+            ])
+            ->get(['id', 'name', 'slug'])
+            ->sortBy(static function (Role $role): array {
+                $priority = array_search($role->slug, self::ROLE_PREVIEW_ORDER, true);
+
+                return [
+                    $priority === false ? count(self::ROLE_PREVIEW_ORDER) : $priority,
+                    mb_strtolower($role->name),
+                ];
+            })
+            ->values()
+            ->map(fn (Role $role): array => [
+                'id' => $role->id,
+                'name' => $role->name,
+                'slug' => $role->slug,
+                'homeUrl' => $this->roleRedirect->homeUrlForRoleSlug($role->slug),
+                'accessibleModules' => $role->modules
+                    ->pluck('name')
+                    ->map(static fn ($name): string => (string) $name)
+                    ->unique()
+                    ->values()
+                    ->all(),
+            ])
             ->all();
     }
 
@@ -387,6 +464,7 @@ class HandleInertiaRequests extends Middleware
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
             'sidebarHiddenItems' => fn (): array => $this->sidebarVisibility->getHiddenKeys(),
+            'sidebarRolePreviews' => fn (): array => $isSuperuser ? $this->roleMenuPreviews() : [],
             'themeSettings' => $user
                 ? ClinicalThemePreset::normalize($user->theme_settings)
                 : ClinicalThemePreset::defaultPayload(),

@@ -34,3 +34,11 @@ export interface NavGroup {
     visibilityKey?: string;
     items: NavItem[];
 }
+
+export interface SidebarRolePreview {
+    id: number;
+    name: string;
+    slug: string;
+    homeUrl: string;
+    accessibleModules: string[];
+}
