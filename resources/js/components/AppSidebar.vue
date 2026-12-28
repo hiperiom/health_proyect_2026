@@ -16,11 +16,9 @@ import {
     SidebarMenuButton,
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
+import { roleHomePath } from '@/composables/useRoleRouting';
 import { useSidebarRolePreview } from '@/composables/useSidebarRolePreview';
-import {
-    type AssistanceNavCounts,
-    resolveSidebarGroups,
-} from '@/config/sidebarMenus';
+import { resolveSidebarGroups } from '@/config/sidebarMenus';
 import {
     collectNavGroupVisibilityKeys,
     filterVisibleNavGroups,
@@ -63,8 +61,6 @@ type PageProps = {
         documentsCount?: number;
         activeHomeCareCount?: number;
     } | null;
-    assistanceNavCounts?: Partial<AssistanceNavCounts> | null;
-    stageCounts?: Partial<AssistanceNavCounts> | null;
     selectedDate?: string | null;
 };
 
@@ -115,20 +111,6 @@ const patientNavCounts = computed(() => ({
     activeHomeCareCount: page.props.patientNavCounts?.activeHomeCareCount ?? 0,
 }));
 
-const assistanceNavCounts = computed<AssistanceNavCounts>(() => {
-    const source = page.props.stageCounts ?? page.props.assistanceNavCounts;
-
-    return {
-        pending_confirmation: source?.pending_confirmation ?? 0,
-        to_check: source?.to_check ?? 0,
-        preconsultation: source?.preconsultation ?? 0,
-        cancelled: source?.cancelled ?? 0,
-        rescheduled: source?.rescheduled ?? 0,
-        in_consultation: source?.in_consultation ?? 0,
-        completed: source?.completed ?? 0,
-    };
-});
-
 const assistanceSelectedDate = computed<string | null>(() => {
     const url = (page.url as string | undefined) ?? '';
     const queryIndex = url.indexOf('?');
@@ -156,17 +138,32 @@ const {
     selectPreviewRole,
 } = useSidebarRolePreview();
 
+function handleSelectPreviewRole(slug: string | null): void {
+    selectPreviewRole(slug);
+
+    if (slug === null) {
+        router.visit(roleHomePath('superusuario'));
+
+        return;
+    }
+
+    const preview = roleMenuPreviews.value.find((role) => role.slug === slug);
+
+    if (preview) {
+        router.visit(roleHomePath(preview.slug));
+    }
+}
+
 const navGroups = computed<NavGroup[]>(() => {
     if (activePreviewRole.value) {
         return resolveSidebarGroups({
             roleSlug: activePreviewRole.value.slug,
             isSuperuser: false,
-            homeUrl: activePreviewRole.value.homeUrl,
+            homeUrl: roleHomePath(activePreviewRole.value.slug),
             dashboardUrl: dashboardUrl.value,
             visibleModules: activePreviewRole.value.accessibleModules,
             moduleDisplayNames: moduleDisplayNames.value,
             patientNavCounts: patientNavCounts.value,
-            assistanceNavCounts: assistanceNavCounts.value,
             assistanceSelectedDate: assistanceSelectedDate.value,
         });
     }
@@ -179,7 +176,6 @@ const navGroups = computed<NavGroup[]>(() => {
         visibleModules: visibleModules.value,
         moduleDisplayNames: moduleDisplayNames.value,
         patientNavCounts: patientNavCounts.value,
-        assistanceNavCounts: assistanceNavCounts.value,
         assistanceSelectedDate: assistanceSelectedDate.value,
     });
 });
@@ -336,7 +332,7 @@ const footerNavItems: NavItem[] = [];
                 v-if="isSuperuser && roleMenuPreviews.length > 0"
                 :roles="roleMenuPreviews"
                 :active-role="activePreviewRole"
-                @select="selectPreviewRole"
+                @select="handleSelectPreviewRole"
             />
         </SidebarHeader>
 

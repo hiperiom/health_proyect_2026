@@ -17,12 +17,6 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useSidebar } from '@/components/ui/sidebar';
-import {
-    Tooltip,
-    TooltipContent,
-    TooltipProvider,
-    TooltipTrigger,
-} from '@/components/ui/tooltip';
 import type { SidebarRolePreview } from '@/types';
 
 const props = defineProps<{
@@ -50,65 +44,57 @@ const triggerTitle = computed(() =>
 <template>
     <div class="clinic-sidebar-preview">
         <DropdownMenu>
-            <TooltipProvider :delay-duration="150">
-                <Tooltip>
-                    <TooltipTrigger as-child>
-                        <DropdownMenuTrigger as-child>
-                            <button
-                                id="sidebar-role-preview-trigger"
-                                type="button"
-                                class="clinic-sidebar-preview-trigger"
-                                :class="{
-                                    'is-previewing': Boolean(activeRole),
-                                }"
-                                :aria-label="triggerTitle"
-                            >
-                                <span
-                                    class="clinic-sidebar-preview-icon"
-                                    aria-hidden="true"
-                                >
-                                    <Eye
-                                        v-if="activeRole"
-                                        :size="15"
-                                        aria-hidden="true"
-                                    />
-                                    <Layers
-                                        v-else
-                                        :size="15"
-                                        aria-hidden="true"
-                                    />
-                                </span>
-                                <span
-                                    class="clinic-sidebar-preview-text clinic-sidebar-collapsed-hide"
-                                >
-                                    <span class="clinic-sidebar-preview-eyebrow">
-                                        {{
-                                            activeRole
-                                                ? 'Previsualizando rol'
-                                                : 'Vista de menú'
-                                        }}
-                                    </span>
-                                    <span class="clinic-sidebar-preview-label">
-                                        {{
-                                            activeRole
-                                                ? activeRole.name
-                                                : 'Superusuario (Maestro)'
-                                        }}
-                                    </span>
-                                </span>
-                                <ChevronsUpDown
-                                    :size="14"
-                                    class="clinic-sidebar-collapsed-hide flex-shrink-0 opacity-75"
-                                    aria-hidden="true"
-                                />
-                            </button>
-                        </DropdownMenuTrigger>
-                    </TooltipTrigger>
-                    <TooltipContent v-if="isCollapsedDesktop" side="right">
-                        {{ triggerTitle }}
-                    </TooltipContent>
-                </Tooltip>
-            </TooltipProvider>
+            <DropdownMenuTrigger as-child>
+                <button
+                    id="sidebar-role-preview-trigger"
+                    type="button"
+                    class="clinic-sidebar-preview-trigger"
+                    :class="{
+                        'is-previewing': Boolean(activeRole),
+                    }"
+                    :aria-label="triggerTitle"
+                    :title="isCollapsedDesktop ? triggerTitle : undefined"
+                >
+                    <span
+                        class="clinic-sidebar-preview-icon"
+                        aria-hidden="true"
+                    >
+                        <Eye
+                            v-if="activeRole"
+                            :size="15"
+                            aria-hidden="true"
+                        />
+                        <Layers
+                            v-else
+                            :size="15"
+                            aria-hidden="true"
+                        />
+                    </span>
+                    <span
+                        class="clinic-sidebar-preview-text clinic-sidebar-collapsed-hide"
+                    >
+                        <span class="clinic-sidebar-preview-eyebrow">
+                            {{
+                                activeRole
+                                    ? 'Previsualizando rol'
+                                    : 'Vista de menú'
+                            }}
+                        </span>
+                        <span class="clinic-sidebar-preview-label">
+                            {{
+                                activeRole
+                                    ? activeRole.name
+                                    : 'Superusuario (Maestro)'
+                            }}
+                        </span>
+                    </span>
+                    <ChevronsUpDown
+                        :size="14"
+                        class="clinic-sidebar-collapsed-hide flex-shrink-0 opacity-75"
+                        aria-hidden="true"
+                    />
+                </button>
+            </DropdownMenuTrigger>
 
             <DropdownMenuContent
                 class="clinic-sidebar-preview-menu rounded-3"
@@ -204,7 +190,7 @@ const triggerTitle = computed(() =>
             >
                 <span>Sin módulos asignados.</span>
                 <Link
-                    href="/roles"
+                    href="/dashboard/superusuario/roles"
                     class="clinic-sidebar-preview-roles-link"
                 >
                     Asignar en Roles

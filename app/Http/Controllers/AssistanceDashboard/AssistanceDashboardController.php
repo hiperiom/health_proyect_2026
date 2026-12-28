@@ -69,6 +69,23 @@ class AssistanceDashboardController extends Controller
         );
     }
 
+    public function arriveAndAssignTurn(
+        Request $request,
+        AppointmentBooking $booking,
+    ): RedirectResponse {
+        $this->authorizeOrAuditDenied($request, $booking, 'arrive_and_assign_turn');
+
+        /** @var User $user */
+        $user = $request->user();
+        $updated = $this->assistanceDashboard->arriveAndAssignTurn($booking, $user);
+
+        return back()->with('flashToast', [
+            'type' => 'success',
+            'title' => 'Llegada y turno registrados',
+            'message' => "Turno #{$updated->arrival_order} asignado correctamente.",
+        ]);
+    }
+
     public function updateArrivalOrder(
         UpdateArrivalOrderRequest $request,
         AppointmentBooking $booking,

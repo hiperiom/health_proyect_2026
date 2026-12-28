@@ -1,10 +1,13 @@
 import { usePage } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
+import { extractRoleFromPath } from '@/composables/useRoleRouting';
 import type { SidebarRolePreview } from '@/types';
 
 type PreviewPageProps = {
     auth?: {
         isSuperuser?: boolean;
+        routeRoleSlug?: string | null;
+        isPreviewingRoleRoute?: boolean;
         user?: {
             id?: number;
         } | null;
@@ -101,11 +104,51 @@ export function useSidebarRolePreview() {
     );
 
     watch(
-        [isSuperuser, userId, roleMenuPreviews],
-        ([superuser, currentUserId, previews]) => {
+        [
+            isSuperuser,
+            userId,
+            roleMenuPreviews,
+            () => page.url,
+            () => page.props.auth?.routeRoleSlug,
+            () => page.props.auth?.isPreviewingRoleRoute,
+        ],
+        ([
+            superuser,
+            currentUserId,
+            previews,
+            currentUrl,
+            routeRoleSlug,
+            isPreviewingRoute,
+        ]) => {
             if (!superuser || currentUserId === null) {
                 selectedPreviewSlug.value = null;
                 hydratedForUserId = null;
+
+                return;
+            }
+
+            const urlRoleSlug =
+                extractRoleFromPath(currentUrl) ??
+                (isPreviewingRoute && routeRoleSlug
+                    ? routeRoleSlug.trim().toLowerCase()
+                    : null);
+
+            if (
+                urlRoleSlug !== null &&
+                urlRoleSlug !== 'superusuario' &&
+                previews.some((role) => role.slug === urlRoleSlug)
+            ) {
+                selectedPreviewSlug.value = urlRoleSlug;
+                hydratedForUserId = currentUserId;
+                writeStoredSlug(currentUserId, urlRoleSlug);
+
+                return;
+            }
+
+            if (urlRoleSlug === 'superusuario') {
+                selectedPreviewSlug.value = null;
+                hydratedForUserId = currentUserId;
+                writeStoredSlug(currentUserId, null);
 
                 return;
             }

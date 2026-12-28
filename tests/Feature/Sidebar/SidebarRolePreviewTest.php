@@ -42,18 +42,20 @@ it('shares ordered role menu previews with canonical homeUrl only for an active 
     $superuser = createPreviewUserWithRoles([$superRole], $superRole);
 
     $this->actingAs($superuser)
-        ->get('/dashboard')
+        ->get('/dashboard/superusuario')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->has('sidebarRolePreviews', fn (Assert $previews) => $previews
                 ->where('0.slug', 'administrador')
-                ->where('0.homeUrl', route('dashboard'))
+                ->where('0.homeUrl', '/dashboard/administrador')
                 ->where('1.slug', 'doctor')
-                ->where('1.homeUrl', route('dashboard'))
+                ->where('1.homeUrl', '/dashboard/doctor')
                 ->where('2.slug', 'enfermeria')
+                ->where('2.homeUrl', '/dashboard/enfermeria')
                 ->where('3.slug', 'asistencial')
+                ->where('3.homeUrl', '/dashboard/asistencial')
                 ->where('4.slug', 'paciente')
-                ->where('4.homeUrl', route('patient-dashboard.index'))
+                ->where('4.homeUrl', '/dashboard/paciente')
                 ->etc()
             )
             ->where('sidebarRolePreviews', function ($previews) use ($customRole, $nurseRole, $assistanceRole): bool {
@@ -104,7 +106,7 @@ it('excludes superuser-only and consolidated infrastructure modules from role me
     $superuser = createPreviewUserWithRoles([$superRole], $superRole);
 
     $this->actingAs($superuser)
-        ->get('/dashboard')
+        ->get('/dashboard/superusuario')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('sidebarRolePreviews', function ($previews): bool {
@@ -135,9 +137,9 @@ it('returns empty sidebarRolePreviews for non-superuser active roles', function 
             ->where('sidebarRolePreviews', [])
         );
 })->with([
-    'doctor' => ['doctor', 'Doctor', '/dashboard'],
-    'administrador' => ['administrador', 'Administrador', '/dashboard'],
-    'paciente' => ['paciente', 'Paciente', '/patient-dashboard'],
+    'doctor' => ['doctor', 'Doctor', '/dashboard/doctor'],
+    'administrador' => ['administrador', 'Administrador', '/dashboard/administrador'],
+    'paciente' => ['paciente', 'Paciente', '/dashboard/paciente'],
 ]);
 
 it('returns empty sidebarRolePreviews when a multi-role superuser is acting as paciente', function (): void {
@@ -147,7 +149,7 @@ it('returns empty sidebarRolePreviews when a multi-role superuser is acting as p
     $user = createPreviewUserWithRoles([$superRole, $patientRole], $patientRole);
 
     $this->actingAs($user)
-        ->get('/patient-dashboard')
+        ->get('/dashboard/paciente')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('auth.isSuperuser', false)
@@ -165,7 +167,7 @@ it('reflects updated role module assignments immediately in sidebarRolePreviews'
     $superuser = createPreviewUserWithRoles([$superRole], $superRole);
 
     $this->actingAs($superuser)
-        ->get('/dashboard')
+        ->get('/dashboard/superusuario')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('sidebarRolePreviews', function ($previews): bool {
@@ -180,7 +182,7 @@ it('reflects updated role module assignments immediately in sidebarRolePreviews'
     $nurseRole->modules()->sync([$nursingCareModule->id]);
 
     $this->actingAs($superuser)
-        ->get('/dashboard')
+        ->get('/dashboard/superusuario')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('sidebarRolePreviews', function ($previews): bool {

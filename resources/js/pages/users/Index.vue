@@ -266,7 +266,7 @@ function deleteItem() {
 
     deleteError.value = null;
 
-    router.delete(destroy(itemToDelete.value.id), {
+    router.delete(destroy({ user: itemToDelete.value.id }), {
         preserveScroll: true,
         onSuccess: (pageResponse) => {
             const flashToast = (
@@ -296,7 +296,7 @@ function resetPassword() {
     resetError.value = null;
 
     router.patch(
-        resetPasswordRoute(itemToReset.value.id),
+        resetPasswordRoute({ user: itemToReset.value.id }),
         {},
         {
             preserveScroll: true,
@@ -330,7 +330,7 @@ function assignRole() {
     roleError.value = null;
 
     router.patch(
-        assignRolesRoute(roleItem.value.id),
+        assignRolesRoute({ user: roleItem.value.id }),
         { role_ids: selectedRoleIds.value },
         {
             preserveScroll: true,

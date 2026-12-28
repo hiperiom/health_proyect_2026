@@ -157,7 +157,7 @@ function handleToggleTask(
         return;
     }
     router.patch(
-        toggleTaskRoute.url(record.id),
+        toggleTaskRoute.url({ nursingCareRecord: record.id }),
         { task_id: taskId },
         { preserveScroll: true },
     );
@@ -181,7 +181,7 @@ function handleAlertAction(alert: NursingAlertItem): void {
     };
 
     router.patch(
-        resolveAlertRoute.url(alert.id),
+        resolveAlertRoute.url({ nursingAlert: alert.id }),
         { resolution_note: noteByType[alert.action_type] },
         { preserveScroll: true },
     );
@@ -202,7 +202,7 @@ function handleDeleteRecord(record: NursingCareRecordItem): void {
     if (!props.can.delete) {
         return;
     }
-    router.delete(destroyCareRoute.url(record.id), { preserveScroll: true });
+    router.delete(destroyCareRoute.url({ nursingCareRecord: record.id }), { preserveScroll: true });
 }
 
 function severityBarWidth(value: number | undefined, max: number): string {

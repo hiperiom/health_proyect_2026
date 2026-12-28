@@ -39,9 +39,11 @@ const props = withDefaults(
         open: boolean;
         booking: AssistanceBookingItem | null;
         initialTab?: 'details' | 'audit';
+        canViewAudit?: boolean;
     }>(),
     {
         initialTab: 'details',
+        canViewAudit: false,
     },
 );
 
@@ -56,7 +58,13 @@ const loadError = ref<string | null>(null);
 const detailData = ref<AssistanceBookingDetailPayload | null>(null);
 const patientImgFailed = ref(false);
 const doctorImgFailed = ref(false);
-const activeTab = ref<'details' | 'audit'>(props.initialTab);
+const showAuditUi = computed<boolean>(
+    () => props.canViewAudit && (detailData.value?.canViewAudit ?? true),
+);
+
+const activeTab = ref<'details' | 'audit'>(
+    props.canViewAudit ? props.initialTab : 'details',
+);
 const auditFilter = ref<AuditCategoryFilter>('all');
 
 const auditCategoryTabs: Array<{ key: AuditCategoryFilter; label: string }> = [
@@ -172,13 +180,17 @@ async function fetchDetails(bookingId: number): Promise<void> {
 }
 
 watch(
-    () => [props.open, props.booking?.id, props.initialTab] as const,
-    ([isOpen, bookingId, nextTab], prev) => {
+    () => [props.open, props.booking?.id, props.initialTab, props.canViewAudit] as const,
+    ([isOpen, bookingId, nextTab, canAudit], prev) => {
+        if (!canAudit && activeTab.value === 'audit') {
+            activeTab.value = 'details';
+        }
+
         if (isOpen) {
             const justOpened = !prev?.[0];
             const changedTab = prev?.[2] !== nextTab;
             if (justOpened || changedTab) {
-                activeTab.value = nextTab;
+                activeTab.value = canAudit ? nextTab : 'details';
                 auditFilter.value = 'all';
             }
 
@@ -198,8 +210,11 @@ watch(
                     Detalle de solicitud
                 </SheetTitle>
                 <SheetDescription class="clinic-text-xs">
-                    Información completa de la cita, motivo de consulta,
-                    cobertura, documentos y auditoría.
+                    {{
+                        showAuditUi
+                            ? 'Información completa de la cita, motivo de consulta, documentos y auditoría.'
+                            : 'Información completa de la cita, motivo de consulta y documentos adjuntos.'
+                    }}
                 </SheetDescription>
 
                 <div
@@ -221,6 +236,7 @@ watch(
                         <span>Detalles</span>
                     </button>
                     <button
+                        v-if="showAuditUi"
                         id="assist-tab-audit"
                         type="button"
                         role="tab"
@@ -644,6 +660,7 @@ watch(
                         </div>
 
                         <button
+                            v-if="showAuditUi"
                             type="button"
                             class="assist-detail-audit-link clinic-text-xs"
                             @click="activeTab = 'audit'"
@@ -661,7 +678,7 @@ watch(
 
                 <!-- Tab Auditoría -->
                 <div
-                    v-else-if="detailData && activeTab === 'audit'"
+                    v-else-if="detailData && showAuditUi && activeTab === 'audit'"
                     id="assist-panel-audit"
                     role="tabpanel"
                     aria-labelledby="assist-tab-audit"

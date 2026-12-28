@@ -222,7 +222,7 @@ function applyFilters(page?: number): void {
     isLoadingList.value = true;
 
     router.get(
-        documentsIndexRoute.url({
+        documentsIndexRoute.url(undefined, {
             query: {
                 ...(searchInput.value.trim() !== ''
                     ? { search: searchInput.value.trim() }
@@ -556,7 +556,7 @@ function submitEdit(): void {
         return;
     }
 
-    editForm.patch(updateDocumentRoute.url(documentToEdit.value.id), {
+    editForm.patch(updateDocumentRoute.url({ document: documentToEdit.value.id }), {
         preserveScroll: true,
         onSuccess: () => {
             if (
@@ -597,7 +597,7 @@ function confirmDeleteDocument(): void {
     const deletingId = documentToDelete.value.id;
     isDeleting.value = true;
 
-    router.delete(destroyDocumentRoute.url(deletingId), {
+    router.delete(destroyDocumentRoute.url({ document: deletingId }), {
         preserveScroll: true,
         onSuccess: () => {
             deleteDialogOpen.value = false;

@@ -312,7 +312,7 @@ async function joinOpenViduRoom(mediaOptions = { video: true, audio: true }): Pr
             connection: OpenViduConnectionPayload;
             participant_role: string;
             session_status: string;
-        }>(telemedicineTokenRoute.url(props.session.id), 'POST');
+        }>(telemedicineTokenRoute.url({ telemedicineSession: props.session.id }), 'POST');
 
         sessionHandle.connect(response.connection, {
             onStateChange: (state, detail) => {
@@ -446,7 +446,7 @@ async function confirmEndConsultation(): Promise<void> {
             const result = await telemedicineJsonRequest<{
                 status: string;
                 ended_at: string | null;
-            }>(telemedicineEndRoute.url(props.session.id), 'POST');
+            }>(telemedicineEndRoute.url({ telemedicineSession: props.session.id }), 'POST');
 
             emit('session-ended', result);
         }
@@ -567,7 +567,7 @@ async function recallConsultation(): Promise<void> {
                 status: string;
                 started_at: string | null;
                 ended_at: string | null;
-            }>(telemedicineReopenRoute.url(props.session.id), 'POST');
+            }>(telemedicineReopenRoute.url({ telemedicineSession: props.session.id }), 'POST');
 
             emit('session-reopened', result);
         }

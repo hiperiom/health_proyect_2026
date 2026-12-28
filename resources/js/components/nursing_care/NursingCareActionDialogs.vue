@@ -215,7 +215,7 @@ function submitVitals(): void {
 
     submitting.value = true;
     router.patch(
-        vitalsRoute.url(rec.id),
+        vitalsRoute.url({ nursingCareRecord: rec.id }),
         {
             bp: vitalsBp.value.trim(),
             hr: Number(vitalsHr.value),
@@ -243,7 +243,7 @@ function submitMedication(): void {
 
     submitting.value = true;
     router.post(
-        medicationsRoute.url(rec.id),
+        medicationsRoute.url({ nursingCareRecord: rec.id }),
         {
             drug: medDrug.value.trim(),
             dose: medDose.value.trim(),
@@ -278,7 +278,7 @@ function submitEvolution(): void {
 
     submitting.value = true;
     router.post(
-        evolutionRoute.url(rec.id),
+        evolutionRoute.url({ nursingCareRecord: rec.id }),
         {
             note: evolutionNote.value.trim(),
         },
@@ -335,7 +335,7 @@ function submitHandover(): void {
 
     submitting.value = true;
     router.post(
-        handoverShiftRoute.url(props.activeShift.id),
+        handoverShiftRoute.url({ staffShift: props.activeShift.id }),
         {
             handed_over_to_shift_id:
                 handoverTargetShiftId.value !== 'none'

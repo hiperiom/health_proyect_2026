@@ -11,6 +11,7 @@ use App\Contracts\AssistanceDashboardServiceInterface;
 use App\Enums\AppointmentBookingStatus;
 use App\Enums\AppointmentModality;
 use App\Enums\AppointmentNotificationEvent;
+use App\Enums\RelativeManagementMode;
 use App\Enums\SlotStatus;
 use App\Enums\SlotType;
 use App\Enums\SlotVisibility;
@@ -23,6 +24,7 @@ use App\Models\AppointmentSlot;
 use App\Models\Doctor;
 use App\Models\FacilitySpace;
 use App\Models\NonWorkingDay;
+use App\Models\PatientRelative;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\UsersProfile;
@@ -99,18 +101,11 @@ class AssistanceDashboardService implements AssistanceDashboardServiceInterface
 
         $this->applyFacilityScope($baseQuery, $actor);
 
-        $hasRescheduledAt = Schema::hasColumn('appointment_bookings', 'rescheduled_at');
-        $rescheduledExpression = $hasRescheduledAt
-            ? 'SUM(CASE WHEN rescheduled_at IS NOT NULL AND status != ? THEN 1 ELSE 0 END) AS rescheduled, '
-            : 'SUM(CASE WHEN 1 = 0 AND status != ? THEN 1 ELSE 0 END) AS rescheduled, ';
-
         $row = $baseQuery
             ->selectRaw(
                 'SUM(CASE WHEN status IN (?, ?) THEN 1 ELSE 0 END) AS pending_confirmation, '.
                 'SUM(CASE WHEN status IN (?, ?) THEN 1 ELSE 0 END) AS to_check, '.
                 'SUM(CASE WHEN status IN (?, ?) THEN 1 ELSE 0 END) AS preconsultation, '.
-                'SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS cancelled, '.
-                $rescheduledExpression.
                 'SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS in_consultation, '.
                 'SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS completed',
                 [
@@ -120,20 +115,21 @@ class AssistanceDashboardService implements AssistanceDashboardServiceInterface
                     AppointmentBookingStatus::WaitingAttention->value,
                     AppointmentBookingStatus::Preconsultation->value,
                     AppointmentBookingStatus::ReadyForConsultation->value,
-                    AppointmentBookingStatus::Cancelled->value,
-                    AppointmentBookingStatus::Cancelled->value,
                     AppointmentBookingStatus::InConsultation->value,
                     AppointmentBookingStatus::Completed->value,
                 ],
             )
             ->first();
 
+        $rescheduledCount = $this->buildRescheduledDayQuery($actor, $date)->count();
+        $cancelledCount = $this->buildCancelledDayQuery($actor, $date)->count();
+
         return [
             self::STAGE_PENDING_CONFIRMATION => (int) ($row->pending_confirmation ?? 0),
             self::STAGE_TO_CHECK => (int) ($row->to_check ?? 0),
             self::STAGE_PRECONSULTATION => (int) ($row->preconsultation ?? 0),
-            self::STAGE_CANCELLED => (int) ($row->cancelled ?? 0),
-            self::STAGE_RESCHEDULED => (int) ($row->rescheduled ?? 0),
+            self::STAGE_CANCELLED => $cancelledCount,
+            self::STAGE_RESCHEDULED => $rescheduledCount,
             self::STAGE_IN_CONSULTATION => (int) ($row->in_consultation ?? 0),
             self::STAGE_COMPLETED => (int) ($row->completed ?? 0),
         ];
@@ -149,18 +145,7 @@ class AssistanceDashboardService implements AssistanceDashboardServiceInterface
 
         $allDayQuery = AppointmentBooking::query()
             ->whereDate('appointment_date', $date)
-            ->with([
-                'patient.usersProfile:id,user_id,first_name,last_name,nacionality,dni,gender,birth_date,photo_path',
-                'doctor:id,user_id,professional_prefix',
-                'doctor.user:id,name',
-                'doctor.user.usersProfile:id,user_id,first_name,last_name,gender,photo_path',
-                'specialty:id,name',
-                'healthCenter:id,name',
-                'ambulatory:id,name',
-                'appointmentSlot.schedule:id,patients_per_hour,doctor_id,start_date,end_date,start_time,end_time,is_active',
-                'appointmentSlot.facilitySpace:id,name,code',
-                'appointmentSlot.consultingRoom:id,name,code',
-            ])
+            ->with($this->dashboardCardRelations())
             ->orderBy('appointment_time')
             ->orderBy('id');
 
@@ -175,9 +160,34 @@ class AssistanceDashboardService implements AssistanceDashboardServiceInterface
         $dailyCapacityMap = $this->resolveDailyCapacityMap($allDayBookings, $date);
         $takenOrdersByGroup = $this->buildTakenOrdersByGroup($allDayBookings);
 
-        $filteredBookings = $normalizedStage === null
-            ? $allDayBookings
-            : $allDayBookings->filter(fn (AppointmentBooking $booking): bool => $this->matchesStage($booking, $normalizedStage))->values();
+        if ($normalizedStage === self::STAGE_RESCHEDULED) {
+            /** @var Collection<int, AppointmentBooking> $filteredBookings */
+            $filteredBookings = $this->buildRescheduledDayQuery($actor, $date)
+                ->with($this->dashboardCardRelations())
+                ->orderByDesc('rescheduled_at')
+                ->orderByDesc('id')
+                ->get();
+
+            $stageCounts[self::STAGE_RESCHEDULED] = $filteredBookings->count();
+            $stageCounts[self::STAGE_CANCELLED] = $this->buildCancelledDayQuery($actor, $date)->count();
+        } elseif ($normalizedStage === self::STAGE_CANCELLED) {
+            /** @var Collection<int, AppointmentBooking> $filteredBookings */
+            $filteredBookings = $this->buildCancelledDayQuery($actor, $date)
+                ->with($this->dashboardCardRelations())
+                ->orderByDesc('cancelled_at')
+                ->orderByDesc('id')
+                ->get();
+
+            $stageCounts[self::STAGE_CANCELLED] = $filteredBookings->count();
+            $stageCounts[self::STAGE_RESCHEDULED] = $this->buildRescheduledDayQuery($actor, $date)->count();
+        } else {
+            $stageCounts[self::STAGE_RESCHEDULED] = $this->buildRescheduledDayQuery($actor, $date)->count();
+            $stageCounts[self::STAGE_CANCELLED] = $this->buildCancelledDayQuery($actor, $date)->count();
+
+            $filteredBookings = $normalizedStage === null
+                ? $allDayBookings
+                : $allDayBookings->filter(fn (AppointmentBooking $booking): bool => $this->matchesStage($booking, $normalizedStage))->values();
+        }
 
         $bookingItems = $filteredBookings
             ->map(fn (AppointmentBooking $booking): array => $this->mapBookingToCard($booking, $dailyCapacityMap, $takenOrdersByGroup))
@@ -190,11 +200,415 @@ class AssistanceDashboardService implements AssistanceDashboardServiceInterface
             'stageCounts' => $stageCounts,
             'activeStage' => $normalizedStage,
             'selectedDate' => $date,
+            'clinicToday' => CarbonImmutable::now((string) config('app.clinic_timezone', 'America/Caracas'))->toDateString(),
             'facilityContext' => [
                 'healthCenterName' => $actor->activeHealthCenter?->name,
                 'branchName' => $actor->activeAmbulatory?->name,
             ],
         ];
+    }
+
+    public function getHomeSummary(User $actor): array
+    {
+        $clinicTimezone = (string) config('app.clinic_timezone', 'America/Caracas');
+        $clinicNow = CarbonImmutable::now($clinicTimezone);
+        $clinicToday = $clinicNow->toDateString();
+        $actor->loadMissing(['activeHealthCenter:id,name', 'activeAmbulatory:id,name']);
+
+        $weekdayRaw = $clinicNow->locale('es')->translatedFormat('D');
+        $weekdayFormatted = ucfirst(rtrim($weekdayRaw, '.')).'. '.$clinicNow->format('d/m/Y');
+
+        $todayQuery = AppointmentBooking::query()
+            ->whereDate('appointment_date', $clinicToday)
+            ->with($this->layeredHomeRelations())
+            ->orderBy('appointment_time')
+            ->orderBy('id');
+
+        $this->applyFacilityScope($todayQuery, $actor);
+
+        /** @var Collection<int, AppointmentBooking> $todayBookings */
+        $todayBookings = $todayQuery->get();
+
+        $agendaStatuses = [
+            AppointmentBookingStatus::Confirmed->value,
+            AppointmentBookingStatus::WaitingAttention->value,
+            AppointmentBookingStatus::Preconsultation->value,
+            AppointmentBookingStatus::ReadyForConsultation->value,
+            AppointmentBookingStatus::InConsultation->value,
+            AppointmentBookingStatus::Completed->value,
+        ];
+
+        /** @var Collection<int, AppointmentBooking> $agendaBookingsRaw */
+        $agendaBookingsRaw = $todayBookings
+            ->filter(fn (AppointmentBooking $booking): bool => in_array($booking->statusEnum()->value, $agendaStatuses, true))
+            ->sortBy(function (AppointmentBooking $booking): array {
+                $hasTurn = $booking->arrival_order !== null;
+
+                return [
+                    $hasTurn ? 0 : 1,
+                    $hasTurn ? (int) $booking->arrival_order : PHP_INT_MAX,
+                    (string) ($booking->appointment_time ?? '99:99'),
+                    $booking->id,
+                ];
+            })
+            ->values();
+
+        $onlinePendingBaseQuery = AppointmentBooking::query()
+            ->whereIn('status', ['pending', AppointmentBookingStatus::PendingConfirmation->value])
+            ->whereDate('appointment_date', '>=', $clinicToday);
+
+        $this->applyFacilityScope($onlinePendingBaseQuery, $actor);
+
+        $onlinePendingCount = (clone $onlinePendingBaseQuery)->count();
+
+        /** @var Collection<int, AppointmentBooking> $onlinePendingRaw */
+        $onlinePendingRaw = (clone $onlinePendingBaseQuery)
+            ->with($this->layeredHomeRelations())
+            ->orderBy('appointment_date')
+            ->orderBy('appointment_time')
+            ->orderBy('id')
+            ->limit(60)
+            ->get();
+
+        /** @var Collection<int, AppointmentBooking> $rescheduledTodayRaw */
+        $rescheduledTodayRaw = $this->buildRescheduledDayQuery($actor, $clinicToday)
+            ->with($this->layeredHomeRelations())
+            ->orderByDesc('rescheduled_at')
+            ->orderByDesc('id')
+            ->get();
+
+        /** @var Collection<int, AppointmentBooking> $cancelledTodayRaw */
+        $cancelledTodayRaw = $this->buildCancelledDayQuery($actor, $clinicToday)
+            ->with($this->layeredHomeRelations())
+            ->orderByDesc('cancelled_at')
+            ->orderByDesc('id')
+            ->get();
+
+        /** @var Collection<int, AppointmentBooking> $completedTodayRaw */
+        $completedTodayRaw = $todayBookings
+            ->filter(fn (AppointmentBooking $booking): bool => $booking->statusEnum() === AppointmentBookingStatus::Completed)
+            ->values();
+
+        $historyEntries = collect()
+            ->concat($cancelledTodayRaw->map(fn (AppointmentBooking $booking): array => [
+                'booking' => $booking,
+                'category' => 'cancelled',
+                'label' => 'Cancelada',
+                'timestamp' => $booking->cancelled_at ?? $booking->updated_at,
+            ]))
+            ->concat($rescheduledTodayRaw->map(fn (AppointmentBooking $booking): array => [
+                'booking' => $booking,
+                'category' => 'rescheduled',
+                'label' => 'Reprogramada',
+                'timestamp' => $booking->rescheduled_at ?? $booking->updated_at,
+            ]))
+            ->concat($completedTodayRaw->map(fn (AppointmentBooking $booking): array => [
+                'booking' => $booking,
+                'category' => 'completed',
+                'label' => 'Finalizada',
+                'timestamp' => $booking->updated_at ?? $booking->appointment_date,
+            ]))
+            ->unique(fn (array $entry): int => $entry['booking']->id)
+            ->sortByDesc(fn (array $entry): int => $entry['timestamp'] instanceof CarbonInterface
+                ? $entry['timestamp']->getTimestamp()
+                : 0)
+            ->values();
+
+        /** @var Collection<int, AppointmentBooking> $allLayeredBookings */
+        $allLayeredBookings = collect()
+            ->concat($agendaBookingsRaw)
+            ->concat($onlinePendingRaw)
+            ->concat($historyEntries->pluck('booking'))
+            ->unique('id')
+            ->values();
+
+        $dailyCapacityMap = $this->resolveDailyCapacityMap($agendaBookingsRaw, $clinicToday);
+        $takenOrdersByGroup = $this->buildTakenOrdersByGroup($agendaBookingsRaw);
+
+        $representativeMap = $this->buildRepresentativeMap($allLayeredBookings);
+        $nonWorkingDays = $this->loadRelevantNonWorkingDays($onlinePendingRaw);
+
+        $agendaBookings = $agendaBookingsRaw
+            ->map(fn (AppointmentBooking $booking): array => $this->mapLayeredHomeBooking(
+                booking: $booking,
+                dailyCapacityMap: $dailyCapacityMap,
+                takenOrdersByGroup: $takenOrdersByGroup,
+                representativeMap: $representativeMap,
+                clinicNow: $clinicNow,
+                clinicTimezone: $clinicTimezone,
+            ))
+            ->values()
+            ->all();
+
+        $onlinePendingBookings = $onlinePendingRaw
+            ->map(fn (AppointmentBooking $booking): array => $this->mapLayeredHomeBooking(
+                booking: $booking,
+                dailyCapacityMap: $dailyCapacityMap,
+                takenOrdersByGroup: $takenOrdersByGroup,
+                representativeMap: $representativeMap,
+                clinicNow: $clinicNow,
+                clinicTimezone: $clinicTimezone,
+                doctorUnavailability: $this->resolveDoctorUnavailability($booking, $nonWorkingDays),
+            ))
+            ->values()
+            ->all();
+
+        $historyBookings = $historyEntries
+            ->map(function (array $entry) use (
+                $dailyCapacityMap,
+                $takenOrdersByGroup,
+                $representativeMap,
+                $clinicNow,
+                $clinicTimezone,
+            ): array {
+                /** @var AppointmentBooking $booking */
+                $booking = $entry['booking'];
+                $eventTimestamp = $entry['timestamp'];
+
+                return $this->mapLayeredHomeBooking(
+                    booking: $booking,
+                    dailyCapacityMap: $dailyCapacityMap,
+                    takenOrdersByGroup: $takenOrdersByGroup,
+                    representativeMap: $representativeMap,
+                    clinicNow: $clinicNow,
+                    clinicTimezone: $clinicTimezone,
+                    historyCategory: $entry['category'],
+                    historyEventLabel: $entry['label'],
+                    historyEventDateFormatted: $eventTimestamp instanceof CarbonInterface
+                        ? CarbonImmutable::instance($eventTimestamp)->setTimezone($clinicTimezone)->format('d/m/Y h:i A')
+                        : null,
+                );
+            })
+            ->values()
+            ->all();
+
+        $todayTotal = count($agendaBookings);
+        $assignedTurns = 0;
+        $pendingArrivalToday = 0;
+        $attendees = 0;
+        $completedPatients = 0;
+        $incompletePatientIds = [];
+
+        foreach ($agendaBookingsRaw as $booking) {
+            if ($booking->arrival_order !== null) {
+                $assignedTurns++;
+            } else {
+                $pendingArrivalToday++;
+            }
+
+            if ($booking->checked_in_at !== null) {
+                $attendees++;
+            }
+
+            if ($booking->statusEnum() === AppointmentBookingStatus::Completed) {
+                $completedPatients++;
+            }
+        }
+
+        foreach ($agendaBookings as $card) {
+            if (($card['profileCompletion'] ?? 0) < 100 && isset($card['patientUserId'])) {
+                $incompletePatientIds[(int) $card['patientUserId']] = true;
+            }
+        }
+
+        $doctorOptions = collect()
+            ->concat($agendaBookings)
+            ->concat($onlinePendingBookings)
+            ->concat($historyBookings)
+            ->filter(fn (array $card): bool => $card['doctorId'] !== null)
+            ->unique('doctorId')
+            ->map(fn (array $card): array => [
+                'id' => (int) $card['doctorId'],
+                'name' => (string) $card['doctorName'],
+                'specialtyName' => $card['specialtyName'] ?? null,
+            ])
+            ->sortBy('name')
+            ->values()
+            ->all();
+
+        $recentPatients = User::query()
+            ->whereHas('roles', fn (Builder $query) => $query->where('slug', 'paciente'))
+            ->with([
+                'usersProfile' => fn ($query) => $query->limit(1),
+            ])
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(6)
+            ->get()
+            ->map(function (User $patient) use ($clinicTimezone, $clinicToday): array {
+                /** @var UsersProfile|null $profile */
+                $profile = $patient->usersProfile->first();
+                $shortName = $this->formatShortPersonName($profile, $patient->name);
+
+                $documentId = null;
+                if ($profile !== null && $profile->dni !== null && trim($profile->dni) !== '') {
+                    $nationality = $profile->nacionality?->value ?? 'V';
+                    $documentId = trim("{$nationality}-".trim($profile->dni), '-');
+                }
+
+                $registeredDateLabel = null;
+                if ($patient->created_at !== null) {
+                    $createdLocal = CarbonImmutable::instance($patient->created_at)->setTimezone($clinicTimezone);
+                    $registeredDateLabel = $createdLocal->toDateString() === $clinicToday
+                        ? 'Hoy'
+                        : $createdLocal->format('d/m/Y');
+                }
+
+                [$profileCompletion, $missingFields, $totalProfileFields] = $this->computeUserProfileCompletion($patient, $profile);
+
+                return [
+                    'id' => $patient->id,
+                    'shortName' => $shortName !== '' ? $shortName : $patient->name,
+                    'fullName' => $patient->name,
+                    'photoUrl' => $profile?->photo_url,
+                    'documentId' => $documentId,
+                    'gender' => $profile?->gender?->value,
+                    'genderLabel' => $profile?->gender?->label(),
+                    'ageLabel' => $this->formatPatientAge($profile?->birth_date, $clinicTimezone),
+                    'status' => $patient->status?->value,
+                    'statusLabel' => $patient->status?->label(),
+                    'registeredDateLabel' => $registeredDateLabel,
+                    'registeredRelative' => $patient->created_at?->diffForHumans(),
+                    'profileCompletion' => $profileCompletion,
+                    'missingFields' => $missingFields,
+                    'totalProfileFields' => $totalProfileFields,
+                ];
+            })
+            ->values()
+            ->all();
+
+        return [
+            'clinicToday' => $clinicToday,
+            'clinicTodayFormatted' => $clinicNow->format('d/m/Y'),
+            'clinicTodayWeekdayFormatted' => $weekdayFormatted,
+            'facilityContext' => [
+                'healthCenterName' => $actor->activeHealthCenter?->name,
+                'branchName' => $actor->activeAmbulatory?->name,
+            ],
+            'kpis' => [
+                'todayTotal' => $todayTotal,
+                'confirmedToday' => $todayTotal,
+                'pendingArrivalToday' => $pendingArrivalToday,
+                'onlinePendingCount' => $onlinePendingCount,
+                'assignedTurns' => $assignedTurns,
+                'pendingProfileDataCount' => count($incompletePatientIds),
+                'attendees' => $attendees,
+                'completedPatients' => $completedPatients,
+            ],
+            'agendaBookings' => $agendaBookings,
+            'onlinePendingBookings' => $onlinePendingBookings,
+            'historyBookings' => $historyBookings,
+            'doctorOptions' => $doctorOptions,
+            'recentPatients' => $recentPatients,
+        ];
+    }
+
+    public function arriveAndAssignTurn(AppointmentBooking $booking, User $actor): AppointmentBooking
+    {
+        $this->assertBookingInActorScope($booking, $actor, 'arrive_and_assign_turn');
+
+        try {
+            return DB::transaction(function () use ($booking, $actor): AppointmentBooking {
+                /** @var AppointmentBooking $locked */
+                $locked = AppointmentBooking::query()
+                    ->with('appointmentSlot.schedule')
+                    ->lockForUpdate()
+                    ->findOrFail($booking->id);
+
+                $this->assertBookingInActorScope($locked, $actor, 'arrive_and_assign_turn');
+
+                $currentStatus = $locked->statusEnum();
+                if (! in_array($currentStatus, self::TO_CHECK_STATUSES, true)) {
+                    throw ValidationException::withMessages([
+                        'status' => "No se puede registrar llegada para una cita en estado «{$currentStatus->label()}».",
+                    ]);
+                }
+
+                if ($locked->arrival_order !== null) {
+                    throw ValidationException::withMessages([
+                        'arrival_order' => "El turno #{$locked->arrival_order} ya fue asignado a este paciente.",
+                    ]);
+                }
+
+                if ($locked->doctor_id === null || $locked->appointment_date === null) {
+                    throw ValidationException::withMessages([
+                        'arrival_order' => 'La cita debe tener un médico y fecha asignados para otorgar turno.',
+                    ]);
+                }
+
+                $maxOrder = AppointmentBooking::query()
+                    ->where('id', '!=', $locked->id)
+                    ->where('doctor_id', $locked->doctor_id)
+                    ->whereDate('appointment_date', $locked->appointment_date->toDateString())
+                    ->whereNotIn('status', [
+                        AppointmentBookingStatus::Cancelled->value,
+                        AppointmentBookingStatus::Expired->value,
+                    ])
+                    ->whereNotNull('arrival_order')
+                    ->lockForUpdate()
+                    ->pluck('arrival_order')
+                    ->max();
+
+                $nextOrder = ((int) ($maxOrder ?? 0)) + 1;
+                $slotHour = $locked->arrival_order_slot_hour
+                    ?? AppointmentBooking::extractSlotHour($locked->appointment_time);
+                $checkedInAt = $locked->checked_in_at ?? now();
+                $previousCheckedInAt = $locked->checked_in_at?->toIso8601String();
+                $nextStatus = $currentStatus === AppointmentBookingStatus::Confirmed
+                    ? AppointmentBookingStatus::WaitingAttention->value
+                    : $currentStatus->value;
+
+                $this->bookingAudit->withoutObserverAudit($locked->id, fn () => $locked->update([
+                    'checked_in_at' => $checkedInAt,
+                    'checked_in_by_user_id' => $locked->checked_in_by_user_id ?? $actor->id,
+                    'status' => $nextStatus,
+                    'arrival_order' => $nextOrder,
+                    'arrival_order_slot_hour' => $slotHour,
+                ]));
+
+                $this->bookingAudit->record(
+                    booking: $locked,
+                    eventType: 'arrived_and_turn_assigned',
+                    actor: $actor,
+                    fromStatus: $currentStatus->value,
+                    toStatus: $nextStatus,
+                    notes: "Llegada registrada y turno #{$nextOrder} asignado automáticamente.",
+                    oldValues: [
+                        'status' => $currentStatus->value,
+                        'checked_in_at' => $previousCheckedInAt,
+                        'arrival_order' => null,
+                    ],
+                    newValues: [
+                        'status' => $nextStatus,
+                        'checked_in_at' => $checkedInAt->toIso8601String(),
+                        'arrival_order' => $nextOrder,
+                    ],
+                    metadata: [
+                        'new_arrival_order' => $nextOrder,
+                        'slot_hour' => $slotHour,
+                    ],
+                    source: 'assistance_dashboard',
+                );
+
+                return $locked->refresh();
+            });
+        } catch (ValidationException $exception) {
+            $this->auditAndRethrowValidation($booking, $actor, 'arrive_and_assign_turn', $exception);
+        } catch (UniqueConstraintViolationException) {
+            $exception = ValidationException::withMessages([
+                'arrival_order' => 'Otro paciente tomó el turno en este instante. Intenta nuevamente.',
+            ]);
+            $this->auditAndRethrowValidation($booking, $actor, 'arrive_and_assign_turn', $exception);
+        } catch (QueryException $exception) {
+            if (in_array((string) $exception->getCode(), ['23000', '23505'], true)) {
+                $validation = ValidationException::withMessages([
+                    'arrival_order' => 'Otro paciente tomó el turno en este instante. Intenta nuevamente.',
+                ]);
+                $this->auditAndRethrowValidation($booking, $actor, 'arrive_and_assign_turn', $validation);
+            }
+
+            throw $exception;
+        }
     }
 
     public function updateArrivalOrder(AppointmentBooking $booking, User $actor, ?int $arrivalOrder): AppointmentBooking
@@ -679,8 +1093,9 @@ class AssistanceDashboardService implements AssistanceDashboardServiceInterface
 
         $this->bookingAudit->recordDetailsViewed($booking, $actor, 'assistance_dashboard');
 
-        $booking->unsetRelation('statusHistories');
-        $booking->loadMissing([
+        $canViewAudit = $this->isActingAsSuperuser($actor);
+
+        $relations = [
             'patient.usersProfile:id,user_id,first_name,last_name,nacionality,dni,phone_mobile,phone_landline,gender,birth_date,photo_path',
             'bookedBy:id,name',
             'confirmedBy:id,name',
@@ -697,8 +1112,14 @@ class AssistanceDashboardService implements AssistanceDashboardServiceInterface
             'appointmentSlot.facilitySpace:id,name,code',
             'appointmentSlot.consultingRoom:id,name,code',
             'attachedDocuments:id,patient_user_id,description,document_date,original_name,mime_type,size_bytes',
-            'statusHistories.changedBy:id,name',
-        ]);
+        ];
+
+        if ($canViewAudit) {
+            $relations[] = 'statusHistories.changedBy:id,name';
+        }
+
+        $booking->unsetRelation('statusHistories');
+        $booking->loadMissing($relations);
 
         $statusEnum = $booking->statusEnum();
         $modalityEnum = $booking->appointment_modality instanceof AppointmentModality
@@ -752,44 +1173,46 @@ class AssistanceDashboardService implements AssistanceDashboardServiceInterface
             ->values()
             ->all();
 
-        $statusHistories = $booking->statusHistories
-            ->sortByDesc(static fn (AppointmentBookingStatusHistory $h): string => sprintf(
-                '%012d-%012d',
-                $h->created_at?->getTimestamp() ?? 0,
-                (int) $h->id,
-            ))
-            ->map(function (AppointmentBookingStatusHistory $history) use ($formatDateTime): array {
-                $descriptor = $this->bookingAudit->describeEvent(
-                    (string) $history->event_type,
-                    (string) $history->to_status,
-                );
+        $statusHistories = $canViewAudit
+            ? $booking->statusHistories
+                ->sortByDesc(static fn (AppointmentBookingStatusHistory $h): string => sprintf(
+                    '%012d-%012d',
+                    $h->created_at?->getTimestamp() ?? 0,
+                    (int) $h->id,
+                ))
+                ->map(function (AppointmentBookingStatusHistory $history) use ($formatDateTime): array {
+                    $descriptor = $this->bookingAudit->describeEvent(
+                        (string) $history->event_type,
+                        (string) $history->to_status,
+                    );
 
-                return [
-                    'id' => (int) $history->id,
-                    'eventType' => (string) $history->event_type,
-                    'eventLabel' => $descriptor['label'],
-                    'eventTone' => $descriptor['tone'],
-                    'actionCategory' => (string) ($history->action_category ?: $descriptor['category']),
-                    'source' => $history->source,
-                    'sourceLabel' => $this->bookingAudit->formatSourceLabel($history->source),
-                    'fromStatusLabel' => $history->from_status !== null
-                        ? AppointmentBookingStatus::resolve((string) $history->from_status)->label()
-                        : null,
-                    'toStatusLabel' => AppointmentBookingStatus::resolve((string) $history->to_status)->label(),
-                    'changedByName' => $history->changedBy?->name ?? 'Sistema',
-                    'changedByRole' => $history->changed_by_role,
-                    'changedByRoleLabel' => $this->bookingAudit->formatRoleLabel($history->changed_by_role),
-                    'notes' => $history->notes,
-                    'changes' => $this->bookingAudit->formatDiffChanges(
-                        $history->old_values,
-                        $history->new_values,
-                    ),
-                    'ipAddress' => $history->ip_address,
-                    'createdAtFormatted' => $formatDateTime($history->created_at),
-                ];
-            })
-            ->values()
-            ->all();
+                    return [
+                        'id' => (int) $history->id,
+                        'eventType' => (string) $history->event_type,
+                        'eventLabel' => $descriptor['label'],
+                        'eventTone' => $descriptor['tone'],
+                        'actionCategory' => (string) ($history->action_category ?: $descriptor['category']),
+                        'source' => $history->source,
+                        'sourceLabel' => $this->bookingAudit->formatSourceLabel($history->source),
+                        'fromStatusLabel' => $history->from_status !== null
+                            ? AppointmentBookingStatus::resolve((string) $history->from_status)->label()
+                            : null,
+                        'toStatusLabel' => AppointmentBookingStatus::resolve((string) $history->to_status)->label(),
+                        'changedByName' => $history->changedBy?->name ?? 'Sistema',
+                        'changedByRole' => $history->changed_by_role,
+                        'changedByRoleLabel' => $this->bookingAudit->formatRoleLabel($history->changed_by_role),
+                        'notes' => $history->notes,
+                        'changes' => $this->bookingAudit->formatDiffChanges(
+                            $history->old_values,
+                            $history->new_values,
+                        ),
+                        'ipAddress' => $history->ip_address,
+                        'createdAtFormatted' => $formatDateTime($history->created_at),
+                    ];
+                })
+                ->values()
+                ->all()
+            : [];
 
         return [
             'id' => $booking->id,
@@ -841,6 +1264,7 @@ class AssistanceDashboardService implements AssistanceDashboardServiceInterface
             'cancelledAtFormatted' => $formatDateTime($booking->cancelled_at),
             'cancelledByName' => $booking->cancelledBy?->name,
             'cancellationReason' => $booking->cancellation_reason,
+            'canViewAudit' => $canViewAudit,
             'statusHistories' => $statusHistories,
         ];
     }
@@ -849,12 +1273,17 @@ class AssistanceDashboardService implements AssistanceDashboardServiceInterface
     {
         $this->assertBookingInActorScope($booking, $actor);
 
+        $clinicTimezone = (string) config('app.clinic_timezone', 'America/Caracas');
+        $todayStr = CarbonImmutable::now($clinicTimezone)->toDateString();
+
         $booking->loadMissing([
             'patient:id,name',
             'healthCenter:id,name',
             'ambulatory:id,name',
             'specialty:id,name',
+            'doctor:id,user_id,professional_prefix',
             'doctor.user:id,name',
+            'doctor.user.usersProfile:id,user_id,first_name,last_name,gender',
         ]);
 
         $modality = $booking->appointment_modality instanceof AppointmentModality
@@ -872,7 +1301,9 @@ class AssistanceDashboardService implements AssistanceDashboardServiceInterface
             'medicalSpecialtyId' => $booking->medical_specialty_id,
             'specialtyName' => $booking->specialty?->name ?? $booking->specialty_name,
             'doctorId' => $booking->doctor_id,
-            'doctorName' => $booking->doctor?->user?->name ?? $booking->doctor_name,
+            'doctorName' => $booking->doctor !== null
+                ? $this->formatDoctorLabel($booking->doctor)
+                : ($booking->doctor_name ?? 'Médico por asignar'),
             'appointmentDate' => $booking->appointment_date?->toDateString(),
             'appointmentTime' => $booking->appointment_time,
             'appointmentModality' => $modality,
@@ -882,6 +1313,7 @@ class AssistanceDashboardService implements AssistanceDashboardServiceInterface
             return [
                 'canReschedule' => false,
                 'reason' => "No se puede reprogramar una cita en estado «{$booking->statusEnum()->label()}».",
+                'today' => $todayStr,
                 'booking' => $basePayload,
                 'branches' => [],
             ];
@@ -891,6 +1323,7 @@ class AssistanceDashboardService implements AssistanceDashboardServiceInterface
             return [
                 'canReschedule' => false,
                 'reason' => 'La cita no tiene centro de salud o especialidad vinculada para reprogramar.',
+                'today' => $todayStr,
                 'booking' => $basePayload,
                 'branches' => [],
             ];
@@ -908,6 +1341,7 @@ class AssistanceDashboardService implements AssistanceDashboardServiceInterface
             ->whereHas('specialties', fn ($q) => $q->where('medical_specialties.id', $booking->medical_specialty_id)->where('medical_specialties.is_active', true))
             ->with([
                 'user:id,name',
+                'user.usersProfile:id,user_id,first_name,last_name,gender',
                 'ambulatories:id,health_center_id,is_active',
                 'specialties:id,is_active',
                 'branchSpecialtyAssignments:id,doctor_id,ambulatory_id,medical_specialty_id',
@@ -931,7 +1365,7 @@ class AssistanceDashboardService implements AssistanceDashboardServiceInterface
 
                 $branchDoctors[] = [
                     'id' => $doctor->id,
-                    'name' => $doctor->user?->name ?? 'Médico',
+                    'name' => $this->formatDoctorLabel($doctor),
                 ];
             }
 
@@ -947,6 +1381,7 @@ class AssistanceDashboardService implements AssistanceDashboardServiceInterface
         return [
             'canReschedule' => true,
             'reason' => null,
+            'today' => $todayStr,
             'booking' => $basePayload,
             'branches' => $branchOptions,
         ];
@@ -994,42 +1429,67 @@ class AssistanceDashboardService implements AssistanceDashboardServiceInterface
             ]);
         }
 
-        $today = CarbonImmutable::today();
-        $windowStart = $month !== null && preg_match('/^\d{4}-\d{2}$/', $month) === 1
-            ? CarbonImmutable::createFromFormat('Y-m', $month)->startOfMonth()
-            : $today;
+        $clinicTimezone = (string) config('app.clinic_timezone', 'America/Caracas');
+        $now = CarbonImmutable::now($clinicTimezone);
+        $today = $now->startOfDay();
+        $todayStr = $today->toDateString();
+        $nowTime = $now->format('H:i');
 
-        if ($windowStart->lessThan($today)) {
-            $windowStart = $today;
+        $requestedMonth = $month !== null && preg_match('/^\d{4}-\d{2}$/', $month) === 1
+            ? CarbonImmutable::createFromFormat('Y-m', $month, $clinicTimezone)->startOfMonth()
+            : $today->startOfMonth();
+
+        if ($requestedMonth->lt($today->startOfMonth())) {
+            $requestedMonth = $today->startOfMonth();
         }
 
-        $windowEnd = $month !== null && preg_match('/^\d{4}-\d{2}$/', $month) === 1
-            ? $windowStart->endOfMonth()
-            : $today->addDays(45);
+        $scanStart = $today;
+        $scanEnd = $today->addMonths(6)->endOfMonth();
+
+        $bookingModality = $booking->appointment_modality instanceof AppointmentModality
+            ? $booking->appointment_modality->value
+            : (is_string($booking->appointment_modality) && in_array($booking->appointment_modality, AppointmentModality::values(), true)
+                ? $booking->appointment_modality
+                : AppointmentModality::InPerson->value);
 
         $slots = AppointmentSlot::query()
             ->where('health_center_id', $booking->health_center_id)
             ->where('ambulatory_id', $branch->id)
             ->where('medical_specialty_id', $booking->medical_specialty_id)
             ->where('doctor_id', $doctor->id)
-            ->whereDate('slot_date', '>=', $windowStart->toDateString())
-            ->whereDate('slot_date', '<=', $windowEnd->toDateString())
+            ->whereDate('slot_date', '>=', $scanStart->toDateString())
+            ->whereDate('slot_date', '<=', $scanEnd->toDateString())
             ->where('slot_type', SlotType::Attention->value)
             ->where('visibility', SlotVisibility::Public->value)
             ->whereIn('status', [SlotStatus::Available->value, SlotStatus::Booked->value])
             ->where('capacity', '>', 0)
             ->whereHas('schedule', fn ($q) => $q->where('is_active', true))
+            ->where(static function ($q): void {
+                $q->whereNull('facility_space_id')
+                    ->orWhereHas('facilitySpace', static fn ($sp) => $sp->effectivelyActive());
+            })
+            ->where(static function ($q): void {
+                $q->whereNull('consulting_room_id')
+                    ->orWhereHas('consultingRoom', static fn ($cr) => $cr->effectivelyActive());
+            })
             ->with(['facilitySpace:id,name,code', 'consultingRoom:id,name,code'])
             ->orderBy('slot_date')
-            ->orderBy('start_time')
             ->orderBy('queue_number')
+            ->orderBy('start_time')
             ->get();
 
         if ($slots->isEmpty()) {
-            return ['days' => []];
+            return [
+                'month' => $requestedMonth->format('Y-m'),
+                'today' => $todayStr,
+                'first_available_date' => null,
+                'available_months' => [],
+                'days' => [],
+                'day_summaries' => [],
+            ];
         }
 
-        $blockedDates = NonWorkingDay::query()
+        $nonWorkingDays = NonWorkingDay::query()
             ->where(function ($q) use ($doctor, $booking): void {
                 $q->where(function ($global): void {
                     $global->whereNull('doctor_id')->whereNull('medical_specialty_id');
@@ -1041,84 +1501,251 @@ class AssistanceDashboardService implements AssistanceDashboardServiceInterface
             })
             ->get(['date', 'is_recurring']);
 
+        $blockedExactDates = [];
+        $blockedRecurringMonthDays = [];
+
+        foreach ($nonWorkingDays as $nwd) {
+            if (! $nwd->date) {
+                continue;
+            }
+            $blockedExactDates[$nwd->date->toDateString()] = true;
+            if ($nwd->is_recurring) {
+                $blockedRecurringMonthDays[$nwd->date->format('m-d')] = true;
+            }
+        }
+
         $otherBookings = AppointmentBooking::query()
             ->where('id', '!=', $booking->id)
             ->where('doctor_id', $doctor->id)
-            ->whereDate('appointment_date', '>=', $windowStart->toDateString())
-            ->whereDate('appointment_date', '<=', $windowEnd->toDateString())
+            ->whereDate('appointment_date', '>=', $scanStart->toDateString())
+            ->whereDate('appointment_date', '<=', $scanEnd->toDateString())
             ->whereNotIn('status', [
                 AppointmentBookingStatus::Cancelled->value,
                 AppointmentBookingStatus::Expired->value,
             ])
-            ->get(['appointment_slot_id']);
+            ->get(['appointment_slot_id', 'appointment_date', 'appointment_time', 'appointment_modality']);
 
-        $occupiedCounts = [];
+        $bookingsBySlotId = [];
+        $bookingsByDateTime = [];
+        $bookingsByDate = [];
+        $bookingsByDateModality = [];
+
         foreach ($otherBookings as $other) {
             if ($other->appointment_slot_id !== null) {
-                $occupiedCounts[$other->appointment_slot_id] = ($occupiedCounts[$other->appointment_slot_id] ?? 0) + 1;
+                $bookingsBySlotId[$other->appointment_slot_id] = ($bookingsBySlotId[$other->appointment_slot_id] ?? 0) + 1;
+            }
+
+            if ($other->appointment_date !== null) {
+                $otherDateStr = $other->appointment_date->toDateString();
+                $otherTime = substr((string) $other->appointment_time, 0, 5);
+                $dtKey = $otherDateStr.'|'.$otherTime;
+                $bookingsByDateTime[$dtKey] = ($bookingsByDateTime[$dtKey] ?? 0) + 1;
+                $bookingsByDate[$otherDateStr] = ($bookingsByDate[$otherDateStr] ?? 0) + 1;
+
+                $otherModality = $other->appointment_modality instanceof AppointmentModality
+                    ? $other->appointment_modality->value
+                    : (is_string($other->appointment_modality) ? $other->appointment_modality : AppointmentModality::InPerson->value);
+                $bookingsByDateModality[$otherDateStr][$otherModality] = ($bookingsByDateModality[$otherDateStr][$otherModality] ?? 0) + 1;
             }
         }
 
-        $daysMap = [];
+        $sameBranchAndDoctor = (int) $branch->id === (int) $booking->ambulatory_id
+            && (int) $doctor->id === (int) $booking->doctor_id;
+        $originalDateStr = $booking->appointment_date?->toDateString();
+
+        $slotsByDate = [];
         foreach ($slots as $slot) {
             if ($slot->slot_date === null) {
                 continue;
             }
 
-            if ($booking->appointment_slot_id !== null && $slot->id === $booking->appointment_slot_id) {
+            $dateStr = $slot->slot_date->toDateString();
+            $monthDay = $slot->slot_date->format('m-d');
+
+            if (isset($blockedExactDates[$dateStr]) || isset($blockedRecurringMonthDays[$monthDay])) {
                 continue;
             }
 
-            $dateIso = $slot->slot_date->toDateString();
-            $parsedDate = CarbonImmutable::parse($dateIso);
+            // Force changing at least date, branch, or doctor when rescheduling by day & quotas.
+            if ($sameBranchAndDoctor && $originalDateStr !== null && $dateStr === $originalDateStr) {
+                continue;
+            }
 
-            $isBlocked = $blockedDates->contains(fn (NonWorkingDay $nwd): bool => $nwd->date !== null && (
-                $nwd->date->toDateString() === $dateIso
-                || ($nwd->is_recurring && $nwd->date->format('m-d') === $parsedDate->format('m-d'))
+            $slotsByDate[$dateStr][] = $slot;
+        }
+
+        $allAvailableDays = [];
+        $allDaySummaries = [];
+        $availableMonthsSet = [];
+        $firstAvailableDate = null;
+
+        foreach ($slotsByDate as $dateStr => $daySlots) {
+            $totalPlannedMax = 0;
+            $totalSlotOccupied = 0;
+
+            foreach ($daySlots as $slot) {
+                $totalPlannedMax += (int) $slot->capacity;
+                $startTime = substr((string) $slot->start_time, 0, 5);
+                $dtKey = $dateStr.'|'.$startTime;
+                $slotBookings = max(
+                    $bookingsBySlotId[$slot->id] ?? 0,
+                    $bookingsByDateTime[$dtKey] ?? 0,
+                );
+
+                if ($slot->status === SlotStatus::Booked) {
+                    $totalSlotOccupied += max((int) $slot->capacity, $slotBookings);
+                } else {
+                    $totalSlotOccupied += min((int) $slot->capacity, $slotBookings);
+                }
+            }
+
+            $totalDailyBooked = max($totalSlotOccupied, $bookingsByDate[$dateStr] ?? 0);
+            $doctorRemainingSpots = max(0, $totalPlannedMax - $totalDailyBooked);
+
+            $modalitySlots = array_values(array_filter(
+                $daySlots,
+                static fn (AppointmentSlot $slot): bool => ($slot->appointment_modality ?? AppointmentModality::InPerson)->value === $bookingModality,
             ));
 
-            if ($isBlocked) {
+            if ($modalitySlots === []) {
                 continue;
             }
 
-            $occupied = $occupiedCounts[$slot->id] ?? 0;
-            if ($slot->status !== SlotStatus::Available || $occupied >= (int) $slot->capacity) {
-                continue;
-            }
+            $modalityMaxPatients = 0;
+            $modalitySlotOccupied = 0;
+            $openSlots = [];
+            $seenTimes = [];
+            $fallbackCounter = 0;
 
-            $startTime = substr((string) $slot->start_time, 0, 5);
-            $endTime = substr((string) $slot->end_time, 0, 5);
+            foreach ($modalitySlots as $slot) {
+                $modalityMaxPatients += (int) $slot->capacity;
+                $startTime = substr((string) $slot->start_time, 0, 5);
+                $dtKey = $dateStr.'|'.$startTime;
+                $slotBookings = max(
+                    $bookingsBySlotId[$slot->id] ?? 0,
+                    $bookingsByDateTime[$dtKey] ?? 0,
+                );
 
-            if (! isset($daysMap[$dateIso])) {
-                $localized = $parsedDate->locale('es');
-                $daysMap[$dateIso] = [
-                    'dateIso' => $dateIso,
-                    'dayShort' => ucfirst(mb_substr($localized->isoFormat('ddd'), 0, 3)),
-                    'dayNumber' => (int) $localized->day,
-                    'monthShort' => ucfirst(str_replace('.', '', $localized->isoFormat('MMM'))),
-                    'fullLabel' => ucfirst($localized->isoFormat('dddd D [de] MMMM')),
-                    'availableSpots' => 0,
-                    'slots' => [],
+                if ($slot->status === SlotStatus::Booked) {
+                    $modalitySlotOccupied += max((int) $slot->capacity, $slotBookings);
+
+                    continue;
+                }
+
+                $modalitySlotOccupied += min((int) $slot->capacity, $slotBookings);
+
+                if ($booking->appointment_slot_id !== null && $slot->id === $booking->appointment_slot_id) {
+                    continue;
+                }
+
+                if ($dateStr === $todayStr && $startTime <= $nowTime) {
+                    continue;
+                }
+
+                $remainingCapacity = (int) $slot->capacity - $slotBookings;
+                if ($remainingCapacity <= 0) {
+                    continue;
+                }
+
+                if (isset($seenTimes[$startTime])) {
+                    continue;
+                }
+                $seenTimes[$startTime] = true;
+
+                $fallbackCounter += 1;
+                $queueNumber = $slot->queue_number ?? $fallbackCounter;
+                $slotModality = $slot->appointment_modality ?? AppointmentModality::InPerson;
+                $hourInt = (int) substr($startTime, 0, 2);
+                $shiftLabel = $hourInt >= 12 ? 'Jornada Tarde' : 'Jornada Mañana';
+                $roomLabel = $slot->facilitySpace?->name
+                    ?? $slot->consultingRoom?->name
+                    ?? $slot->consulting_room;
+
+                $openSlots[] = [
+                    'slot_id' => $slot->id,
+                    'queue_number' => $queueNumber,
+                    'value' => $startTime,
+                    'label' => "Cupo #{$queueNumber}",
+                    'end_time' => substr((string) $slot->end_time, 0, 5),
+                    'shift_label' => $shiftLabel,
+                    'shift_window' => '',
+                    'appointment_modality' => $slotModality->value,
+                    'appointment_modality_label' => $slotModality->shortLabel(),
+                    'consulting_room' => $roomLabel,
+                    'remaining_capacity' => $remainingCapacity,
                 ];
             }
 
-            $daysMap[$dateIso]['availableSpots'] += max(1, (int) $slot->capacity - $occupied);
-            $daysMap[$dateIso]['slots'][] = [
-                'slotId' => $slot->id,
-                'startTime' => $startTime,
-                'endTime' => $endTime,
-                'formattedTime' => $this->formatTime12h($startTime),
-                'consultingRoom' => $slot->facilitySpace?->name
-                    ?? $slot->consultingRoom?->name
-                    ?? $slot->consulting_room,
-                'queueNumber' => $slot->queue_number,
+            $modalityDirectBooked = $bookingsByDateModality[$dateStr][$bookingModality] ?? 0;
+            $modalityBookedCount = max($modalitySlotOccupied, $modalityDirectBooked);
+            $modalityRemainingSpots = max(0, $modalityMaxPatients - $modalityBookedCount);
+            $openSlotsCapacity = array_sum(array_column($openSlots, 'remaining_capacity'));
+
+            $availableSpots = min($openSlotsCapacity, $modalityRemainingSpots, $doctorRemainingSpots);
+
+            if ($availableSpots <= 0 || $openSlots === []) {
+                continue;
+            }
+
+            usort(
+                $openSlots,
+                static fn (array $a, array $b): int => [$a['queue_number'], $a['value']] <=> [$b['queue_number'], $b['value']],
+            );
+
+            if (count($openSlots) > $availableSpots) {
+                $openSlots = array_slice($openSlots, 0, $availableSpots);
+            }
+
+            $allAvailableDays[$dateStr] = $openSlots;
+            $allDaySummaries[$dateStr] = [
+                'date' => $dateStr,
+                'max_patients' => $modalityMaxPatients,
+                'booked_count' => min($modalityMaxPatients, max(0, $modalityMaxPatients - $availableSpots)),
+                'available_spots' => $availableSpots,
+                'next_queue_number' => $openSlots[0]['queue_number'] ?? null,
+                'shift_label' => $openSlots[0]['shift_label'] ?? null,
+                'consulting_room' => $openSlots[0]['consulting_room'] ?? null,
             ];
+
+            $monthKey = substr($dateStr, 0, 7);
+            $availableMonthsSet[$monthKey] = true;
+
+            if ($firstAvailableDate === null) {
+                $firstAvailableDate = $dateStr;
+            }
         }
 
-        ksort($daysMap);
+        $availableMonths = array_keys($availableMonthsSet);
+        sort($availableMonths);
+
+        $activeMonthKey = $requestedMonth->format('Y-m');
+        if ($month === null && $firstAvailableDate !== null && ! isset($availableMonthsSet[$activeMonthKey])) {
+            $activeMonthKey = substr($firstAvailableDate, 0, 7);
+        }
+
+        $monthDays = [];
+        $monthDaySummaries = [];
+        foreach ($allAvailableDays as $dateStr => $dayOpenSlots) {
+            if (! str_starts_with($dateStr, $activeMonthKey.'-')) {
+                continue;
+            }
+
+            $monthDays[$dateStr] = $dayOpenSlots;
+            if (isset($allDaySummaries[$dateStr])) {
+                $monthDaySummaries[$dateStr] = $allDaySummaries[$dateStr];
+            }
+        }
+
+        ksort($monthDays);
+        ksort($monthDaySummaries);
 
         return [
-            'days' => array_values($daysMap),
+            'month' => $activeMonthKey,
+            'today' => $todayStr,
+            'first_available_date' => $firstAvailableDate,
+            'available_months' => $availableMonths,
+            'days' => $monthDays,
+            'day_summaries' => $monthDaySummaries,
         ];
     }
 
@@ -1184,12 +1811,27 @@ class AssistanceDashboardService implements AssistanceDashboardServiceInterface
                     ]);
                 }
 
-                $parsedTargetDate = CarbonImmutable::parse($targetDate);
+                $clinicTimezone = (string) config('app.clinic_timezone', 'America/Caracas');
+                $now = CarbonImmutable::now($clinicTimezone);
+                $todayStr = $now->toDateString();
+                $nowTimeStr = $now->format('H:i');
+
+                $parsedTargetDate = CarbonImmutable::parse($targetDate, $clinicTimezone);
                 $targetDateStr = $parsedTargetDate->toDateString();
 
-                if ($targetDateStr < CarbonImmutable::today()->toDateString()) {
+                if ($targetDateStr < $todayStr) {
                     throw ValidationException::withMessages([
                         'appointment_date' => 'No puedes reprogramar una cita hacia una fecha pasada.',
+                    ]);
+                }
+
+                if (
+                    (int) $branch->id === (int) $locked->ambulatory_id
+                    && (int) $doctor->id === (int) $locked->doctor_id
+                    && $targetDateStr === $locked->appointment_date?->toDateString()
+                ) {
+                    throw ValidationException::withMessages([
+                        'appointment_date' => 'Debes elegir una fecha, sucursal o médico diferente al de la cita original.',
                     ]);
                 }
 
@@ -1215,6 +1857,12 @@ class AssistanceDashboardService implements AssistanceDashboardServiceInterface
                     ]);
                 }
 
+                $bookingModality = $locked->appointment_modality instanceof AppointmentModality
+                    ? $locked->appointment_modality->value
+                    : (is_string($locked->appointment_modality) && in_array($locked->appointment_modality, AppointmentModality::values(), true)
+                        ? $locked->appointment_modality
+                        : AppointmentModality::InPerson->value);
+
                 $candidateSlots = AppointmentSlot::query()
                     ->where('health_center_id', $locked->health_center_id)
                     ->where('ambulatory_id', $branch->id)
@@ -1226,8 +1874,16 @@ class AssistanceDashboardService implements AssistanceDashboardServiceInterface
                     ->whereIn('status', [SlotStatus::Available->value, SlotStatus::Booked->value])
                     ->where('capacity', '>', 0)
                     ->whereHas('schedule', fn ($q) => $q->where('is_active', true))
-                    ->orderBy('start_time')
+                    ->where(static function ($q): void {
+                        $q->whereNull('facility_space_id')
+                            ->orWhereHas('facilitySpace', static fn ($sp) => $sp->effectivelyActive());
+                    })
+                    ->where(static function ($q): void {
+                        $q->whereNull('consulting_room_id')
+                            ->orWhereHas('consultingRoom', static fn ($cr) => $cr->effectivelyActive());
+                    })
                     ->orderBy('queue_number')
+                    ->orderBy('start_time')
                     ->lockForUpdate()
                     ->get();
 
@@ -1239,20 +1895,93 @@ class AssistanceDashboardService implements AssistanceDashboardServiceInterface
                         AppointmentBookingStatus::Cancelled->value,
                         AppointmentBookingStatus::Expired->value,
                     ])
-                    ->get(['appointment_slot_id']);
+                    ->get(['appointment_slot_id', 'appointment_time', 'appointment_modality']);
 
                 $occupiedBySlot = [];
+                $occupiedByTime = [];
+                $modalityDirectBooked = 0;
+
                 foreach ($otherBookings as $other) {
                     if ($other->appointment_slot_id !== null) {
                         $occupiedBySlot[$other->appointment_slot_id] = ($occupiedBySlot[$other->appointment_slot_id] ?? 0) + 1;
                     }
+
+                    $otherTime = substr((string) $other->appointment_time, 0, 5);
+                    $occupiedByTime[$otherTime] = ($occupiedByTime[$otherTime] ?? 0) + 1;
+
+                    $otherModality = $other->appointment_modality instanceof AppointmentModality
+                        ? $other->appointment_modality->value
+                        : (is_string($other->appointment_modality) ? $other->appointment_modality : AppointmentModality::InPerson->value);
+                    if ($otherModality === $bookingModality) {
+                        $modalityDirectBooked += 1;
+                    }
+                }
+
+                $dailyMaxPatients = 0;
+                $dailySlotOccupied = 0;
+                $modalityMaxPatients = 0;
+                $modalitySlotOccupied = 0;
+
+                foreach ($candidateSlots as $daySlot) {
+                    $cap = (int) $daySlot->capacity;
+                    $slotStart = substr((string) $daySlot->start_time, 0, 5);
+                    $slotOcc = max(
+                        $occupiedBySlot[$daySlot->id] ?? 0,
+                        $occupiedByTime[$slotStart] ?? 0,
+                    );
+                    $effectiveOcc = $daySlot->status === SlotStatus::Booked
+                        ? max($cap, $slotOcc)
+                        : min($cap, $slotOcc);
+
+                    $dailyMaxPatients += $cap;
+                    $dailySlotOccupied += $effectiveOcc;
+
+                    $daySlotModality = ($daySlot->appointment_modality ?? AppointmentModality::InPerson)->value;
+                    if ($daySlotModality === $bookingModality) {
+                        $modalityMaxPatients += $cap;
+                        $modalitySlotOccupied += $effectiveOcc;
+                    }
+                }
+
+                $effectiveDailyBooked = max($dailySlotOccupied, $otherBookings->count());
+                $effectiveModalityBooked = max($modalitySlotOccupied, $modalityDirectBooked);
+
+                if (
+                    $dailyMaxPatients <= 0
+                    || $effectiveDailyBooked >= $dailyMaxPatients
+                    || $modalityMaxPatients <= 0
+                    || $effectiveModalityBooked >= $modalityMaxPatients
+                ) {
+                    throw ValidationException::withMessages([
+                        'appointment_date' => 'Este día ya alcanzó el máximo de cupos disponibles. Selecciona otra fecha.',
+                    ]);
                 }
 
                 $normalizedTargetTime = $targetTime !== null ? substr(trim($targetTime), 0, 5) : null;
 
                 /** @var AppointmentSlot|null $newSlot */
-                $newSlot = $candidateSlots->first(function (AppointmentSlot $candidate) use ($targetSlotId, $normalizedTargetTime, $occupiedBySlot, $locked): bool {
+                $newSlot = $candidateSlots->first(function (AppointmentSlot $candidate) use (
+                    $targetSlotId,
+                    $normalizedTargetTime,
+                    $occupiedBySlot,
+                    $occupiedByTime,
+                    $locked,
+                    $bookingModality,
+                    $targetDateStr,
+                    $todayStr,
+                    $nowTimeStr,
+                ): bool {
                     if ($candidate->status !== SlotStatus::Available) {
+                        return false;
+                    }
+
+                    $candidateModality = ($candidate->appointment_modality ?? AppointmentModality::InPerson)->value;
+                    if ($candidateModality !== $bookingModality) {
+                        return false;
+                    }
+
+                    $candidateStart = substr((string) $candidate->start_time, 0, 5);
+                    if ($targetSlotId === null && $normalizedTargetTime === null && $targetDateStr === $todayStr && $candidateStart <= $nowTimeStr) {
                         return false;
                     }
 
@@ -1260,7 +1989,7 @@ class AssistanceDashboardService implements AssistanceDashboardServiceInterface
                         return false;
                     }
 
-                    if ($targetSlotId === null && $normalizedTargetTime !== null && substr((string) $candidate->start_time, 0, 5) !== $normalizedTargetTime) {
+                    if ($targetSlotId === null && $normalizedTargetTime !== null && $candidateStart !== $normalizedTargetTime) {
                         return false;
                     }
 
@@ -1268,14 +1997,17 @@ class AssistanceDashboardService implements AssistanceDashboardServiceInterface
                         return false;
                     }
 
-                    $occupied = $occupiedBySlot[$candidate->id] ?? 0;
+                    $occupied = max(
+                        $occupiedBySlot[$candidate->id] ?? 0,
+                        $occupiedByTime[$candidateStart] ?? 0,
+                    );
 
                     return $occupied < (int) $candidate->capacity;
                 });
 
                 if ($newSlot === null) {
                     throw ValidationException::withMessages([
-                        'appointment_slot_id' => 'No hay turnos disponibles para la sucursal, médico, fecha y hora seleccionados.',
+                        'appointment_date' => 'No hay cupos disponibles para la sucursal, médico y fecha seleccionados.',
                     ]);
                 }
 
@@ -1338,7 +2070,7 @@ class AssistanceDashboardService implements AssistanceDashboardServiceInterface
                     'status' => $nextStatus,
                 ];
 
-                if ($resetCheckIn) {
+                if ($resetCheckIn || $locked->checked_in_at !== null) {
                     $updates['checked_in_at'] = null;
                     $updates['checked_in_by_user_id'] = null;
                 }
@@ -1490,6 +2222,329 @@ class AssistanceDashboardService implements AssistanceDashboardServiceInterface
     }
 
     /**
+     * @return list<string>
+     */
+    private function dashboardCardRelations(): array
+    {
+        return [
+            'patient.usersProfile:id,user_id,first_name,last_name,nacionality,dni,gender,birth_date,photo_path',
+            'doctor:id,user_id,professional_prefix',
+            'doctor.user:id,name',
+            'doctor.user.usersProfile:id,user_id,first_name,last_name,gender,photo_path',
+            'specialty:id,name',
+            'healthCenter:id,name',
+            'ambulatory:id,name',
+            'appointmentSlot.schedule:id,patients_per_hour,doctor_id,start_date,end_date,start_time,end_time,is_active',
+            'appointmentSlot.facilitySpace:id,name,code',
+            'appointmentSlot.consultingRoom:id,name,code',
+        ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function layeredHomeRelations(): array
+    {
+        return [
+            'patient:id,name,email',
+            'patient.usersProfile:id,user_id,first_name,last_name,nacionality,dni,gender,birth_date,photo_path,phone_mobile,state_id,municipality_id,address',
+            'bookedBy:id,name',
+            'bookedBy.usersProfile:id,user_id,first_name,last_name,nacionality,dni',
+            'doctor:id,user_id,professional_prefix',
+            'doctor.user:id,name',
+            'doctor.user.usersProfile:id,user_id,first_name,last_name,gender,photo_path',
+            'specialty:id,name',
+            'healthCenter:id,name',
+            'ambulatory:id,name',
+            'appointmentSlot.schedule:id,patients_per_hour,doctor_id,start_date,end_date,start_time,end_time,is_active',
+            'appointmentSlot.facilitySpace:id,name,code',
+            'appointmentSlot.consultingRoom:id,name,code',
+        ];
+    }
+
+    /**
+     * @param  Collection<int, AppointmentBooking>  $bookings
+     * @return array<int, array{name: string, document: string|null, isMinorDependent: bool}>
+     */
+    private function buildRepresentativeMap(Collection $bookings): array
+    {
+        if (! Schema::hasTable('patient_relatives')) {
+            return [];
+        }
+
+        $patientIds = $bookings
+            ->pluck('patient_user_id')
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($patientIds === []) {
+            return [];
+        }
+
+        /** @var Collection<int, PatientRelative> $relations */
+        $relations = PatientRelative::query()
+            ->whereIn('relative_user_id', $patientIds)
+            ->whereNull('revoked_at')
+            ->with([
+                'user:id,name',
+                'user.usersProfile:id,user_id,first_name,last_name,nacionality,dni',
+            ])
+            ->get();
+
+        $map = [];
+        foreach ($relations as $relation) {
+            if ($relation->user === null) {
+                continue;
+            }
+
+            $repProfile = $relation->user->usersProfile?->first();
+            $repName = $this->formatShortPersonName($repProfile, $relation->user->name);
+            $repDoc = null;
+            if ($repProfile !== null && $repProfile->dni !== null && trim($repProfile->dni) !== '') {
+                $prefix = $repProfile->nacionality?->value ?? 'V';
+                $repDoc = "{$prefix}-".trim($repProfile->dni);
+            }
+
+            $map[(int) $relation->relative_user_id] = [
+                'name' => $repName !== '' ? $repName : $relation->user->name,
+                'document' => $repDoc,
+                'isMinorDependent' => $relation->management_mode === RelativeManagementMode::MinorDependent,
+            ];
+        }
+
+        return $map;
+    }
+
+    /**
+     * @param  Collection<int, AppointmentBooking>  $onlineBookings
+     * @return Collection<int, NonWorkingDay>
+     */
+    private function loadRelevantNonWorkingDays(Collection $onlineBookings): Collection
+    {
+        if (! Schema::hasTable('non_working_days') || $onlineBookings->isEmpty()) {
+            return collect();
+        }
+
+        $dates = $onlineBookings
+            ->map(fn (AppointmentBooking $booking): ?string => $booking->appointment_date?->toDateString())
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        return NonWorkingDay::query()
+            ->where(function (Builder $query) use ($dates): void {
+                if ($dates !== []) {
+                    $query->whereIn('date', $dates);
+                }
+
+                $query->orWhere('is_recurring', true);
+            })
+            ->get();
+    }
+
+    /**
+     * @param  Collection<int, NonWorkingDay>  $nonWorkingDays
+     * @return array{title: string, typeLabel: string, notes: string|null}|null
+     */
+    private function resolveDoctorUnavailability(AppointmentBooking $booking, Collection $nonWorkingDays): ?array
+    {
+        if ($booking->appointment_date === null || $nonWorkingDays->isEmpty()) {
+            return null;
+        }
+
+        $targetDate = $booking->appointment_date->toDateString();
+        $targetMonthDay = $booking->appointment_date->format('m-d');
+
+        /** @var NonWorkingDay|null $match */
+        $match = $nonWorkingDays->first(function (NonWorkingDay $nwd) use ($booking, $targetDate, $targetMonthDay): bool {
+            if ($nwd->date === null) {
+                return false;
+            }
+
+            $dateMatches = $nwd->is_recurring
+                ? $nwd->date->format('m-d') === $targetMonthDay
+                : $nwd->date->toDateString() === $targetDate;
+
+            if (! $dateMatches) {
+                return false;
+            }
+
+            if ($nwd->doctor_id !== null) {
+                return (int) $nwd->doctor_id === (int) $booking->doctor_id;
+            }
+
+            if ($nwd->medical_specialty_id !== null) {
+                return (int) $nwd->medical_specialty_id === (int) $booking->medical_specialty_id;
+            }
+
+            return true;
+        });
+
+        if ($match === null) {
+            return null;
+        }
+
+        return [
+            'title' => (string) $match->title,
+            'typeLabel' => $match->type->label(),
+            'notes' => $match->notes,
+        ];
+    }
+
+    /**
+     * @param  array<int, int>  $dailyCapacityMap
+     * @param  array<string, list<array{bookingId: int, order: int}>>  $takenOrdersByGroup
+     * @param  array<int, array{name: string, document: string|null, isMinorDependent: bool}>  $representativeMap
+     * @param  array{title: string, typeLabel: string, notes: string|null}|null  $doctorUnavailability
+     * @return array<string, mixed>
+     */
+    private function mapLayeredHomeBooking(
+        AppointmentBooking $booking,
+        array $dailyCapacityMap,
+        array $takenOrdersByGroup,
+        array $representativeMap,
+        CarbonImmutable $clinicNow,
+        string $clinicTimezone,
+        ?array $doctorUnavailability = null,
+        ?string $historyCategory = null,
+        ?string $historyEventLabel = null,
+        ?string $historyEventDateFormatted = null,
+    ): array {
+        $card = $this->mapBookingToCard($booking, $dailyCapacityMap, $takenOrdersByGroup);
+        $patient = $booking->patient;
+        $profile = $patient?->usersProfile?->first();
+
+        [$profileCompletion, $missingFields, $totalProfileFields] = $patient !== null
+            ? $this->computeUserProfileCompletion($patient, $profile)
+            : [0, [], 13];
+
+        $ageYears = $profile?->birth_date !== null
+            ? (int) CarbonImmutable::instance($profile->birth_date)->setTimezone($clinicTimezone)->startOfDay()->diffInYears($clinicNow->startOfDay())
+            : null;
+        $repEntry = $representativeMap[(int) $booking->patient_user_id] ?? null;
+        $isMinor = ($ageYears !== null && $ageYears < 18) || ($repEntry['isMinorDependent'] ?? false);
+
+        $representativeName = null;
+        $representativeDocument = null;
+
+        if ($isMinor || ($card['documentId'] ?? '') === 'Sin documento') {
+            if ($repEntry !== null) {
+                $representativeName = $repEntry['name'];
+                $representativeDocument = $repEntry['document'];
+            } elseif (
+                $booking->bookedBy !== null
+                && (int) $booking->booked_by_user_id !== (int) $booking->patient_user_id
+            ) {
+                $bookedByProfile = $booking->bookedBy->usersProfile?->first();
+                $shortBookedBy = $this->formatShortPersonName($bookedByProfile, $booking->bookedBy->name);
+                $representativeName = $shortBookedBy !== '' ? $shortBookedBy : $booking->bookedBy->name;
+
+                if ($bookedByProfile !== null && $bookedByProfile->dni !== null && trim($bookedByProfile->dni) !== '') {
+                    $prefix = $bookedByProfile->nacionality?->value ?? 'V';
+                    $representativeDocument = "{$prefix}-".trim($bookedByProfile->dni);
+                }
+            }
+        }
+
+        return [
+            ...$card,
+            'patientUserId' => $booking->patient_user_id,
+            'isMinor' => $isMinor,
+            'representativeName' => $representativeName,
+            'representativeDocument' => $representativeDocument,
+            'profileCompletion' => $profileCompletion,
+            'missingFields' => $missingFields,
+            'totalProfileFields' => $totalProfileFields,
+            'doctorUnavailability' => $doctorUnavailability,
+            'historyCategory' => $historyCategory,
+            'historyEventLabel' => $historyEventLabel,
+            'historyEventDateFormatted' => $historyEventDateFormatted,
+        ];
+    }
+
+    /**
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
+     */
+    private function resolveClinicDayUtcBounds(string $date): array
+    {
+        $clinicTimezone = (string) config('app.clinic_timezone', 'America/Caracas');
+        $appTimezone = (string) config('app.timezone', 'UTC');
+        $dayStart = CarbonImmutable::parse($date, $clinicTimezone)->startOfDay()->setTimezone($appTimezone);
+        $dayEnd = CarbonImmutable::parse($date, $clinicTimezone)->endOfDay()->setTimezone($appTimezone);
+
+        return [$dayStart, $dayEnd];
+    }
+
+    /**
+     * @return Builder<AppointmentBooking>
+     */
+    private function buildRescheduledDayQuery(User $actor, string $date): Builder
+    {
+        $query = AppointmentBooking::query();
+        $this->applyFacilityScope($query, $actor);
+
+        if (! Schema::hasColumn('appointment_bookings', 'rescheduled_at')) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        [$dayStart, $dayEnd] = $this->resolveClinicDayUtcBounds($date);
+
+        return $query
+            ->where('status', '!=', AppointmentBookingStatus::Cancelled->value)
+            ->whereBetween('rescheduled_at', [$dayStart, $dayEnd]);
+    }
+
+    /**
+     * @return Builder<AppointmentBooking>
+     */
+    private function buildCancelledDayQuery(User $actor, string $date): Builder
+    {
+        $query = AppointmentBooking::query();
+        $this->applyFacilityScope($query, $actor);
+
+        $query->where('status', AppointmentBookingStatus::Cancelled->value);
+
+        if (! Schema::hasColumn('appointment_bookings', 'cancelled_at')) {
+            return $query->whereDate('appointment_date', $date);
+        }
+
+        [$dayStart, $dayEnd] = $this->resolveClinicDayUtcBounds($date);
+
+        return $query->where(static function (Builder $sub) use ($dayStart, $dayEnd, $date): void {
+            $sub->whereBetween('cancelled_at', [$dayStart, $dayEnd])
+                ->orWhere(static function (Builder $legacy) use ($date): void {
+                    $legacy->whereNull('cancelled_at')
+                        ->whereDate('appointment_date', $date);
+                });
+        });
+    }
+
+    /**
+     * @return Builder<AppointmentBooking>
+     */
+    private function buildConfirmedTodayQuery(User $actor): Builder
+    {
+        $query = AppointmentBooking::query();
+        $this->applyFacilityScope($query, $actor);
+
+        if (! Schema::hasColumn('appointment_bookings', 'confirmed_at')) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        $clinicTimezone = (string) config('app.clinic_timezone', 'America/Caracas');
+        $todayStr = CarbonImmutable::now($clinicTimezone)->toDateString();
+        [$dayStart, $dayEnd] = $this->resolveClinicDayUtcBounds($todayStr);
+
+        return $query
+            ->where('status', '!=', AppointmentBookingStatus::Cancelled->value)
+            ->whereNotNull('confirmed_by_user_id')
+            ->whereBetween('confirmed_at', [$dayStart, $dayEnd]);
+    }
+
+    /**
      * @param  Collection<int, AppointmentBooking>  $bookings
      * @return array{
      *     pending_confirmation: int,
@@ -1559,6 +2614,9 @@ class AssistanceDashboardService implements AssistanceDashboardServiceInterface
      *     checkedInTotal: int,
      *     checkedInWithoutOrder: int,
      *     confirmedTotal: int,
+     *     confirmedTodayCount: int,
+     *     rescheduledTodayCount: int,
+     *     cancelledTodayCount: int,
      *     totalActiveDay: int,
      *     availableRooms: int,
      *     totalRooms: int
@@ -1667,6 +2725,9 @@ class AssistanceDashboardService implements AssistanceDashboardServiceInterface
 
         $availableRooms = max(0, min($totalRooms, $baseAvailable - count($occupiedSpaceIds)));
 
+        $clinicTimezone = (string) config('app.clinic_timezone', 'America/Caracas');
+        $clinicTodayStr = CarbonImmutable::now($clinicTimezone)->toDateString();
+
         return [
             'pendingCheckins' => $pendingCheckins,
             'inWaitingOrPreconsultation' => $inWaitingOrPreconsultation,
@@ -1675,6 +2736,9 @@ class AssistanceDashboardService implements AssistanceDashboardServiceInterface
             'checkedInTotal' => $checkedInTotal,
             'checkedInWithoutOrder' => max(0, $checkedInTotal - $checkedInWithOrder),
             'confirmedTotal' => $confirmedTotal,
+            'confirmedTodayCount' => $this->buildConfirmedTodayQuery($actor)->count(),
+            'rescheduledTodayCount' => $this->buildRescheduledDayQuery($actor, $clinicTodayStr)->count(),
+            'cancelledTodayCount' => $this->buildCancelledDayQuery($actor, $clinicTodayStr)->count(),
             'totalActiveDay' => $totalActiveDay,
             'availableRooms' => $availableRooms,
             'totalRooms' => $totalRooms,
@@ -1990,14 +3054,13 @@ class AssistanceDashboardService implements AssistanceDashboardServiceInterface
         $patientShortName = $this->formatShortPersonName($profile, $patientFullName);
         $doctorFullName = $booking->doctor?->user?->name ?? $booking->doctor_name ?? 'Médico por asignar';
         $doctorDisplayName = $this->formatDoctorDisplayName($booking);
-        $requestedAtFormatted = $booking->created_at !== null
-            ? CarbonImmutable::parse($booking->created_at)->setTimezone($clinicTimezone)->format('d/m/Y')
-            : null;
+        $appointmentDateFormatted = $booking->appointment_date?->format('d/m/Y');
 
         return [
             'id' => $booking->id,
             'code' => (string) $booking->code,
             'appointmentDate' => $booking->appointment_date?->toDateString(),
+            'appointmentDateFormatted' => $appointmentDateFormatted,
             'appointmentTime' => substr((string) $booking->appointment_time, 0, 5),
             'formattedTime' => $this->formatTime12h($booking->appointment_time),
             'shiftPeriod' => $shift['period'],
@@ -2018,7 +3081,6 @@ class AssistanceDashboardService implements AssistanceDashboardServiceInterface
             'doctorFullName' => $doctorFullName,
             'doctorPhotoUrl' => $doctorPhotoUrl,
             'roomLabel' => $roomLabel,
-            'requestedAtFormatted' => $requestedAtFormatted,
             'healthCenterId' => $booking->health_center_id,
             'healthCenterName' => $booking->healthCenter?->name ?? $booking->outpatient_center,
             'ambulatoryId' => $booking->ambulatory_id,
@@ -2037,6 +3099,17 @@ class AssistanceDashboardService implements AssistanceDashboardServiceInterface
             'deferredCount' => (int) ($booking->deferred_count ?? 0),
             'isRescheduled' => $booking->rescheduled_at !== null,
             'rescheduledAt' => $booking->rescheduled_at?->toIso8601String(),
+            'rescheduledDateFormatted' => $booking->rescheduled_at !== null
+                ? CarbonImmutable::instance($booking->rescheduled_at)->setTimezone($clinicTimezone)->format('d/m/Y')
+                : null,
+            'confirmedAt' => $booking->confirmed_at?->toIso8601String(),
+            'confirmedDateFormatted' => $booking->confirmed_at !== null
+                ? CarbonImmutable::instance($booking->confirmed_at)->setTimezone($clinicTimezone)->format('d/m/Y')
+                : null,
+            'cancelledAt' => $booking->cancelled_at?->toIso8601String(),
+            'cancelledDateFormatted' => $booking->cancelled_at !== null
+                ? CarbonImmutable::instance($booking->cancelled_at)->setTimezone($clinicTimezone)->format('d/m/Y')
+                : null,
             'canConfirm' => $statusEnum === AppointmentBookingStatus::PendingConfirmation,
             'canToggleCheckIn' => $canToggleCheckIn,
             'canSendToPreconsultation' => $canSendToPreconsultation,
@@ -2184,6 +3257,20 @@ class AssistanceDashboardService implements AssistanceDashboardServiceInterface
         return trim("{$tokens[0]} {$tokens[1]}");
     }
 
+    private function formatDoctorLabel(Doctor $doctor): string
+    {
+        $doctorProfile = $doctor->user?->usersProfile?->first();
+        $shortName = $this->formatShortPersonName($doctorProfile, $doctor->user?->name, stripMedicalPrefix: true);
+
+        if ($shortName === '') {
+            return 'Médico';
+        }
+
+        $prefix = $doctor->resolvedPrefix($doctorProfile);
+
+        return "{$prefix} {$shortName}";
+    }
+
     private function formatDoctorDisplayName(AppointmentBooking $booking): string
     {
         $doctor = $booking->doctor;
@@ -2198,6 +3285,44 @@ class AssistanceDashboardService implements AssistanceDashboardServiceInterface
         $prefix = $doctor !== null ? $doctor->resolvedPrefix($doctorProfile) : 'Dr.';
 
         return "{$prefix} {$shortName}";
+    }
+
+    /**
+     * @return array{0: int, 1: list<string>, 2: int}
+     */
+    private function computeUserProfileCompletion(User $user, ?UsersProfile $profile): array
+    {
+        $fields = [
+            'name' => ['value' => $user->name, 'label' => 'Nombre'],
+            'email' => ['value' => $user->email, 'label' => 'Correo electrónico'],
+            'photo_path' => ['value' => $profile?->photo_path, 'label' => 'Fotografía'],
+            'first_name' => ['value' => $profile?->first_name, 'label' => 'Nombres'],
+            'last_name' => ['value' => $profile?->last_name, 'label' => 'Apellidos'],
+            'nacionality' => ['value' => $profile?->nacionality, 'label' => 'Nacionalidad'],
+            'dni' => ['value' => $profile?->dni, 'label' => 'Número de documento'],
+            'birth_date' => ['value' => $profile?->birth_date, 'label' => 'Fecha de nacimiento'],
+            'gender' => ['value' => $profile?->gender, 'label' => 'Género'],
+            'phone_mobile' => ['value' => $profile?->phone_mobile, 'label' => 'Teléfono móvil'],
+            'state_id' => ['value' => $profile?->state_id, 'label' => 'Estado'],
+            'municipality_id' => ['value' => $profile?->municipality_id, 'label' => 'Municipio'],
+            'address' => ['value' => $profile?->address, 'label' => 'Dirección'],
+        ];
+
+        $missing = [];
+
+        foreach ($fields as $entry) {
+            $value = $entry['value'];
+
+            if ($value === null || (is_string($value) && trim($value) === '')) {
+                $missing[] = $entry['label'];
+            }
+        }
+
+        $total = count($fields);
+        $filled = $total - count($missing);
+        $percentage = (int) round(($filled / $total) * 100);
+
+        return [$percentage, $missing, $total];
     }
 
     private function formatPatientAge(?CarbonInterface $birthDate, string $clinicTimezone): ?string

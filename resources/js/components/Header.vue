@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { usePage } from '@inertiajs/vue3';
+import { router, usePage } from '@inertiajs/vue3';
 import {
     CheckCircle2,
     ChevronDown,
@@ -32,6 +32,7 @@ import {
     computeDomFormProgress,
     useFormProgressState,
 } from '@/composables/useFormProgress';
+import { roleHomePath } from '@/composables/useRoleRouting';
 import { useSidebarRolePreview } from '@/composables/useSidebarRolePreview';
 import type { BreadcrumbItem, User as UserType } from '@/types';
 
@@ -270,6 +271,11 @@ const userInitial = computed<string>(
     () => userDisplayName.value.charAt(0).toUpperCase() || 'P',
 );
 
+function handleExitRolePreview(): void {
+    clearPreviewRole();
+    router.visit(roleHomePath('superusuario'));
+}
+
 function toggleAppearance(): void {
     updateAppearance(resolvedAppearance.value === 'dark' ? 'light' : 'dark');
 }
@@ -336,7 +342,7 @@ function toggleAppearance(): void {
                         class="clinic-header-preview-close"
                         aria-label="Volver a la vista de Superusuario"
                         title="Volver a la vista de Superusuario"
-                        @click="clearPreviewRole"
+                        @click="handleExitRolePreview"
                     >
                         <X :size="13" aria-hidden="true" />
                     </button>

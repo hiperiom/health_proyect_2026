@@ -292,7 +292,7 @@ function onFormSuccess(): void {
 
 function toggleStaffStatus(item: AssistanceStaffModel): void {
     router.patch(
-        toggleActiveRoute(item.id).url,
+        toggleActiveRoute({ assistanceStaff: item.id }).url,
         {},
         {
             preserveScroll: true,
@@ -311,7 +311,7 @@ function deleteItem(): void {
         return;
     }
 
-    router.delete(destroy(itemToDelete.value.id), {
+    router.delete(destroy({ assistanceStaff: itemToDelete.value.id }), {
         preserveScroll: true,
         onSuccess: () => {
             deleteDialogOpen.value = false;

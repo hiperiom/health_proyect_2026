@@ -20,8 +20,8 @@ const contactName = computed(() =>
 
 const conversationHref = computed(() =>
     props.viewerRole === 'patient'
-        ? showForPatient.url(props.conversation.id)
-        : showForDoctor.url(props.conversation.id),
+        ? showForPatient.url({ conversation: props.conversation.id })
+        : showForDoctor.url({ conversation: props.conversation.id }),
 );
 </script>
 

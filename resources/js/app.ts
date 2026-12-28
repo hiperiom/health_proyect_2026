@@ -13,6 +13,11 @@ import {
 } from '@/composables/useAppName';
 import { bootstrapClinicalThemeFromInertia } from '@/composables/useClinicalTheme';
 import { bootstrapI18nFromInertia } from '@/composables/useI18n';
+import {
+    bootstrapRoleUrlDefaults,
+    resolveActiveRouteRoleSlug,
+    syncWayfinderRoleDefault,
+} from '@/composables/useRoleRouting';
 import AppLayout from '@/layouts/AppLayout.vue';
 import AuthSplitLayout from '@/layouts/auth/AuthSplitLayout.vue';
 import RoleSelectLayout from '@/layouts/auth/RoleSelectLayout.vue';
@@ -39,6 +44,13 @@ createInertiaApp({
             case name === 'auth/CompletePatientProfile':
                 return null;
             case name === 'Dashboard':
+            case name === 'superusuario/Dashboard':
+            case name === 'administrador/Dashboard':
+            case name === 'doctor/Dashboard':
+            case name === 'enfermeria/Dashboard':
+            case name === 'asistencial/Dashboard':
+            case name === 'paciente/Dashboard':
+            case name === 'dashboards/RoleDashboard':
                 return DashboardLayout;
             case name === 'auth/RoleSelect':
             case name === 'auth/FacilitySelect':
@@ -64,6 +76,12 @@ createInertiaApp({
         ),
     setup: ({ el, App, props, plugin }) => {
         setInitialAppName(props.initialPage.props.name);
+        syncWayfinderRoleDefault(
+            resolveActiveRouteRoleSlug(
+                props.initialPage.props.auth as Record<string, unknown> | null,
+                props.initialPage.url,
+            ),
+        );
 
         const app = createSSRApp({
             render: () => h(App, props),
@@ -84,6 +102,7 @@ createInertiaApp({
         bootstrapAppBrandingFromInertia();
         bootstrapI18nFromInertia();
         bootstrapClinicalThemeFromInertia();
+        bootstrapRoleUrlDefaults();
     },
 }).then(() => {
     if (import.meta.env.SSR || typeof window === 'undefined') {

@@ -1028,7 +1028,7 @@ function submitForm(): void {
             ),
             titles: JSON.stringify(data.titles),
             _method: 'patch',
-        })).post(update(props.editingItem.id).url, {
+        })).post(update({ doctor: props.editingItem.id }).url, {
             forceFormData: true,
             preserveScroll: true,
             onSuccess: () => emit('success'),

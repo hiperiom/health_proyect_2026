@@ -374,7 +374,7 @@ function submitForm(): void {
             parent_id: data.parent_id === 'none' ? null : data.parent_id,
             is_active: data.is_active ? 1 : 0,
             _method: 'patch',
-        })).post(update(editingItem.value.id).url, {
+        })).post(update({ item: editingItem.value.id }).url, {
             forceFormData: true,
             preserveScroll: true,
             onSuccess: () => closeSheet(),
@@ -398,7 +398,7 @@ function submitForm(): void {
 
 function toggleItemStatus(item: MedicalSpecialty): void {
     router.patch(
-        toggleActiveRoute(item.id).url,
+        toggleActiveRoute({ item: item.id }).url,
         {},
         {
             preserveScroll: true,
@@ -423,7 +423,7 @@ function deleteItem(): void {
         return;
     }
 
-    router.delete(destroy(itemToDelete.value.id), {
+    router.delete(destroy({ item: itemToDelete.value.id }), {
         preserveScroll: true,
         onSuccess: () => {
             deleteDialogOpen.value = false;

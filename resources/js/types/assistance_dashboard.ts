@@ -7,6 +7,8 @@ export type AssistanceStageKey =
     | 'in_consultation'
     | 'completed';
 
+import type { DoctorAvailabilityResponse } from '@/types/new_appointment';
+
 export type AssistanceBookingBadgeTone =
     | 'neutral'
     | 'warning'
@@ -44,7 +46,7 @@ export type AssistanceBookingItem = {
     doctorFullName?: string;
     doctorPhotoUrl: string | null;
     roomLabel: string;
-    requestedAtFormatted?: string | null;
+    appointmentDateFormatted?: string | null;
     healthCenterId: number | null;
     healthCenterName: string | null;
     ambulatoryId: number | null;
@@ -63,6 +65,11 @@ export type AssistanceBookingItem = {
     deferredCount: number;
     isRescheduled: boolean;
     rescheduledAt: string | null;
+    rescheduledDateFormatted?: string | null;
+    confirmedAt?: string | null;
+    confirmedDateFormatted?: string | null;
+    cancelledAt?: string | null;
+    cancelledDateFormatted?: string | null;
     canConfirm: boolean;
     canToggleCheckIn: boolean;
     canSendToPreconsultation: boolean;
@@ -71,6 +78,40 @@ export type AssistanceBookingItem = {
     canReschedule: boolean;
     canCancel: boolean;
     canAssignArrivalOrder: boolean;
+    patientUserId?: number;
+    isMinor?: boolean;
+    representativeName?: string | null;
+    representativeDocument?: string | null;
+    profileCompletion?: number;
+    missingFields?: string[];
+    totalProfileFields?: number;
+    doctorUnavailability?: AssistanceDoctorUnavailability | null;
+    historyCategory?: 'rescheduled' | 'cancelled' | 'completed' | null;
+    historyEventLabel?: string | null;
+    historyEventDateFormatted?: string | null;
+};
+
+export type AssistanceDoctorUnavailability = {
+    title: string;
+    typeLabel: string;
+    notes: string | null;
+};
+
+export type AssistanceDoctorOption = {
+    id: number;
+    name: string;
+    specialtyName: string | null;
+};
+
+export type AssistanceLayeredKpis = {
+    todayTotal: number;
+    confirmedToday: number;
+    pendingArrivalToday: number;
+    onlinePendingCount: number;
+    assignedTurns: number;
+    pendingProfileDataCount: number;
+    attendees: number;
+    completedPatients: number;
 };
 
 export type AssistanceKpis = {
@@ -81,6 +122,9 @@ export type AssistanceKpis = {
     checkedInTotal: number;
     checkedInWithoutOrder: number;
     confirmedTotal: number;
+    confirmedTodayCount?: number;
+    rescheduledTodayCount?: number;
+    cancelledTodayCount?: number;
     totalActiveDay: number;
     availableRooms: number;
     totalRooms: number;
@@ -99,6 +143,7 @@ export type AssistanceDashboardProps = {
     stageCounts: AssistanceStageCounts;
     activeStage: AssistanceStageKey | null;
     selectedDate: string;
+    clinicToday?: string;
     facilityContext: AssistanceFacilityContext;
 };
 
@@ -116,6 +161,7 @@ export type RescheduleBranchOption = {
 export type RescheduleOptionsPayload = {
     canReschedule: boolean;
     reason: string | null;
+    today?: string;
     booking: {
         id: number;
         code: string;
@@ -135,23 +181,8 @@ export type RescheduleOptionsPayload = {
     branches: RescheduleBranchOption[];
 };
 
-export type RescheduleSlotOption = {
-    slotId: number;
-    startTime: string;
-    endTime: string;
-    formattedTime: string;
-    consultingRoom: string | null;
-    queueNumber: number | null;
-};
-
-export type RescheduleDayOption = {
-    dateIso: string;
-    dayShort: string;
-    dayNumber: number;
-    monthShort: string;
-    fullLabel: string;
-    availableSpots: number;
-    slots: RescheduleSlotOption[];
+export type RescheduleAvailabilityPayload = DoctorAvailabilityResponse & {
+    today?: string;
 };
 
 export type AssistanceBookingDetailDocument = {
@@ -236,5 +267,6 @@ export type AssistanceBookingDetailPayload = {
     cancelledAtFormatted: string | null;
     cancelledByName: string | null;
     cancellationReason: string | null;
+    canViewAudit?: boolean;
     statusHistories: AssistanceBookingDetailHistoryItem[];
 };

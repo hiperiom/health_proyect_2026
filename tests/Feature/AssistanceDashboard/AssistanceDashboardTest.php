@@ -25,6 +25,7 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\UsersProfile;
+use Carbon\CarbonImmutable;
 use Inertia\Testing\AssertableInertia as Assert;
 
 function createAssistanceActor(string $roleSlug = 'asistencial', ?int $healthCenterId = null, ?int $ambulatoryId = null): User
@@ -247,13 +248,6 @@ it('registers assistance-dashboard as a consulta module, enforces role access, a
             ->where('kpis.availableRooms', 1)
             ->where('kpis.totalRooms', 1)
             ->where('stageCounts.pending_confirmation', 1)
-            ->where('assistanceNavCounts.pending_confirmation', 1)
-            ->has('assistanceNavCounts.to_check')
-            ->has('assistanceNavCounts.preconsultation')
-            ->has('assistanceNavCounts.cancelled')
-            ->has('assistanceNavCounts.rescheduled')
-            ->has('assistanceNavCounts.in_consultation')
-            ->has('assistanceNavCounts.completed')
         );
 
     $superRole = Role::query()->firstOrCreate(
@@ -583,14 +577,316 @@ it('restricts rescheduling to the same health center and specialty while allowin
         ->and($facility['slot1']->fresh()->status)->toBe(SlotStatus::Available)
         ->and($facility['targetSlot']->fresh()->status)->toBe(SlotStatus::Booked);
 
-    // Appears under ?stage=rescheduled for the new date
+    // Appears under ?stage=rescheduled for the clinic day when the action happened
+    $clinicToday = CarbonImmutable::now((string) config('app.clinic_timezone', 'America/Caracas'))->toDateString();
+    $clinicTodayFormatted = CarbonImmutable::parse($clinicToday)->format('d/m/Y');
+
     $this->actingAs($assistant)
-        ->get('/assistance-dashboard?stage=rescheduled&date='.$facility['tomorrow'])
+        ->get('/assistance-dashboard?stage=rescheduled&date='.$clinicToday)
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->has('bookings', 1)
             ->where('bookings.0.id', $booking->id)
             ->where('bookings.0.isRescheduled', true)
+            ->where('bookings.0.appointmentDate', $facility['tomorrow'])
+            ->where('bookings.0.rescheduledDateFormatted', $clinicTodayFormatted)
+            ->where('stageCounts.rescheduled', 1)
+        );
+});
+
+it('reschedules strictly by day and quotas with prefixed doctors, modality filtering, and blocks no-op same-day reschedules', function (): void {
+    $facility = createAssistanceFacilityGraph();
+    $assistant = createAssistanceActor('asistencial', $facility['centerA']->id, $facility['branchA1']->id);
+    $clinicToday = CarbonImmutable::now((string) config('app.clinic_timezone', 'America/Caracas'))->toDateString();
+    $tomorrow = CarbonImmutable::parse($clinicToday)->addDay()->toDateString();
+    $dayAfter = CarbonImmutable::parse($clinicToday)->addDays(2)->toDateString();
+
+    $booking = AppointmentBooking::factory()->create([
+        'health_center_id' => $facility['centerA']->id,
+        'ambulatory_id' => $facility['branchA1']->id,
+        'medical_specialty_id' => $facility['specialtyCardio']->id,
+        'doctor_id' => $facility['doctor1']->id,
+        'appointment_slot_id' => $facility['slot1']->id,
+        'appointment_date' => $clinicToday,
+        'appointment_time' => '09:00',
+        'appointment_modality' => 'in_person',
+        'arrival_order' => 2,
+        'checked_in_at' => now(),
+        'checked_in_by_user_id' => $assistant->id,
+        'status' => AppointmentBookingStatus::WaitingAttention->value,
+    ]);
+
+    $extraSameDaySlot = AppointmentSlot::query()->create([
+        'appointment_schedule_id' => $facility['schedule1']->id,
+        'health_center_id' => $facility['centerA']->id,
+        'ambulatory_id' => $facility['branchA1']->id,
+        'medical_specialty_id' => $facility['specialtyCardio']->id,
+        'doctor_id' => $facility['doctor1']->id,
+        'consulting_room' => 'Consultorio 01',
+        'slot_date' => $clinicToday,
+        'start_time' => '15:00',
+        'end_time' => '15:30',
+        'appointment_modality' => 'in_person',
+        'slot_type' => SlotType::Attention,
+        'visibility' => SlotVisibility::Public,
+        'capacity' => 1,
+        'queue_number' => 2,
+        'status' => SlotStatus::Available,
+    ]);
+
+    $dayAfterInPerson = AppointmentSlot::query()->create([
+        'appointment_schedule_id' => $facility['schedule1']->id,
+        'health_center_id' => $facility['centerA']->id,
+        'ambulatory_id' => $facility['branchA1']->id,
+        'medical_specialty_id' => $facility['specialtyCardio']->id,
+        'doctor_id' => $facility['doctor1']->id,
+        'consulting_room' => 'Consultorio 01',
+        'slot_date' => $dayAfter,
+        'start_time' => '10:00',
+        'end_time' => '10:30',
+        'appointment_modality' => 'in_person',
+        'slot_type' => SlotType::Attention,
+        'visibility' => SlotVisibility::Public,
+        'capacity' => 1,
+        'queue_number' => 1,
+        'status' => SlotStatus::Available,
+    ]);
+
+    AppointmentSlot::query()->create([
+        'appointment_schedule_id' => $facility['schedule1']->id,
+        'health_center_id' => $facility['centerA']->id,
+        'ambulatory_id' => $facility['branchA1']->id,
+        'medical_specialty_id' => $facility['specialtyCardio']->id,
+        'doctor_id' => $facility['doctor1']->id,
+        'consulting_room' => 'Consultorio 01',
+        'slot_date' => $tomorrow,
+        'start_time' => '10:00',
+        'end_time' => '10:30',
+        'appointment_modality' => 'video',
+        'slot_type' => SlotType::Attention,
+        'visibility' => SlotVisibility::Public,
+        'capacity' => 1,
+        'queue_number' => 1,
+        'status' => SlotStatus::Available,
+    ]);
+
+    // 1. Options return prefixed doctor names and clinic today
+    $optionsResponse = $this->actingAs($assistant)
+        ->getJson("/assistance-dashboard/bookings/{$booking->id}/reschedule-options")
+        ->assertOk()
+        ->assertJsonPath('canReschedule', true)
+        ->assertJsonPath('today', $clinicToday);
+
+    expect($optionsResponse->json('booking.doctorName'))->toMatch('/^(Dr\.|Dra\.|Lic\.|Licda\.|Od\.|Bioan\.|T\.S\.U\.|MSc\.|Esp\.)\s+/');
+
+    // 2. Availability returns DoctorAvailabilityResponse shape, excludes original date and telemedicine-only day
+    $availabilityResponse = $this->actingAs($assistant)
+        ->getJson("/assistance-dashboard/bookings/{$booking->id}/reschedule-availability?ambulatory_id={$facility['branchA1']->id}&doctor_id={$facility['doctor1']->id}")
+        ->assertOk()
+        ->assertJsonPath('today', $clinicToday)
+        ->assertJsonPath('first_available_date', $dayAfter)
+        ->assertJsonPath("day_summaries.{$dayAfter}.max_patients", 1)
+        ->assertJsonPath("day_summaries.{$dayAfter}.booked_count", 0)
+        ->assertJsonPath("day_summaries.{$dayAfter}.available_spots", 1)
+        ->assertJsonPath("day_summaries.{$dayAfter}.shift_label", 'Jornada Mañana');
+
+    expect(array_keys($availabilityResponse->json('days')))->not->toContain($clinicToday)
+        ->and(array_keys($availabilityResponse->json('days')))->not->toContain($tomorrow)
+        ->and(array_keys($availabilityResponse->json('days')))->toContain($dayAfter);
+
+    // 3. Rejects no-op reschedule (same branch + same doctor + same date)
+    $this->actingAs($assistant)
+        ->post("/assistance-dashboard/bookings/{$booking->id}/reschedule", [
+            'ambulatory_id' => $facility['branchA1']->id,
+            'doctor_id' => $facility['doctor1']->id,
+            'appointment_date' => $clinicToday,
+        ])
+        ->assertSessionHasErrors(['appointment_date']);
+
+    // 4. Succeeds with day-only payload (no appointment_slot_id / appointment_time)
+    $this->actingAs($assistant)
+        ->post("/assistance-dashboard/bookings/{$booking->id}/reschedule", [
+            'ambulatory_id' => $facility['branchA1']->id,
+            'doctor_id' => $facility['doctor1']->id,
+            'appointment_date' => $dayAfter,
+        ])
+        ->assertRedirect();
+
+    $updated = $booking->fresh();
+    expect($updated->appointment_date?->toDateString())->toBe($dayAfter)
+        ->and($updated->appointment_slot_id)->toBe($dayAfterInPerson->id)
+        ->and($updated->status)->toBe(AppointmentBookingStatus::Confirmed->value)
+        ->and($updated->arrival_order)->toBeNull()
+        ->and($updated->checked_in_at)->toBeNull()
+        ->and($updated->rescheduled_at)->not->toBeNull()
+        ->and($extraSameDaySlot->fresh()->status)->toBe(SlotStatus::Available)
+        ->and($dayAfterInPerson->fresh()->status)->toBe(SlotStatus::Booked);
+});
+
+it('counts rescheduled and cancelled bookings by clinic action day in America/Caracas including late-evening UTC rollover', function (): void {
+    $facility = createAssistanceFacilityGraph();
+    $assistant = createAssistanceActor('asistencial', $facility['centerA']->id, $facility['branchA1']->id);
+    $clinicTimezone = (string) config('app.clinic_timezone', 'America/Caracas');
+    $clinicToday = '2026-12-21';
+    $futureDate = '2026-12-24';
+    $tomorrowDate = '2026-12-22';
+
+    // 2026-12-21 21:30 America/Caracas == 2026-12-22 01:30 UTC (next day in UTC)
+    $eveningClinicActionUtc = CarbonImmutable::parse('2026-12-21 21:30:00', $clinicTimezone)->setTimezone('UTC');
+
+    $rescheduledBooking = AppointmentBooking::factory()->create([
+        'health_center_id' => $facility['centerA']->id,
+        'ambulatory_id' => $facility['branchA1']->id,
+        'medical_specialty_id' => $facility['specialtyCardio']->id,
+        'doctor_id' => $facility['doctor1']->id,
+        'appointment_date' => $futureDate,
+        'appointment_time' => '09:00',
+        'status' => AppointmentBookingStatus::Confirmed->value,
+        'rescheduled_at' => $eveningClinicActionUtc,
+        'rescheduled_by_user_id' => $assistant->id,
+    ]);
+
+    $cancelledBooking = AppointmentBooking::factory()->create([
+        'health_center_id' => $facility['centerA']->id,
+        'ambulatory_id' => $facility['branchA1']->id,
+        'medical_specialty_id' => $facility['specialtyCardio']->id,
+        'doctor_id' => $facility['doctor1']->id,
+        'appointment_date' => $tomorrowDate,
+        'appointment_time' => '10:00',
+        'status' => AppointmentBookingStatus::Cancelled->value,
+        'cancelled_at' => $eveningClinicActionUtc,
+        'cancelled_by_user_id' => $assistant->id,
+        'cancellation_reason' => 'Reagendada por paciente',
+    ]);
+
+    $this->actingAs($assistant)
+        ->get('/assistance-dashboard?stage=rescheduled&date='.$clinicToday)
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('bookings', 1)
+            ->where('bookings.0.id', $rescheduledBooking->id)
+            ->where('bookings.0.appointmentDate', $futureDate)
+            ->where('bookings.0.rescheduledDateFormatted', '21/12/2026')
+            ->where('stageCounts.rescheduled', 1)
+            ->where('stageCounts.cancelled', 1)
+        );
+
+    $this->actingAs($assistant)
+        ->get('/assistance-dashboard?stage=cancelled&date='.$clinicToday)
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('bookings', 1)
+            ->where('bookings.0.id', $cancelledBooking->id)
+            ->where('bookings.0.cancelledDateFormatted', '21/12/2026')
+            ->where('stageCounts.cancelled', 1)
+            ->where('stageCounts.rescheduled', 1)
+        );
+
+    // Next clinic day should NOT count evening Caracas actions from 2026-12-21
+    $this->actingAs($assistant)
+        ->get('/assistance-dashboard?date='.$tomorrowDate)
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('stageCounts.rescheduled', 0)
+            ->where('stageCounts.cancelled', 0)
+        );
+});
+
+it('tracks confirmedTodayCount using confirmed_at for real clinic today while keeping confirmedTotal scoped to the agenda date', function (): void {
+    $facility = createAssistanceFacilityGraph();
+    $assistant = createAssistanceActor('asistencial', $facility['centerA']->id, $facility['branchA1']->id);
+    $clinicTimezone = (string) config('app.clinic_timezone', 'America/Caracas');
+    $clinicNow = CarbonImmutable::now($clinicTimezone);
+    $clinicToday = $clinicNow->toDateString();
+    $clinicTodayFormatted = $clinicNow->format('d/m/Y');
+    $futureDate = $clinicNow->addDays(14)->toDateString();
+
+    $futureBooking = AppointmentBooking::factory()->pendingConfirmation()->create([
+        'health_center_id' => $facility['centerA']->id,
+        'ambulatory_id' => $facility['branchA1']->id,
+        'medical_specialty_id' => $facility['specialtyCardio']->id,
+        'doctor_id' => $facility['doctor1']->id,
+        'appointment_date' => $futureDate,
+        'appointment_time' => '09:00',
+    ]);
+
+    // Auto-confirmed booking (confirmed_by_user_id is null) must be excluded from confirmedTodayCount
+    AppointmentBooking::factory()->create([
+        'health_center_id' => $facility['centerA']->id,
+        'ambulatory_id' => $facility['branchA1']->id,
+        'medical_specialty_id' => $facility['specialtyCardio']->id,
+        'doctor_id' => $facility['doctor1']->id,
+        'appointment_date' => $futureDate,
+        'appointment_time' => '10:00',
+        'status' => AppointmentBookingStatus::Confirmed->value,
+        'confirmed_at' => now(),
+        'confirmed_by_user_id' => null,
+    ]);
+
+    // Confirmed then cancelled today must also be excluded from confirmedTodayCount
+    // (but counted in cancelledTodayCount)
+    AppointmentBooking::factory()->create([
+        'health_center_id' => $facility['centerA']->id,
+        'ambulatory_id' => $facility['branchA1']->id,
+        'medical_specialty_id' => $facility['specialtyCardio']->id,
+        'doctor_id' => $facility['doctor1']->id,
+        'appointment_date' => $futureDate,
+        'appointment_time' => '11:00',
+        'status' => AppointmentBookingStatus::Cancelled->value,
+        'confirmed_at' => now(),
+        'confirmed_by_user_id' => $assistant->id,
+        'cancelled_at' => now(),
+        'cancelled_by_user_id' => $assistant->id,
+    ]);
+
+    // Rescheduled today for a future date must be counted in rescheduledTodayCount
+    AppointmentBooking::factory()->create([
+        'health_center_id' => $facility['centerA']->id,
+        'ambulatory_id' => $facility['branchA1']->id,
+        'medical_specialty_id' => $facility['specialtyCardio']->id,
+        'doctor_id' => $facility['doctor1']->id,
+        'appointment_date' => $futureDate,
+        'appointment_time' => '12:00',
+        'status' => AppointmentBookingStatus::Confirmed->value,
+        'rescheduled_at' => now(),
+        'rescheduled_by_user_id' => $assistant->id,
+    ]);
+
+    $this->actingAs($assistant)
+        ->post("/assistance-dashboard/bookings/{$futureBooking->id}/confirm")
+        ->assertRedirect();
+
+    expect($futureBooking->fresh()->confirmed_at)->not->toBeNull()
+        ->and($futureBooking->fresh()->confirmed_by_user_id)->toBe($assistant->id);
+
+    // Viewing pending_confirmation on the future date still shows today's real counts
+    $this->actingAs($assistant)
+        ->get('/assistance-dashboard?stage=pending_confirmation&date='.$futureDate)
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('clinicToday', $clinicToday)
+            ->where('kpis.confirmedTodayCount', 1)
+            ->where('kpis.rescheduledTodayCount', 1)
+            ->where('kpis.cancelledTodayCount', 1)
+        );
+
+    // Viewing confirmed stage on the future date exposes confirmedDateFormatted with today's date
+    $this->actingAs($assistant)
+        ->get('/assistance-dashboard?stage=to_check&date='.$futureDate)
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('bookings.0.id', $futureBooking->id)
+            ->where('bookings.0.confirmedDateFormatted', $clinicTodayFormatted)
+            ->where('kpis.confirmedTodayCount', 1)
+        );
+
+    // Viewing confirmed stage on real clinic today keeps confirmedTotal = 0 (only scheduled for today)
+    $this->actingAs($assistant)
+        ->get('/assistance-dashboard?stage=to_check&date='.$clinicToday)
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('kpis.confirmedTotal', 0)
+            ->where('kpis.confirmedTodayCount', 1)
         );
 });
 
@@ -1054,6 +1350,8 @@ it('formats patient short name, gender, age, prefixed short doctor name, and req
         'created_at' => '2026-12-19 10:00:00',
     ]);
 
+    $expectedAppointmentDate = CarbonImmutable::parse($facility['today'])->format('d/m/Y');
+
     $this->actingAs($assistant)
         ->get('/assistance-dashboard?date='.$facility['today'])
         ->assertOk()
@@ -1065,8 +1363,9 @@ it('formats patient short name, gender, age, prefixed short doctor name, and req
             ->where('bookings.0.patientGenderLabel', 'Masculino')
             ->where('bookings.0.patientAgeLabel', '36 años')
             ->where('bookings.0.doctorName', 'Licda. Laura Ortiz')
-            ->where('bookings.0.requestedAtFormatted', '18/12/2026')
+            ->where('bookings.0.appointmentDateFormatted', $expectedAppointmentDate)
+            ->missing('bookings.0.requestedAtFormatted')
             ->where('bookings.1.doctorName', 'Dra. Elena Silva')
-            ->where('bookings.1.requestedAtFormatted', '19/12/2026')
+            ->where('bookings.1.appointmentDateFormatted', $expectedAppointmentDate)
         );
 });

@@ -64,10 +64,22 @@ class EnsureModuleAccess
         $activeRole = $user->activeRole ?? $user->primaryRole();
         $isSuperuser = $activeRole?->slug === Role::SUPERUSER_SLUG;
 
-        $urlSegment = strtolower((string) $request->segment(1));
+        $firstSegment = strtolower((string) $request->segment(1));
 
-        if ($urlSegment === '') {
+        if ($firstSegment === '') {
             return $next($request);
+        }
+
+        if ($firstSegment === 'dashboard') {
+            $moduleSegment = strtolower((string) $request->segment(3));
+
+            if ($moduleSegment === '') {
+                return $next($request);
+            }
+
+            $urlSegment = $moduleSegment;
+        } else {
+            $urlSegment = $firstSegment;
         }
 
         $normalizedSegment = str_replace('_', '-', $urlSegment);

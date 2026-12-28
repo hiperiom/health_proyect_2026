@@ -102,7 +102,7 @@ async function persistNotes(silent = false): Promise<void> {
         const res = await telemedicineJsonRequest<{
             clinical_notes: string;
             saved_at: string;
-        }>(updateNotesRoute.url(props.session.id), 'PATCH', {
+        }>(updateNotesRoute.url({ telemedicineSession: props.session.id }), 'PATCH', {
             clinical_notes: clinicalNotes.value,
         });
 
@@ -224,7 +224,7 @@ async function submitPrescription(): Promise<void> {
         const res = await telemedicineJsonRequest<{
             prescription: TelemedicinePrescription;
             prescriptions: TelemedicinePrescription[];
-        }>(storePrescriptionRoute.url(props.session.id), 'POST', {
+        }>(storePrescriptionRoute.url({ telemedicineSession: props.session.id }), 'POST', {
             notes: rxNotes.value.trim(),
             items: rxItemsDraft.value,
         });
@@ -328,7 +328,7 @@ async function submitLabOrder(): Promise<void> {
         const res = await telemedicineJsonRequest<{
             lab_order: TelemedicineLabOrder;
             lab_orders: TelemedicineLabOrder[];
-        }>(storeLabOrderRoute.url(props.session.id), 'POST', {
+        }>(storeLabOrderRoute.url({ telemedicineSession: props.session.id }), 'POST', {
             priority: labPriority.value,
             studies: selectedStudies.value,
             observations: labObservations.value.trim(),
@@ -409,7 +409,7 @@ async function submitCertificate(): Promise<void> {
         const res = await telemedicineJsonRequest<{
             certificate: TelemedicineCertificate;
             certificates: TelemedicineCertificate[];
-        }>(storeCertificateRoute.url(props.session.id), 'POST', {
+        }>(storeCertificateRoute.url({ telemedicineSession: props.session.id }), 'POST', {
             type: certType.value,
             rest_days: certType.value === 'rest' ? Number(certRestDays.value) : 0,
             start_date: certStartDate.value,

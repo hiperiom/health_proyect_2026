@@ -154,7 +154,7 @@ class PatientOnboardingController extends Controller
             'message' => 'Tus datos de paciente fueron guardados correctamente. ¡Bienvenido a tu panel!',
         ]);
 
-        return to_route('patient-dashboard.index');
+        return to_route('role.dashboard', ['role' => 'paciente']);
     }
 
     /**

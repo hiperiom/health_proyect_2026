@@ -39,7 +39,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
         <DialogContent
             data-slot="dialog-content"
             v-bind="{ ...$attrs, ...forwarded }"
-            :class="cn('clinic-dialog-panel d-grid gap-3', props.class)"
+            :class="cn('clinic-dialog-panel', props.class)"
         >
             <slot />
 

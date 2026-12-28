@@ -335,7 +335,7 @@ function onFormSuccess(): void {
 
 function toggleDoctorStatus(item: DoctorModel): void {
     router.patch(
-        toggleActiveRoute(item.id).url,
+        toggleActiveRoute({ doctor: item.id }).url,
         {},
         {
             preserveScroll: true,
@@ -354,7 +354,7 @@ function deleteItem(): void {
         return;
     }
 
-    router.delete(destroy(itemToDelete.value.id), {
+    router.delete(destroy({ doctor: itemToDelete.value.id }), {
         preserveScroll: true,
         onSuccess: () => {
             deleteDialogOpen.value = false;

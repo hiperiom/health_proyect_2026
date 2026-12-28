@@ -143,7 +143,10 @@ watch(
 );
 
 function directoryHref(query: DirectoryQuery = {}): string {
-    return index.url(Object.keys(query).length > 0 ? { query } : undefined);
+    return index.url(
+        undefined,
+        Object.keys(query).length > 0 ? { query } : undefined,
+    );
 }
 
 const centerLevelHref = computed<string>(() => index().url);
@@ -476,7 +479,7 @@ function appointmentHref(doctor: DoctorModel): string | undefined {
         return undefined;
     }
 
-    return newAppointmentIndexRoute.url({
+    return newAppointmentIndexRoute.url(undefined, {
         query: {
             health_center_id: props.selectedHealthCenter.id,
             ambulatory_id: props.selectedBranch.id,

@@ -14,14 +14,20 @@ import type {
     DoctorDayAvailabilitySummary,
 } from '@/types/new_appointment';
 
-const props = defineProps<{
-    availability: DoctorAvailabilityResponse | null;
-    loading: boolean;
-    activeMonth: string;
-    selectedDate: string;
-    selectedSlot: DoctorAvailableSlot | null;
-    today: string;
-}>();
+const props = withDefaults(
+    defineProps<{
+        availability: DoctorAvailabilityResponse | null;
+        loading: boolean;
+        activeMonth: string;
+        selectedDate: string;
+        selectedSlot: DoctorAvailableSlot | null;
+        today: string;
+        mode?: 'booking' | 'reschedule';
+    }>(),
+    {
+        mode: 'booking',
+    },
+);
 
 const emit = defineEmits<{
     'change-month': [month: string];
@@ -429,17 +435,30 @@ function handleDayClick(cell: CalendarCell): void {
                         </div>
                     </div>
 
-                    <!-- Turno asignado automáticamente por orden de llegada -->
+                    <!-- Cupo disponible (reprogramación) o turno asignado automáticamente (nueva cita) -->
                     <div class="rounded-3 border border-primary-subtle bg-primary-subtle p-3 d-flex flex-column gap-1">
-                        <span class="clinic-text-xs fw-semibold text-primary-emphasis">
-                            Turno asignado automáticamente
-                        </span>
-                        <span class="clinic-text-base fw-bold text-primary-emphasis clinic-tabular">
-                            Turno #{{ resolvedSlot.queue_number }} · Orden de llegada
-                        </span>
-                        <span class="clinic-text-sm text-primary-emphasis opacity-75">
-                            {{ resolvedSlot.shift_label }}
-                        </span>
+                        <template v-if="mode === 'reschedule'">
+                            <span class="clinic-text-xs fw-semibold text-primary-emphasis">
+                                Cupo disponible
+                            </span>
+                            <span class="clinic-text-base fw-bold text-primary-emphasis">
+                                {{ resolvedSlot.shift_label }}
+                            </span>
+                            <span class="clinic-text-sm text-primary-emphasis opacity-75">
+                                El número de turno se asigna en recepción al llegar.
+                            </span>
+                        </template>
+                        <template v-else>
+                            <span class="clinic-text-xs fw-semibold text-primary-emphasis">
+                                Turno asignado automáticamente
+                            </span>
+                            <span class="clinic-text-base fw-bold text-primary-emphasis clinic-tabular">
+                                Turno #{{ resolvedSlot.queue_number }} · Orden de llegada
+                            </span>
+                            <span class="clinic-text-sm text-primary-emphasis opacity-75">
+                                {{ resolvedSlot.shift_label }}
+                            </span>
+                        </template>
                         <span
                             v-if="resolvedSlot.consulting_room"
                             class="d-inline-flex align-items-center gap-1 clinic-text-xs text-primary-emphasis opacity-75 mt-1"
@@ -478,8 +497,11 @@ function handleDayClick(cell: CalendarCell): void {
                         aria-hidden="true"
                     />
                     <p class="clinic-text-sm mb-0">
-                        Elige un día habilitado en el calendario para confirmar
-                        tu cupo disponible por orden de llegada.
+                        {{
+                            mode === 'reschedule'
+                                ? 'Elige un día habilitado en el calendario para ver los cupos disponibles.'
+                                : 'Elige un día habilitado en el calendario para confirmar tu cupo disponible por orden de llegada.'
+                        }}
                     </p>
                 </div>
             </div>

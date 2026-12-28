@@ -18,16 +18,16 @@ it('resolves home route, homeUrl prop, and post-process redirects strictly from 
     $doctor = User::factory()->create(['active_role_id' => $doctorRole->id]);
     $doctor->roles()->sync([$doctorRole->id]);
 
-    expect($resolver->homeRouteName($patient))->toBe('patient-dashboard.index')
-        ->and($resolver->homeUrl($patient))->toBe(route('patient-dashboard.index'))
-        ->and($resolver->homeRouteName($doctor))->toBe('dashboard')
-        ->and($resolver->homeUrl($doctor))->toBe(route('dashboard'))
-        ->and($resolver->homeRouteNameForRoleSlug('paciente'))->toBe('patient-dashboard.index')
-        ->and($resolver->homeUrlForRoleSlug('paciente'))->toBe(route('patient-dashboard.index'))
-        ->and($resolver->homeRouteNameForRoleSlug('doctor'))->toBe('dashboard')
-        ->and($resolver->homeUrlForRoleSlug('doctor'))->toBe(route('dashboard'))
+    expect($resolver->homeRouteName($patient))->toBe('role.dashboard')
+        ->and($resolver->homeUrl($patient))->toBe('/dashboard/paciente')
+        ->and($resolver->homeRouteName($doctor))->toBe('role.dashboard')
+        ->and($resolver->homeUrl($doctor))->toBe('/dashboard/doctor')
+        ->and($resolver->homeRouteNameForRoleSlug('paciente'))->toBe('role.dashboard')
+        ->and($resolver->homeUrlForRoleSlug('paciente'))->toBe('/dashboard/paciente')
+        ->and($resolver->homeRouteNameForRoleSlug('doctor'))->toBe('role.dashboard')
+        ->and($resolver->homeUrlForRoleSlug('doctor'))->toBe('/dashboard/doctor')
         ->and($resolver->homeRouteNameForRoleSlug(null))->toBe('dashboard')
-        ->and($resolver->homeUrlForRoleSlug(null))->toBe(route('dashboard'));
+        ->and($resolver->homeUrlForRoleSlug(null))->toBe('/dashboard');
 
     // redirectAfterProcess applies role overrides when active role matches and falls back to defaultRoute otherwise
     $patientResponse = $resolver->redirectAfterProcess(
@@ -41,24 +41,24 @@ it('resolves home route, homeUrl prop, and post-process redirects strictly from 
         roleOverrides: ['paciente' => 'patient-dashboard.index'],
     );
 
-    expect($patientResponse->getTargetUrl())->toBe(route('patient-dashboard.index'))
-        ->and($doctorResponse->getTargetUrl())->toBe(route('new-appointment.index'));
+    expect($patientResponse->getTargetUrl())->toBe(route('patient-dashboard.index', ['role' => 'paciente']))
+        ->and($doctorResponse->getTargetUrl())->toBe(route('new-appointment.index', ['role' => 'doctor']));
 
-    // Switching role to paciente redirects directly to patient-dashboard, and back to superusuario redirects to dashboard
+    // Switching role to paciente redirects directly to /dashboard/paciente, and back to superusuario redirects to /dashboard/superusuario
     $superuser = User::factory()->superusuario()->create(['active_role_id' => $superRole->id]);
 
     $this->actingAs($superuser)
         ->post(route('switch-role'), ['role_id' => $patientRole->id])
-        ->assertRedirect(route('patient-dashboard.index'));
+        ->assertRedirect('/dashboard/paciente');
 
     $this->actingAs($superuser->fresh())
-        ->get(route('patient-dashboard.index'))
+        ->get('/dashboard/paciente')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->where('auth.homeUrl', route('patient-dashboard.index'))
+            ->where('auth.homeUrl', '/dashboard/paciente')
         );
 
     $this->actingAs($superuser->fresh())
         ->post(route('switch-role'), ['role_id' => $superRole->id])
-        ->assertRedirect(route('dashboard'));
+        ->assertRedirect('/dashboard/superusuario');
 });

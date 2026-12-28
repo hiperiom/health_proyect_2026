@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Contracts\AssistanceDashboardServiceInterface;
 use App\Contracts\GeoCatalogCacheInterface;
+use App\Contracts\PatientDashboardQueryServiceInterface;
 use App\Enums\UserStatus;
 use App\Models\Module;
 use App\Models\Role;
@@ -20,6 +22,8 @@ class DashboardController extends Controller
 {
     public function __construct(
         protected GeoCatalogCacheInterface $geoCache,
+        protected AssistanceDashboardServiceInterface $assistanceDashboardService,
+        protected PatientDashboardQueryServiceInterface $patientDashboardQueryService,
     ) {}
 
     private const ADMIN_ROLE_SLUGS = [
@@ -55,47 +59,118 @@ class DashboardController extends Controller
         /** @var User $user */
         $user = $request->user();
         $activeRole = $user->activeRole ?? $user->primaryRole();
-        $roleSlug = $activeRole?->slug ?? 'paciente';
+        $routeRole = $request->attributes->get('route_role');
+        $targetRole = $routeRole instanceof Role ? $routeRole : $activeRole;
 
-        if ($activeRole === null) {
+        if ($activeRole === null || $targetRole === null) {
             abort(403, 'Tu cuenta no tiene un rol asignado. Contacta a un administrador o cierra sesión para ingresar con otra cuenta.');
         }
 
-        // Hard rule: the patient role's home is the patient dashboard
-        // module; the generic dashboard is never rendered for it.
-        if ($roleSlug === 'paciente') {
-            return redirect()->route('patient-dashboard.index');
-        }
+        $roleSlug = $targetRole->slug;
 
-        // The executive summary is governed by the roles module: only
-        // roles with an assigned dashboard module (or an active
-        // superusuario) may open it. Everyone else is sent to the
-        // first module they can actually access.
-        if ($roleSlug !== Role::SUPERUSER_SLUG) {
-            $accessibleModules = $activeRole?->modules()->pluck('name')->all() ?? [];
+        if ($activeRole->slug !== Role::SUPERUSER_SLUG) {
+            $accessibleModules = $activeRole->modules()->pluck('name')->all();
 
-            if (array_intersect($accessibleModules, self::DASHBOARD_MODULE_SLUGS) === []) {
-                $firstModule = $accessibleModules[0] ?? null;
-
-                if ($firstModule !== null) {
-                    return redirect('/'.$firstModule);
-                }
-
+            if ($accessibleModules === []) {
                 abort(403, 'No tienes acceso a este módulo.');
             }
         }
 
-        $dashboardMode = $this->resolveDashboardMode($roleSlug);
-
-        if ($dashboardMode === 'admin') {
-            return Inertia::render('Dashboard', $this->buildAdminPayload());
+        if ($roleSlug === Role::SUPERUSER_SLUG) {
+            return Inertia::render('superusuario/Dashboard', $this->buildAdminPayload());
         }
 
-        if ($dashboardMode === 'clinical') {
-            return Inertia::render('Dashboard', $this->buildClinicalPayload($user));
+        if ($roleSlug === 'administrador') {
+            return Inertia::render('administrador/Dashboard', $this->buildAdminPayload());
         }
 
-        return Inertia::render('Dashboard', $this->buildPatientPayload($user));
+        if ($roleSlug === 'doctor') {
+            return Inertia::render('doctor/Dashboard', $this->buildClinicalPayload($user));
+        }
+
+        if ($roleSlug === 'enfermeria') {
+            return Inertia::render('enfermeria/Dashboard', $this->buildClinicalPayload($user));
+        }
+
+        if ($roleSlug === 'asistencial') {
+            $user->loadMissing(['activeHealthCenter:id,name', 'activeAmbulatory:id,name']);
+
+            return Inertia::render(
+                'asistencial/Dashboard',
+                $this->assistanceDashboardService->getHomeSummary($user),
+            );
+        }
+
+        if ($roleSlug === 'paciente') {
+            return Inertia::render(
+                'paciente/Dashboard',
+                $this->buildPatientDashboardPagePayload($request, $user),
+            );
+        }
+
+        return Inertia::render(
+            'dashboards/RoleDashboard',
+            $this->buildCustomRolePayload($targetRole, $user),
+        );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildPatientDashboardPagePayload(Request $request, User $user): array
+    {
+        $dashboardData = $this->patientDashboardQueryService->getPatientDashboardData($user);
+
+        return [
+            'initialView' => $request->query('view') === 'completed' ? 'completed' : 'active',
+            'documentsCount' => $dashboardData['documentsCount'],
+            'relativesCount' => $dashboardData['relativesCount'],
+            'relativesSummary' => $dashboardData['relativesSummary'],
+            'eligibleBeneficiaries' => $dashboardData['eligibleBeneficiaries'],
+            'bookingPenalty' => $dashboardData['bookingPenalty'],
+            'appointments' => $dashboardData['appointments'],
+            'promotions' => $dashboardData['promotions'],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildCustomRolePayload(Role $role, User $user): array
+    {
+        $modules = $role->modules()
+            ->orderBy('display_name')
+            ->get(['modules.id', 'modules.name', 'modules.display_name', 'modules.description', 'modules.type'])
+            ->map(fn (Module $module): array => [
+                'id' => $module->id,
+                'name' => $module->name,
+                'displayName' => $module->display_name ?? ucfirst($module->name),
+                'description' => $module->description,
+                'type' => $module->type?->value,
+                'href' => '/dashboard/'.$role->slug.'/'.$module->name,
+            ])
+            ->values()
+            ->all();
+
+        $permissionsCount = DB::table('roles_modules_permissions')
+            ->where('role_id', $role->id)
+            ->count();
+
+        return [
+            'role' => [
+                'id' => $role->id,
+                'name' => $role->name,
+                'slug' => $role->slug,
+                'color_class' => $role->color_class,
+                'text_class' => $role->text_class,
+            ],
+            'stats' => [
+                'assignedModulesCount' => count($modules),
+                'assignedPermissionsCount' => $permissionsCount,
+                'accountStatusLabel' => $user->status?->label() ?? 'Activo',
+            ],
+            'assignedModules' => $modules,
+        ];
     }
 
     private function resolveDashboardMode(string $roleSlug): string

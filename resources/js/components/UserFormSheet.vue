@@ -463,7 +463,7 @@ const birthDateMax = `${currentYear}-12-31`;
                 :key="editingItem?.id ?? 'create'"
                 v-bind="
                     editingItem
-                        ? update.form(editingItem.id)
+                        ? update.form({ user: editingItem.id })
                         : store.form()
                 "
                 class="space-y-6 px-4"

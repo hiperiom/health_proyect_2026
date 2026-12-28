@@ -422,7 +422,7 @@ function submit(): void {
                 data.consulting_room_id === NONE_VALUE
                     ? ''
                     : data.consulting_room_id,
-        })).patch(updateSlotRoute(props.slot.id).url, {
+        })).patch(updateSlotRoute({ slot: props.slot.id }).url, {
             preserveScroll: true,
             onSuccess: () => emit('success'),
         });
@@ -448,7 +448,7 @@ function removeSlot(): void {
         return;
     }
 
-    router.delete(destroySlotRoute(props.slot.id).url, {
+    router.delete(destroySlotRoute({ slot: props.slot.id }).url, {
         preserveScroll: true,
         onSuccess: () => emit('success'),
     });

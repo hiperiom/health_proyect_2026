@@ -326,7 +326,7 @@ function submitForm(): void {
             starts_at: data.starts_at || null,
             ends_at: data.ends_at || null,
             terms: data.terms || null,
-        })).patch(update(editingItem.value.id).url, {
+        })).patch(update({ item: editingItem.value.id }).url, {
             preserveScroll: true,
             onSuccess: () => closeSheet(),
         });
@@ -351,7 +351,7 @@ function submitForm(): void {
 
 function toggleItemStatus(item: PatientPromotionRecord): void {
     router.patch(
-        toggleActiveRoute(item.id).url,
+        toggleActiveRoute({ item: item.id }).url,
         {},
         {
             preserveScroll: true,
@@ -376,7 +376,7 @@ function deleteItem(): void {
         return;
     }
 
-    router.delete(destroy(itemToDelete.value.id).url, {
+    router.delete(destroy({ item: itemToDelete.value.id }).url, {
         preserveScroll: true,
         onSuccess: () => {
             deleteDialogOpen.value = false;

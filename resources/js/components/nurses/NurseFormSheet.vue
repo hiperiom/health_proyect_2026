@@ -684,7 +684,7 @@ function submitForm(): void {
             is_active: data.is_active ? '1' : '0',
             remove_photo: data.remove_photo ? '1' : '0',
             _method: 'patch',
-        })).post(update(props.editingItem.id).url, {
+        })).post(update({ nurse: props.editingItem.id }).url, {
             forceFormData: true,
             preserveScroll: true,
             onSuccess: () => emit('success'),

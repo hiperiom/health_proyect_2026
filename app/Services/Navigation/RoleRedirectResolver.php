@@ -7,21 +7,10 @@ use App\Models\HealthCenter;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\URL;
 
 class RoleRedirectResolver implements RoleRedirectResolverInterface
 {
-    /**
-     * Canonical home route names by active role slug.
-     *
-     * Any role not explicitly listed defaults to `dashboard`, whose
-     * controller resolves role-specific dashboard modes and fallbacks.
-     *
-     * @var array<string, string>
-     */
-    private const ROLE_HOME_ROUTES = [
-        'paciente' => 'patient-dashboard.index',
-    ];
-
     /**
      * Roles that skip health-center / branch selection on entry.
      *
@@ -43,8 +32,8 @@ class RoleRedirectResolver implements RoleRedirectResolverInterface
 
     public function homeRouteNameForRoleSlug(?string $roleSlug): string
     {
-        if ($roleSlug !== null && isset(self::ROLE_HOME_ROUTES[$roleSlug])) {
-            return self::ROLE_HOME_ROUTES[$roleSlug];
+        if ($roleSlug !== null && trim($roleSlug) !== '') {
+            return 'role.dashboard';
         }
 
         return 'dashboard';
@@ -52,7 +41,11 @@ class RoleRedirectResolver implements RoleRedirectResolverInterface
 
     public function homeUrlForRoleSlug(?string $roleSlug): string
     {
-        return route($this->homeRouteNameForRoleSlug($roleSlug));
+        if ($roleSlug !== null && trim($roleSlug) !== '') {
+            return route('role.dashboard', ['role' => strtolower(trim($roleSlug))], false);
+        }
+
+        return route('dashboard', [], false);
     }
 
     public function homeRouteName(User $user): string
@@ -62,12 +55,21 @@ class RoleRedirectResolver implements RoleRedirectResolverInterface
 
     public function homeUrl(User $user): string
     {
-        return route($this->homeRouteName($user));
+        return $this->homeUrlForRoleSlug($this->activeRoleSlug($user));
     }
 
     public function redirectToHome(User $user): RedirectResponse
     {
-        return to_route($this->homeRouteName($user));
+        $roleSlug = $this->activeRoleSlug($user);
+
+        if ($roleSlug !== null && trim($roleSlug) !== '') {
+            $normalizedSlug = strtolower(trim($roleSlug));
+            URL::defaults(['role' => $normalizedSlug]);
+
+            return to_route('role.dashboard', ['role' => $normalizedSlug]);
+        }
+
+        return to_route('dashboard');
     }
 
     public function redirectAfterLogin(User $user): RedirectResponse
@@ -104,6 +106,10 @@ class RoleRedirectResolver implements RoleRedirectResolverInterface
         array $roleOverrides = [],
     ): RedirectResponse {
         $roleSlug = $this->activeRoleSlug($user);
+
+        if ($roleSlug !== null && trim($roleSlug) !== '') {
+            URL::defaults(['role' => strtolower(trim($roleSlug))]);
+        }
 
         if ($roleSlug !== null && isset($roleOverrides[$roleSlug])) {
             $override = $roleOverrides[$roleSlug];

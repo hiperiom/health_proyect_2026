@@ -139,14 +139,14 @@ function openHandoverDialog(shift: StaffShiftItem): void {
 
 function activateShift(shift: StaffShiftItem): void {
     router.patch(
-        updateShiftStatusRoute.url(shift.id),
+        updateShiftStatusRoute.url({ staffShift: shift.id }),
         { status: 'active' },
         { preserveScroll: true },
     );
 }
 
 function deleteShift(shift: StaffShiftItem): void {
-    router.delete(destroyShiftRoute.url(shift.id), { preserveScroll: true });
+    router.delete(destroyShiftRoute.url({ staffShift: shift.id }), { preserveScroll: true });
 }
 
 function statusBadgeVariant(
@@ -510,7 +510,7 @@ function statusBadgeVariant(
                         >
                             <Link
                                 :href="
-                                    nursingCareIndexRoute.url({
+                                    nursingCareIndexRoute.url(undefined, {
                                         query: { shift_id: shift.id },
                                     })
                                 "

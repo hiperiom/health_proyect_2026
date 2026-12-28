@@ -334,7 +334,7 @@ function openEditSpace(
 function handleToggleCenter(center: HealthCenterNode): void {
     togglingKey.value = `center:${center.id}`;
     router.patch(
-        toggleCenterActiveRoute(center.id).url,
+        toggleCenterActiveRoute({ item: center.id }).url,
         {},
         {
             preserveScroll: true,
@@ -465,7 +465,7 @@ function requestDeleteCenter(center: HealthCenterNode): void {
         level: 'center',
         id: center.id,
         name: center.name,
-        url: destroyCenterRoute(center.id).url,
+        url: destroyCenterRoute({ item: center.id }).url,
         warning:
             'Las sucursales asociadas se desvincularán de forma segura sin eliminarse.',
     };

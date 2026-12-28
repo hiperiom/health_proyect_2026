@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import {
     Cake,
-    CalendarClock,
+    Calendar,
     CalendarSync,
     Check,
+    CheckCircle2,
     Clock,
     DoorOpen,
     FileText,
@@ -24,21 +25,27 @@ import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
+    DropdownMenuLabel,
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import type {
     AssistanceBookingBadgeTone,
     AssistanceBookingItem,
+    AssistanceStageKey,
 } from '@/types/assistance_dashboard';
 
 const props = withDefaults(
     defineProps<{
         booking: AssistanceBookingItem;
         isBusy?: boolean;
+        canViewAudit?: boolean;
+        activeStage?: AssistanceStageKey | null;
     }>(),
     {
         isBusy: false,
+        canViewAudit: false,
+        activeStage: null,
     },
 );
 
@@ -170,15 +177,106 @@ const resolvedShiftLabel = computed<string>(() => {
         : 'Jornada Mañana';
 });
 
+const isRescheduledStage = computed<boolean>(
+    () => props.activeStage === 'rescheduled',
+);
+
+const isCancelledView = computed<boolean>(
+    () =>
+        props.activeStage === 'cancelled' ||
+        props.booking.status === 'cancelled',
+);
+
+const isPendingConfirmationBooking = computed<boolean>(
+    () =>
+        props.booking.status === 'pending_confirmation' ||
+        props.booking.status === 'pending',
+);
+
 const showPreconsultationButton = computed<boolean>(
     () =>
-        props.booking.canToggleCheckIn ||
-        props.booking.canSendToPreconsultation,
+        !isRescheduledStage.value &&
+        (props.booking.canToggleCheckIn ||
+            props.booking.canSendToPreconsultation),
 );
 
 const hasFooterActions = computed<boolean>(
-    () => props.booking.canToggleCheckIn || showPreconsultationButton.value,
+    () =>
+        !isRescheduledStage.value &&
+        (props.booking.canToggleCheckIn || showPreconsultationButton.value),
 );
+
+const formattedAppointmentDate = computed<string | null>(() => {
+    if (
+        props.booking.appointmentDateFormatted &&
+        props.booking.appointmentDateFormatted.trim() !== ''
+    ) {
+        return props.booking.appointmentDateFormatted;
+    }
+
+    const raw = props.booking.appointmentDate?.trim() ?? '';
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(raw);
+
+    if (match) {
+        return `${match[3]}/${match[2]}/${match[1]}`;
+    }
+
+    return raw !== '' ? raw : null;
+});
+
+const formattedCancelledDate = computed<string | null>(() => {
+    if (
+        props.booking.cancelledDateFormatted &&
+        props.booking.cancelledDateFormatted.trim() !== ''
+    ) {
+        return props.booking.cancelledDateFormatted;
+    }
+
+    const raw = props.booking.cancelledAt?.trim() ?? '';
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(raw);
+
+    if (match) {
+        return `${match[3]}/${match[2]}/${match[1]}`;
+    }
+
+    return null;
+});
+
+const formattedConfirmedDate = computed<string | null>(() => {
+    if (
+        props.booking.confirmedDateFormatted &&
+        props.booking.confirmedDateFormatted.trim() !== ''
+    ) {
+        return props.booking.confirmedDateFormatted;
+    }
+
+    const raw = props.booking.confirmedAt?.trim() ?? '';
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(raw);
+
+    if (match) {
+        return `${match[3]}/${match[2]}/${match[1]}`;
+    }
+
+    return null;
+});
+
+const formattedRescheduledDate = computed<string | null>(() => {
+    if (
+        props.booking.rescheduledDateFormatted &&
+        props.booking.rescheduledDateFormatted.trim() !== ''
+    ) {
+        return props.booking.rescheduledDateFormatted;
+    }
+
+    const raw = props.booking.rescheduledAt?.trim() ?? '';
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(raw);
+
+    if (match) {
+        return `${match[3]}/${match[2]}/${match[1]}`;
+    }
+
+    return null;
+});
 
 const preconsultationTooltip = computed<string | undefined>(() => {
     if (props.booking.canSendToPreconsultation) {
@@ -265,7 +363,9 @@ const preconsultationTooltip = computed<string | undefined>(() => {
                 </span>
 
                 <div
-                    v-else-if="booking.canAssignArrivalOrder"
+                    v-else-if="
+                        booking.canAssignArrivalOrder && !isRescheduledStage
+                    "
                     class="assist-order-wrap"
                 >
                     <label
@@ -308,6 +408,99 @@ const preconsultationTooltip = computed<string | undefined>(() => {
                         align="end"
                         class="assist-card-dropdown"
                     >
+                        <template v-if="isCancelledView" />
+                        <template v-else-if="isRescheduledStage">
+                            <DropdownMenuItem
+                                :disabled="!booking.canReschedule"
+                                class="assist-dropdown-item"
+                                @select="emit('reschedule', booking)"
+                            >
+                                <CalendarSync :size="15" aria-hidden="true" />
+                                <span>Reprogramar</span>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                                :disabled="!booking.canCancel"
+                                class="assist-dropdown-item assist-dropdown-item--danger"
+                                @select="emit('cancel', booking)"
+                            >
+                                <XCircle :size="15" aria-hidden="true" />
+                                <span>Cancelar</span>
+                            </DropdownMenuItem>
+                        </template>
+                        <template v-else-if="isPendingConfirmationBooking">
+                            <DropdownMenuItem
+                                :disabled="!booking.canConfirm"
+                                class="assist-dropdown-item"
+                                @select="emit('confirm', booking)"
+                            >
+                                <Check :size="15" aria-hidden="true" />
+                                <span>Confirmar</span>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                                :disabled="!booking.canReschedule"
+                                class="assist-dropdown-item"
+                                @select="emit('reschedule', booking)"
+                            >
+                                <CalendarSync :size="15" aria-hidden="true" />
+                                <span>Reprogramar</span>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                                :disabled="!booking.canCancel"
+                                class="assist-dropdown-item assist-dropdown-item--danger"
+                                @select="emit('cancel', booking)"
+                            >
+                                <XCircle :size="15" aria-hidden="true" />
+                                <span>Cancelar</span>
+                            </DropdownMenuItem>
+                        </template>
+                        <template v-else>
+                            <DropdownMenuItem
+                                :disabled="!booking.canCallPatient"
+                                class="assist-dropdown-item"
+                                @select="emit('call-patient', booking)"
+                            >
+                                <Megaphone :size="15" aria-hidden="true" />
+                                <span>{{
+                                    booking.isCalled
+                                        ? 'Volver a llamar'
+                                        : 'Llamar paciente'
+                                }}</span>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                                :disabled="!booking.canMarkDeferred"
+                                class="assist-dropdown-item assist-dropdown-item--warning"
+                                @select="emit('mark-deferred', booking)"
+                            >
+                                <SkipForward :size="15" aria-hidden="true" />
+                                <span>Marcar como rezagado</span>
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                                :disabled="!booking.canConfirm"
+                                class="assist-dropdown-item"
+                                @select="emit('confirm', booking)"
+                            >
+                                <Check :size="15" aria-hidden="true" />
+                                <span>Confirmar</span>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                                :disabled="!booking.canReschedule"
+                                class="assist-dropdown-item"
+                                @select="emit('reschedule', booking)"
+                            >
+                                <CalendarSync :size="15" aria-hidden="true" />
+                                <span>Reprogramar</span>
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                                :disabled="!booking.canCancel"
+                                class="assist-dropdown-item assist-dropdown-item--danger"
+                                @select="emit('cancel', booking)"
+                            >
+                                <XCircle :size="15" aria-hidden="true" />
+                                <span>Cancelar</span>
+                            </DropdownMenuItem>
+                        </template>
                         <DropdownMenuItem
                             class="assist-dropdown-item"
                             @select="emit('view-details', booking)"
@@ -315,60 +508,21 @@ const preconsultationTooltip = computed<string | undefined>(() => {
                             <FileText :size="15" aria-hidden="true" />
                             <span>Consultar solicitud</span>
                         </DropdownMenuItem>
-                        <DropdownMenuItem
-                            class="assist-dropdown-item"
-                            @select="emit('view-audit', booking)"
-                        >
-                            <History :size="15" aria-hidden="true" />
-                            <span>Ver auditoría</span>
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                            :disabled="!booking.canCallPatient"
-                            class="assist-dropdown-item"
-                            @select="emit('call-patient', booking)"
-                        >
-                            <Megaphone :size="15" aria-hidden="true" />
-                            <span>{{
-                                booking.isCalled
-                                    ? 'Volver a llamar'
-                                    : 'Llamar paciente'
-                            }}</span>
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                            :disabled="!booking.canMarkDeferred"
-                            class="assist-dropdown-item assist-dropdown-item--warning"
-                            @select="emit('mark-deferred', booking)"
-                        >
-                            <SkipForward :size="15" aria-hidden="true" />
-                            <span>Marcar como rezagado</span>
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                            :disabled="!booking.canConfirm"
-                            class="assist-dropdown-item"
-                            @select="emit('confirm', booking)"
-                        >
-                            <Check :size="15" aria-hidden="true" />
-                            <span>Confirmar</span>
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                            :disabled="!booking.canReschedule"
-                            class="assist-dropdown-item"
-                            @select="emit('reschedule', booking)"
-                        >
-                            <CalendarSync :size="15" aria-hidden="true" />
-                            <span>Reprogramar</span>
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                            :disabled="!booking.canCancel"
-                            class="assist-dropdown-item assist-dropdown-item--danger"
-                            @select="emit('cancel', booking)"
-                        >
-                            <XCircle :size="15" aria-hidden="true" />
-                            <span>Cancelar</span>
-                        </DropdownMenuItem>
+                        <template v-if="canViewAudit">
+                            <DropdownMenuSeparator />
+                            <DropdownMenuLabel
+                                class="assist-dropdown-section-label clinic-text-xs"
+                            >
+                                Superadministrador
+                            </DropdownMenuLabel>
+                            <DropdownMenuItem
+                                class="assist-dropdown-item"
+                                @select="emit('view-audit', booking)"
+                            >
+                                <History :size="15" aria-hidden="true" />
+                                <span>Ver auditoría</span>
+                            </DropdownMenuItem>
+                        </template>
                     </DropdownMenuContent>
                 </DropdownMenu>
             </div>
@@ -439,7 +593,11 @@ const preconsultationTooltip = computed<string | undefined>(() => {
                 </div>
 
                 <button
-                    v-if="booking.arrivalOrder !== null && booking.canCallPatient"
+                    v-if="
+                        booking.arrivalOrder !== null &&
+                        booking.canCallPatient &&
+                        !isRescheduledStage
+                    "
                     type="button"
                     class="assist-call-btn clinic-text-xs"
                     :class="{ 'is-called': booking.isCalled }"
@@ -488,14 +646,45 @@ const preconsultationTooltip = computed<string | undefined>(() => {
                         <span>{{ booking.roomLabel }}</span>
                     </p>
                     <p
-                        v-if="booking.requestedAtFormatted"
-                        class="assist-requested-line clinic-text-xs clinic-tabular mb-0"
+                        v-if="formattedAppointmentDate"
+                        class="assist-date-line clinic-text-xs clinic-tabular mb-0"
                     >
-                        <CalendarClock :size="13" aria-hidden="true" />
+                        <Calendar :size="13" aria-hidden="true" />
                         <span>
-                            Solicitada el: {{ booking.requestedAtFormatted }}
+                            Día de la cita: {{ formattedAppointmentDate }}
                         </span>
                     </p>
+                    <p
+                        v-if="isCancelledView && formattedCancelledDate"
+                        class="assist-cancelled-date-line clinic-text-xs clinic-tabular mb-0"
+                    >
+                        <XCircle :size="13" aria-hidden="true" />
+                        <span>
+                            Cancelada el: {{ formattedCancelledDate }}
+                        </span>
+                    </p>
+                    <template v-else-if="!isCancelledView">
+                        <p
+                            v-if="formattedConfirmedDate"
+                            class="assist-confirmed-date-line clinic-text-xs clinic-tabular mb-0"
+                        >
+                            <CheckCircle2 :size="13" aria-hidden="true" />
+                            <span>
+                                Confirmada el: {{ formattedConfirmedDate }}
+                            </span>
+                        </p>
+                        <p
+                            v-if="
+                                booking.isRescheduled && formattedRescheduledDate
+                            "
+                            class="assist-rescheduled-date-line clinic-text-xs clinic-tabular mb-0"
+                        >
+                            <CalendarSync :size="13" aria-hidden="true" />
+                            <span>
+                                Reprogramada el: {{ formattedRescheduledDate }}
+                            </span>
+                        </p>
+                    </template>
                 </div>
             </div>
         </div>
@@ -756,6 +945,15 @@ const preconsultationTooltip = computed<string | undefined>(() => {
 
 .assist-dropdown-item--warning {
     color: var(--bs-warning-text-emphasis);
+}
+
+.assist-dropdown-section-label {
+    color: var(--bs-secondary-color);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding-top: 0.35rem;
+    padding-bottom: 0.2rem;
 }
 
 /* Badges */
@@ -1027,7 +1225,7 @@ const preconsultationTooltip = computed<string | undefined>(() => {
 }
 
 .assist-room-line,
-.assist-requested-line {
+.assist-date-line {
     display: inline-flex;
     align-items: center;
     gap: 0.325rem;
@@ -1040,8 +1238,32 @@ const preconsultationTooltip = computed<string | undefined>(() => {
     color: var(--bs-body-color);
 }
 
-.assist-requested-line {
+.assist-date-line {
     margin-top: 0.05rem;
+}
+
+.assist-confirmed-date-line {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    color: var(--bs-success-text-emphasis);
+    font-weight: 500;
+}
+
+.assist-rescheduled-date-line {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    color: var(--bs-primary-text-emphasis);
+    font-weight: 500;
+}
+
+.assist-cancelled-date-line {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    color: var(--bs-danger-text-emphasis);
+    font-weight: 500;
 }
 
 /* Footer */

@@ -39,7 +39,7 @@ class RescheduleAssistanceBookingRequest extends FormRequest
             'doctor_id.exists' => 'El médico seleccionado no existe.',
             'appointment_date.required' => 'Debe seleccionar una fecha.',
             'appointment_date.date_format' => 'La fecha debe tener el formato AAAA-MM-DD.',
-            'appointment_slot_id.exists' => 'El horario seleccionado no existe.',
+            'appointment_slot_id.exists' => 'El cupo seleccionado no existe.',
             'appointment_time.date_format' => 'La hora debe tener el formato HH:MM.',
         ];
     }

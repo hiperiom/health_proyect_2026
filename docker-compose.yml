@@ -136,6 +136,18 @@ services:
     networks:
       - medicalapp_net
 
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: medicalapp_cloudflared
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?Set CLOUDFLARE_TUNNEL_TOKEN in .env}
+    depends_on:
+      - nginx
+    networks:
+      - medicalapp_net
+
   postgres:
     image: postgres:14-alpine
     container_name: medicalapp_postgres

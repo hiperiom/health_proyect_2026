@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import {
     AlertCircle,
     Building2,
     Calendar,
+    CalendarCheck,
     CalendarPlus,
+    CalendarSync,
     CheckCircle2,
     ClipboardCheck,
     ListOrdered,
@@ -15,8 +17,9 @@ import {
     Ticket,
     UserCheck,
     X,
+    XCircle,
 } from '@lucide/vue';
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import AssistanceAppointmentCard from '@/components/assistance_dashboard/AssistanceAppointmentCard.vue';
 import BookingDetailSheet from '@/components/assistance_dashboard/BookingDetailSheet.vue';
 import CancelAppointmentModal from '@/components/assistance_dashboard/CancelAppointmentModal.vue';
@@ -65,6 +68,7 @@ const props = withDefaults(
         stageCounts?: AssistanceStageCounts;
         activeStage?: AssistanceStageKey | null;
         selectedDate?: string;
+        clinicToday?: string;
         facilityContext?: AssistanceFacilityContext;
     }>(),
     {
@@ -77,6 +81,9 @@ const props = withDefaults(
             checkedInTotal: 0,
             checkedInWithoutOrder: 0,
             confirmedTotal: 0,
+            confirmedTodayCount: 0,
+            rescheduledTodayCount: 0,
+            cancelledTodayCount: 0,
             totalActiveDay: 0,
             availableRooms: 0,
             totalRooms: 0,
@@ -92,6 +99,7 @@ const props = withDefaults(
         }),
         activeStage: null,
         selectedDate: '',
+        clinicToday: '',
         facilityContext: () => ({
             healthCenterName: null,
             branchName: null,
@@ -184,6 +192,14 @@ const facilitySubtitle = computed(() => {
 
     return 'Admisión Central y Recepción';
 });
+
+const page = usePage();
+const isSuperuser = computed<boolean>(() =>
+    Boolean(
+        (page.props.auth as { isSuperuser?: boolean } | undefined)
+            ?.isSuperuser,
+    ),
+);
 
 const newAppointmentUrl = newAppointmentIndex().url;
 const digitalQueueUrl = digitalQueueIndex().url;
@@ -328,9 +344,9 @@ const reloadOnlyKeys = [
     'bookings',
     'kpis',
     'stageCounts',
-    'assistanceNavCounts',
     'activeStage',
     'selectedDate',
+    'clinicToday',
     'facilityContext',
 ];
 
@@ -375,7 +391,7 @@ function handleDateChange(event: Event): void {
         query.stage = props.activeStage;
     }
 
-    router.get(assistanceDashboardIndexRoute.url({ query }), undefined, {
+    router.get(assistanceDashboardIndexRoute.url(undefined, { query }), undefined, {
         preserveScroll: true,
         preserveState: true,
         onStart: () => {
@@ -393,7 +409,7 @@ function clearStageFilter(): void {
         query.date = props.selectedDate;
     }
 
-    router.get(assistanceDashboardIndexRoute.url({ query }), undefined, {
+    router.get(assistanceDashboardIndexRoute.url(undefined, { query }), undefined, {
         preserveScroll: true,
         preserveState: true,
     });
@@ -411,11 +427,127 @@ function navigateToStage(stage: AssistanceStageKey): void {
         query.date = props.selectedDate;
     }
 
-    router.get(assistanceDashboardIndexRoute.url({ query }), undefined, {
+    router.get(assistanceDashboardIndexRoute.url(undefined, { query }), undefined, {
         preserveScroll: true,
         preserveState: true,
     });
 }
+
+function navigateToTodayStage(stage: AssistanceStageKey): void {
+    const targetDate = props.clinicToday || props.selectedDate;
+
+    if (
+        props.activeStage === stage &&
+        (!targetDate || props.selectedDate === targetDate)
+    ) {
+        clearStageFilter();
+
+        return;
+    }
+
+    const query: Record<string, string> = { stage };
+    if (targetDate) {
+        query.date = targetDate;
+    }
+
+    router.get(assistanceDashboardIndexRoute.url(undefined, { query }), undefined, {
+        preserveScroll: true,
+        preserveState: true,
+    });
+}
+
+const CONFIRMATION_KPI_STAGES = new Set<AssistanceStageKey>([
+    'pending_confirmation',
+    'rescheduled',
+    'cancelled',
+]);
+
+const isConfirmationKpiView = computed<boolean>(
+    () =>
+        props.activeStage !== null &&
+        CONFIRMATION_KPI_STAGES.has(props.activeStage),
+);
+
+const isConfirmedKpiView = computed<boolean>(
+    () => props.activeStage === 'to_check',
+);
+
+const confirmedTodayCountSafe = computed(() =>
+    Math.max(0, Number(props.kpis.confirmedTodayCount ?? 0) || 0),
+);
+
+const confirmedTodayCaption = computed(() => {
+    if (confirmedTodayCountSafe.value <= 0) {
+        return 'Sin confirmaciones registradas';
+    }
+
+    return confirmedTodayCountSafe.value === 1
+        ? 'Cita confirmada en la jornada'
+        : 'Citas confirmadas en la jornada';
+});
+
+const pendingConfirmationCountSafe = computed(() =>
+    Math.max(0, Number(props.stageCounts?.pending_confirmation ?? 0) || 0),
+);
+
+const pendingConfirmationCaption = computed(() => {
+    if (pendingConfirmationCountSafe.value <= 0) {
+        return 'Sin solicitudes por confirmar';
+    }
+
+    return pendingConfirmationCountSafe.value === 1
+        ? 'Solicitud pendiente de confirmación'
+        : 'Solicitudes pendientes de confirmación';
+});
+
+const rescheduledCountSafe = computed(() =>
+    Math.max(
+        0,
+        Number(
+            props.kpis.rescheduledTodayCount ??
+                props.stageCounts?.rescheduled ??
+                0,
+        ) || 0,
+    ),
+);
+
+const rescheduledCaption = computed(() => {
+    if (rescheduledCountSafe.value <= 0) {
+        return 'Sin reprogramaciones hoy';
+    }
+
+    return rescheduledCountSafe.value === 1
+        ? 'Cita reubicada en la jornada'
+        : 'Citas reubicadas en la jornada';
+});
+
+const cancelledCountSafe = computed(() =>
+    Math.max(
+        0,
+        Number(
+            props.kpis.cancelledTodayCount ?? props.stageCounts?.cancelled ?? 0,
+        ) || 0,
+    ),
+);
+
+const cancelledCaption = computed(() => {
+    if (cancelledCountSafe.value <= 0) {
+        return 'Sin cancelaciones hoy';
+    }
+
+    return cancelledCountSafe.value === 1
+        ? 'Cita cancelada en la jornada'
+        : 'Citas canceladas en la jornada';
+});
+
+watch(
+    () => props.activeStage,
+    (stage) => {
+        if (stage !== null) {
+            checkinFilter.value = 'all';
+        }
+    },
+);
 
 const checkedInTotalSafe = computed(() =>
     Math.max(0, Number(props.kpis.checkedInTotal ?? 0) || 0),
@@ -427,6 +559,52 @@ const confirmedTotalSafe = computed(() =>
         Number(props.kpis.confirmedTotal ?? 0) || 0,
     ),
 );
+
+const toCheckStageCountSafe = computed(() =>
+    Math.max(0, Number(props.stageCounts?.to_check ?? 0) || 0),
+);
+
+const preconsultationCountSafe = computed(() =>
+    Math.max(0, Number(props.stageCounts?.preconsultation ?? 0) || 0),
+);
+
+const confirmedStageCaption = computed(() => {
+    if (confirmedTotalSafe.value <= 0) {
+        return 'Sin confirmadas hoy';
+    }
+
+    if (toCheckStageCountSafe.value <= 0) {
+        return 'Todas ya en preconsulta o consulta';
+    }
+
+    return toCheckStageCountSafe.value === 1
+        ? '1 cita en bandeja de recepción'
+        : `${toCheckStageCountSafe.value} citas en bandeja de recepción`;
+});
+
+const attendeesCaption = computed(() => {
+    if (confirmedTotalSafe.value <= 0) {
+        return 'Sin confirmadas hoy';
+    }
+
+    if (pendingConfirmedCount.value === 0) {
+        return '100% · Todos asistentes';
+    }
+
+    return `${checkedInPercent.value}% · ${pendingConfirmedCount.value} por llegar`;
+});
+
+const confirmedTurnoCaption = computed(() => {
+    if (checkedInTotalSafe.value <= 0) {
+        return 'Sin asistentes registrados';
+    }
+
+    if (checkedInWithoutOrderSafe.value === 0) {
+        return 'Todos con turno';
+    }
+
+    return `${checkedInWithoutOrderSafe.value} sin turno`;
+});
 
 const inConsultationSafe = computed(() =>
     Math.max(
@@ -557,7 +735,8 @@ const checkedInCaption = computed(() => {
 
 const hasActiveCheckinFilters = computed(
     () =>
-        checkinSearch.value.trim().length > 0 || checkinFilter.value !== 'all',
+        checkinSearch.value.trim().length > 0 ||
+        (!props.activeStage && checkinFilter.value !== 'all'),
 );
 
 function clearCheckinFilters(): void {
@@ -570,6 +749,7 @@ const filteredBookings = computed(() => {
 
     return props.bookings.filter((item) => {
         if (
+            !props.activeStage &&
             checkinFilter.value !== 'all' &&
             item.statusBadge.category !== checkinFilter.value
         ) {
@@ -799,6 +979,12 @@ function openDetailSheet(booking: AssistanceBookingItem): void {
 }
 
 function openAuditSheet(booking: AssistanceBookingItem): void {
+    if (!isSuperuser.value) {
+        openDetailSheet(booking);
+
+        return;
+    }
+
     detailSheetInitialTab.value = 'audit';
     bookingToInspect.value = booking;
     detailSheetOpen.value = true;
@@ -856,8 +1042,6 @@ function submitRescheduleBooking(payload: {
     ambulatory_id: number;
     doctor_id: number;
     appointment_date: string;
-    appointment_slot_id: number;
-    appointment_time: string;
 }): void {
     if (!bookingToReschedule.value) {
         return;
@@ -901,7 +1085,7 @@ function submitRescheduleBooking(payload: {
                 <Heading
                     variant="page"
                     title="Dashboard Personal Asistencial"
-                    description="Admisiones, check-in de pacientes y disponibilidad de consultorios."
+                    description="Gestión de citas médicas."
                 />
                 <p class="assist-facility-subtitle clinic-text-sm mb-0">
                     <Building2
@@ -977,9 +1161,15 @@ function submitRescheduleBooking(payload: {
             </div>
         </div>
 
-        <!-- Grilla de KPIs operativos (4 tarjetas clínicas) -->
+        <!-- Grilla de KPIs operativos (4 tarjetas de confirmación, 4 de confirmadas o 4 clínicas) -->
         <section
-            aria-label="Resumen operativo de admisión"
+            :aria-label="
+                isConfirmationKpiView
+                    ? 'Resumen de confirmación y estado de citas'
+                    : isConfirmedKpiView
+                      ? 'Resumen de citas confirmadas y asistencia'
+                      : 'Resumen operativo de admisión'
+            "
             :aria-busy="isRefreshing"
             class="assist-kpi-grid"
         >
@@ -1002,6 +1192,357 @@ function submitRescheduleBooking(payload: {
                         aria-hidden="true"
                     ></span>
                 </div>
+            </template>
+            <template v-else-if="isConfirmationKpiView">
+                <!-- KPI 1: Por Confirmar -->
+                <button
+                    type="button"
+                    class="app-surface-card assist-kpi-card assist-kpi-card--interactive"
+                    :class="{
+                        'is-active': activeStage === 'pending_confirmation',
+                    }"
+                    :aria-pressed="activeStage === 'pending_confirmation'"
+                    @click="navigateToStage('pending_confirmation')"
+                >
+                    <div class="assist-kpi-content">
+                        <span
+                            class="assist-kpi-metric clinic-text-hero clinic-tabular"
+                            :class="{
+                                'is-warning': pendingConfirmationCountSafe > 0,
+                            }"
+                        >
+                            {{ pendingConfirmationCountSafe }}
+                        </span>
+                        <span class="assist-kpi-label clinic-text-base">
+                            Por Confirmar
+                        </span>
+                        <p class="assist-kpi-caption clinic-text-xs mb-0">
+                            {{ pendingConfirmationCaption }}
+                        </p>
+                    </div>
+
+                    <span
+                        class="assist-kpi-bg-icon"
+                        :class="
+                            pendingConfirmationCountSafe > 0
+                                ? 'is-warning'
+                                : 'is-neutral'
+                        "
+                        aria-hidden="true"
+                    >
+                        <CalendarCheck :size="68" :stroke-width="1.5" />
+                    </span>
+                </button>
+
+                <!-- KPI 2: Confirmadas hoy (informativa por confirmed_at del día actual) -->
+                <article class="app-surface-card assist-kpi-card">
+                    <div class="assist-kpi-content">
+                        <span
+                            class="assist-kpi-metric clinic-text-hero clinic-tabular"
+                            :class="{
+                                'is-success': confirmedTodayCountSafe > 0,
+                            }"
+                        >
+                            {{ confirmedTodayCountSafe }}
+                        </span>
+                        <span class="assist-kpi-label clinic-text-base">
+                            Confirmadas hoy
+                        </span>
+                        <p class="assist-kpi-caption clinic-text-xs mb-0">
+                            {{ confirmedTodayCaption }}
+                        </p>
+                    </div>
+
+                    <span
+                        class="assist-kpi-bg-icon"
+                        :class="
+                            confirmedTodayCountSafe > 0
+                                ? 'is-success'
+                                : 'is-neutral'
+                        "
+                        aria-hidden="true"
+                    >
+                        <CheckCircle2 :size="68" :stroke-width="1.5" />
+                    </span>
+                </article>
+
+                <!-- KPI 3: Reprogramadas hoy -->
+                <button
+                    type="button"
+                    class="app-surface-card assist-kpi-card assist-kpi-card--interactive"
+                    :class="{
+                        'is-active': activeStage === 'rescheduled',
+                    }"
+                    :aria-pressed="activeStage === 'rescheduled'"
+                    @click="navigateToTodayStage('rescheduled')"
+                >
+                    <div class="assist-kpi-content">
+                        <span
+                            class="assist-kpi-metric clinic-text-hero clinic-tabular"
+                            :class="{
+                                'is-primary': rescheduledCountSafe > 0,
+                            }"
+                        >
+                            {{ rescheduledCountSafe }}
+                        </span>
+                        <span class="assist-kpi-label clinic-text-base">
+                            Reprogramadas hoy
+                        </span>
+                        <p class="assist-kpi-caption clinic-text-xs mb-0">
+                            {{ rescheduledCaption }}
+                        </p>
+                    </div>
+
+                    <span
+                        class="assist-kpi-bg-icon"
+                        :class="
+                            rescheduledCountSafe > 0
+                                ? 'is-primary'
+                                : 'is-neutral'
+                        "
+                        aria-hidden="true"
+                    >
+                        <CalendarSync :size="68" :stroke-width="1.5" />
+                    </span>
+                </button>
+
+                <!-- KPI 4: Canceladas hoy -->
+                <button
+                    type="button"
+                    class="app-surface-card assist-kpi-card assist-kpi-card--interactive"
+                    :class="{
+                        'is-active': activeStage === 'cancelled',
+                    }"
+                    :aria-pressed="activeStage === 'cancelled'"
+                    @click="navigateToTodayStage('cancelled')"
+                >
+                    <div class="assist-kpi-content">
+                        <span
+                            class="assist-kpi-metric clinic-text-hero clinic-tabular"
+                            :class="{
+                                'is-danger': cancelledCountSafe > 0,
+                            }"
+                        >
+                            {{ cancelledCountSafe }}
+                        </span>
+                        <span class="assist-kpi-label clinic-text-base">
+                            Canceladas hoy
+                        </span>
+                        <p class="assist-kpi-caption clinic-text-xs mb-0">
+                            {{ cancelledCaption }}
+                        </p>
+                    </div>
+
+                    <span
+                        class="assist-kpi-bg-icon"
+                        :class="
+                            cancelledCountSafe > 0
+                                ? 'is-danger'
+                                : 'is-neutral'
+                        "
+                        aria-hidden="true"
+                    >
+                        <XCircle :size="68" :stroke-width="1.5" />
+                    </span>
+                </button>
+            </template>
+            <template v-else-if="isConfirmedKpiView">
+                <!-- KPI 1: Confirmadas -->
+                <button
+                    type="button"
+                    class="app-surface-card assist-kpi-card assist-kpi-card--interactive"
+                    :class="{
+                        'is-active': activeStage === 'to_check',
+                    }"
+                    :aria-pressed="activeStage === 'to_check'"
+                    @click="navigateToStage('to_check')"
+                >
+                    <div class="assist-kpi-content">
+                        <span
+                            class="assist-kpi-metric clinic-text-hero clinic-tabular"
+                            :class="{
+                                'is-primary': confirmedTotalSafe > 0,
+                            }"
+                        >
+                            {{ confirmedTotalSafe }}
+                        </span>
+                        <span class="assist-kpi-label clinic-text-base">
+                            Confirmadas
+                        </span>
+                        <p class="assist-kpi-caption clinic-text-xs mb-0">
+                            {{ confirmedStageCaption }}
+                        </p>
+                    </div>
+
+                    <span
+                        class="assist-kpi-bg-icon"
+                        :class="
+                            confirmedTotalSafe > 0
+                                ? 'is-primary'
+                                : 'is-neutral'
+                        "
+                        aria-hidden="true"
+                    >
+                        <CheckCircle2 :size="68" :stroke-width="1.5" />
+                    </span>
+                </button>
+
+                <!-- KPI 2: Asistentes / Confirmadas -->
+                <article class="app-surface-card assist-kpi-card">
+                    <div class="assist-kpi-content">
+                        <span
+                            class="assist-kpi-metric clinic-text-hero clinic-tabular"
+                            :class="{
+                                'is-primary': pendingConfirmedCount > 0,
+                            }"
+                        >
+                            <span>{{ checkedInTotalSafe }}</span>
+                            <span class="assist-kpi-denom">
+                                /{{ confirmedTotalSafe }}
+                            </span>
+                        </span>
+                        <span class="assist-kpi-label clinic-text-base">
+                            Asistentes
+                        </span>
+                        <div class="assist-kpi-meter-wrap">
+                            <div
+                                class="assist-kpi-meter"
+                                role="progressbar"
+                                aria-label="Pacientes asistentes sobre citas confirmadas"
+                                :aria-valuenow="checkedInTotalSafe"
+                                aria-valuemin="0"
+                                :aria-valuemax="confirmedTotalSafe"
+                            >
+                                <div
+                                    class="assist-kpi-meter-fill"
+                                    :class="`is-${checkedInTone}`"
+                                    :style="{
+                                        transform: `scaleX(${checkedInPercent / 100})`,
+                                    }"
+                                ></div>
+                            </div>
+                            <span
+                                class="assist-kpi-caption clinic-text-xs clinic-tabular"
+                            >
+                                {{ attendeesCaption }}
+                            </span>
+                        </div>
+                    </div>
+
+                    <span
+                        class="assist-kpi-bg-icon"
+                        :class="`is-${checkedInTone}`"
+                        aria-hidden="true"
+                    >
+                        <UserCheck :size="68" :stroke-width="1.5" />
+                    </span>
+                </article>
+
+                <!-- KPI 3: Con turno / Asistentes -->
+                <article class="app-surface-card assist-kpi-card">
+                    <div class="assist-kpi-content">
+                        <span
+                            class="assist-kpi-metric clinic-text-hero clinic-tabular"
+                        >
+                            <span>{{ checkedInWithOrderSafe }}</span>
+                            <span class="assist-kpi-denom">
+                                /{{ checkedInTotalSafe }}
+                            </span>
+                        </span>
+                        <span class="assist-kpi-label clinic-text-base">
+                            Con turno
+                        </span>
+                        <div class="assist-kpi-meter-wrap">
+                            <div
+                                class="assist-kpi-meter"
+                                role="progressbar"
+                                aria-label="Pacientes asistentes con turno asignado"
+                                :aria-valuenow="checkedInWithOrderSafe"
+                                aria-valuemin="0"
+                                :aria-valuemax="checkedInTotalSafe"
+                            >
+                                <div
+                                    class="assist-kpi-meter-fill"
+                                    :class="`is-${orderedCoverageTone}`"
+                                    :style="{
+                                        transform: `scaleX(${orderedCoveragePercent / 100})`,
+                                    }"
+                                ></div>
+                            </div>
+                            <span
+                                class="assist-kpi-caption clinic-text-xs clinic-tabular"
+                            >
+                                {{ confirmedTurnoCaption }}
+                            </span>
+                        </div>
+                    </div>
+
+                    <span
+                        class="assist-kpi-bg-icon"
+                        :class="`is-${orderedCoverageTone}`"
+                        aria-hidden="true"
+                    >
+                        <ListOrdered :size="68" :stroke-width="1.5" />
+                    </span>
+                </article>
+
+                <!-- KPI 4: En Preconsulta -->
+                <button
+                    type="button"
+                    class="app-surface-card assist-kpi-card assist-kpi-card--interactive"
+                    :class="{
+                        'is-active': activeStage === 'preconsultation',
+                    }"
+                    :aria-pressed="activeStage === 'preconsultation'"
+                    @click="navigateToStage('preconsultation')"
+                >
+                    <div class="assist-kpi-content">
+                        <span
+                            class="assist-kpi-metric clinic-text-hero clinic-tabular"
+                            :class="{
+                                'is-primary': preconsultationCountSafe > 0,
+                            }"
+                        >
+                            {{ preconsultationCountSafe }}
+                        </span>
+                        <span class="assist-kpi-label clinic-text-base">
+                            En Preconsulta
+                        </span>
+                        <p class="assist-kpi-caption clinic-text-xs mb-0">
+                            En valoración de Enfermería
+                        </p>
+                    </div>
+
+                    <span
+                        class="assist-kpi-bg-icon"
+                        :class="
+                            preconsultationCountSafe > 0
+                                ? 'is-primary'
+                                : 'is-neutral'
+                        "
+                        aria-hidden="true"
+                    >
+                        <svg
+                            class="assist-nurse-icon"
+                            width="68"
+                            height="68"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.5"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            aria-hidden="true"
+                        >
+                            <path d="M7.5 8.5 8.5 4.2A1.2 1.2 0 0 1 9.65 3.25h4.7a1.2 1.2 0 0 1 1.15.95l1 4.3Z" />
+                            <path d="M12 4.75v2.3" />
+                            <path d="M10.85 5.9h2.3" />
+                            <path d="M8.5 8.5a3.5 3.8 0 0 0 7 0" />
+                            <path d="M4.5 20.5V19a4.5 4.5 0 0 1 4.5-4.5h6a4.5 4.5 0 0 1 4.5 4.5v1.5" />
+                            <path d="m9.5 14.5 2.5 3 2.5-3" />
+                        </svg>
+                    </span>
+                </button>
             </template>
             <template v-else>
                 <!-- KPI 1: Chequeados (chequeados vs confirmados, acceso directo a Confirmadas) -->
@@ -1125,7 +1666,7 @@ function submitRescheduleBooking(payload: {
                         <span
                             class="assist-kpi-metric clinic-text-hero clinic-tabular"
                         >
-                            {{ kpis.inWaitingOrPreconsultation }}
+                            {{ preconsultationCountSafe }}
                         </span>
                         <span class="assist-kpi-label clinic-text-base">
                             En Preconsulta
@@ -1138,7 +1679,7 @@ function submitRescheduleBooking(payload: {
                     <span
                         class="assist-kpi-bg-icon"
                         :class="
-                            kpis.inWaitingOrPreconsultation > 0
+                            preconsultationCountSafe > 0
                                 ? 'is-primary'
                                 : 'is-neutral'
                         "
@@ -1308,7 +1849,7 @@ function submitRescheduleBooking(payload: {
                         </button>
                     </div>
 
-                    <div class="assist-select-wrap">
+                    <div v-if="!activeStage" class="assist-select-wrap">
                         <label
                             for="assistance-checkin-filter"
                             class="visually-hidden"
@@ -1430,6 +1971,8 @@ function submitRescheduleBooking(payload: {
                         :key="item.id"
                         :booking="item"
                         :is-busy="isBookingBusy(item.id)"
+                        :can-view-audit="isSuperuser"
+                        :active-stage="activeStage"
                         @request-assign-turno="openConfirmTurnoModal"
                         @toggle-check-in="handleToggleCheckIn"
                         @view-details="openDetailSheet"
@@ -1475,6 +2018,7 @@ function submitRescheduleBooking(payload: {
             v-model:open="detailSheetOpen"
             :booking="bookingToInspect"
             :initial-tab="detailSheetInitialTab"
+            :can-view-audit="isSuperuser"
         />
 
         <!-- Toast flotante accesible -->
@@ -1721,6 +2265,18 @@ function submitRescheduleBooking(payload: {
 
 .assist-kpi-metric.is-primary {
     color: var(--bs-primary-text-emphasis);
+}
+
+.assist-kpi-metric.is-success {
+    color: var(--bs-success-text-emphasis);
+}
+
+.assist-kpi-metric.is-warning {
+    color: var(--bs-warning-text-emphasis);
+}
+
+.assist-kpi-metric.is-danger {
+    color: var(--bs-danger-text-emphasis);
 }
 
 .assist-kpi-denom {

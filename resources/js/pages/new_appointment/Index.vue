@@ -803,7 +803,7 @@ function switchBeneficiary(userId: number): void {
     }
 
     router.visit(
-        newAppointmentIndexRoute({
+        newAppointmentIndexRoute(undefined, {
             query: {
                 appointment_type: selectedModality.value,
                 beneficiary_user_id: userId,

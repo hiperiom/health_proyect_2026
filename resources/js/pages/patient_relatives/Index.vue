@@ -204,7 +204,7 @@ function executeUnlink(): void {
 
     unlinkProcessing.value = true;
 
-    router.delete(destroyRelativeRoute(unlinkTarget.value.id).url, {
+    router.delete(destroyRelativeRoute({ relative: unlinkTarget.value.id }).url, {
         preserveScroll: true,
         onSuccess: () => {
             unlinkTarget.value = null;

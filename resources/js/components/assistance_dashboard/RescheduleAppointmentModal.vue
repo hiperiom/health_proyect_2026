@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { AlertCircle, CalendarDays, Clock, Lock } from '@lucide/vue';
-import { computed, ref, watch } from 'vue';
+import { AlertCircle, CalendarDays, Lock } from '@lucide/vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import DoctorAvailabilityCalendar from '@/components/new_appointment/DoctorAvailabilityCalendar.vue';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -16,11 +17,11 @@ import {
 } from '@/routes/assistance-dashboard/bookings';
 import type {
     AssistanceBookingItem,
-    RescheduleDayOption,
+    RescheduleAvailabilityPayload,
     RescheduleDoctorOption,
     RescheduleOptionsPayload,
-    RescheduleSlotOption,
 } from '@/types/assistance_dashboard';
+import type { DoctorAvailableSlot } from '@/types/new_appointment';
 
 const props = withDefaults(
     defineProps<{
@@ -43,8 +44,6 @@ const emit = defineEmits<{
             ambulatory_id: number;
             doctor_id: number;
             appointment_date: string;
-            appointment_slot_id: number;
-            appointment_time: string;
         },
     ): void;
 }>();
@@ -57,9 +56,18 @@ const optionsData = ref<RescheduleOptionsPayload | null>(null);
 const selectedBranchId = ref<string>('');
 const selectedDoctorId = ref<string>('');
 const selectedDateIso = ref<string>('');
-const selectedSlotId = ref<number | null>(null);
+const availability = ref<RescheduleAvailabilityPayload | null>(null);
+const activeMonth = ref<string>('');
+const clinicToday = ref<string>(new Date().toISOString().slice(0, 10));
 
-const availabilityDays = ref<RescheduleDayOption[]>([]);
+let availabilityAbort: AbortController | null = null;
+
+onBeforeUnmount(() => {
+    if (availabilityAbort) {
+        availabilityAbort.abort();
+        availabilityAbort = null;
+    }
+});
 
 const selectedBranch = computed(() => {
     const id = Number.parseInt(selectedBranchId.value, 10);
@@ -73,19 +81,24 @@ const availableDoctors = computed<RescheduleDoctorOption[]>(
     () => selectedBranch.value?.doctors ?? [],
 );
 
-const selectedDay = computed<RescheduleDayOption | null>(
-    () =>
-        availabilityDays.value.find(
-            (day) => day.dateIso === selectedDateIso.value,
-        ) ?? null,
-);
+const resolvedSelectedSlot = computed<DoctorAvailableSlot | null>(() => {
+    if (!selectedDateIso.value || !availability.value) {
+        return null;
+    }
 
-const selectedSlot = computed<RescheduleSlotOption | null>(
-    () =>
-        selectedDay.value?.slots.find(
-            (slot) => slot.slotId === selectedSlotId.value,
-        ) ?? null,
-);
+    return availability.value.days[selectedDateIso.value]?.[0] ?? null;
+});
+
+const currentDateFormatted = computed<string | null>(() => {
+    const raw = optionsData.value?.booking.appointmentDate ?? '';
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(raw);
+
+    if (match) {
+        return `${match[3]}/${match[2]}/${match[1]}`;
+    }
+
+    return raw !== '' ? raw : null;
+});
 
 const canSubmit = computed(
     () =>
@@ -93,19 +106,28 @@ const canSubmit = computed(
         selectedBranchId.value !== '' &&
         selectedDoctorId.value !== '' &&
         selectedDateIso.value !== '' &&
-        selectedSlot.value !== null &&
+        resolvedSelectedSlot.value !== null &&
+        !isLoadingAvailability.value &&
         !props.isSubmitting,
 );
+
+function resetAvailability(): void {
+    if (availabilityAbort) {
+        availabilityAbort.abort();
+        availabilityAbort = null;
+    }
+
+    availability.value = null;
+    selectedDateIso.value = '';
+}
 
 async function fetchOptions(bookingId: number): Promise<void> {
     isLoadingOptions.value = true;
     loadError.value = null;
     optionsData.value = null;
-    availabilityDays.value = [];
     selectedBranchId.value = '';
     selectedDoctorId.value = '';
-    selectedDateIso.value = '';
-    selectedSlotId.value = null;
+    resetAvailability();
 
     try {
         const response = await fetch(
@@ -126,6 +148,13 @@ async function fetchOptions(bookingId: number): Promise<void> {
 
         const data = (await response.json()) as RescheduleOptionsPayload;
         optionsData.value = data;
+
+        if (data.today && /^\d{4}-\d{2}-\d{2}$/.test(data.today)) {
+            clinicToday.value = data.today;
+            activeMonth.value = data.today.slice(0, 7);
+        } else {
+            activeMonth.value = clinicToday.value.slice(0, 7);
+        }
 
         if (!data.canReschedule) {
             return;
@@ -161,22 +190,35 @@ async function fetchAvailability(
     bookingId: number,
     ambulatoryId: number,
     doctorId: number,
+    month?: string,
 ): Promise<void> {
+    if (availabilityAbort) {
+        availabilityAbort.abort();
+    }
+
+    const controller = new AbortController();
+    availabilityAbort = controller;
     isLoadingAvailability.value = true;
     loadError.value = null;
-    availabilityDays.value = [];
     selectedDateIso.value = '';
-    selectedSlotId.value = null;
 
     try {
+        const query: {
+            ambulatory_id: number;
+            doctor_id: number;
+            month?: string;
+        } = {
+            ambulatory_id: ambulatoryId,
+            doctor_id: doctorId,
+        };
+
+        if (month && /^\d{4}-\d{2}$/.test(month)) {
+            query.month = month;
+        }
+
         const url = rescheduleAvailabilityRoute.url(
             { booking: bookingId },
-            {
-                query: {
-                    ambulatory_id: ambulatoryId,
-                    doctor_id: doctorId,
-                },
-            },
+            { query },
         );
 
         const response = await fetch(url, {
@@ -184,6 +226,7 @@ async function fetchAvailability(
                 Accept: 'application/json',
                 'X-Requested-With': 'XMLHttpRequest',
             },
+            signal: controller.signal,
         });
 
         if (!response.ok) {
@@ -192,23 +235,47 @@ async function fetchAvailability(
             );
         }
 
-        const data = (await response.json()) as {
-            days: RescheduleDayOption[];
-        };
-        availabilityDays.value = data.days ?? [];
+        const data = (await response.json()) as RescheduleAvailabilityPayload;
 
-        if (availabilityDays.value.length > 0) {
-            selectedDateIso.value = availabilityDays.value[0].dateIso;
-            selectedSlotId.value =
-                availabilityDays.value[0].slots[0]?.slotId ?? null;
+        if (availabilityAbort !== controller) {
+            return;
+        }
+
+        availability.value = data;
+
+        if (data.today && /^\d{4}-\d{2}-\d{2}$/.test(data.today)) {
+            clinicToday.value = data.today;
+        }
+
+        if (data.month && /^\d{4}-\d{2}$/.test(data.month)) {
+            activeMonth.value = data.month;
+        }
+
+        const monthDates = Object.keys(data.days ?? {}).sort();
+        if (
+            data.first_available_date &&
+            data.days?.[data.first_available_date]?.length
+        ) {
+            selectedDateIso.value = data.first_available_date;
+        } else if (monthDates.length > 0) {
+            selectedDateIso.value = monthDates[0];
+        } else {
+            selectedDateIso.value = '';
         }
     } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') {
+            return;
+        }
+
+        availability.value = null;
         loadError.value =
             error instanceof Error
                 ? error.message
                 : 'Ocurrió un error al consultar la disponibilidad.';
     } finally {
-        isLoadingAvailability.value = false;
+        if (availabilityAbort === controller) {
+            isLoadingAvailability.value = false;
+        }
     }
 }
 
@@ -217,6 +284,8 @@ watch(
     ([isOpen, bookingId]) => {
         if (isOpen && typeof bookingId === 'number') {
             void fetchOptions(bookingId);
+        } else if (!isOpen) {
+            resetAvailability();
         }
     },
 );
@@ -229,9 +298,7 @@ watch(selectedBranchId, (nextBranchId) => {
 
     if (!branch) {
         selectedDoctorId.value = '';
-        availabilityDays.value = [];
-        selectedDateIso.value = '';
-        selectedSlotId.value = null;
+        resetAvailability();
 
         return;
     }
@@ -256,9 +323,7 @@ watch(
             !doctorId ||
             !optionsData.value?.canReschedule
         ) {
-            availabilityDays.value = [];
-            selectedDateIso.value = '';
-            selectedSlotId.value = null;
+            resetAvailability();
 
             return;
         }
@@ -272,13 +337,32 @@ watch(
     },
 );
 
-function selectDay(day: RescheduleDayOption): void {
-    selectedDateIso.value = day.dateIso;
-    selectedSlotId.value = day.slots[0]?.slotId ?? null;
+function handleMonthChange(nextMonth: string): void {
+    activeMonth.value = nextMonth;
+
+    if (!props.booking || !selectedBranchId.value || !selectedDoctorId.value) {
+        return;
+    }
+
+    const branchNum = Number.parseInt(selectedBranchId.value, 10);
+    const doctorNum = Number.parseInt(selectedDoctorId.value, 10);
+
+    if (!Number.isNaN(branchNum) && !Number.isNaN(doctorNum)) {
+        void fetchAvailability(
+            props.booking.id,
+            branchNum,
+            doctorNum,
+            nextMonth,
+        );
+    }
+}
+
+function handleDateSelect(dateIso: string): void {
+    selectedDateIso.value = dateIso;
 }
 
 function handleSubmit(): void {
-    if (!canSubmit.value || !selectedSlot.value) {
+    if (!canSubmit.value) {
         return;
     }
 
@@ -286,51 +370,93 @@ function handleSubmit(): void {
         ambulatory_id: Number.parseInt(selectedBranchId.value, 10),
         doctor_id: Number.parseInt(selectedDoctorId.value, 10),
         appointment_date: selectedDateIso.value,
-        appointment_slot_id: selectedSlot.value.slotId,
-        appointment_time: selectedSlot.value.startTime,
     });
 }
 </script>
 
 <template>
     <Dialog :open="open" @update:open="emit('update:open', $event)">
-        <DialogContent class="assist-resched-dialog">
-            <DialogHeader>
+        <DialogContent
+            class="clinic-dialog-panel--wide clinic-dialog-panel--sticky-layout assist-resched-dialog"
+        >
+            <DialogHeader class="assist-resched-header">
                 <DialogTitle class="clinic-text-title">
-                    Nueva cita · Reprogramar
+                    Reprogramar cita
                 </DialogTitle>
                 <DialogDescription class="clinic-text-sm">
                     El centro de salud y la especialidad permanecen bloqueados a
-                    los de la cita original. Puedes elegir otra sucursal del
-                    mismo centro, fecha y horario disponible.
+                    los de la cita original. Elige una nueva sucursal, médico o
+                    fecha con cupos disponibles.
                 </DialogDescription>
             </DialogHeader>
 
-            <div v-if="isLoadingOptions" class="assist-resched-skel">
-                <span class="clinic-skeleton assist-skel-block"></span>
-                <span class="clinic-skeleton assist-skel-block"></span>
-                <span class="clinic-skeleton assist-skel-block-lg"></span>
+            <div v-if="isLoadingOptions" class="assist-resched-body">
+                <div class="assist-resched-skel">
+                    <span class="clinic-skeleton assist-skel-block"></span>
+                    <span class="clinic-skeleton assist-skel-block"></span>
+                    <span class="clinic-skeleton assist-skel-block-lg"></span>
+                </div>
             </div>
 
-            <div
-                v-else-if="optionsData && !optionsData.canReschedule"
-                role="alert"
-                class="assist-modal-alert clinic-text-sm"
-            >
-                <AlertCircle :size="16" aria-hidden="true" />
-                <span>
-                    {{
-                        optionsData.reason ||
-                        'Esta cita no puede ser reprogramada.'
-                    }}
-                </span>
-            </div>
+            <template v-else-if="optionsData && !optionsData.canReschedule">
+                <div class="assist-resched-body">
+                    <div
+                        role="alert"
+                        class="assist-modal-alert clinic-text-sm"
+                    >
+                        <AlertCircle :size="16" aria-hidden="true" />
+                        <span>
+                            {{
+                                optionsData.reason ||
+                                'Esta cita no puede ser reprogramada.'
+                            }}
+                        </span>
+                    </div>
+                </div>
+                <DialogFooter class="assist-resched-footer assist-modal-actions">
+                    <Button
+                        type="button"
+                        variant="outline"
+                        class="assist-modal-btn"
+                        @click="emit('update:open', false)"
+                    >
+                        Cerrar
+                    </Button>
+                </DialogFooter>
+            </template>
 
             <form
                 v-else-if="optionsData"
                 class="assist-resched-form"
                 @submit.prevent="handleSubmit"
             >
+                <div class="assist-resched-body">
+                    <!-- Resumen de la cita actual -->
+                <div class="assist-current-summary clinic-text-xs">
+                    <CalendarDays
+                        :size="15"
+                        class="assist-current-icon"
+                        aria-hidden="true"
+                    />
+                    <div class="assist-current-text">
+                        <span class="assist-current-label">Cita actual:</span>
+                        <span class="assist-current-value">
+                            {{ optionsData.booking.branchName || 'Sin sede' }}
+                            ·
+                            {{
+                                optionsData.booking.doctorName ||
+                                'Médico por asignar'
+                            }}
+                            <template v-if="currentDateFormatted">
+                                ·
+                                <span class="clinic-tabular">
+                                    {{ currentDateFormatted }}
+                                </span>
+                            </template>
+                        </span>
+                    </div>
+                </div>
+
                 <!-- Campos bloqueados -->
                 <div class="assist-locked-grid">
                     <div class="assist-field-group">
@@ -439,92 +565,35 @@ function handleSubmit(): void {
                     </div>
                 </div>
 
-                <!-- Fechas y horarios -->
-                <div v-if="isLoadingAvailability" class="assist-resched-skel">
-                    <span class="clinic-skeleton assist-skel-block-lg"></span>
+                <!-- Calendario mensual de días y cupos disponibles -->
+                    <div class="assist-resched-calendar-wrap">
+                        <DoctorAvailabilityCalendar
+                            v-if="selectedBranchId && selectedDoctorId"
+                            :availability="availability"
+                            :loading="isLoadingAvailability"
+                            :active-month="activeMonth"
+                            :selected-date="selectedDateIso"
+                            :selected-slot="resolvedSelectedSlot"
+                            :today="clinicToday"
+                            mode="reschedule"
+                            @change-month="handleMonthChange"
+                            @select-date="handleDateSelect"
+                        />
+                    </div>
+
+                    <Transition name="assist-alert">
+                        <div
+                            v-if="loadError || serverError"
+                            role="alert"
+                            class="assist-modal-alert clinic-text-xs"
+                        >
+                            <AlertCircle :size="15" aria-hidden="true" />
+                            <span>{{ loadError || serverError }}</span>
+                        </div>
+                    </Transition>
                 </div>
 
-                <div
-                    v-else-if="availabilityDays.length === 0"
-                    class="assist-empty-slots clinic-text-xs"
-                >
-                    <CalendarDays :size="18" aria-hidden="true" />
-                    <span>
-                        No hay fechas ni turnos disponibles para la sucursal y
-                        médico seleccionados.
-                    </span>
-                </div>
-
-                <template v-else>
-                    <div class="assist-field-group">
-                        <span class="clinic-text-xs assist-field-label">
-                            Fecha disponible
-                        </span>
-                        <div class="assist-days-grid">
-                            <button
-                                v-for="day in availabilityDays"
-                                :key="day.dateIso"
-                                type="button"
-                                class="assist-day-btn"
-                                :class="{
-                                    'is-selected':
-                                        selectedDateIso === day.dateIso,
-                                }"
-                                @click="selectDay(day)"
-                            >
-                                <span class="clinic-text-xs assist-day-short">
-                                    {{ day.dayShort }}
-                                </span>
-                                <span
-                                    class="clinic-text-base assist-day-num clinic-tabular"
-                                >
-                                    {{ day.dayNumber }}
-                                </span>
-                                <span class="clinic-text-xs assist-day-month">
-                                    {{ day.monthShort }}
-                                </span>
-                            </button>
-                        </div>
-                    </div>
-
-                    <div v-if="selectedDay" class="assist-field-group">
-                        <span class="clinic-text-xs assist-field-label">
-                            <Clock :size="13" aria-hidden="true" />
-                            <span>
-                                Horarios disponibles ·
-                                {{ selectedDay.fullLabel }}
-                            </span>
-                        </span>
-                        <div class="assist-slots-grid">
-                            <button
-                                v-for="slot in selectedDay.slots"
-                                :key="slot.slotId"
-                                type="button"
-                                class="assist-slot-btn clinic-tabular"
-                                :class="{
-                                    'is-selected':
-                                        selectedSlotId === slot.slotId,
-                                }"
-                                @click="selectedSlotId = slot.slotId"
-                            >
-                                {{ slot.formattedTime }}
-                            </button>
-                        </div>
-                    </div>
-                </template>
-
-                <Transition name="assist-alert">
-                    <div
-                        v-if="loadError || serverError"
-                        role="alert"
-                        class="assist-modal-alert clinic-text-xs"
-                    >
-                        <AlertCircle :size="15" aria-hidden="true" />
-                        <span>{{ loadError || serverError }}</span>
-                    </div>
-                </Transition>
-
-                <DialogFooter class="assist-modal-actions">
+                <DialogFooter class="assist-resched-footer assist-modal-actions">
                     <Button
                         type="button"
                         variant="outline"
@@ -552,14 +621,93 @@ function handleSubmit(): void {
 </template>
 
 <style scoped>
-.assist-resched-dialog {
-    max-width: 40rem;
+.assist-resched-header {
+    flex: 0 0 auto;
+    flex-shrink: 0;
+    padding: 1rem 2.75rem 0.85rem 1rem;
+    border-bottom: 1px solid var(--bs-border-color);
+}
+
+@media (min-width: 576px) {
+    .assist-resched-header {
+        padding: 1.25rem 3rem 1rem 1.5rem;
+    }
 }
 
 .assist-resched-form {
     display: flex;
     flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.assist-resched-body {
+    display: flex;
+    flex-direction: column;
     gap: 1rem;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    padding: 1rem;
+}
+
+@media (min-width: 576px) {
+    .assist-resched-body {
+        padding: 1.25rem 1.5rem;
+    }
+}
+
+.assist-resched-calendar-wrap {
+    min-width: 0;
+    width: 100%;
+}
+
+.assist-resched-footer {
+    flex: 0 0 auto;
+    flex-shrink: 0;
+    padding: 0.85rem 1rem;
+    border-top: 1px solid var(--bs-border-color);
+    background-color: var(--clinic-glass-overlay-bg);
+}
+
+@media (min-width: 576px) {
+    .assist-resched-footer {
+        padding: 1rem 1.5rem;
+    }
+}
+
+.assist-current-summary {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.65rem 0.85rem;
+    border-radius: var(--bs-border-radius-lg);
+    border: 1px solid var(--bs-primary-border-subtle);
+    background-color: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
+}
+
+.assist-current-icon {
+    flex-shrink: 0;
+}
+
+.assist-current-text {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.3rem;
+    min-width: 0;
+}
+
+.assist-current-label {
+    font-weight: 700;
+}
+
+.assist-current-value {
+    font-weight: 500;
 }
 
 .assist-locked-grid,
@@ -629,115 +777,6 @@ function handleSubmit(): void {
     box-shadow: 0 0 0 var(--bs-focus-ring-width) var(--bs-focus-ring-color);
 }
 
-.assist-days-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(4.25rem, 1fr));
-    gap: 0.5rem;
-}
-
-.assist-day-btn {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 0.1rem;
-    min-height: 4rem;
-    padding: 0.4rem;
-    border-radius: var(--bs-border-radius);
-    border: 1px solid var(--bs-border-color);
-    background-color: var(--clinic-input-bg);
-    color: var(--bs-body-color);
-    cursor: pointer;
-    transition:
-        border-color var(--clinic-duration-fast) var(--clinic-ease-smooth),
-        background-color var(--clinic-duration-fast) var(--clinic-ease-smooth),
-        color var(--clinic-duration-fast) var(--clinic-ease-smooth),
-        transform 120ms var(--clinic-ease-out);
-}
-
-.assist-day-btn:hover {
-    border-color: var(--bs-primary-border-subtle);
-    background-color: var(--bs-primary-bg-subtle);
-}
-
-.assist-day-btn:focus-visible {
-    outline: 0;
-    box-shadow: 0 0 0 var(--bs-focus-ring-width) var(--bs-focus-ring-color);
-}
-
-.assist-day-btn:active {
-    transform: scale(0.97);
-}
-
-.assist-day-btn.is-selected {
-    background-color: var(--bs-primary);
-    border-color: var(--bs-primary);
-    color: var(--bs-white);
-}
-
-.assist-day-short,
-.assist-day-month {
-    opacity: 0.85;
-}
-
-.assist-day-num {
-    font-weight: 700;
-}
-
-.assist-slots-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr));
-    gap: 0.5rem;
-}
-
-.assist-slot-btn {
-    min-height: 2.5rem;
-    padding: 0.35rem 0.65rem;
-    border-radius: var(--bs-border-radius);
-    border: 1px solid var(--bs-border-color);
-    background-color: var(--clinic-input-bg);
-    color: var(--bs-body-color);
-    font-size: var(--clinic-text-xs);
-    font-weight: 600;
-    cursor: pointer;
-    transition:
-        border-color var(--clinic-duration-fast) var(--clinic-ease-smooth),
-        background-color var(--clinic-duration-fast) var(--clinic-ease-smooth),
-        color var(--clinic-duration-fast) var(--clinic-ease-smooth),
-        transform 120ms var(--clinic-ease-out);
-}
-
-.assist-slot-btn:hover {
-    border-color: var(--bs-primary-border-subtle);
-    background-color: var(--bs-primary-bg-subtle);
-}
-
-.assist-slot-btn:focus-visible {
-    outline: 0;
-    box-shadow: 0 0 0 var(--bs-focus-ring-width) var(--bs-focus-ring-color);
-}
-
-.assist-slot-btn:active {
-    transform: scale(0.97);
-}
-
-.assist-slot-btn.is-selected {
-    background-color: var(--bs-primary);
-    border-color: var(--bs-primary);
-    color: var(--bs-white);
-}
-
-.assist-empty-slots {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    padding: 1rem;
-    border-radius: var(--bs-border-radius);
-    border: 1px dashed var(--bs-border-color);
-    background-color: var(--bs-secondary-bg);
-    color: var(--bs-secondary-color);
-}
-
 .assist-resched-skel {
     display: flex;
     flex-direction: column;
@@ -790,16 +829,9 @@ function handleSubmit(): void {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .assist-day-btn,
-    .assist-slot-btn,
     .assist-alert-enter-active,
     .assist-alert-leave-active {
         transition: none !important;
-    }
-
-    .assist-day-btn:active,
-    .assist-slot-btn:active {
-        transform: none;
     }
 
     .clinic-skeleton {

@@ -25,10 +25,6 @@ class PlaceholderModuleController extends Controller
         ],
 
         // Admisión y Recepción
-        'patient-registration' => [
-            'component' => 'patient_registration/Index',
-            'title' => 'Registro de Pacientes',
-        ],
         'arbol-familiar' => [
             'component' => 'family_tree/Index',
             'title' => 'Árbol Familiar',

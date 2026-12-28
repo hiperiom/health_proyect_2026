@@ -133,7 +133,7 @@ function submitForm(): void {
     submitting.value = true;
 
     if (props.editingShift) {
-        router.patch(updateShiftRoute.url(props.editingShift.id), payload, {
+        router.patch(updateShiftRoute.url({ staffShift: props.editingShift.id }), payload, {
             preserveScroll: true,
             onSuccess: () => emit('update:open', false),
             onFinish: () => {

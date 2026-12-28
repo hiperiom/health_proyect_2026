@@ -349,7 +349,7 @@ function submit(): void {
     }));
 
     if (editingItem.value) {
-        transformed.patch(update(editingItem.value.id).url, {
+        transformed.patch(update({ nonWorkingDay: editingItem.value.id }).url, {
             preserveScroll: true,
             onSuccess: () => {
                 resetToCreate();
@@ -380,7 +380,7 @@ function performDelete(): void {
     const deletingId = itemToDelete.value.id;
     isDeleting.value = true;
 
-    router.delete(destroy(deletingId).url, {
+    router.delete(destroy({ nonWorkingDay: deletingId }).url, {
         preserveScroll: true,
         onSuccess: () => {
             deleteDialogOpen.value = false;

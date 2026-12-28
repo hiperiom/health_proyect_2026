@@ -211,7 +211,7 @@ class NewAppointmentController extends Controller
             user: $user,
             defaultRoute: 'new-appointment.index',
             roleOverrides: [
-                'paciente' => 'patient-dashboard.index',
+                'paciente' => ['route' => 'role.dashboard', 'parameters' => ['role' => 'paciente']],
             ],
         );
     }

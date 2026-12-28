@@ -50,6 +50,7 @@ import {
     Settings,
     Shield,
     ShieldCheck,
+    Siren,
     SlidersHorizontal,
     Smile,
     Stethoscope,
@@ -57,6 +58,7 @@ import {
     Ticket,
     Truck,
     UserCheck,
+    UserPlus,
     Users,
     Utensils,
     Video,
@@ -150,6 +152,8 @@ export const MODULE_ICON_MAP: Record<string, Component> = {
     'home-care': Home,
     telemedicine: Video,
     'new-appointment': CalendarPlus,
+    'patient-registration': UserPlus,
+    'emergency-care': Siren,
     'nursing-care': HeartPulse,
     'staff-shifts': CalendarClock,
     'appointment-organizer': CalendarDays,
@@ -202,12 +206,8 @@ const MENU_SECTIONS: SidebarSectionDefinition[] = [
             { kind: 'module', module: 'new-appointment' },
             { kind: 'module', module: 'waiting-room' },
             { kind: 'module', module: 'digital-queue' },
-            {
-                kind: 'stub',
-                slug: 'patient-registration',
-                title: 'Registro de Pacientes',
-                icon: Users,
-            },
+            { kind: 'module', module: 'patient-registration' },
+            { kind: 'module', module: 'emergency-care' },
             {
                 kind: 'stub',
                 slug: 'arbol-familiar',
@@ -597,6 +597,23 @@ function moduleTitle(
     return fallbackModuleTitle(moduleName);
 }
 
+function resolveRoleSlug(ctx: SidebarMenuContext): string {
+    const raw = ctx.roleSlug?.trim().toLowerCase();
+
+    return raw && raw !== '' ? raw : 'superusuario';
+}
+
+function withRolePrefix(ctx: SidebarMenuContext, path: string): string {
+    const slug = resolveRoleSlug(ctx);
+    const cleanPath = path.trim().replace(/^\/+/, '');
+
+    if (cleanPath === '') {
+        return `/dashboard/${slug}`;
+    }
+
+    return `/dashboard/${slug}/${cleanPath}`;
+}
+
 function moduleIcon(moduleName: string): Component {
     return MODULE_ICON_MAP[moduleName] ?? FileText;
 }
@@ -606,14 +623,19 @@ function moduleIcon(moduleName: string): Component {
  */
 export function buildHomeNavItem(ctx: SidebarMenuContext): NavItem {
     const isPatient = !ctx.isSuperuser && ctx.roleSlug === 'paciente';
+    const homeHref =
+        ctx.homeUrl && ctx.homeUrl.startsWith('/dashboard/')
+            ? ctx.homeUrl
+            : withRolePrefix(ctx, '');
 
     return {
         id: isPatient ? 'patient-home-link-btn' : 'sidebar-home-link',
         title: 'Inicio',
-        href: ctx.homeUrl,
+        href: homeHref,
         icon: Home,
         visibilityKey: 'item:home',
         alwaysVisible: true,
+        exactQuery: true,
     };
 }
 
@@ -637,25 +659,27 @@ export function buildPatientSidebarGroups(ctx: SidebarMenuContext): NavGroup[] {
 
     if (visibleSet.has('new-appointment')) {
         assignedModules.add('new-appointment');
+        const newAppointmentHref = withRolePrefix(ctx, 'new-appointment');
         medicalCareItems.push({
             id: 'patient-new-appointment-link',
             title: 'Agendar Cita',
-            href: '/new-appointment',
+            href: newAppointmentHref,
             icon: CalendarPlus,
             visibilityKey: 'item:patient-new-appointment',
-            matchPrefixes: ['/new-appointment'],
+            matchPrefixes: [newAppointmentHref],
         });
     }
 
     if (visibleSet.has('doctor-directory')) {
         assignedModules.add('doctor-directory');
+        const doctorDirectoryHref = withRolePrefix(ctx, 'doctor-directory');
         medicalCareItems.push({
             id: 'patient-doctor-directory-link',
             title: 'Directorio Médico',
-            href: '/doctor-directory',
+            href: doctorDirectoryHref,
             icon: Stethoscope,
             visibilityKey: 'item:patient-doctor-directory',
-            matchPrefixes: ['/doctor-directory'],
+            matchPrefixes: [doctorDirectoryHref],
         });
     }
 
@@ -663,13 +687,14 @@ export function buildPatientSidebarGroups(ctx: SidebarMenuContext): NavGroup[] {
         (ctx.patientNavCounts?.activeHomeCareCount ?? 0) > 0;
 
     if (hasPatientDashboard && hasActiveHomeCare) {
+        const homeCareHref = withRolePrefix(ctx, 'patient-dashboard/home-care');
         medicalCareItems.push({
             id: 'patient-home-care-link',
             title: 'Atención Domiciliaria',
-            href: '/patient-dashboard/home-care',
+            href: homeCareHref,
             icon: HeartPulse,
             visibilityKey: 'item:patient-home-care',
-            matchPrefixes: ['/patient-dashboard/home-care'],
+            matchPrefixes: [homeCareHref],
         });
     }
 
@@ -683,6 +708,12 @@ export function buildPatientSidebarGroups(ctx: SidebarMenuContext): NavGroup[] {
     }
 
     if (hasPatientDashboard) {
+        const docsHref = withRolePrefix(ctx, 'patient-dashboard/documents');
+        const relativesHref = withRolePrefix(ctx, 'patient-dashboard/relatives');
+        const familyTreeHref = withRolePrefix(
+            ctx,
+            'patient-dashboard/family-tree',
+        );
         groups.push({
             id: 'patient-health-family',
             label: 'Mi Salud y Familia',
@@ -691,23 +722,20 @@ export function buildPatientSidebarGroups(ctx: SidebarMenuContext): NavGroup[] {
                 {
                     id: 'patient-documents-link-btn',
                     title: 'Mis Documentos',
-                    href: '/patient-dashboard/documents',
+                    href: docsHref,
                     icon: FolderOpen,
                     badge: ctx.patientNavCounts?.documentsCount ?? 0,
                     visibilityKey: 'item:patient-documents',
-                    matchPrefixes: ['/patient-dashboard/documents'],
+                    matchPrefixes: [docsHref],
                 },
                 {
                     id: 'patient-relatives-link-btn',
                     title: 'Familiares',
-                    href: '/patient-dashboard/relatives',
+                    href: relativesHref,
                     icon: Users,
                     badge: ctx.patientNavCounts?.relativesCount ?? 0,
                     visibilityKey: 'item:patient-relatives',
-                    matchPrefixes: [
-                        '/patient-dashboard/relatives',
-                        '/patient-dashboard/family-tree',
-                    ],
+                    matchPrefixes: [relativesHref, familyTreeHref],
                 },
             ],
         });
@@ -730,12 +758,13 @@ export function buildPatientSidebarGroups(ctx: SidebarMenuContext): NavGroup[] {
             continue;
         }
 
+        const modHref = withRolePrefix(ctx, moduleName);
         extraItems.push({
             title: moduleTitle(moduleName, ctx.moduleDisplayNames),
-            href: `/${moduleName}`,
+            href: modHref,
             icon: moduleIcon(moduleName),
             visibilityKey: `module:${moduleName}`,
-            matchPrefixes: [`/${moduleName}`],
+            matchPrefixes: [modHref],
         });
     }
 
@@ -786,7 +815,7 @@ export function buildDefaultHisSidebarGroups(
                                 'staff-attendance',
                                 ctx.moduleDisplayNames,
                             ),
-                            href: '/staff-attendance',
+                            href: withRolePrefix(ctx, 'staff-attendance'),
                             icon: moduleIcon('staff-attendance'),
                             visibilityKey: 'module:staff-attendance',
                         },
@@ -807,7 +836,7 @@ export function buildDefaultHisSidebarGroups(
                 if (ctx.isSuperuser) {
                     children.push({
                         title: entry.title,
-                        href: `/${entry.slug}`,
+                        href: withRolePrefix(ctx, entry.slug),
                         icon: entry.icon,
                         visibilityKey: `stub:${entry.slug}`,
                     });
@@ -828,7 +857,7 @@ export function buildDefaultHisSidebarGroups(
 
             children.push({
                 title: moduleTitle(entry.module, ctx.moduleDisplayNames),
-                href: `/${entry.module}`,
+                href: withRolePrefix(ctx, entry.module),
                 icon: moduleIcon(entry.module),
                 visibilityKey: `module:${entry.module}`,
             });
@@ -859,7 +888,7 @@ export function buildDefaultHisSidebarGroups(
 
         unmappedItems.push({
             title: moduleTitle(moduleName, ctx.moduleDisplayNames),
-            href: `/${moduleName}`,
+            href: withRolePrefix(ctx, moduleName),
             icon: moduleIcon(moduleName),
             visibilityKey: `module:${moduleName}`,
         });
@@ -880,13 +909,14 @@ export function buildDefaultHisSidebarGroups(
     const homeItems: NavItem[] = [buildHomeNavItem(ctx)];
 
     if (isDoctorRole && visibleSet.has('doctor-directory')) {
+        const docDirHref = withRolePrefix(ctx, 'doctor-directory');
         homeItems.push({
             id: 'doctor-directory-link',
             title: 'Directorio Médico',
-            href: '/doctor-directory',
+            href: docDirHref,
             icon: Stethoscope,
             visibilityKey: 'item:doctor-directory',
-            matchPrefixes: ['/doctor-directory'],
+            matchPrefixes: [docDirHref],
         });
     }
 
@@ -915,12 +945,12 @@ export function buildDefaultHisSidebarGroups(
 export function buildAssistanceSidebarGroups(
     ctx: SidebarMenuContext,
 ): NavGroup[] {
-    const counts = ctx.assistanceNavCounts;
     const validDate =
         ctx.assistanceSelectedDate &&
         /^\d{4}-\d{2}-\d{2}$/.test(ctx.assistanceSelectedDate)
             ? ctx.assistanceSelectedDate
             : null;
+    const assistanceBaseHref = withRolePrefix(ctx, 'assistance-dashboard');
     const buildHref = (stage?: string): string => {
         const params = new URLSearchParams();
 
@@ -934,19 +964,44 @@ export function buildAssistanceSidebarGroups(
 
         const qs = params.toString();
 
-        return qs
-            ? `/assistance-dashboard?${qs}`
-            : '/assistance-dashboard';
+        return qs ? `${assistanceBaseHref}?${qs}` : assistanceBaseHref;
     };
 
-    return [
+    const visibleSet = new Set(ctx.visibleModules);
+    const admissionItems: NavItem[] = [];
+
+    if (visibleSet.has('patient-registration')) {
+        const regHref = withRolePrefix(ctx, 'patient-registration');
+        admissionItems.push({
+            id: 'assistance-patient-registration-link',
+            title: moduleTitle('patient-registration', ctx.moduleDisplayNames),
+            href: regHref,
+            icon: UserPlus,
+            visibilityKey: 'module:patient-registration',
+            matchPrefixes: [regHref],
+        });
+    }
+
+    if (visibleSet.has('emergency-care')) {
+        const emgHref = withRolePrefix(ctx, 'emergency-care');
+        admissionItems.push({
+            id: 'assistance-emergency-care-link',
+            title: moduleTitle('emergency-care', ctx.moduleDisplayNames),
+            href: emgHref,
+            icon: Siren,
+            visibilityKey: 'module:emergency-care',
+            matchPrefixes: [emgHref],
+        });
+    }
+
+    const groups: NavGroup[] = [
         {
             id: 'home',
             items: [
                 {
                     id: 'assistance-home-link',
                     title: 'Inicio',
-                    href: buildHref(),
+                    href: withRolePrefix(ctx, ''),
                     icon: Home,
                     visibilityKey: 'item:home',
                     alwaysVisible: true,
@@ -954,71 +1009,76 @@ export function buildAssistanceSidebarGroups(
                 },
             ],
         },
-        {
-            id: 'assistance-medical-flow',
-            label: 'ATENCIÓN Y FLUJO MÉDICO',
-            badge: 'Activos',
-            visibilityKey: toSidebarSectionKey('Atención y Flujo Médico'),
-            items: [
-                {
-                    id: 'assistance-stage-pending-confirmation',
-                    title: 'Por Confirmar',
-                    href: buildHref('pending_confirmation'),
-                    icon: CalendarCheck,
-                    badge: counts?.pending_confirmation ?? 0,
-                    visibilityKey: 'item:assistance-stage-pending-confirmation',
-                },
-                {
-                    id: 'assistance-stage-to-check',
-                    title: 'Confirmadas',
-                    href: buildHref('to_check'),
-                    icon: ClipboardCheck,
-                    badge: counts?.to_check ?? 0,
-                    visibilityKey: 'item:assistance-stage-to-check',
-                },
-                {
-                    id: 'assistance-stage-preconsultation',
-                    title: 'En Preconsulta',
-                    href: buildHref('preconsultation'),
-                    icon: Stethoscope,
-                    badge: counts?.preconsultation ?? 0,
-                    visibilityKey: 'item:assistance-stage-preconsultation',
-                },
-                {
-                    id: 'assistance-stage-in-consultation',
-                    title: 'En Consulta',
-                    href: buildHref('in_consultation'),
-                    icon: UserCheck,
-                    badge: counts?.in_consultation ?? 0,
-                    visibilityKey: 'item:assistance-stage-in-consultation',
-                },
-                {
-                    id: 'assistance-stage-completed',
-                    title: 'Finalizadas',
-                    href: buildHref('completed'),
-                    icon: CheckCircle2,
-                    badge: counts?.completed ?? 0,
-                    visibilityKey: 'item:assistance-stage-completed',
-                },
-                {
-                    id: 'assistance-stage-rescheduled',
-                    title: 'Reprogramadas',
-                    href: buildHref('rescheduled'),
-                    icon: CalendarSync,
-                    badge: counts?.rescheduled ?? 0,
-                    visibilityKey: 'item:assistance-stage-rescheduled',
-                },
-                {
-                    id: 'assistance-stage-cancelled',
-                    title: 'Canceladas',
-                    href: buildHref('cancelled'),
-                    icon: XCircle,
-                    badge: counts?.cancelled ?? 0,
-                    visibilityKey: 'item:assistance-stage-cancelled',
-                },
-            ],
-        },
     ];
+
+    if (admissionItems.length > 0) {
+        groups.push({
+            id: 'assistance-admission-emergency',
+            label: 'ADMISIÓN Y EMERGENCIAS',
+            visibilityKey: toSidebarSectionKey('Admisión y Emergencias'),
+            items: admissionItems,
+        });
+    }
+
+    groups.push({
+        id: 'assistance-medical-flow',
+        label: 'ATENCIÓN Y FLUJO MÉDICO',
+        badge: 'Activos',
+        visibilityKey: toSidebarSectionKey('Atención y Flujo Médico'),
+        items: [
+            {
+                id: 'assistance-stage-pending-confirmation',
+                title: 'Por Confirmar',
+                href: buildHref('pending_confirmation'),
+                icon: CalendarCheck,
+                visibilityKey: 'item:assistance-stage-pending-confirmation',
+            },
+            {
+                id: 'assistance-stage-to-check',
+                title: 'Confirmadas',
+                href: buildHref('to_check'),
+                icon: ClipboardCheck,
+                visibilityKey: 'item:assistance-stage-to-check',
+            },
+            {
+                id: 'assistance-stage-preconsultation',
+                title: 'En Preconsulta',
+                href: buildHref('preconsultation'),
+                icon: Stethoscope,
+                visibilityKey: 'item:assistance-stage-preconsultation',
+            },
+            {
+                id: 'assistance-stage-in-consultation',
+                title: 'En Consulta',
+                href: buildHref('in_consultation'),
+                icon: UserCheck,
+                visibilityKey: 'item:assistance-stage-in-consultation',
+            },
+            {
+                id: 'assistance-stage-completed',
+                title: 'Finalizadas',
+                href: buildHref('completed'),
+                icon: CheckCircle2,
+                visibilityKey: 'item:assistance-stage-completed',
+            },
+            {
+                id: 'assistance-stage-rescheduled',
+                title: 'Reprogramadas',
+                href: buildHref('rescheduled'),
+                icon: CalendarSync,
+                visibilityKey: 'item:assistance-stage-rescheduled',
+            },
+            {
+                id: 'assistance-stage-cancelled',
+                title: 'Canceladas',
+                href: buildHref('cancelled'),
+                icon: XCircle,
+                visibilityKey: 'item:assistance-stage-cancelled',
+            },
+        ],
+    });
+
+    return groups;
 }
 
 /**

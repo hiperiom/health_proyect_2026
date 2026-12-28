@@ -3,7 +3,6 @@
 namespace App\Http\Middleware;
 
 use App\Contracts\AppointmentNotificationServiceInterface;
-use App\Contracts\AssistanceDashboardServiceInterface;
 use App\Contracts\RoleRedirectResolverInterface;
 use App\Contracts\SystemParameterServiceInterface;
 use App\Enums\ClinicalThemePreset;
@@ -16,7 +15,6 @@ use App\Models\PatientRelative;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Sidebar\SidebarVisibilityService;
-use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Cache;
@@ -32,7 +30,6 @@ class HandleInertiaRequests extends Middleware
         protected SidebarVisibilityService $sidebarVisibility,
         protected SystemParameterServiceInterface $systemParameters,
         protected AppointmentNotificationServiceInterface $appointmentNotifications,
-        protected AssistanceDashboardServiceInterface $assistanceDashboard,
     ) {}
 
     /**
@@ -461,7 +458,15 @@ class HandleInertiaRequests extends Middleware
                 'availableFacilities' => $this->availableFacilitiesForUser($user, $isPatientRole, $hasFacilities),
                 'hasMultipleRoles' => (bool) (count($roles) > 1),
                 'isSuperuser' => $isSuperuser,
-                'homeUrl' => $user ? $this->roleRedirect->homeUrl($user) : route('dashboard'),
+                'routeRoleSlug' => function () use ($request, $activeRole): ?string {
+                    $routeRoleSlug = $request->attributes->get('route_role_slug');
+
+                    return is_string($routeRoleSlug) && $routeRoleSlug !== ''
+                        ? $routeRoleSlug
+                        : $activeRole?->slug;
+                },
+                'isPreviewingRoleRoute' => fn (): bool => (bool) $request->attributes->get('route_role_is_preview', false),
+                'homeUrl' => $user ? $this->roleRedirect->homeUrl($user) : route('dashboard', [], false),
                 'accessibleModules' => $accessibleModules,
                 'moduleDisplayNames' => $moduleDisplayNames,
             ],
@@ -474,22 +479,17 @@ class HandleInertiaRequests extends Middleware
             'patientNotifications' => $user !== null && $isPatientRole && Schema::hasTable('notifications')
                 ? $this->appointmentNotifications->formatForUser($user)
                 : null,
-            'assistanceNavCounts' => $user !== null
-                && ($activeRole?->slug === 'asistencial' || $isSuperuser)
-                && Schema::hasTable('appointment_bookings')
-                ? function () use ($request, $user): array {
-                    $rawDate = $request->is('assistance-dashboard', 'assistance-dashboard/*')
-                        ? $request->query('date')
-                        : null;
-                    $clinicTimezone = (string) config('app.clinic_timezone', 'America/Caracas');
-                    $date = is_string($rawDate) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawDate) === 1
-                        ? $rawDate
-                        : CarbonImmutable::now($clinicTimezone)->toDateString();
-
-                    return $this->assistanceDashboard->getStageCounts($user, $date);
-                }
-                : null,
-            'patientNavCounts' => $user !== null && ($isPatientRole || $request->is('patient-dashboard', 'patient-dashboard/*'))
+            'patientNavCounts' => $user !== null && (
+                $isPatientRole
+                || $request->is(
+                    'patient-dashboard',
+                    'patient-dashboard/*',
+                    'dashboard/paciente',
+                    'dashboard/paciente/*',
+                    'dashboard/*/patient-dashboard',
+                    'dashboard/*/patient-dashboard/*',
+                )
+            )
                 ? fn (): array => [
                     'relativesCount' => Schema::hasTable('patient_relatives')
                         ? PatientRelative::query()->where('user_id', $user->id)->count()

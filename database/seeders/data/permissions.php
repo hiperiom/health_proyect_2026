@@ -223,4 +223,14 @@ return [
     // Control de Asistencia
     ['name' => 'View',   'slug' => 'staff-attendance.read',   'module' => 'staff-attendance', 'description' => 'Access the staff attendance PWA clock, dynamic QR totem and audit views'],
     ['name' => 'Manage', 'slug' => 'staff-attendance.manage', 'module' => 'staff-attendance', 'description' => 'Issue enrollment tokens, revoke devices, append audit corrections and review discrepancy alerts'],
+
+    // Registro de Pacientes
+    ['name' => 'View',   'slug' => 'patient-registration.read',   'module' => 'patient-registration', 'description' => 'Access the internal patient registration form and recent registrations'],
+    ['name' => 'Create', 'slug' => 'patient-registration.create', 'module' => 'patient-registration', 'description' => 'Register new patients internally and send password setup links'],
+
+    // Atención de Emergencia
+    ['name' => 'View',   'slug' => 'emergency-care.read',   'module' => 'emergency-care', 'description' => 'View emergency care events, triage, and assigned clinical team'],
+    ['name' => 'Create', 'slug' => 'emergency-care.create', 'module' => 'emergency-care', 'description' => 'Register new emergency care events and first aid interventions'],
+    ['name' => 'Update', 'slug' => 'emergency-care.update', 'module' => 'emergency-care', 'description' => 'Update emergency care status, clinical notes, team, and link unidentified patients'],
+    ['name' => 'Delete', 'slug' => 'emergency-care.delete', 'module' => 'emergency-care', 'description' => 'Soft-delete emergency care event records'],
 ];

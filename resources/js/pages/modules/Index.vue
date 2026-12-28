@@ -183,7 +183,7 @@ function deleteItem() {
         return;
     }
 
-    router.delete(destroy(itemToDelete.value.id), {
+    router.delete(destroy({ item: itemToDelete.value.id }), {
         preserveScroll: true,
         onSuccess: () => {
             deleteDialogOpen.value = false;
@@ -261,7 +261,7 @@ function deleteItem() {
                             :key="editingItem?.id ?? 'create'"
                             v-bind="
                                 editingItem
-                                    ? update.form(editingItem.id)
+                                    ? update.form({ item: editingItem.id })
                                     : store.form()
                             "
                             class="space-y-5 px-4 pt-4"

@@ -46,3 +46,5 @@ export * from './system_parameters';
 export * from './non_working_days';
 export * from './notifications';
 export * from './patient_promotions';
+export * from './patient_registration';
+export * from './emergency_care';

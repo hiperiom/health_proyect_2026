@@ -299,7 +299,7 @@ function deleteItem() {
         return;
     }
 
-    router.delete(destroy(itemToDelete.value.id), {
+    router.delete(destroy({ item: itemToDelete.value.id }), {
         preserveScroll: true,
         onSuccess: () => {
             deleteDialogOpen.value = false;
@@ -316,7 +316,7 @@ function saveModules() {
     modulesError.value = null;
 
     router.patch(
-        assignModulesRoute(modulesItem.value.id),
+        assignModulesRoute({ item: modulesItem.value.id }),
         { module_ids: selectedModuleIds.value },
         {
             preserveScroll: true,
@@ -342,7 +342,7 @@ function saveModulePermissions() {
     modulePermissionsError.value = null;
 
     router.patch(
-        assignModulePermissionsRoute(modulesItem.value.id),
+        assignModulePermissionsRoute({ item: modulesItem.value.id }),
         {
             module_id: modulePermissionsTarget.value.id,
             permission_ids: modulePermissionIds.value,
@@ -397,7 +397,7 @@ function moduleBadgeClasses(m: {
                             <SheetTitle>{{ editingItem ? 'Editar' : 'Crear' }} rol</SheetTitle>
                             <SheetDescription>{{ editingItem ? 'Modifica los datos del rol.' : 'Crea un nuevo rol en el sistema.' }}</SheetDescription>
                         </SheetHeader>
-                        <Form :key="editingItem?.id ?? 'create'" v-bind="editingItem ? update.form(editingItem.id) : store.form()" class="space-y-6 px-4" v-slot="{ errors, processing }" @success="open = false; editingItem = null">
+                        <Form :key="editingItem?.id ?? 'create'" v-bind="editingItem ? update.form({ item: editingItem.id }) : store.form()" class="space-y-6 px-4" v-slot="{ errors, processing }" @success="open = false; editingItem = null">
                             <div class="grid gap-2"><Label for="name">Nombre</Label><Input id="name" name="name" :default-value="editingItem?.name" placeholder="Nombre del rol" required /><InputError :message="errors.name" /></div>
                             <div class="grid gap-2"><Label for="slug">Slug</Label><Input id="slug" name="slug" :default-value="editingItem?.slug" placeholder="rol-slug" required /><InputError :message="errors.slug" /></div>
                             <RoleColorPicker :model-value="editingItem?.color_class ?? null" label="Color de fondo" name="color_class" variant="bg" :required="false" />

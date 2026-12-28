@@ -2422,6 +2422,8 @@ ul[data-slot='sidebar-menu-sub'] {
     top: 50%;
     left: 50%;
     z-index: 1055;
+    display: grid;
+    gap: 1rem;
     width: calc(100% - 2rem);
     max-width: 32rem;
     max-height: calc(100dvh - 2rem);
@@ -2437,6 +2439,34 @@ ul[data-slot='sidebar-menu-sub'] {
     box-shadow:
         var(--clinic-shadow-overlay),
         inset 0 1px 0 var(--clinic-glass-specular);
+}
+
+.clinic-dialog-panel.clinic-dialog-panel--wide {
+    width: min(calc(100vw - 1.5rem), 58rem);
+    max-width: 58rem;
+    padding: 1rem;
+}
+
+@media (min-width: 576px) {
+    .clinic-dialog-panel.clinic-dialog-panel--wide {
+        width: min(calc(100vw - 2rem), 58rem);
+        padding: 1.5rem;
+    }
+}
+
+.clinic-dialog-panel.clinic-dialog-panel--sticky-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    padding: 0;
+    max-height: calc(100dvh - 1.5rem);
+    overflow: hidden;
+}
+
+@media (min-width: 576px) {
+    .clinic-dialog-panel.clinic-dialog-panel--sticky-layout {
+        max-height: calc(100dvh - 2rem);
+    }
 }
 
 .clinic-dropdown-panel {
@@ -2481,7 +2511,8 @@ ul[data-slot='sidebar-menu-sub'] {
     min-height: var(--reka-select-trigger-height);
 }
 
-[data-reka-popper-content-wrapper]:has([data-slot='select-content']) {
+[data-reka-popper-content-wrapper]:has([data-slot='select-content']),
+[data-reka-popper-content-wrapper]:has([data-slot='dropdown-menu-content']) {
     z-index: 1060 !important;
 }
 

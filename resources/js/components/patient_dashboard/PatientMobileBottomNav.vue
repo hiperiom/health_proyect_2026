@@ -17,7 +17,9 @@ const {
 } = usePatientDashboardState();
 
 const isPatientDashboard = computed(
-    () => page.component === 'patient_dashboard/Index',
+    () =>
+        page.component === 'patient_dashboard/Index' ||
+        page.component === 'paciente/Dashboard',
 );
 
 const currentPath = computed(
@@ -26,16 +28,12 @@ const currentPath = computed(
 
 const isRelativesActive = computed(
     () =>
-        currentPath.value === '/patient-dashboard/relatives' ||
-        currentPath.value.startsWith('/patient-dashboard/relatives/') ||
-        currentPath.value === '/patient-dashboard/family-tree' ||
-        currentPath.value.startsWith('/patient-dashboard/family-tree/'),
+        currentPath.value.includes('/patient-dashboard/relatives') ||
+        currentPath.value.includes('/patient-dashboard/family-tree'),
 );
 
-const isDocumentsActive = computed(
-    () =>
-        currentPath.value === '/patient-dashboard/documents' ||
-        currentPath.value.startsWith('/patient-dashboard/documents/'),
+const isDocumentsActive = computed(() =>
+    currentPath.value.includes('/patient-dashboard/documents'),
 );
 
 function handleHomeClick(): void {

@@ -65,7 +65,7 @@ function submitHandover(): void {
 
     submitting.value = true;
     router.post(
-        handoverShiftRoute.url(props.shift.id),
+        handoverShiftRoute.url({ staffShift: props.shift.id }),
         {
             handed_over_to_shift_id:
                 targetShiftId.value !== 'none'

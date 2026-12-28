@@ -56,6 +56,52 @@ interface AssistanceDashboardServiceInterface
      */
     public function getDashboardPayload(User $actor, string $date, ?string $stage = null): array;
 
+    /**
+     * @return array{
+     *     clinicToday: string,
+     *     clinicTodayFormatted: string,
+     *     clinicTodayWeekdayFormatted: string,
+     *     facilityContext: array{
+     *         healthCenterName: string|null,
+     *         branchName: string|null
+     *     },
+     *     kpis: array{
+     *         todayTotal: int,
+     *         confirmedToday: int,
+     *         pendingArrivalToday: int,
+     *         onlinePendingCount: int,
+     *         assignedTurns: int,
+     *         pendingProfileDataCount: int,
+     *         attendees: int,
+     *         completedPatients: int
+     *     },
+     *     agendaBookings: list<array<string, mixed>>,
+     *     onlinePendingBookings: list<array<string, mixed>>,
+     *     historyBookings: list<array<string, mixed>>,
+     *     doctorOptions: list<array{id: int, name: string, specialtyName: string|null}>,
+     *     recentPatients: list<array{
+     *         id: int,
+     *         shortName: string,
+     *         fullName: string,
+     *         photoUrl: string|null,
+     *         documentId: string|null,
+     *         gender: string|null,
+     *         genderLabel: string|null,
+     *         ageLabel: string|null,
+     *         status: string|null,
+     *         statusLabel: string|null,
+     *         registeredDateLabel: string|null,
+     *         registeredRelative: string|null,
+     *         profileCompletion: int,
+     *         missingFields: list<string>,
+     *         totalProfileFields: int
+     *     }>
+     * }
+     */
+    public function getHomeSummary(User $actor): array;
+
+    public function arriveAndAssignTurn(AppointmentBooking $booking, User $actor): AppointmentBooking;
+
     public function updateArrivalOrder(AppointmentBooking $booking, User $actor, ?int $arrivalOrder): AppointmentBooking;
 
     public function toggleCheckIn(AppointmentBooking $booking, User $actor, bool $checkedIn): AppointmentBooking;

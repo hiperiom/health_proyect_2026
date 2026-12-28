@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { Head, Link, usePage } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import {
     Activity,
+    AlertCircle,
     ArrowUpRight,
     BedDouble,
     Blocks,
@@ -29,6 +30,7 @@ import {
     Monitor,
     Palette,
     PawPrint,
+    RefreshCw,
     Scan,
     Search,
     Shield,
@@ -44,12 +46,12 @@ import {
     Video,
 } from '@lucide/vue';
 import type { Component } from 'vue';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import Heading from '@/components/Heading.vue';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { useAppName } from '@/composables/useAppName';
 import { getInitials } from '@/composables/useInitials';
+import { useRoleRouting } from '@/composables/useRoleRouting';
 import { resolveRoleBadgeClasses } from '@/lib/roleBadge';
 import { dashboard } from '@/routes';
 import { edit as editAppearance } from '@/routes/appearance';
@@ -190,6 +192,9 @@ const props = withDefaults(
 
 const page = usePage();
 const { appName } = useAppName();
+const { moduleUrl } = useRoleRouting();
+const isRefreshing = ref(false);
+const refreshError = ref<string | null>(null);
 
 const authUser = computed(
     () =>
@@ -304,8 +309,7 @@ const MODULE_DESCRIPTIONS: Record<string, string> = {
         'Agenda clínica diaria, resultados críticos, firmas pendientes y acceso a telemedicina',
     'nurse-dashboard':
         'Ronda de medicación eMAR, signos vitales NEWS2, cuidados de guardia y entrega SBAR',
-    'assistance-dashboard':
-        'Admisiones, check-in, disponibilidad de consultorios y logística hospitalaria',
+    'assistance-dashboard': 'Gestión de citas médicas',
     'veterinary-dashboard':
         'Agenda por especie, hospitalización en boxes, quirófano ASA, laboratorio, vacunación y dosis mg/kg',
     'dental-dashboard':
@@ -355,7 +359,7 @@ const quickModules = computed(() =>
             name.charAt(0).toUpperCase() + name.slice(1),
         description:
             MODULE_DESCRIPTIONS[name] ?? 'Acceder a la gestión del módulo',
-        href: `/${name}`,
+        href: moduleUrl(name),
         icon: MODULE_ICONS[name] ?? FileText,
     })),
 );
@@ -430,176 +434,323 @@ const headerDescription = computed(() => {
     return `${prefix}Estado de tu cuenta y datos personales registrados`;
 });
 
-function progressBarClass(percent: number): string {
+function resolveProgressTone(percent: number): string {
     if (percent >= 100) {
-        return 'bg-emerald-500';
+        return 'is-complete';
     }
 
     if (percent >= 40) {
-        return 'bg-primary';
+        return 'is-progress';
     }
 
-    return 'bg-amber-500';
+    return 'is-low';
 }
 
-function actionBadgeClass(action: string): string {
+function resolveActionTone(action: string): string {
     switch (action) {
         case 'INSERT':
-            return 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300';
+            return 'is-insert';
         case 'UPDATE':
-            return 'bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300';
+            return 'is-update';
         case 'DELETE':
-            return 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300';
+            return 'is-delete';
         default:
-            return 'bg-muted text-muted-foreground';
+            return 'is-neutral';
     }
+}
+
+function resolveStatusTone(status: string | null): string {
+    switch (status) {
+        case 'active':
+            return 'is-active';
+        case 'inactive':
+            return 'is-inactive';
+        case 'archived':
+            return 'is-archived';
+        default:
+            return 'is-neutral';
+    }
+}
+
+function resolvePatientSummaryStatusTone(statusLabel: string): string {
+    const normalized = statusLabel.trim().toLowerCase();
+
+    if (normalized === 'activo') {
+        return 'is-active';
+    }
+
+    if (normalized === 'inactivo') {
+        return 'is-inactive';
+    }
+
+    if (normalized === 'archivado') {
+        return 'is-archived';
+    }
+
+    return 'is-active';
+}
+
+function handleRefresh(): void {
+    if (isRefreshing.value) {
+        return;
+    }
+
+    refreshError.value = null;
+
+    router.reload({
+        onStart: () => {
+            isRefreshing.value = true;
+        },
+        onError: () => {
+            refreshError.value =
+                'No se pudo actualizar el resumen del panel. Intenta nuevamente.';
+        },
+        onFinish: () => {
+            isRefreshing.value = false;
+        },
+    });
 }
 </script>
 
 <template>
-    <div class="flex flex-1 flex-col gap-6 px-4 py-6 sm:px-6">
+    <div class="crud-page clinic-overflow-x-clip dash-page">
         <Head title="Panel Principal" />
 
-        <div
-            class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"
-        >
+        <!-- Cabecera de página -->
+        <header class="dash-header">
             <Heading
                 variant="page"
                 :title="`Hola, ${authUser?.name ?? 'Usuario'}`"
                 :description="headerDescription"
             />
-            <div class="flex flex-wrap items-center gap-2">
+            <div class="dash-header-actions">
+                <Button
+                    variant="outline"
+                    class="dash-touch-btn"
+                    :disabled="isRefreshing"
+                    :aria-busy="isRefreshing"
+                    @click="handleRefresh"
+                >
+                    <RefreshCw
+                        :size="16"
+                        class="dash-btn-icon"
+                        :class="{ 'dash-spin': isRefreshing }"
+                        aria-hidden="true"
+                    />
+                    <span>Actualizar</span>
+                </Button>
+
                 <Button
                     v-if="dashboardMode === 'admin' && canAccessAuditLogs"
                     variant="outline"
-                    class="bg-card"
+                    class="dash-touch-btn"
                     as-child
                 >
-                    <Link href="/audit-logs">
-                        <ClipboardList class="size-4" />
-                        Ver auditoría
+                    <Link :href="moduleUrl('audit-logs')">
+                        <ClipboardList
+                            :size="16"
+                            class="dash-btn-icon"
+                            aria-hidden="true"
+                        />
+                        <span>Ver auditoría</span>
                     </Link>
                 </Button>
-                <Button v-if="canAccessUsers" as-child>
-                    <Link href="/users">
-                        <Users class="size-4" />
-                        Gestionar usuarios
+
+                <Button
+                    v-if="canAccessUsers"
+                    class="dash-touch-btn"
+                    as-child
+                >
+                    <Link :href="moduleUrl('users')">
+                        <Users
+                            :size="16"
+                            class="dash-btn-icon"
+                            aria-hidden="true"
+                        />
+                        <span>Gestionar usuarios</span>
                     </Link>
                 </Button>
+
                 <Button
                     v-else-if="dashboardMode === 'patient'"
                     variant="outline"
-                    class="bg-card"
+                    class="dash-touch-btn"
                     as-child
                 >
                     <Link :href="editProfile()">
-                        <UserCog class="size-4" />
-                        Configurar cuenta
+                        <UserCog
+                            :size="16"
+                            class="dash-btn-icon"
+                            aria-hidden="true"
+                        />
+                        <span>Configurar cuenta</span>
                     </Link>
                 </Button>
             </div>
-        </div>
+        </header>
+
+        <!-- Error de sincronización -->
+        <Transition name="dash-fade">
+            <div
+                v-if="refreshError"
+                role="alert"
+                class="dash-error-banner clinic-text-sm"
+            >
+                <AlertCircle
+                    :size="18"
+                    class="dash-error-icon"
+                    aria-hidden="true"
+                />
+                <span class="dash-error-text">{{ refreshError }}</span>
+                <button
+                    type="button"
+                    class="dash-error-retry clinic-text-xs"
+                    :disabled="isRefreshing"
+                    @click="handleRefresh"
+                >
+                    Reintentar
+                </button>
+            </div>
+        </Transition>
+
+        <!-- Skeleton durante recarga -->
+        <template v-if="isRefreshing">
+            <section
+                aria-label="Cargando indicadores del panel"
+                aria-busy="true"
+                class="dash-kpi-grid"
+            >
+                <div
+                    v-for="idx in 4"
+                    :key="`dash-kpi-skel-${idx}`"
+                    class="app-surface-card dash-kpi-card"
+                    aria-hidden="true"
+                >
+                    <div class="dash-kpi-content">
+                        <span class="clinic-skeleton dash-skel-metric"></span>
+                        <span class="clinic-skeleton dash-skel-label"></span>
+                        <span class="clinic-skeleton dash-skel-caption"></span>
+                    </div>
+                    <span class="clinic-skeleton dash-skel-watermark"></span>
+                </div>
+            </section>
+        </template>
 
         <!-- VISTA ADMINISTRATIVA (Superusuario / Administrador) -->
-        <template v-if="dashboardMode === 'admin'">
-            <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                <div class="app-surface-card p-5">
-                    <div class="flex items-center justify-between">
-                        <span class="text-xs font-medium text-muted-foreground">
-                            Usuarios registrados
-                        </span>
-                        <Users class="size-4 text-primary" />
-                    </div>
-                    <div class="mt-3 flex items-baseline gap-2">
+        <template v-else-if="dashboardMode === 'admin'">
+            <section
+                aria-label="Indicadores administrativos de la plataforma"
+                class="dash-kpi-grid"
+            >
+                <article class="app-surface-card dash-kpi-card">
+                    <div class="dash-kpi-content">
                         <span
-                            class="text-3xl font-semibold tracking-tight text-foreground tabular-nums"
+                            class="dash-kpi-metric clinic-text-hero clinic-tabular is-primary"
                         >
                             {{ metrics.totalUsers }}
                         </span>
-                        <span
-                            class="text-xs text-muted-foreground tabular-nums"
+                        <span class="dash-kpi-label clinic-text-base">
+                            Usuarios registrados
+                        </span>
+                        <p
+                            class="dash-kpi-caption clinic-text-xs clinic-tabular mb-0"
                         >
                             {{ activeRate }}% activos
-                        </span>
+                        </p>
                     </div>
-                </div>
+                    <span
+                        class="dash-kpi-watermark is-primary"
+                        aria-hidden="true"
+                    >
+                        <Users :size="68" :stroke-width="1.5" />
+                    </span>
+                </article>
 
-                <div class="app-surface-card p-5">
-                    <div class="flex items-center justify-between">
-                        <span class="text-xs font-medium text-muted-foreground">
-                            Cuentas activas
-                        </span>
-                        <UserCheck class="size-4 text-primary" />
-                    </div>
-                    <div class="mt-3 flex items-baseline gap-2">
+                <article class="app-surface-card dash-kpi-card">
+                    <div class="dash-kpi-content">
                         <span
-                            class="text-3xl font-semibold tracking-tight text-foreground tabular-nums"
+                            class="dash-kpi-metric clinic-text-hero clinic-tabular is-success"
                         >
                             {{ metrics.activeUsers }}
                         </span>
-                        <span class="text-xs text-muted-foreground">
+                        <span class="dash-kpi-label clinic-text-base">
+                            Cuentas activas
+                        </span>
+                        <p class="dash-kpi-caption clinic-text-xs mb-0">
                             con acceso vigente
-                        </span>
+                        </p>
                     </div>
-                </div>
+                    <span
+                        class="dash-kpi-watermark is-success"
+                        aria-hidden="true"
+                    >
+                        <UserCheck :size="68" :stroke-width="1.5" />
+                    </span>
+                </article>
 
-                <div class="app-surface-card p-5">
-                    <div class="flex items-center justify-between">
-                        <span class="text-xs font-medium text-muted-foreground">
-                            Roles y módulos
-                        </span>
-                        <Shield class="size-4 text-primary" />
-                    </div>
-                    <div class="mt-3 flex items-baseline gap-2">
+                <article class="app-surface-card dash-kpi-card">
+                    <div class="dash-kpi-content">
                         <span
-                            class="text-3xl font-semibold tracking-tight text-foreground tabular-nums"
+                            class="dash-kpi-metric clinic-text-hero clinic-tabular"
                         >
                             {{ metrics.totalRoles }}
                         </span>
-                        <span
-                            class="text-xs text-muted-foreground tabular-nums"
+                        <span class="dash-kpi-label clinic-text-base">
+                            Roles y módulos
+                        </span>
+                        <p
+                            class="dash-kpi-caption clinic-text-xs clinic-tabular mb-0"
                         >
                             roles · {{ metrics.totalModules }} módulos
-                        </span>
+                        </p>
                     </div>
-                </div>
+                    <span
+                        class="dash-kpi-watermark is-neutral"
+                        aria-hidden="true"
+                    >
+                        <Shield :size="68" :stroke-width="1.5" />
+                    </span>
+                </article>
 
-                <div class="app-surface-card p-5">
-                    <div class="flex items-center justify-between">
-                        <span class="text-xs font-medium text-muted-foreground">
-                            Eventos de auditoría
-                        </span>
-                        <ClipboardList class="size-4 text-primary" />
-                    </div>
-                    <div class="mt-3 flex items-baseline gap-2">
+                <article class="app-surface-card dash-kpi-card">
+                    <div class="dash-kpi-content">
                         <span
-                            class="text-3xl font-semibold tracking-tight text-foreground tabular-nums"
+                            class="dash-kpi-metric clinic-text-hero clinic-tabular"
                         >
                             {{ metrics.totalAuditLogs }}
                         </span>
-                        <span
-                            class="text-xs text-muted-foreground tabular-nums"
+                        <span class="dash-kpi-label clinic-text-base">
+                            Eventos de auditoría
+                        </span>
+                        <p
+                            class="dash-kpi-caption clinic-text-xs clinic-tabular mb-0"
                         >
                             {{ metrics.todayAuditLogs }} hoy ·
                             {{ metrics.totalStates }} estados
-                        </span>
+                        </p>
                     </div>
-                </div>
-            </div>
+                    <span
+                        class="dash-kpi-watermark is-neutral"
+                        aria-hidden="true"
+                    >
+                        <ClipboardList :size="68" :stroke-width="1.5" />
+                    </span>
+                </article>
+            </section>
 
-            <div class="grid items-start gap-6 lg:grid-cols-12">
-                <div class="flex flex-col gap-6 lg:col-span-8">
-                    <section class="app-surface-card flex flex-col">
-                        <div
-                            class="flex items-center justify-between border-b border-border px-5 py-4"
-                        >
-                            <div>
+            <div class="dash-main-grid">
+                <div class="dash-primary-col">
+                    <section class="app-surface-card dash-section">
+                        <div class="dash-section-head">
+                            <div class="dash-section-titles">
                                 <h2
-                                    class="text-base font-semibold tracking-tight text-foreground"
+                                    class="dash-section-title clinic-text-title mb-0"
                                 >
                                     Usuarios recientes
                                 </h2>
-                                <p class="text-xs text-muted-foreground">
+                                <p
+                                    class="dash-section-subtitle clinic-text-xs mb-0"
+                                >
                                     Últimas cuentas incorporadas al sistema
                                 </p>
                             </div>
@@ -607,59 +758,56 @@ function actionBadgeClass(action: string): string {
                                 v-if="canAccessUsers"
                                 variant="ghost"
                                 size="sm"
+                                class="dash-link-btn"
                                 as-child
                             >
-                                <Link href="/users">
-                                    Ver todos
-                                    <ArrowUpRight class="size-3.5" />
+                                <Link :href="moduleUrl('users')">
+                                    <span>Ver todos</span>
+                                    <ArrowUpRight
+                                        :size="14"
+                                        aria-hidden="true"
+                                    />
                                 </Link>
                             </Button>
                         </div>
 
-                        <div class="divide-y divide-border">
+                        <div class="dash-list">
                             <div
                                 v-for="user in recentUsers"
                                 :key="user.id"
-                                class="flex items-center justify-between gap-4 px-5 py-3.5 transition-colors hover:bg-muted/40"
+                                class="dash-list-row"
                             >
-                                <div class="flex min-w-0 items-center gap-3">
-                                    <Avatar class="size-9 shrink-0">
-                                        <AvatarFallback
-                                            class="bg-primary/10 text-xs font-semibold text-primary"
-                                        >
-                                            {{ getInitials(user.name) }}
-                                        </AvatarFallback>
-                                    </Avatar>
-                                    <div class="min-w-0">
+                                <div class="dash-list-identity">
+                                    <span class="dash-avatar" aria-hidden="true">
+                                        {{ getInitials(user.name) }}
+                                    </span>
+                                    <div class="dash-list-text">
                                         <p
-                                            class="truncate text-sm font-medium text-foreground"
+                                            class="dash-item-title clinic-text-sm mb-0"
                                         >
                                             {{ user.name }}
                                         </p>
                                         <p
-                                            class="truncate text-xs text-muted-foreground"
+                                            class="dash-item-subtitle clinic-text-xs mb-0"
                                         >
                                             {{ user.email }}
                                         </p>
                                     </div>
                                 </div>
 
-                                <div class="flex shrink-0 items-center gap-2">
+                                <div class="dash-list-trailing">
                                     <span
                                         v-for="role in user.roles.slice(0, 2)"
                                         :key="role.slug"
-                                        class="role-badge hidden font-medium sm:inline-flex"
+                                        class="role-badge dash-role-chip clinic-text-xs"
                                         :class="resolveRoleBadgeClasses(role)"
                                     >
                                         {{ role.name }}
                                     </span>
                                     <span
                                         v-if="user.status"
-                                        class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium"
-                                        :class="
-                                            user.statusColorClass ??
-                                            'bg-muted text-muted-foreground'
-                                        "
+                                        class="dash-status-pill clinic-text-xs"
+                                        :class="resolveStatusTone(user.status)"
                                     >
                                         {{ user.statusLabel ?? user.status }}
                                     </span>
@@ -668,7 +816,7 @@ function actionBadgeClass(action: string): string {
 
                             <div
                                 v-if="recentUsers.length === 0"
-                                class="px-5 py-10 text-center text-sm text-muted-foreground"
+                                class="dash-empty clinic-text-sm"
                             >
                                 Aún no hay usuarios registrados.
                             </div>
@@ -677,18 +825,18 @@ function actionBadgeClass(action: string): string {
 
                     <section
                         v-if="recentAuditLogs.length > 0"
-                        class="app-surface-card flex flex-col"
+                        class="app-surface-card dash-section"
                     >
-                        <div
-                            class="flex items-center justify-between border-b border-border px-5 py-4"
-                        >
-                            <div>
+                        <div class="dash-section-head">
+                            <div class="dash-section-titles">
                                 <h2
-                                    class="text-base font-semibold tracking-tight text-foreground"
+                                    class="dash-section-title clinic-text-title mb-0"
                                 >
                                     Actividad reciente de auditoría
                                 </h2>
-                                <p class="text-xs text-muted-foreground">
+                                <p
+                                    class="dash-section-subtitle clinic-text-xs mb-0"
+                                >
                                     Últimos eventos registrados automáticamente
                                 </p>
                             </div>
@@ -696,36 +844,40 @@ function actionBadgeClass(action: string): string {
                                 v-if="canAccessAuditLogs"
                                 variant="ghost"
                                 size="sm"
+                                class="dash-link-btn"
                                 as-child
                             >
-                                <Link href="/audit-logs">
-                                    Explorar registros
-                                    <ArrowUpRight class="size-3.5" />
+                                <Link :href="moduleUrl('audit-logs')">
+                                    <span>Explorar registros</span>
+                                    <ArrowUpRight
+                                        :size="14"
+                                        aria-hidden="true"
+                                    />
                                 </Link>
                             </Button>
                         </div>
 
-                        <div class="divide-y divide-border">
+                        <div class="dash-list">
                             <div
                                 v-for="log in recentAuditLogs"
                                 :key="log.id"
-                                class="flex items-center justify-between gap-4 px-5 py-3 text-sm transition-colors hover:bg-muted/40"
+                                class="dash-list-row"
                             >
-                                <div class="flex min-w-0 items-center gap-3">
+                                <div class="dash-list-identity">
                                     <span
-                                        class="inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] font-semibold"
-                                        :class="actionBadgeClass(log.action)"
+                                        class="dash-action-pill clinic-text-xs"
+                                        :class="resolveActionTone(log.action)"
                                     >
                                         {{ log.action }}
                                     </span>
-                                    <div class="min-w-0">
+                                    <div class="dash-list-text">
                                         <p
-                                            class="truncate font-medium text-foreground"
+                                            class="dash-item-title clinic-text-sm mb-0"
                                         >
                                             {{ log.targetResource }}
                                         </p>
                                         <p
-                                            class="truncate text-xs text-muted-foreground"
+                                            class="dash-item-subtitle clinic-text-xs mb-0"
                                         >
                                             {{ log.userName }}
                                             <template v-if="log.ipAddress">
@@ -735,7 +887,7 @@ function actionBadgeClass(action: string): string {
                                     </div>
                                 </div>
                                 <span
-                                    class="shrink-0 text-xs text-muted-foreground tabular-nums"
+                                    class="dash-item-meta clinic-text-xs clinic-tabular"
                                 >
                                     {{ log.performedAt ?? '—' }}
                                 </span>
@@ -745,51 +897,56 @@ function actionBadgeClass(action: string): string {
                 </div>
 
                 <section
-                    class="app-surface-card flex flex-col self-start lg:col-span-4"
+                    class="app-surface-card dash-section dash-aside-col"
                 >
-                    <div class="border-b border-border px-5 py-4">
-                        <h2
-                            class="text-base font-semibold tracking-tight text-foreground"
-                        >
-                            Accesos rápidos
-                        </h2>
-                        <p class="text-xs text-muted-foreground">
-                            Módulos habilitados para tu rol actual
-                        </p>
+                    <div class="dash-section-head">
+                        <div class="dash-section-titles">
+                            <h2
+                                class="dash-section-title clinic-text-title mb-0"
+                            >
+                                Accesos rápidos
+                            </h2>
+                            <p
+                                class="dash-section-subtitle clinic-text-xs mb-0"
+                            >
+                                Módulos habilitados para tu rol actual
+                            </p>
+                        </div>
                     </div>
 
-                    <div class="divide-y divide-border">
+                    <div class="dash-list">
                         <Link
                             v-for="mod in quickModules"
                             :key="mod.name"
                             :href="mod.href"
-                            class="group flex items-center gap-3 px-5 py-3.5 transition-colors hover:bg-muted/40"
+                            class="dash-shortcut-link"
                         >
                             <span
-                                class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground"
+                                class="dash-shortcut-icon is-primary"
+                                aria-hidden="true"
                             >
-                                <component :is="mod.icon" class="size-4" />
+                                <component :is="mod.icon" :size="17" />
                             </span>
-                            <div class="min-w-0 flex-1">
-                                <p
-                                    class="truncate text-sm font-medium text-foreground"
-                                >
+                            <div class="dash-list-text">
+                                <p class="dash-item-title clinic-text-sm mb-0">
                                     {{ mod.title }}
                                 </p>
                                 <p
-                                    class="line-clamp-2 text-xs leading-snug text-muted-foreground"
+                                    class="dash-item-subtitle dash-clamp-2 clinic-text-xs mb-0"
                                 >
                                     {{ mod.description }}
                                 </p>
                             </div>
                             <ArrowUpRight
-                                class="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground"
+                                :size="16"
+                                class="dash-shortcut-arrow"
+                                aria-hidden="true"
                             />
                         </Link>
 
                         <div
                             v-if="quickModules.length === 0"
-                            class="px-5 py-10 text-center text-sm text-muted-foreground"
+                            class="dash-empty clinic-text-sm"
                         >
                             No hay módulos asignados a tu rol.
                         </div>
@@ -798,105 +955,122 @@ function actionBadgeClass(action: string): string {
             </div>
         </template>
 
-        <!-- VISTA CLÍNICA / ASISTENCIAL (Doctor, Enfermería, Asistencial) -->
+        <!-- VISTA CLÍNICA (Doctor, Enfermería) -->
         <template v-else-if="dashboardMode === 'clinical'">
-            <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                <div class="app-surface-card p-5">
-                    <div class="flex items-center justify-between">
-                        <span class="text-xs font-medium text-muted-foreground">
-                            Pacientes registrados
-                        </span>
-                        <Users class="size-4 text-primary" />
-                    </div>
-                    <div class="mt-3 flex items-baseline gap-2">
+            <section
+                aria-label="Indicadores clínicos y de cobertura"
+                class="dash-kpi-grid"
+            >
+                <article class="app-surface-card dash-kpi-card">
+                    <div class="dash-kpi-content">
                         <span
-                            class="text-3xl font-semibold tracking-tight text-foreground tabular-nums"
+                            class="dash-kpi-metric clinic-text-hero clinic-tabular is-primary"
                         >
                             {{ clinicalMetrics.totalPatients }}
                         </span>
-                        <span
-                            class="text-xs text-muted-foreground tabular-nums"
+                        <span class="dash-kpi-label clinic-text-base">
+                            Pacientes registrados
+                        </span>
+                        <p
+                            class="dash-kpi-caption clinic-text-xs clinic-tabular mb-0"
                         >
                             {{ patientActiveRate }}% activos
-                        </span>
+                        </p>
                     </div>
-                </div>
+                    <span
+                        class="dash-kpi-watermark is-primary"
+                        aria-hidden="true"
+                    >
+                        <Users :size="68" :stroke-width="1.5" />
+                    </span>
+                </article>
 
-                <div class="app-surface-card p-5">
-                    <div class="flex items-center justify-between">
-                        <span class="text-xs font-medium text-muted-foreground">
-                            Pacientes activos
-                        </span>
-                        <UserCheck class="size-4 text-primary" />
-                    </div>
-                    <div class="mt-3 flex items-baseline gap-2">
+                <article class="app-surface-card dash-kpi-card">
+                    <div class="dash-kpi-content">
                         <span
-                            class="text-3xl font-semibold tracking-tight text-foreground tabular-nums"
+                            class="dash-kpi-metric clinic-text-hero clinic-tabular is-success"
                         >
                             {{ clinicalMetrics.activePatients }}
                         </span>
-                        <span class="text-xs text-muted-foreground">
+                        <span class="dash-kpi-label clinic-text-base">
+                            Pacientes activos
+                        </span>
+                        <p class="dash-kpi-caption clinic-text-xs mb-0">
                             habilitados en plataforma
-                        </span>
+                        </p>
                     </div>
-                </div>
+                    <span
+                        class="dash-kpi-watermark is-success"
+                        aria-hidden="true"
+                    >
+                        <UserCheck :size="68" :stroke-width="1.5" />
+                    </span>
+                </article>
 
-                <div class="app-surface-card p-5">
-                    <div class="flex items-center justify-between">
-                        <span class="text-xs font-medium text-muted-foreground">
-                            Fichas con geolocalización
-                        </span>
-                        <Map class="size-4 text-primary" />
-                    </div>
-                    <div class="mt-3 flex items-baseline gap-2">
+                <article class="app-surface-card dash-kpi-card">
+                    <div class="dash-kpi-content">
                         <span
-                            class="text-3xl font-semibold tracking-tight text-foreground tabular-nums"
+                            class="dash-kpi-metric clinic-text-hero clinic-tabular"
                         >
                             {{ clinicalMetrics.profilesWithLocation }}
                         </span>
-                        <span
-                            class="text-xs text-muted-foreground tabular-nums"
+                        <span class="dash-kpi-label clinic-text-base">
+                            Fichas con geolocalización
+                        </span>
+                        <p
+                            class="dash-kpi-caption clinic-text-xs clinic-tabular mb-0"
                         >
                             de {{ clinicalMetrics.totalProfiles }} perfiles
-                        </span>
+                        </p>
                     </div>
-                </div>
+                    <span
+                        class="dash-kpi-watermark is-neutral"
+                        aria-hidden="true"
+                    >
+                        <Map :size="68" :stroke-width="1.5" />
+                    </span>
+                </article>
 
-                <div class="app-surface-card p-5">
-                    <div class="flex items-center justify-between">
-                        <span class="text-xs font-medium text-muted-foreground">
-                            Cobertura activa
-                        </span>
-                        <Activity class="size-4 text-primary" />
-                    </div>
-                    <div class="mt-3 flex items-baseline gap-2">
+                <article class="app-surface-card dash-kpi-card">
+                    <div class="dash-kpi-content">
                         <span
-                            class="text-3xl font-semibold tracking-tight text-foreground tabular-nums"
+                            class="dash-kpi-metric clinic-text-hero clinic-tabular"
                         >
                             {{ clinicalMetrics.activeStates }}
                         </span>
-                        <span
-                            class="text-xs text-muted-foreground tabular-nums"
+                        <span class="dash-kpi-label clinic-text-base">
+                            Cobertura activa
+                        </span>
+                        <p
+                            class="dash-kpi-caption clinic-text-xs clinic-tabular mb-0"
                         >
                             estados · {{ clinicalMetrics.activeMunicipalities }}
                             municipios
-                        </span>
+                        </p>
                     </div>
-                </div>
-            </div>
-
-            <div class="grid items-start gap-6 lg:grid-cols-12">
-                <section class="app-surface-card flex flex-col lg:col-span-8">
-                    <div
-                        class="flex items-center justify-between border-b border-border px-5 py-4"
+                    <span
+                        class="dash-kpi-watermark is-neutral"
+                        aria-hidden="true"
                     >
-                        <div>
+                        <Activity :size="68" :stroke-width="1.5" />
+                    </span>
+                </article>
+            </section>
+
+            <div class="dash-main-grid">
+                <section
+                    class="app-surface-card dash-section dash-primary-col"
+                >
+                    <div class="dash-section-head">
+                        <div class="dash-section-titles">
                             <h2
-                                class="text-base font-semibold tracking-tight text-foreground"
+                                class="dash-section-title clinic-text-title mb-0"
                             >
                                 Pacientes recientes
                             </h2>
-                            <p class="text-xs text-muted-foreground">
+                            <p
+                                class="dash-section-subtitle clinic-text-xs mb-0"
+                            >
                                 Últimas fichas de pacientes incorporadas al
                                 directorio
                             </p>
@@ -905,76 +1079,76 @@ function actionBadgeClass(action: string): string {
                             v-if="canAccessUsers"
                             variant="ghost"
                             size="sm"
+                            class="dash-link-btn"
                             as-child
                         >
-                            <Link href="/users">
-                                Abrir directorio
-                                <ArrowUpRight class="size-3.5" />
+                            <Link :href="moduleUrl('users')">
+                                <span>Abrir directorio</span>
+                                <ArrowUpRight :size="14" aria-hidden="true" />
                             </Link>
                         </Button>
                     </div>
 
-                    <div class="divide-y divide-border">
+                    <div class="dash-list">
                         <div
                             v-for="patient in recentPatients"
                             :key="patient.id"
-                            class="flex items-center justify-between gap-4 px-5 py-3.5 transition-colors hover:bg-muted/40"
+                            class="dash-list-row"
                         >
-                            <div class="flex min-w-0 items-center gap-3">
-                                <Avatar class="size-9 shrink-0">
-                                    <AvatarFallback
-                                        class="bg-primary/10 text-xs font-semibold text-primary"
-                                    >
-                                        {{ getInitials(patient.name) }}
-                                    </AvatarFallback>
-                                </Avatar>
-                                <div class="min-w-0">
+                            <div class="dash-list-identity">
+                                <span class="dash-avatar" aria-hidden="true">
+                                    {{ getInitials(patient.name) }}
+                                </span>
+                                <div class="dash-list-text">
                                     <p
-                                        class="truncate text-sm font-medium text-foreground"
+                                        class="dash-item-title clinic-text-sm mb-0"
                                     >
                                         {{ patient.name }}
                                     </p>
                                     <p
-                                        class="truncate text-xs text-muted-foreground"
+                                        class="dash-item-subtitle clinic-text-xs mb-0"
                                     >
                                         {{ patient.location ?? patient.email }}
                                     </p>
                                 </div>
                             </div>
 
-                            <div class="flex shrink-0 items-center gap-3">
+                            <div class="dash-list-trailing">
                                 <div
-                                    class="hidden items-center gap-2 sm:flex"
+                                    class="dash-progress-group"
                                     :title="`Perfil ${patient.profileCompletion}% completo`"
                                 >
                                     <div
-                                        class="h-1.5 w-16 overflow-hidden rounded-full bg-muted"
+                                        class="dash-meter"
+                                        role="progressbar"
+                                        :aria-label="`Completitud de ficha de ${patient.name}`"
+                                        :aria-valuenow="patient.profileCompletion"
+                                        aria-valuemin="0"
+                                        aria-valuemax="100"
                                     >
                                         <div
-                                            class="h-full rounded-full"
+                                            class="dash-meter-fill"
                                             :class="
-                                                progressBarClass(
+                                                resolveProgressTone(
                                                     patient.profileCompletion,
                                                 )
                                             "
                                             :style="{
-                                                width: `${patient.profileCompletion}%`,
+                                                transform: `scaleX(${Math.min(100, Math.max(0, patient.profileCompletion)) / 100})`,
                                             }"
-                                        />
+                                        ></div>
                                     </div>
                                     <span
-                                        class="w-8 text-right text-xs text-muted-foreground tabular-nums"
+                                        class="dash-item-meta clinic-text-xs clinic-tabular"
                                     >
                                         {{ patient.profileCompletion }}%
                                     </span>
                                 </div>
+
                                 <span
                                     v-if="patient.status"
-                                    class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium"
-                                    :class="
-                                        patient.statusColorClass ??
-                                        'bg-muted text-muted-foreground'
-                                    "
+                                    class="dash-status-pill clinic-text-xs"
+                                    :class="resolveStatusTone(patient.status)"
                                 >
                                     {{ patient.statusLabel ?? patient.status }}
                                 </span>
@@ -983,7 +1157,7 @@ function actionBadgeClass(action: string): string {
 
                         <div
                             v-if="recentPatients.length === 0"
-                            class="px-5 py-10 text-center text-sm text-muted-foreground"
+                            class="dash-empty clinic-text-sm"
                         >
                             Aún no hay pacientes registrados en el sistema.
                         </div>
@@ -991,45 +1165,50 @@ function actionBadgeClass(action: string): string {
                 </section>
 
                 <section
-                    class="app-surface-card flex flex-col self-start lg:col-span-4"
+                    class="app-surface-card dash-section dash-aside-col"
                 >
-                    <div class="border-b border-border px-5 py-4">
-                        <h2
-                            class="text-base font-semibold tracking-tight text-foreground"
-                        >
-                            Accesos rápidos
-                        </h2>
-                        <p class="text-xs text-muted-foreground">
-                            Módulos disponibles y configuración de tu cuenta
-                        </p>
+                    <div class="dash-section-head">
+                        <div class="dash-section-titles">
+                            <h2
+                                class="dash-section-title clinic-text-title mb-0"
+                            >
+                                Accesos rápidos
+                            </h2>
+                            <p
+                                class="dash-section-subtitle clinic-text-xs mb-0"
+                            >
+                                Módulos disponibles y configuración de tu cuenta
+                            </p>
+                        </div>
                     </div>
 
-                    <div class="divide-y divide-border">
+                    <div class="dash-list">
                         <Link
                             v-for="mod in quickModules"
                             :key="mod.name"
                             :href="mod.href"
-                            class="group flex items-center gap-3 px-5 py-3.5 transition-colors hover:bg-muted/40"
+                            class="dash-shortcut-link"
                         >
                             <span
-                                class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground"
+                                class="dash-shortcut-icon is-primary"
+                                aria-hidden="true"
                             >
-                                <component :is="mod.icon" class="size-4" />
+                                <component :is="mod.icon" :size="17" />
                             </span>
-                            <div class="min-w-0 flex-1">
-                                <p
-                                    class="truncate text-sm font-medium text-foreground"
-                                >
+                            <div class="dash-list-text">
+                                <p class="dash-item-title clinic-text-sm mb-0">
                                     {{ mod.title }}
                                 </p>
                                 <p
-                                    class="line-clamp-2 text-xs leading-snug text-muted-foreground"
+                                    class="dash-item-subtitle dash-clamp-2 clinic-text-xs mb-0"
                                 >
                                     {{ mod.description }}
                                 </p>
                             </div>
                             <ArrowUpRight
-                                class="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground"
+                                :size="16"
+                                class="dash-shortcut-arrow"
+                                aria-hidden="true"
                             />
                         </Link>
 
@@ -1037,27 +1216,28 @@ function actionBadgeClass(action: string): string {
                             v-for="shortcut in accountShortcuts"
                             :key="shortcut.name"
                             :href="shortcut.href"
-                            class="group flex items-center gap-3 px-5 py-3.5 transition-colors hover:bg-muted/40"
+                            class="dash-shortcut-link"
                         >
                             <span
-                                class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground transition-colors group-hover:bg-primary/10 group-hover:text-primary"
+                                class="dash-shortcut-icon is-neutral"
+                                aria-hidden="true"
                             >
-                                <component :is="shortcut.icon" class="size-4" />
+                                <component :is="shortcut.icon" :size="17" />
                             </span>
-                            <div class="min-w-0 flex-1">
-                                <p
-                                    class="truncate text-sm font-medium text-foreground"
-                                >
+                            <div class="dash-list-text">
+                                <p class="dash-item-title clinic-text-sm mb-0">
                                     {{ shortcut.title }}
                                 </p>
                                 <p
-                                    class="truncate text-xs text-muted-foreground"
+                                    class="dash-item-subtitle clinic-text-xs mb-0"
                                 >
                                     {{ shortcut.description }}
                                 </p>
                             </div>
                             <ArrowUpRight
-                                class="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground"
+                                :size="16"
+                                class="dash-shortcut-arrow"
+                                aria-hidden="true"
                             />
                         </Link>
                     </div>
@@ -1065,65 +1245,72 @@ function actionBadgeClass(action: string): string {
             </div>
         </template>
 
-        <!-- VISTA PERSONAL (Paciente) -->
+        <!-- VISTA PERSONAL (Paciente / Fallback) -->
         <template v-else-if="patientSummary">
-            <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                <div class="app-surface-card p-5">
-                    <div class="flex items-center justify-between">
-                        <span class="text-xs font-medium text-muted-foreground">
-                            Estado de tu cuenta
-                        </span>
-                        <UserCheck class="size-4 text-primary" />
-                    </div>
-                    <div class="mt-3 flex items-center gap-2">
+            <section
+                aria-label="Resumen de tu cuenta personal"
+                class="dash-kpi-grid"
+            >
+                <article class="app-surface-card dash-kpi-card">
+                    <div class="dash-kpi-content">
                         <span
-                            class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold"
-                            :class="patientSummary.statusColorClass"
+                            class="dash-status-pill clinic-text-xs dash-kpi-pill"
+                            :class="
+                                resolvePatientSummaryStatusTone(
+                                    patientSummary.statusLabel,
+                                )
+                            "
                         >
                             {{ patientSummary.statusLabel }}
                         </span>
-                        <span
+                        <span class="dash-kpi-label clinic-text-base">
+                            Estado de tu cuenta
+                        </span>
+                        <p
                             v-if="patientSummary.memberSince"
-                            class="text-xs text-muted-foreground tabular-nums"
+                            class="dash-kpi-caption clinic-text-xs clinic-tabular mb-0"
                         >
                             Desde {{ patientSummary.memberSince }}
-                        </span>
+                        </p>
                     </div>
-                </div>
+                    <span
+                        class="dash-kpi-watermark is-success"
+                        aria-hidden="true"
+                    >
+                        <UserCheck :size="68" :stroke-width="1.5" />
+                    </span>
+                </article>
 
-                <div class="app-surface-card p-5">
-                    <div class="flex items-center justify-between">
-                        <span class="text-xs font-medium text-muted-foreground">
-                            Completitud de tu ficha
-                        </span>
-                        <Activity class="size-4 text-primary" />
-                    </div>
-                    <div class="mt-3 flex items-baseline gap-2">
+                <article class="app-surface-card dash-kpi-card">
+                    <div class="dash-kpi-content">
                         <span
-                            class="text-3xl font-semibold tracking-tight text-foreground tabular-nums"
+                            class="dash-kpi-metric clinic-text-hero clinic-tabular is-primary"
                         >
                             {{ patientSummary.profileCompletion }}%
                         </span>
-                        <span class="text-xs text-muted-foreground">
+                        <span class="dash-kpi-label clinic-text-base">
+                            Completitud de tu ficha
+                        </span>
+                        <p class="dash-kpi-caption clinic-text-xs mb-0">
                             {{
                                 patientSummary.profileCompletion === 100
                                     ? 'datos completos'
                                     : `${patientSummary.missingFields.length} campos pendientes`
                             }}
-                        </span>
+                        </p>
                     </div>
-                </div>
+                    <span
+                        class="dash-kpi-watermark is-primary"
+                        aria-hidden="true"
+                    >
+                        <Activity :size="68" :stroke-width="1.5" />
+                    </span>
+                </article>
 
-                <div class="app-surface-card p-5">
-                    <div class="flex items-center justify-between">
-                        <span class="text-xs font-medium text-muted-foreground">
-                            Seguridad de acceso
-                        </span>
-                        <ShieldCheck class="size-4 text-primary" />
-                    </div>
-                    <div class="mt-3 flex items-baseline gap-2">
+                <article class="app-surface-card dash-kpi-card">
+                    <div class="dash-kpi-content">
                         <span
-                            class="text-3xl font-semibold tracking-tight text-foreground"
+                            class="dash-kpi-metric clinic-text-section"
                         >
                             {{
                                 patientSummary.twoFactorEnabled
@@ -1131,31 +1318,37 @@ function actionBadgeClass(action: string): string {
                                     : 'Estándar'
                             }}
                         </span>
-                        <span
-                            class="text-xs text-muted-foreground tabular-nums"
+                        <span class="dash-kpi-label clinic-text-base">
+                            Seguridad de acceso
+                        </span>
+                        <p
+                            class="dash-kpi-caption clinic-text-xs clinic-tabular mb-0"
                         >
                             {{ patientSummary.passkeysCount }} llaves de acceso
-                        </span>
+                        </p>
                     </div>
-                </div>
+                    <span
+                        class="dash-kpi-watermark is-neutral"
+                        aria-hidden="true"
+                    >
+                        <ShieldCheck :size="68" :stroke-width="1.5" />
+                    </span>
+                </article>
 
-                <div class="app-surface-card p-5">
-                    <div class="flex items-center justify-between">
-                        <span class="text-xs font-medium text-muted-foreground">
-                            Ubicación registrada
-                        </span>
-                        <MapPin class="size-4 text-primary" />
-                    </div>
-                    <div class="mt-3">
-                        <p
-                            class="truncate text-base font-semibold text-foreground"
+                <article class="app-surface-card dash-kpi-card">
+                    <div class="dash-kpi-content">
+                        <span
+                            class="dash-kpi-label clinic-text-base dash-kpi-value-text"
                         >
                             {{
                                 patientSummary.profile?.location ??
                                 'Sin registrar'
                             }}
-                        </p>
-                        <p class="mt-0.5 text-xs text-muted-foreground">
+                        </span>
+                        <span class="dash-kpi-label clinic-text-base">
+                            Ubicación registrada
+                        </span>
+                        <p class="dash-kpi-caption clinic-text-xs mb-0">
                             {{
                                 patientSummary.emailVerified
                                     ? 'Correo verificado'
@@ -1163,71 +1356,85 @@ function actionBadgeClass(action: string): string {
                             }}
                         </p>
                     </div>
-                </div>
-            </div>
-
-            <div class="grid items-start gap-6 lg:grid-cols-12">
-                <section class="app-surface-card flex flex-col lg:col-span-8">
-                    <div
-                        class="flex items-center justify-between border-b border-border px-5 py-4"
+                    <span
+                        class="dash-kpi-watermark is-neutral"
+                        aria-hidden="true"
                     >
-                        <div>
+                        <MapPin :size="68" :stroke-width="1.5" />
+                    </span>
+                </article>
+            </section>
+
+            <div class="dash-main-grid">
+                <section
+                    class="app-surface-card dash-section dash-primary-col"
+                >
+                    <div class="dash-section-head">
+                        <div class="dash-section-titles">
                             <h2
-                                class="text-base font-semibold tracking-tight text-foreground"
+                                class="dash-section-title clinic-text-title mb-0"
                             >
                                 Resumen de tu perfil personal
                             </h2>
-                            <p class="text-xs text-muted-foreground">
+                            <p
+                                class="dash-section-subtitle clinic-text-xs mb-0"
+                            >
                                 Información vinculada a tu cuenta en {{ appName }}
                             </p>
                         </div>
-                        <Button variant="ghost" size="sm" as-child>
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            class="dash-link-btn"
+                            as-child
+                        >
                             <Link :href="editProfile()">
-                                Editar cuenta
-                                <ArrowUpRight class="size-3.5" />
+                                <span>Editar cuenta</span>
+                                <ArrowUpRight :size="14" aria-hidden="true" />
                             </Link>
                         </Button>
                     </div>
 
-                    <div class="space-y-6 p-5">
-                        <div class="space-y-2">
-                            <div
-                                class="flex items-center justify-between text-xs"
-                            >
-                                <span class="font-medium text-foreground">
+                    <div class="dash-profile-body">
+                        <div class="dash-profile-progress">
+                            <div class="dash-profile-progress-head clinic-text-xs">
+                                <span class="dash-progress-label">
                                     Progreso de ficha personal
                                 </span>
                                 <span
-                                    class="font-semibold text-foreground tabular-nums"
+                                    class="dash-progress-value clinic-tabular"
                                 >
                                     {{ patientSummary.profileCompletion }}%
                                 </span>
                             </div>
                             <div
-                                class="h-2 w-full overflow-hidden rounded-full bg-muted"
+                                class="dash-meter dash-meter--full"
+                                role="progressbar"
+                                aria-label="Progreso de ficha personal"
+                                :aria-valuenow="patientSummary.profileCompletion"
+                                aria-valuemin="0"
+                                aria-valuemax="100"
                             >
                                 <div
-                                    class="h-full rounded-full transition-[width] duration-200"
+                                    class="dash-meter-fill"
                                     :class="
-                                        progressBarClass(
+                                        resolveProgressTone(
                                             patientSummary.profileCompletion,
                                         )
                                     "
                                     :style="{
-                                        width: `${patientSummary.profileCompletion}%`,
+                                        transform: `scaleX(${Math.min(100, Math.max(0, patientSummary.profileCompletion)) / 100})`,
                                     }"
-                                />
+                                ></div>
                             </div>
                         </div>
 
-                        <dl class="grid gap-4 text-sm sm:grid-cols-2">
-                            <div
-                                class="rounded-lg border border-border/70 p-3.5"
-                            >
-                                <dt class="text-xs text-muted-foreground">
+                        <dl class="dash-dl-grid clinic-text-sm mb-0">
+                            <div class="dash-dl-card">
+                                <dt class="dash-dl-label clinic-text-xs">
                                     Nombre completo
                                 </dt>
-                                <dd class="mt-1 font-medium text-foreground">
+                                <dd class="dash-dl-value mb-0">
                                     {{
                                         patientSummary.profile?.fullName ||
                                         authUser?.name ||
@@ -1235,70 +1442,54 @@ function actionBadgeClass(action: string): string {
                                     }}
                                 </dd>
                             </div>
-                            <div
-                                class="rounded-lg border border-border/70 p-3.5"
-                            >
-                                <dt class="text-xs text-muted-foreground">
+                            <div class="dash-dl-card">
+                                <dt class="dash-dl-label clinic-text-xs">
                                     Correo electrónico
                                 </dt>
                                 <dd
-                                    class="mt-1 truncate font-medium text-foreground"
+                                    class="dash-dl-value dash-truncate mb-0"
                                 >
                                     {{ authUser?.email ?? '—' }}
                                 </dd>
                             </div>
-                            <div
-                                class="rounded-lg border border-border/70 p-3.5"
-                            >
-                                <dt class="text-xs text-muted-foreground">
+                            <div class="dash-dl-card">
+                                <dt class="dash-dl-label clinic-text-xs">
                                     Documento de identidad
                                 </dt>
-                                <dd
-                                    class="mt-1 font-medium text-foreground tabular-nums"
-                                >
+                                <dd class="dash-dl-value clinic-tabular mb-0">
                                     {{
                                         patientSummary.profile?.document ??
                                         'Sin registrar'
                                     }}
                                 </dd>
                             </div>
-                            <div
-                                class="rounded-lg border border-border/70 p-3.5"
-                            >
-                                <dt class="text-xs text-muted-foreground">
+                            <div class="dash-dl-card">
+                                <dt class="dash-dl-label clinic-text-xs">
                                     Teléfono móvil
                                 </dt>
-                                <dd
-                                    class="mt-1 font-medium text-foreground tabular-nums"
-                                >
+                                <dd class="dash-dl-value clinic-tabular mb-0">
                                     {{
                                         patientSummary.profile?.phoneMobile ??
                                         'Sin registrar'
                                     }}
                                 </dd>
                             </div>
-                            <div
-                                class="rounded-lg border border-border/70 p-3.5"
-                            >
-                                <dt class="text-xs text-muted-foreground">
+                            <div class="dash-dl-card">
+                                <dt class="dash-dl-label clinic-text-xs">
                                     Fecha de nacimiento
                                 </dt>
-                                <dd
-                                    class="mt-1 font-medium text-foreground tabular-nums"
-                                >
+                                <dd class="dash-dl-value clinic-tabular mb-0">
                                     {{
                                         patientSummary.profile?.birthDate ??
                                         'Sin registrar'
                                     }}
                                 </dd>
                             </div>
-                            <div
-                                class="rounded-lg border border-border/70 p-3.5"
-                            >
-                                <dt class="text-xs text-muted-foreground">
+                            <div class="dash-dl-card">
+                                <dt class="dash-dl-label clinic-text-xs">
                                     Dirección registrada
                                 </dt>
-                                <dd class="mt-1 font-medium text-foreground">
+                                <dd class="dash-dl-value mb-0">
                                     {{
                                         patientSummary.profile?.address ??
                                         patientSummary.profile?.location ??
@@ -1311,45 +1502,50 @@ function actionBadgeClass(action: string): string {
                 </section>
 
                 <section
-                    class="app-surface-card flex flex-col self-start lg:col-span-4"
+                    class="app-surface-card dash-section dash-aside-col"
                 >
-                    <div class="border-b border-border px-5 py-4">
-                        <h2
-                            class="text-base font-semibold tracking-tight text-foreground"
-                        >
-                            Tu cuenta y accesos
-                        </h2>
-                        <p class="text-xs text-muted-foreground">
-                            Opciones disponibles para tu perfil
-                        </p>
+                    <div class="dash-section-head">
+                        <div class="dash-section-titles">
+                            <h2
+                                class="dash-section-title clinic-text-title mb-0"
+                            >
+                                Tu cuenta y accesos
+                            </h2>
+                            <p
+                                class="dash-section-subtitle clinic-text-xs mb-0"
+                            >
+                                Opciones disponibles para tu perfil
+                            </p>
+                        </div>
                     </div>
 
-                    <div class="divide-y divide-border">
+                    <div class="dash-list">
                         <Link
                             v-for="mod in quickModules"
                             :key="mod.name"
                             :href="mod.href"
-                            class="group flex items-center gap-3 px-5 py-3.5 transition-colors hover:bg-muted/40"
+                            class="dash-shortcut-link"
                         >
                             <span
-                                class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground"
+                                class="dash-shortcut-icon is-primary"
+                                aria-hidden="true"
                             >
-                                <component :is="mod.icon" class="size-4" />
+                                <component :is="mod.icon" :size="17" />
                             </span>
-                            <div class="min-w-0 flex-1">
-                                <p
-                                    class="truncate text-sm font-medium text-foreground"
-                                >
+                            <div class="dash-list-text">
+                                <p class="dash-item-title clinic-text-sm mb-0">
                                     {{ mod.title }}
                                 </p>
                                 <p
-                                    class="line-clamp-2 text-xs leading-snug text-muted-foreground"
+                                    class="dash-item-subtitle dash-clamp-2 clinic-text-xs mb-0"
                                 >
                                     {{ mod.description }}
                                 </p>
                             </div>
                             <ArrowUpRight
-                                class="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground"
+                                :size="16"
+                                class="dash-shortcut-arrow"
+                                aria-hidden="true"
                             />
                         </Link>
 
@@ -1357,27 +1553,28 @@ function actionBadgeClass(action: string): string {
                             v-for="shortcut in accountShortcuts"
                             :key="shortcut.name"
                             :href="shortcut.href"
-                            class="group flex items-center gap-3 px-5 py-3.5 transition-colors hover:bg-muted/40"
+                            class="dash-shortcut-link"
                         >
                             <span
-                                class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground transition-colors group-hover:bg-primary/10 group-hover:text-primary"
+                                class="dash-shortcut-icon is-neutral"
+                                aria-hidden="true"
                             >
-                                <component :is="shortcut.icon" class="size-4" />
+                                <component :is="shortcut.icon" :size="17" />
                             </span>
-                            <div class="min-w-0 flex-1">
-                                <p
-                                    class="truncate text-sm font-medium text-foreground"
-                                >
+                            <div class="dash-list-text">
+                                <p class="dash-item-title clinic-text-sm mb-0">
                                     {{ shortcut.title }}
                                 </p>
                                 <p
-                                    class="truncate text-xs text-muted-foreground"
+                                    class="dash-item-subtitle clinic-text-xs mb-0"
                                 >
                                     {{ shortcut.description }}
                                 </p>
                             </div>
                             <ArrowUpRight
-                                class="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground"
+                                :size="16"
+                                class="dash-shortcut-arrow"
+                                aria-hidden="true"
                             />
                         </Link>
                     </div>
@@ -1386,3 +1583,740 @@ function actionBadgeClass(action: string): string {
         </template>
     </div>
 </template>
+
+<style scoped>
+.dash-page {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 1.25rem;
+    padding: clamp(1rem, 2vw, 1.5rem);
+    min-width: 0;
+}
+
+/* Header */
+.dash-header {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+@media (min-width: 640px) {
+    .dash-header {
+        flex-direction: row;
+        align-items: flex-end;
+        justify-content: space-between;
+    }
+}
+
+.dash-header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.dash-touch-btn {
+    min-height: 2.75rem;
+    white-space: nowrap;
+}
+
+.dash-btn-icon {
+    flex-shrink: 0;
+}
+
+.dash-spin {
+    animation: dash-spin-kf 0.85s linear infinite;
+}
+
+@keyframes dash-spin-kf {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* Error Banner */
+.dash-error-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.75rem 1rem;
+    border-radius: var(--bs-border-radius-lg);
+    border: 2px dashed var(--bs-danger-border-subtle);
+    background-color: var(--bs-danger-bg-subtle);
+    color: var(--bs-danger-text-emphasis);
+}
+
+.dash-error-icon {
+    flex-shrink: 0;
+}
+
+.dash-error-text {
+    flex: 1 1 14rem;
+    min-width: 0;
+    font-weight: 500;
+}
+
+.dash-error-retry {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.25rem;
+    padding: 0.25rem 0.75rem;
+    border-radius: 9999px;
+    border: 1px solid var(--bs-danger-border-subtle);
+    background-color: var(--clinic-surface);
+    color: var(--bs-danger-text-emphasis);
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+        background-color var(--clinic-duration-fast) var(--clinic-ease-smooth),
+        border-color var(--clinic-duration-fast) var(--clinic-ease-smooth),
+        transform 120ms var(--clinic-ease-out);
+}
+
+.dash-error-retry:hover:not(:disabled) {
+    background-color: var(--bs-danger-bg-subtle);
+    border-color: var(--bs-danger);
+}
+
+.dash-error-retry:focus-visible {
+    outline: 0;
+    box-shadow: 0 0 0 var(--bs-focus-ring-width) var(--bs-focus-ring-color);
+}
+
+.dash-error-retry:active:not(:disabled) {
+    transform: scale(0.985);
+}
+
+.dash-error-retry:disabled {
+    cursor: not-allowed;
+    background-color: var(--bs-secondary-bg);
+    border-color: var(--bs-border-color);
+    color: var(--bs-secondary-color);
+}
+
+/* KPI Grid */
+.dash-kpi-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.875rem;
+}
+
+@media (min-width: 640px) {
+    .dash-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (min-width: 1200px) {
+    .dash-kpi-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 1rem;
+    }
+}
+
+.dash-kpi-card {
+    position: relative;
+    display: flex;
+    min-width: 0;
+    min-height: 7.25rem;
+    align-items: center;
+    overflow: hidden;
+    padding: 1.125rem 1.25rem;
+    border-radius: var(--bs-border-radius-xl);
+    border: 1px solid var(--bs-border-color);
+    box-shadow: var(--clinic-shadow-xs);
+    transition:
+        border-color 280ms var(--clinic-ease-smooth),
+        box-shadow 280ms var(--clinic-ease-smooth),
+        transform 280ms var(--clinic-ease-out);
+}
+
+.dash-kpi-card:hover {
+    border-color: var(--bs-primary-border-subtle);
+    box-shadow: var(--clinic-shadow-sm);
+    transform: translate3d(0, -1px, 0);
+}
+
+.dash-kpi-content {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding-inline-end: 3.5rem;
+}
+
+.dash-kpi-metric {
+    display: inline-flex;
+    align-items: baseline;
+    font-weight: 700;
+    line-height: 1.05;
+    color: var(--bs-emphasis-color);
+    letter-spacing: -0.025em;
+}
+
+.dash-kpi-metric.is-primary {
+    color: var(--bs-primary-text-emphasis);
+}
+
+.dash-kpi-metric.is-success {
+    color: var(--bs-success-text-emphasis);
+}
+
+.dash-kpi-label {
+    color: var(--bs-body-color);
+    font-weight: 600;
+    line-height: 1.25;
+}
+
+.dash-kpi-value-text {
+    color: var(--bs-emphasis-color);
+    overflow-wrap: anywhere;
+}
+
+.dash-kpi-caption {
+    color: var(--bs-secondary-color);
+    line-height: 1.3;
+}
+
+.dash-kpi-pill {
+    align-self: flex-start;
+    margin-bottom: 0.2rem;
+}
+
+.dash-kpi-watermark {
+    position: absolute;
+    top: 50%;
+    inset-inline-end: 1rem;
+    z-index: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    color: var(--bs-secondary-color);
+    opacity: 0.14;
+    transform: translate3d(0, -50%, 0) scale(1);
+    transform-origin: center;
+    transition:
+        transform 360ms var(--clinic-ease-smooth),
+        opacity 320ms var(--clinic-ease-smooth);
+}
+
+.dash-kpi-watermark.is-primary {
+    color: var(--bs-primary-text-emphasis);
+}
+
+.dash-kpi-watermark.is-success {
+    color: var(--bs-success-text-emphasis);
+}
+
+.dash-kpi-card:hover .dash-kpi-watermark {
+    opacity: 0.22;
+    transform: translate3d(0, -50%, 0) scale(1.15);
+}
+
+/* Main 2-column grid */
+.dash-main-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+    align-items: start;
+}
+
+@media (min-width: 992px) {
+    .dash-main-grid {
+        grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+    }
+}
+
+.dash-primary-col {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.dash-aside-col {
+    min-width: 0;
+}
+
+/* Sections */
+.dash-section {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: var(--bs-border-radius-xl);
+    border: 1px solid var(--bs-border-color);
+}
+
+.dash-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 1rem 1.25rem;
+    border-bottom: 1px solid var(--bs-border-color);
+}
+
+.dash-section-titles {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 0.1rem;
+}
+
+.dash-section-title {
+    font-weight: 700;
+    color: var(--bs-emphasis-color);
+    letter-spacing: -0.015em;
+}
+
+.dash-section-subtitle {
+    color: var(--bs-secondary-color);
+}
+
+.dash-link-btn {
+    flex-shrink: 0;
+    min-height: 2.25rem;
+    white-space: nowrap;
+}
+
+.dash-list {
+    display: flex;
+    flex-direction: column;
+}
+
+.dash-list > * + * {
+    border-top: 1px solid var(--bs-border-color);
+}
+
+.dash-list-row {
+    display: flex;
+    min-width: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+    padding: 0.875rem 1.25rem;
+    transition: background-color var(--clinic-duration-fast)
+        var(--clinic-ease-smooth);
+}
+
+.dash-list-row:hover {
+    background-color: var(--clinic-glass-subtle-bg);
+}
+
+.dash-list-identity {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 12rem;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.dash-list-text {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 0%;
+    flex-direction: column;
+    gap: 0.1rem;
+}
+
+.dash-item-title {
+    font-weight: 600;
+    color: var(--bs-emphasis-color);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dash-item-subtitle {
+    color: var(--bs-secondary-color);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dash-clamp-2 {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+}
+
+.dash-truncate {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dash-item-meta {
+    color: var(--bs-secondary-color);
+    white-space: nowrap;
+}
+
+.dash-list-trailing {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.dash-avatar {
+    display: inline-flex;
+    width: 2.25rem;
+    height: 2.25rem;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9999px;
+    border: 1px solid var(--bs-primary-border-subtle);
+    background-color: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
+    font-size: var(--clinic-text-xs);
+    font-weight: 700;
+}
+
+.dash-role-chip {
+    display: none;
+    font-weight: 600;
+}
+
+@media (min-width: 640px) {
+    .dash-role-chip {
+        display: inline-flex;
+    }
+}
+
+.dash-status-pill,
+.dash-action-pill {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    padding: 0.175rem 0.6rem;
+    border-radius: 9999px;
+    border: 1px solid transparent;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+.dash-status-pill.is-active,
+.dash-action-pill.is-insert {
+    background-color: var(--bs-success-bg-subtle);
+    border-color: var(--bs-success-border-subtle);
+    color: var(--bs-success-text-emphasis);
+}
+
+.dash-status-pill.is-inactive {
+    background-color: var(--bs-warning-bg-subtle);
+    border-color: var(--bs-warning-border-subtle);
+    color: var(--bs-warning-text-emphasis);
+}
+
+.dash-action-pill.is-update {
+    background-color: var(--bs-primary-bg-subtle);
+    border-color: var(--bs-primary-border-subtle);
+    color: var(--bs-primary-text-emphasis);
+}
+
+.dash-action-pill.is-delete {
+    background-color: var(--bs-danger-bg-subtle);
+    border-color: var(--bs-danger-border-subtle);
+    color: var(--bs-danger-text-emphasis);
+}
+
+.dash-status-pill.is-archived,
+.dash-status-pill.is-neutral,
+.dash-action-pill.is-neutral {
+    background-color: var(--bs-secondary-bg);
+    border-color: var(--bs-border-color);
+    color: var(--bs-secondary-color);
+}
+
+/* Shortcuts */
+.dash-shortcut-link {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.875rem 1.25rem;
+    text-decoration: none;
+    color: inherit;
+    transition:
+        background-color var(--clinic-duration-fast) var(--clinic-ease-smooth),
+        transform 120ms var(--clinic-ease-out);
+}
+
+.dash-shortcut-link:hover {
+    background-color: var(--clinic-glass-subtle-bg);
+}
+
+.dash-shortcut-link:focus-visible {
+    outline: 0;
+    box-shadow: inset 0 0 0 2px var(--bs-primary);
+}
+
+.dash-shortcut-link:active {
+    transform: scale(0.995);
+}
+
+.dash-shortcut-icon {
+    display: inline-flex;
+    width: 2.25rem;
+    height: 2.25rem;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--bs-border-radius-lg);
+    transition:
+        background-color var(--clinic-duration-fast) var(--clinic-ease-smooth),
+        color var(--clinic-duration-fast) var(--clinic-ease-smooth);
+}
+
+.dash-shortcut-icon.is-primary {
+    background-color: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
+}
+
+.dash-shortcut-icon.is-neutral {
+    background-color: var(--bs-secondary-bg);
+    color: var(--bs-secondary-color);
+}
+
+.dash-shortcut-link:hover .dash-shortcut-icon.is-primary {
+    background-color: var(--bs-primary);
+    color: var(--clinic-primary-fg);
+}
+
+.dash-shortcut-link:hover .dash-shortcut-icon.is-neutral {
+    background-color: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
+}
+
+.dash-shortcut-arrow {
+    flex-shrink: 0;
+    color: var(--bs-secondary-color);
+    transition:
+        transform var(--clinic-duration-fast) var(--clinic-ease-out),
+        color var(--clinic-duration-fast) var(--clinic-ease-smooth);
+}
+
+.dash-shortcut-link:hover .dash-shortcut-arrow {
+    color: var(--bs-emphasis-color);
+    transform: translate3d(2px, -2px, 0);
+}
+
+/* Meters */
+.dash-progress-group {
+    display: none;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+@media (min-width: 640px) {
+    .dash-progress-group {
+        display: flex;
+    }
+}
+
+.dash-meter {
+    width: 4.5rem;
+    height: 0.375rem;
+    overflow: hidden;
+    border-radius: 9999px;
+    background-color: var(--bs-secondary-bg);
+    border: 1px solid var(--bs-border-color);
+}
+
+.dash-meter--full {
+    width: 100%;
+    height: 0.5rem;
+}
+
+.dash-meter-fill {
+    width: 100%;
+    height: 100%;
+    border-radius: 9999px;
+    transform-origin: left center;
+    background-color: var(--bs-primary);
+    transition: transform 280ms var(--clinic-ease-out);
+}
+
+.dash-meter-fill.is-complete {
+    background-color: var(--bs-success);
+}
+
+.dash-meter-fill.is-progress {
+    background-color: var(--bs-primary);
+}
+
+.dash-meter-fill.is-low {
+    background-color: var(--bs-warning);
+}
+
+/* Patient Profile Body */
+.dash-profile-body {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    padding: 1.25rem;
+}
+
+.dash-profile-progress {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.dash-profile-progress-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.dash-progress-label {
+    font-weight: 500;
+    color: var(--bs-body-color);
+}
+
+.dash-progress-value {
+    font-weight: 700;
+    color: var(--bs-emphasis-color);
+}
+
+.dash-dl-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.875rem;
+}
+
+@media (min-width: 640px) {
+    .dash-dl-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.dash-dl-card {
+    padding: 0.875rem 1rem;
+    border-radius: var(--bs-border-radius-lg);
+    border: 1px solid var(--bs-border-color);
+    background-color: var(--clinic-glass-subtle-bg);
+}
+
+.dash-dl-label {
+    color: var(--bs-secondary-color);
+    font-weight: 500;
+}
+
+.dash-dl-value {
+    margin-top: 0.2rem;
+    font-weight: 600;
+    color: var(--bs-emphasis-color);
+}
+
+/* Empty & Skeletons */
+.dash-empty {
+    padding: 2.5rem 1.25rem;
+    text-align: center;
+    color: var(--bs-secondary-color);
+}
+
+.dash-skel-metric {
+    width: 3.5rem;
+    height: 2.1rem;
+}
+
+.dash-skel-label {
+    width: 66%;
+    height: 1rem;
+}
+
+.dash-skel-caption {
+    width: 78%;
+    height: 0.85rem;
+}
+
+.dash-skel-watermark {
+    position: absolute;
+    top: 50%;
+    inset-inline-end: 1rem;
+    width: 3.75rem;
+    height: 3.75rem;
+    border-radius: var(--bs-border-radius-lg);
+    transform: translate3d(0, -50%, 0);
+}
+
+/* Vue Transitions */
+.dash-fade-enter-active,
+.dash-fade-leave-active {
+    transition:
+        opacity 180ms var(--clinic-ease-out),
+        transform 180ms var(--clinic-ease-out);
+}
+
+.dash-fade-enter-from,
+.dash-fade-leave-to {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0);
+}
+
+/* Transparency fallbacks */
+@supports not (backdrop-filter: blur(1px)) {
+    .dash-dl-card,
+    .dash-list-row:hover,
+    .dash-shortcut-link:hover {
+        background-color: var(--clinic-surface);
+    }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+    .dash-dl-card,
+    .dash-list-row:hover,
+    .dash-shortcut-link:hover {
+        background-color: var(--clinic-surface);
+    }
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+    .dash-kpi-card,
+    .dash-kpi-watermark,
+    .dash-list-row,
+    .dash-shortcut-link,
+    .dash-shortcut-icon,
+    .dash-shortcut-arrow,
+    .dash-meter-fill,
+    .dash-error-retry,
+    .dash-fade-enter-active,
+    .dash-fade-leave-active {
+        transition: none !important;
+        animation: none !important;
+    }
+
+    .dash-kpi-card:hover,
+    .dash-shortcut-link:hover .dash-shortcut-arrow,
+    .dash-shortcut-link:active,
+    .dash-error-retry:active:not(:disabled) {
+        transform: none;
+    }
+
+    .dash-kpi-card:hover .dash-kpi-watermark {
+        transform: translate3d(0, -50%, 0) scale(1);
+    }
+
+    .dash-spin {
+        animation: none !important;
+    }
+
+    .clinic-skeleton {
+        animation: none !important;
+        opacity: 0.72;
+    }
+}
+</style>

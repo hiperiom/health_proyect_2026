@@ -28,6 +28,10 @@ class EnsureRoleSelection
         if ($user) {
             $activeRole = $user->activeRole ?? $user->primaryRole();
 
+            if ($activeRole !== null) {
+                url()->defaults(['role' => $activeRole->slug]);
+            }
+
             if ($activeRole?->slug === 'doctor') {
                 $doctor = $user->doctor()->first();
 

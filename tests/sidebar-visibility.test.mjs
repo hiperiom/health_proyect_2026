@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { createInertiaApp } from '@inertiajs/vue3';
@@ -230,6 +231,7 @@ async function renderAppSidebar({
     selectedDate = null,
     extraModuleDisplayNames = {},
     sidebarHiddenItems = [],
+    sidebarRolePreviews = [],
 }) {
     const resolvedRoleSlug =
         roleSlug ?? (isSuperuser ? 'superusuario' : 'doctor');
@@ -286,6 +288,7 @@ async function renderAppSidebar({
                     },
                 },
                 sidebarHiddenItems,
+                sidebarRolePreviews,
                 patientNavCounts,
                 assistanceNavCounts,
                 stageCounts,
@@ -322,36 +325,36 @@ test('AppSidebar places patient-tracking, general-search, and medical-consultati
     const experimentalOpenHtml = await renderAppSidebar({
         isSuperuser: true,
         accessibleModules: superModules,
-        url: '/patient-tracking',
+        url: '/dashboard/superusuario/patient-tracking',
     });
 
     const expPos = experimentalOpenHtml.indexOf('EXPERIMENTALES');
     assert.ok(expPos >= 0);
 
     const experimentalSegment = experimentalOpenHtml.slice(expPos);
-    assert.match(experimentalSegment, /href="\/patient-tracking"/);
+    assert.match(experimentalSegment, /href="\/dashboard\/superusuario\/patient-tracking"/);
     assert.match(experimentalSegment, /Seguimiento de Pacientes/);
-    assert.match(experimentalSegment, /href="\/general-search"/);
+    assert.match(experimentalSegment, /href="\/dashboard\/superusuario\/general-search"/);
     assert.match(experimentalSegment, /Buscador General/);
-    assert.match(experimentalSegment, /href="\/medical-consultation"/);
+    assert.match(experimentalSegment, /href="\/dashboard\/superusuario\/medical-consultation"/);
     assert.match(experimentalSegment, /Consulta Médica/);
 
     const admissionOpenHtml = await renderAppSidebar({
         isSuperuser: true,
         accessibleModules: superModules,
-        url: '/appointment-organizer',
+        url: '/dashboard/superusuario/appointment-organizer',
     });
-    assert.match(admissionOpenHtml, /href="\/appointment-organizer"/);
-    assert.doesNotMatch(admissionOpenHtml, /href="\/patient-tracking"/);
-    assert.doesNotMatch(admissionOpenHtml, /href="\/general-search"/);
+    assert.match(admissionOpenHtml, /href="\/dashboard\/superusuario\/appointment-organizer"/);
+    assert.doesNotMatch(admissionOpenHtml, /href="\/dashboard\/superusuario\/patient-tracking"/);
+    assert.doesNotMatch(admissionOpenHtml, /href="\/dashboard\/superusuario\/general-search"/);
 
     const clinicalOpenHtml = await renderAppSidebar({
         isSuperuser: true,
         accessibleModules: superModules,
-        url: '/preconsultation-triage',
+        url: '/dashboard/superusuario/preconsultation-triage',
     });
-    assert.match(clinicalOpenHtml, /href="\/preconsultation-triage"/);
-    assert.doesNotMatch(clinicalOpenHtml, /href="\/medical-consultation"/);
+    assert.match(clinicalOpenHtml, /href="\/dashboard\/superusuario\/preconsultation-triage"/);
+    assert.doesNotMatch(clinicalOpenHtml, /href="\/dashboard\/superusuario\/medical-consultation"/);
 
     const nonSuperHtml = await renderAppSidebar({
         isSuperuser: false,
@@ -361,35 +364,43 @@ test('AppSidebar places patient-tracking, general-search, and medical-consultati
             'general-search',
             'medical-consultation',
         ],
-        url: '/patient-tracking',
+        url: '/dashboard/doctor/patient-tracking',
     });
-    assert.doesNotMatch(nonSuperHtml, /EXPERIMENTALES/);
-    assert.doesNotMatch(nonSuperHtml, /href="\/patient-tracking"/);
-    assert.doesNotMatch(nonSuperHtml, /href="\/general-search"/);
-    assert.doesNotMatch(nonSuperHtml, /href="\/medical-consultation"/);
+    const nonSuperMarkup = nonSuperHtml.replace(
+        /<script[^>]*data-page="app"[^>]*>[\s\S]*?<\/script>/g,
+        '',
+    );
+    assert.doesNotMatch(nonSuperMarkup, /EXPERIMENTALES/);
+    assert.doesNotMatch(nonSuperMarkup, /patient-tracking"/);
+    assert.doesNotMatch(nonSuperMarkup, /general-search"/);
+    assert.doesNotMatch(nonSuperMarkup, /medical-consultation"/);
 });
 
 test('AppSidebar places non-working-days under Configuración y Seguridad only when accessible', async () => {
     const withAccessHtml = await renderAppSidebar({
         isSuperuser: false,
         accessibleModules: ['non-working-days', 'system-parameters'],
-        url: '/non-working-days',
+        url: '/dashboard/doctor/non-working-days',
     });
 
     const configPos = withAccessHtml.indexOf('Configuración y Seguridad');
     assert.ok(configPos >= 0);
 
     const configSegment = withAccessHtml.slice(configPos);
-    assert.match(configSegment, /href="\/non-working-days"/);
+    assert.match(configSegment, /href="\/dashboard\/doctor\/non-working-days"/);
     assert.match(configSegment, /Calendario de Días No Laborables/);
 
     const withoutAccessHtml = await renderAppSidebar({
         isSuperuser: false,
         accessibleModules: ['appointment-organizer'],
-        url: '/appointment-organizer',
+        url: '/dashboard/doctor/appointment-organizer',
     });
-    assert.doesNotMatch(withoutAccessHtml, /href="\/non-working-days"/);
-    assert.doesNotMatch(withoutAccessHtml, /Configuración y Seguridad/);
+    const withoutAccessMarkup = withoutAccessHtml.replace(
+        /<script[^>]*data-page="app"[^>]*>[\s\S]*?<\/script>/g,
+        '',
+    );
+    assert.doesNotMatch(withoutAccessMarkup, /non-working-days"/);
+    assert.doesNotMatch(withoutAccessMarkup, /Configuración y Seguridad/);
 });
 
 test('Inicio is always first for every role and Resumen Ejecutivo is not duplicated', async () => {
@@ -423,7 +434,7 @@ test('Inicio is always first for every role and Resumen Ejecutivo is not duplica
             'new-appointment',
             'doctor-directory',
         ],
-        url: '/patient-dashboard',
+        url: '/dashboard/paciente/patient-dashboard',
         patientNavCounts: { relativesCount: 2, documentsCount: 5 },
     });
     const patientHomePos = patientHtml.indexOf('id="patient-home-link-btn"');
@@ -461,9 +472,9 @@ test('Inicio is always first for every role and Resumen Ejecutivo is not duplica
 
 test('patient sidebar activates only the matching nested route and never Inicio', async () => {
     const routes = [
-        { url: '/patient-dashboard/documents', activeId: 'patient-documents-link-btn' },
-        { url: '/patient-dashboard/home-care/42', activeId: 'patient-home-care-link' },
-        { url: '/patient-dashboard/family-tree', activeId: 'patient-relatives-link-btn' },
+        { url: '/dashboard/paciente/patient-dashboard/documents', activeId: 'patient-documents-link-btn' },
+        { url: '/dashboard/paciente/patient-dashboard/home-care/42', activeId: 'patient-home-care-link' },
+        { url: '/dashboard/paciente/patient-dashboard/family-tree', activeId: 'patient-relatives-link-btn' },
     ];
 
     for (const route of routes) {
@@ -503,7 +514,7 @@ test('patient sidebar respects module permissions and alwaysVisible protects Ini
         isSuperuser: false,
         roleSlug: 'paciente',
         accessibleModules: ['patient-dashboard'],
-        url: '/patient-dashboard',
+        url: '/dashboard/paciente/patient-dashboard',
     });
     assert.match(limitedHtml, /id="patient-home-link-btn"/);
     assert.doesNotMatch(limitedHtml, /id="patient-new-appointment-link"/);
@@ -514,7 +525,7 @@ test('patient sidebar respects module permissions and alwaysVisible protects Ini
         isSuperuser: false,
         roleSlug: 'paciente',
         accessibleModules: ['patient-dashboard'],
-        url: '/patient-dashboard',
+        url: '/dashboard/paciente/patient-dashboard',
         patientNavCounts: {
             relativesCount: 0,
             documentsCount: 0,
@@ -554,7 +565,7 @@ test('patient sidebar keeps Directorio Médico and Agendar Cita visible despite 
             'new-appointment',
             'doctor-directory',
         ],
-        url: '/patient-dashboard',
+        url: '/dashboard/paciente/patient-dashboard',
         extraModuleDisplayNames: {
             'doctor-directory': 'Dashboard Directorio Red de Salud',
         },
@@ -587,7 +598,7 @@ test('doctor sidebar renders Directorio Médico directly below Inicio without du
             'doctor-directory',
             'appointment-organizer',
         ],
-        url: '/doctor-directory',
+        url: '/dashboard/doctor/doctor-directory',
     });
 
     const renderedMarkup = doctorHtml.replace(
@@ -603,10 +614,10 @@ test('doctor sidebar renders Directorio Médico directly below Inicio without du
         homePos >= 0 && directoryPos > homePos && platformPos > directoryPos,
         'Expected #doctor-directory-link right after Inicio and before Plataforma',
     );
-    assert.match(renderedMarkup, /href="\/doctor-directory"/);
+    assert.match(renderedMarkup, /href="\/dashboard\/doctor\/doctor-directory"/);
     assert.match(renderedMarkup, /Directorio Médico/);
     assert.equal(
-        (renderedMarkup.match(/href="\/doctor-directory"/g) ?? []).length,
+        (renderedMarkup.match(/href="\/dashboard\/doctor\/doctor-directory"/g) ?? []).length,
         1,
     );
 
@@ -668,7 +679,7 @@ test('non-patient non-doctor HIS roles hide doctor-directory in sidebar while su
     const superHtml = await renderAppSidebar({
         isSuperuser: true,
         accessibleModules: ['admin-dashboard', 'doctor-directory'],
-        url: '/doctor-directory',
+        url: '/dashboard/superusuario/doctor-directory',
     });
     const superMarkup = superHtml.replace(
         /<script\b[^>]*data-page="app"[^>]*>[\s\S]*?<\/script>/,
@@ -677,7 +688,7 @@ test('non-patient non-doctor HIS roles hide doctor-directory in sidebar while su
 
     assert.doesNotMatch(superMarkup, /id="doctor-directory-link"/);
     const dashboardPos = superMarkup.indexOf('Dashboard');
-    const directoryPos = superMarkup.indexOf('href="/doctor-directory"');
+    const directoryPos = superMarkup.indexOf('href="/dashboard/superusuario/doctor-directory"');
     assert.ok(dashboardPos >= 0 && directoryPos > dashboardPos);
     assert.match(superMarkup, /Directorio Médico/);
 });
@@ -686,9 +697,9 @@ test('asistencial sidebar replaces Plataforma with ATENCIÓN Y FLUJO MÉDICO (Ac
     const html = await renderAppSidebar({
         isSuperuser: false,
         roleSlug: 'asistencial',
-        homeUrl: '/assistance-dashboard',
+        homeUrl: '/dashboard/asistencial',
         accessibleModules: ['assistance-dashboard', 'users', 'roles'],
-        url: '/assistance-dashboard?stage=to_check',
+        url: '/dashboard/asistencial/assistance-dashboard?stage=to_check',
     });
 
     const renderedMarkup = html.replace(
@@ -699,6 +710,7 @@ test('asistencial sidebar replaces Plataforma with ATENCIÓN Y FLUJO MÉDICO (Ac
     assert.match(renderedMarkup, /id="assistance-home-link"/);
     assert.match(renderedMarkup, /ATENCIÓN Y FLUJO MÉDICO/);
     assert.match(renderedMarkup, /Activos/);
+    assert.doesNotMatch(renderedMarkup, /clinic-sidebar-item-badge/);
     assert.doesNotMatch(renderedMarkup, /Plataforma/);
     assert.doesNotMatch(renderedMarkup, /Talento Humano/);
     assert.doesNotMatch(renderedMarkup, /Configuración y Seguridad/);
@@ -736,22 +748,13 @@ test('asistencial sidebar replaces Plataforma with ATENCIÓN Y FLUJO MÉDICO (Ac
     assert.doesNotMatch(otherStageLink[0], /aria-current="page"/);
 });
 
-test('asistencial sidebar renders live Por Confirmar and stage counts and preserves active ?date= query param', async () => {
+test('asistencial sidebar hides numeric item counters and preserves active ?date= query param', async () => {
     const html = await renderAppSidebar({
         isSuperuser: false,
         roleSlug: 'asistencial',
-        homeUrl: '/assistance-dashboard',
+        homeUrl: '/dashboard/asistencial',
         accessibleModules: ['assistance-dashboard'],
-        url: '/assistance-dashboard?date=2026-12-22',
-        assistanceNavCounts: {
-            pending_confirmation: 1,
-            to_check: 0,
-            preconsultation: 0,
-            cancelled: 0,
-            rescheduled: 0,
-            in_consultation: 0,
-            completed: 0,
-        },
+        url: '/dashboard/asistencial/assistance-dashboard?date=2026-12-22',
         stageCounts: {
             pending_confirmation: 7,
             to_check: 3,
@@ -775,21 +778,77 @@ test('asistencial sidebar renders live Por Confirmar and stage counts and preser
     assert.ok(pendingLink, 'Expected Por Confirmar link');
     assert.match(
         pendingLink[0],
-        /href="\/assistance-dashboard\?stage=pending_confirmation&amp;date=2026-12-22"/,
+        /href="\/dashboard\/asistencial\/assistance-dashboard\?stage=pending_confirmation&amp;date=2026-12-22"/,
     );
-    assert.match(
-        pendingLink[0],
-        /clinic-sidebar-item-badge[^>]*>\s*7\s*</,
-        'Expected Por Confirmar count to prefer live stageCounts (7)',
+    assert.doesNotMatch(
+        renderedMarkup,
+        /clinic-sidebar-item-badge/,
+        'Asistencial sidebar must not render numeric item counters',
     );
 
     const homeLink = renderedMarkup.match(
         /<a\b[^>]*id="assistance-home-link"[^>]*>/,
     );
     assert.ok(homeLink);
-    assert.match(
-        homeLink[0],
-        /href="\/assistance-dashboard\?date=2026-12-22"/,
+    assert.match(homeLink[0], /href="\/dashboard\/asistencial"/);
+});
+
+test('SidebarRolePreviewSwitcher avoids Tooltip/DropdownMenu PopperRoot collision and syncs with /dashboard/{role}', async () => {
+    const switcherSource = await readFile(
+        path.resolve('resources/js/components/SidebarRolePreviewSwitcher.vue'),
+        'utf8',
     );
-    assert.match(homeLink[0], /aria-current="page"/);
+    assert.doesNotMatch(switcherSource, /<Tooltip\b|<TooltipTrigger\b|<TooltipProvider\b/);
+    assert.match(switcherSource, /<DropdownMenu>[\s\S]*?<DropdownMenuTrigger as-child>/);
+
+    const headerSource = await readFile(
+        path.resolve('resources/js/components/Header.vue'),
+        'utf8',
+    );
+    assert.match(headerSource, /handleExitRolePreview/);
+    assert.match(headerSource, /router\.visit\(roleHomePath\('superusuario'\)\)/);
+
+    const previews = [
+        {
+            id: 6,
+            name: 'Asistencial',
+            slug: 'asistencial',
+            homeUrl: '/dashboard/asistencial',
+            accessibleModules: ['assistance-dashboard'],
+        },
+        {
+            id: 2,
+            name: 'Doctor',
+            slug: 'doctor',
+            homeUrl: '/dashboard/doctor',
+            accessibleModules: ['doctor-dashboard'],
+        },
+    ];
+
+    const masterHtml = await renderAppSidebar({
+        isSuperuser: true,
+        accessibleModules: ['users', 'roles', 'assistance-dashboard'],
+        url: '/dashboard/superusuario',
+        sidebarRolePreviews: previews,
+    });
+    const masterMarkup = masterHtml.replace(
+        /<script\b[^>]*data-page="app"[^>]*>[\s\S]*?<\/script>/,
+        '',
+    );
+    assert.match(masterMarkup, /id="sidebar-role-preview-trigger"/);
+    assert.doesNotMatch(masterMarkup, /Sigues como Superusuario/);
+
+    const previewHtml = await renderAppSidebar({
+        isSuperuser: true,
+        accessibleModules: ['users', 'roles', 'assistance-dashboard'],
+        url: '/dashboard/asistencial',
+        sidebarRolePreviews: previews,
+    });
+    const previewMarkup = previewHtml.replace(
+        /<script\b[^>]*data-page="app"[^>]*>[\s\S]*?<\/script>/,
+        '',
+    );
+    assert.match(previewMarkup, /id="sidebar-role-preview-trigger"/);
+    assert.match(previewMarkup, /Sigues como Superusuario/);
+    assert.match(previewMarkup, /ATENCIÓN Y FLUJO MÉDICO/);
 });

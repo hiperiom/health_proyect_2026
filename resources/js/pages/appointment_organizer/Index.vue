@@ -397,7 +397,7 @@ function goToEditFocusedDoctor(): void {
         return;
     }
 
-    router.get(editDoctorRoute(props.focusedDoctor.id).url);
+    router.get(editDoctorRoute({ doctor: props.focusedDoctor.id }).url);
 }
 
 function changeView(view: CalendarViewMode): void {
@@ -464,7 +464,7 @@ function handleMoveSlot(payload: {
     endTime: string;
 }): void {
     router.patch(
-        updateSlotRoute(payload.slot.id).url,
+        updateSlotRoute({ slot: payload.slot.id }).url,
         {
             slot_date: payload.slotDate,
             start_time: payload.startTime,
@@ -482,7 +482,7 @@ function handleMoveSlotToDate(payload: {
     slotDate: string;
 }): void {
     router.patch(
-        updateSlotRoute(payload.slot.id).url,
+        updateSlotRoute({ slot: payload.slot.id }).url,
         {
             slot_date: payload.slotDate,
             start_time: payload.slot.startTime,
@@ -500,7 +500,7 @@ function handleResizeSlot(payload: {
     endTime: string;
 }): void {
     router.patch(
-        updateSlotRoute(payload.slot.id).url,
+        updateSlotRoute({ slot: payload.slot.id }).url,
         {
             slot_date: payload.slot.slotDate,
             start_time: payload.slot.startTime,
@@ -516,7 +516,7 @@ function handleResizeSlot(payload: {
 function handleToggleVisibility(slot: AppointmentSlotModel): void {
     const nextVisibility = slot.visibility === 'public' ? 'private' : 'public';
     router.patch(
-        updateSlotRoute(slot.id).url,
+        updateSlotRoute({ slot: slot.id }).url,
         { visibility: nextVisibility },
         {
             preserveScroll: true,
@@ -526,7 +526,7 @@ function handleToggleVisibility(slot: AppointmentSlotModel): void {
 }
 
 function deleteSchedule(id: number): void {
-    router.delete(destroyScheduleRoute(id).url, {
+    router.delete(destroyScheduleRoute({ schedule: id }).url, {
         preserveScroll: true,
     });
 }

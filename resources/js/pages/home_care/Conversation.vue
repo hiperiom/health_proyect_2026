@@ -38,8 +38,8 @@ const backHref = computed(() =>
 );
 const messageStoreHref = computed(() =>
     props.viewerRole === 'patient'
-        ? storePatientMessage.url(props.conversation.id)
-        : storeDoctorMessage.url(props.conversation.id),
+        ? storePatientMessage.url({ conversation: props.conversation.id })
+        : storeDoctorMessage.url({ conversation: props.conversation.id }),
 );
 const isOpen = computed(() => props.conversation.status === 'active');
 

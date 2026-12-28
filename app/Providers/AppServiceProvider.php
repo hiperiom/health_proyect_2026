@@ -24,6 +24,7 @@ use App\Contracts\DeviceEnrollmentServiceInterface;
 use App\Contracts\DigitalQueueServiceInterface;
 use App\Contracts\DoctorDirectoryServiceInterface;
 use App\Contracts\DoctorServiceInterface;
+use App\Contracts\EmergencyCareServiceInterface;
 use App\Contracts\FacilitySpaceServiceInterface;
 use App\Contracts\GeoCatalogCacheInterface;
 use App\Contracts\HealthCenterServiceInterface;
@@ -46,6 +47,7 @@ use App\Contracts\PasswordRecoveryServiceInterface;
 use App\Contracts\PatientDashboardQueryServiceInterface;
 use App\Contracts\PatientDocumentServiceInterface;
 use App\Contracts\PatientPromotionServiceInterface;
+use App\Contracts\PatientRegistrationServiceInterface;
 use App\Contracts\PatientRelativeServiceInterface;
 use App\Contracts\PermissionServiceInterface;
 use App\Contracts\RoleRedirectResolverInterface;
@@ -63,6 +65,7 @@ use App\Models\Ambulatory;
 use App\Models\AppointmentBooking;
 use App\Models\AuditLog;
 use App\Models\BranchFloor;
+use App\Models\EmergencyCare;
 use App\Models\FacilitySpace;
 use App\Models\HealthCenter;
 use App\Models\HomeCareConversation;
@@ -85,6 +88,7 @@ use App\Policies\AmbulatoryPolicy;
 use App\Policies\AppointmentBookingPolicy;
 use App\Policies\AuditLogPolicy;
 use App\Policies\BranchFloorPolicy;
+use App\Policies\EmergencyCarePolicy;
 use App\Policies\FacilitySpacePolicy;
 use App\Policies\HealthCenterPolicy;
 use App\Policies\HomeCareConversationPolicy;
@@ -120,6 +124,7 @@ use App\Services\ConsultingRoom\ConsultingRoomService;
 use App\Services\DigitalQueue\DigitalQueueService;
 use App\Services\Doctor\DoctorService;
 use App\Services\DoctorDirectory\DoctorDirectoryService;
+use App\Services\EmergencyCare\EmergencyCareService;
 use App\Services\Geo\GeoCatalogCache;
 use App\Services\HealthCenter\HealthCenterService;
 use App\Services\HomeCare\HomeCareService;
@@ -146,6 +151,7 @@ use App\Services\PatientDashboard\PatientDashboardQueryService;
 use App\Services\PatientDashboard\PatientRelativeService;
 use App\Services\PatientDocuments\PatientDocumentService;
 use App\Services\PatientPromotions\PatientPromotionService;
+use App\Services\PatientRegistration\PatientRegistrationService;
 use App\Services\Permissions\PermissionService;
 use App\Services\Roles\RoleService;
 use App\Services\Scanner\BarcodeResolverService;
@@ -203,6 +209,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(DigitalQueueServiceInterface::class, DigitalQueueService::class);
         $this->app->bind(DoctorDirectoryServiceInterface::class, DoctorDirectoryService::class);
         $this->app->bind(DoctorServiceInterface::class, DoctorService::class);
+        $this->app->bind(EmergencyCareServiceInterface::class, EmergencyCareService::class);
         $this->app->bind(FacilitySpaceServiceInterface::class, FacilitySpaceService::class);
         $this->app->bind(HealthCenterServiceInterface::class, HealthCenterService::class);
         $this->app->bind(HomeCareServiceInterface::class, HomeCareService::class);
@@ -224,6 +231,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(PatientDashboardQueryServiceInterface::class, PatientDashboardQueryService::class);
         $this->app->bind(PatientDocumentServiceInterface::class, PatientDocumentService::class);
         $this->app->bind(PatientPromotionServiceInterface::class, PatientPromotionService::class);
+        $this->app->bind(PatientRegistrationServiceInterface::class, PatientRegistrationService::class);
         $this->app->bind(PatientRelativeServiceInterface::class, PatientRelativeService::class);
         $this->app->bind(PermissionServiceInterface::class, PermissionService::class);
         $this->app->bind(RoleServiceInterface::class, RoleService::class);
@@ -259,6 +267,8 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('manageStaffAttendance', fn (User $user): bool => in_array('staff-attendance.manage', $user->permissionSlugs(), true));
         Gate::define('viewWaitingRoom', fn (User $user): bool => in_array('waiting-room.read', $user->permissionSlugs(), true));
         Gate::define('viewPatientDashboard', fn (User $user): bool => in_array('patient-dashboard.read', $user->permissionSlugs(), true));
+        Gate::define('viewPatientRegistration', fn (User $user): bool => in_array('patient-registration.read', $user->permissionSlugs(), true));
+        Gate::define('createPatientRegistration', fn (User $user): bool => in_array('patient-registration.create', $user->permissionSlugs(), true));
         Gate::define('viewMedicalConsultation', fn (User $user): bool => in_array('medical-consultation.read', $user->permissionSlugs(), true));
         Gate::define('viewGeneralSearch', fn (User $user): bool => in_array('general-search.read', $user->permissionSlugs(), true));
         Gate::define('viewDigitalQueue', fn (User $user): bool => in_array('digital-queue.read', $user->permissionSlugs(), true));
@@ -278,6 +288,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(AppointmentBooking::class, AppointmentBookingPolicy::class);
         Gate::policy(AuditLog::class, AuditLogPolicy::class);
         Gate::policy(BranchFloor::class, BranchFloorPolicy::class);
+        Gate::policy(EmergencyCare::class, EmergencyCarePolicy::class);
         Gate::policy(FacilitySpace::class, FacilitySpacePolicy::class);
         Gate::policy(HealthCenter::class, HealthCenterPolicy::class);
         Gate::policy(HomeCareConversation::class, HomeCareConversationPolicy::class);
@@ -374,6 +385,7 @@ class AppServiceProvider extends ServiceProvider
             'nursingAlert',
             'medicalRecord',
             'episode',
+            'emergencyCare',
             'conversation',
             'telemedicineSession',
             'prescriptionId',

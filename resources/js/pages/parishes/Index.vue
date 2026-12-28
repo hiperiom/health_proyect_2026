@@ -362,7 +362,7 @@ function closeSheet(): void {
 
 function submitForm(): void {
     if (editingItem.value) {
-        form.patch(update(editingItem.value.id).url, {
+        form.patch(update({ item: editingItem.value.id }).url, {
             preserveScroll: true,
             onSuccess: () => closeSheet(),
         });
@@ -378,7 +378,7 @@ function submitForm(): void {
 
 function toggleStatus(item: Parish): void {
     router.patch(
-        toggleActiveRoute(item.id).url,
+        toggleActiveRoute({ item: item.id }).url,
         {},
         {
             preserveScroll: true,
@@ -397,7 +397,7 @@ function deleteItem(): void {
         return;
     }
 
-    router.delete(destroy(itemToDelete.value.id), {
+    router.delete(destroy({ item: itemToDelete.value.id }), {
         preserveScroll: true,
         onSuccess: () => {
             deleteDialogOpen.value = false;

@@ -129,17 +129,13 @@ it('audits detail reads and returns formatted audit entries via details JSON end
         ->patch("/assistance-dashboard/bookings/{$booking->id}/arrival-order", ['arrival_order' => 1])
         ->assertRedirect();
 
-    $response = $this->actingAs($assistant)
+    $assistantResponse = $this->actingAs($assistant)
         ->getJson("/assistance-dashboard/bookings/{$booking->id}/details")
         ->assertOk()
-        ->assertJsonPath('statusHistories.0.eventType', 'details_viewed')
-        ->assertJsonPath('statusHistories.0.eventLabel', 'Solicitud consultada')
-        ->assertJsonPath('statusHistories.0.actionCategory', 'access')
-        ->assertJsonPath('statusHistories.1.eventType', 'arrival_order_updated')
-        ->assertJsonPath('statusHistories.1.changes.0.label', 'Turno')
-        ->assertJsonPath('statusHistories.1.changes.0.after', '#1');
+        ->assertJsonPath('canViewAudit', false)
+        ->assertJsonCount(0, 'statusHistories');
 
-    expect($response->json('statusHistories.0.sourceLabel'))->toBe('Dashboard Asistencial');
+    expect($assistantResponse->json('statusHistories'))->toBe([]);
 
     $selectAudit = AuditLog::query()
         ->where('target_resource', 'appointment-booking.details_viewed')
@@ -149,6 +145,22 @@ it('audits detail reads and returns formatted audit entries via details JSON end
     expect($selectAudit)->not->toBeNull()
         ->and($selectAudit->action)->toBe('SELECT')
         ->and($selectAudit->user_id)->toBe($assistant->id);
+
+    $superuser = createAssistanceActor('superusuario', $facility['centerA']->id, $facility['branchA1']->id);
+
+    $superResponse = $this->actingAs($superuser)
+        ->getJson("/assistance-dashboard/bookings/{$booking->id}/details")
+        ->assertOk()
+        ->assertJsonPath('canViewAudit', true)
+        ->assertJsonPath('statusHistories.0.eventType', 'details_viewed')
+        ->assertJsonPath('statusHistories.0.eventLabel', 'Solicitud consultada')
+        ->assertJsonPath('statusHistories.0.actionCategory', 'access')
+        ->assertJsonPath('statusHistories.1.eventType', 'details_viewed')
+        ->assertJsonPath('statusHistories.2.eventType', 'arrival_order_updated')
+        ->assertJsonPath('statusHistories.2.changes.0.label', 'Turno')
+        ->assertJsonPath('statusHistories.2.changes.0.after', '#1');
+
+    expect($superResponse->json('statusHistories.0.sourceLabel'))->toBe('Dashboard Asistencial');
 });
 
 it('audits unauthorized 403 accesses and rejected 422 validation attempts outside rolled-back transactions', function (): void {

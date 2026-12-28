@@ -83,7 +83,6 @@ return [
     'stub:pathology',
     'stub:patient-dispensing',
     'stub:patient-receivables',
-    'stub:patient-registration',
     'stub:payroll',
     'stub:purchases-requisitions',
     'stub:rehabilitation-physiotherapy',

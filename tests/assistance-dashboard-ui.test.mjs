@@ -76,7 +76,7 @@ const SAMPLE_BOOKINGS = [
         doctorFullName: 'Alejandro José Vargas',
         doctorPhotoUrl: '/storage/avatars/vargas.jpg',
         roomLabel: 'Consultorio 04',
-        requestedAtFormatted: '18/12/2026',
+        appointmentDateFormatted: '21/12/2026',
         healthCenterId: 1,
         healthCenterName: 'Clínica Araguaney Central',
         ambulatoryId: 1,
@@ -130,7 +130,7 @@ const SAMPLE_BOOKINGS = [
         doctorFullName: 'Laura Sofía Ortiz',
         doctorPhotoUrl: null,
         roomLabel: 'Consultorio 02',
-        requestedAtFormatted: '19/12/2026',
+        appointmentDateFormatted: '21/12/2026',
         healthCenterId: 1,
         healthCenterName: 'Clínica Araguaney Central',
         ambulatoryId: 1,
@@ -197,6 +197,8 @@ const SAMPLE_BOOKINGS = [
         deferredCount: 0,
         isRescheduled: false,
         rescheduledAt: null,
+        confirmedAt: '2026-12-21T13:00:00Z',
+        confirmedDateFormatted: '21/12/2026',
         canConfirm: false,
         canToggleCheckIn: true,
         canSendToPreconsultation: false,
@@ -245,6 +247,8 @@ const SAMPLE_BOOKINGS = [
         deferredCount: 1,
         isRescheduled: false,
         rescheduledAt: null,
+        confirmedAt: '2026-12-21T13:00:00Z',
+        confirmedDateFormatted: '21/12/2026',
         canConfirm: false,
         canToggleCheckIn: false,
         canSendToPreconsultation: false,
@@ -295,6 +299,8 @@ const SAMPLE_BOOKINGS = [
         deferredCount: 0,
         isRescheduled: false,
         rescheduledAt: null,
+        confirmedAt: '2026-12-21T13:00:00Z',
+        confirmedDateFormatted: '21/12/2026',
         canConfirm: false,
         canToggleCheckIn: false,
         canSendToPreconsultation: false,
@@ -308,7 +314,7 @@ const SAMPLE_BOOKINGS = [
 
 async function renderDashboard(
     staffName = 'Coordinación Clínica',
-    { activeStage = null } = {},
+    { activeStage = null, bookings = SAMPLE_BOOKINGS } = {},
 ) {
     const result = await createInertiaApp({
         page: {
@@ -319,7 +325,7 @@ async function renderDashboard(
                         name: staffName,
                     },
                 },
-                bookings: SAMPLE_BOOKINGS,
+                bookings,
                 kpis: {
                     pendingCheckins: 1,
                     inWaitingOrPreconsultation: 1,
@@ -328,6 +334,9 @@ async function renderDashboard(
                     checkedInTotal: 2,
                     checkedInWithoutOrder: 1,
                     confirmedTotal: 3,
+                    confirmedTodayCount: 2,
+                    rescheduledTodayCount: 1,
+                    cancelledTodayCount: 2,
                     totalActiveDay: 4,
                     availableRooms: 2,
                     totalRooms: 4,
@@ -335,7 +344,7 @@ async function renderDashboard(
                 stageCounts: {
                     pending_confirmation: 1,
                     to_check: 1,
-                    preconsultation: 0,
+                    preconsultation: 1,
                     cancelled: 0,
                     rescheduled: 1,
                     in_consultation: 0,
@@ -343,6 +352,7 @@ async function renderDashboard(
                 },
                 activeStage,
                 selectedDate: '2026-12-21',
+                clinicToday: '2026-12-21',
                 facilityContext: {
                     healthCenterName: 'Clínica Araguaney Central',
                     branchName: 'Sede Principal',
@@ -380,6 +390,7 @@ test('renders semantic structure, 4 KPIs, 3-column card grid, Wayfinder links, a
     assert.match(html, /<span[^>]*>1<\/span>[\s\S]*?\/2/);
     assert.match(html, /1 sin turno/);
     assert.match(html, /En Preconsulta/);
+    assert.match(html, /<span[^>]*class="[^"]*assist-kpi-metric[^"]*"[^>]*>\s*1\s*<\/span>[\s\S]*?En Preconsulta/);
     assert.match(html, /En valoración de Enfermería/);
     assert.doesNotMatch(html, /Admitidos y en valoración de enfermería/);
     assert.match(html, /En consulta/);
@@ -408,6 +419,11 @@ test('renders semantic structure, 4 KPIs, 3-column card grid, Wayfinder links, a
     assert.doesNotMatch(html, /Traslados y logística/);
     assert.doesNotMatch(html, /Logística activa/);
     assert.doesNotMatch(html, /Cola de admisión y check-in/);
+    assert.match(html, /Gestión de citas médicas\./);
+    assert.doesNotMatch(
+        html,
+        /Admisiones, check-in de pacientes y disponibilidad de consultorios/,
+    );
     assert.match(
         html,
         /<h2[^>]*id="assist-checkins-heading"[^>]*>\s*Listado de Pacientes\s*<\/h2>/,
@@ -438,7 +454,8 @@ test('renders semantic structure, 4 KPIs, 3-column card grid, Wayfinder links, a
     assert.match(html, /42 años/);
     assert.match(html, /lucide-door-open/);
     assert.match(html, /Consultorio 04/);
-    assert.match(html, /Solicitada el:\s*18\/12\/2026/);
+    assert.match(html, /Día de la cita:\s*21\/12\/2026/);
+    assert.doesNotMatch(html, /Solicitada el:/);
     assert.match(html, /Licda\. Laura Ortiz/);
     assert.doesNotMatch(html, /Seguros Mercantil/);
     assert.doesNotMatch(html, /Particular/);
@@ -477,22 +494,30 @@ test('renders semantic structure, 4 KPIs, 3-column card grid, Wayfinder links, a
     assert.doesNotMatch(card1Markup, /assist-turno-minicard/);
     assert.doesNotMatch(card1Markup, /assist-checkin-toggle/);
     assert.doesNotMatch(card1Markup, /assist-appt-footer/);
+    assert.doesNotMatch(card1Markup, /Confirmada el:/);
+    assert.doesNotMatch(card1Markup, /Reprogramada el:/);
     assert.match(card1Markup, /assist-shift-badge[\s\S]*?Jornada Mañana/);
-    // Doctor block order: specialty -> doctorName -> consultorio -> Solicitada el:
+    // Doctor block order: specialty -> doctorName -> consultorio -> Día de la cita:
     const c1Spec = card1Markup.indexOf('assist-specialty-line');
     const c1Doc = card1Markup.indexOf('assist-doctor-name');
     const c1Room = card1Markup.indexOf('assist-room-line');
-    const c1Req = card1Markup.indexOf('Solicitada el: 18/12/2026');
+    const c1Date = card1Markup.indexOf('Día de la cita: 21/12/2026');
     assert.ok(
-        c1Spec > -1 && c1Spec < c1Doc && c1Doc < c1Room && c1Room < c1Req,
-        `Expected doctor block order: specialty (${c1Spec}) < doctor (${c1Doc}) < room (${c1Room}) < requested (${c1Req})`,
+        c1Spec > -1 && c1Spec < c1Doc && c1Doc < c1Room && c1Room < c1Date,
+        `Expected doctor block order: specialty (${c1Spec}) < doctor (${c1Doc}) < room (${c1Room}) < date (${c1Date})`,
     );
 
-    // Card 2 (waiting_attention, arrivalOrder #1 locked, isCalled): NO select, pill TURNO #1 + Re-llamar button
+    // Card 2 (waiting_attention, arrivalOrder #1 locked, isCalled, isRescheduled): NO select, pill TURNO #1 + Re-llamar button + Reprogramada el
     assert.doesNotMatch(card2Markup, /assist-order-select/);
     assert.match(card2Markup, /assist-turno-pill[\s\S]*?TURNO #1/);
     assert.match(card2Markup, /assist-call-btn[\s\S]*?Re-llamar/);
     assert.match(card2Markup, /Llamado/);
+    const c2ApptDate = card2Markup.indexOf('Día de la cita: 21/12/2026');
+    const c2ReschedDate = card2Markup.indexOf('Reprogramada el: 20/12/2026');
+    assert.ok(
+        c2ApptDate > -1 && c2ReschedDate > c2ApptDate,
+        `Expected Reprogramada el: 20/12/2026 (${c2ReschedDate}) right after Día de la cita (${c2ApptDate})`,
+    );
     assert.match(card2Markup, /assist-checkin-toggle[\s\S]*?Chequeado/);
     assert.match(card2Markup, /assist-appt-footer[\s\S]*?Pasar a Preconsulta/);
 
@@ -504,6 +529,7 @@ test('renders semantic structure, 4 KPIs, 3-column card grid, Wayfinder links, a
     assert.match(card3Markup, /Turno: #7/);
     assert.doesNotMatch(card3Markup, /Turno: #8/);
     assert.doesNotMatch(card3Markup, /assist-turno-pill/);
+    assert.match(card3Markup, /Confirmada el:\s*21\/12\/2026/);
     assert.match(card3Markup, /assist-appt-footer[\s\S]*?Pasar a Preconsulta/);
 
     // Cards 4 (preconsultation) and 5 (in_consultation): NO footer / NO disabled Pasar a Preconsulta button
@@ -538,25 +564,171 @@ test('renders semantic structure, 4 KPIs, 3-column card grid, Wayfinder links, a
     assert.match(html, /<label[^>]*for="assistance-checkin-search"/);
     assert.match(html, /<label[^>]*for="assistance-checkin-filter"/);
     assert.match(html, /<label[^>]*for="assistance-date-picker"/);
-    assert.match(html, /href="\/new-appointment"/);
-    assert.match(html, /href="\/digital-queue"/);
+    assert.match(html, /href="\/dashboard\/[^"]+\/new-appointment"/);
+    assert.match(html, /href="\/dashboard\/[^"]+\/digital-queue"/);
 
     // No Tailwind residuals in rendered HTML
     assert.doesNotMatch(html, TAILWIND_RESIDUAL_HTML_PATTERN);
 });
 
 test('updates patient listing heading dynamically based on activeStage', async () => {
-    const pendingHtml = await renderDashboard('Dra. Ana Pérez', {
-        activeStage: 'pending_confirmation',
-    });
-    assert.match(
-        pendingHtml,
-        /<h2[^>]*id="assist-checkins-heading"[^>]*>\s*Pacientes por Confirmar\s*<\/h2>/,
-    );
-    assert.match(
-        pendingHtml,
-        /Solicitudes pendientes de confirmación para la jornada/,
-    );
+    const confirmationStages = [
+        {
+            stage: 'pending_confirmation',
+            heading: 'Pacientes por Confirmar',
+            subtitle: 'Solicitudes pendientes de confirmación para la jornada',
+            activeLabel: 'Por Confirmar',
+        },
+        {
+            stage: 'rescheduled',
+            heading: 'Citas Reprogramadas',
+            subtitle: 'Solicitudes reubicadas en nueva fecha, sucursal u horario',
+            activeLabel: 'Reprogramadas hoy',
+        },
+        {
+            stage: 'cancelled',
+            heading: 'Citas Canceladas',
+            subtitle: 'Solicitudes canceladas con registro de motivo y auditoría',
+            activeLabel: 'Canceladas hoy',
+        },
+    ];
+
+    for (const cfg of confirmationStages) {
+        const html = await renderDashboard('Dra. Ana Pérez', {
+            activeStage: cfg.stage,
+        });
+        assert.match(
+            html,
+            new RegExp(
+                `<h2[^>]*id="assist-checkins-heading"[^>]*>\\s*${cfg.heading}\\s*<\\/h2>`,
+            ),
+        );
+        assert.match(html, new RegExp(cfg.subtitle));
+
+        // Confirmation stages render 4 KPI cards: Por Confirmar -> Confirmadas hoy -> Reprogramadas hoy -> Canceladas hoy
+        const kpiSectionOpenTag =
+            html.match(/<section[^>]*\bassist-kpi-grid\b[^>]*>/)?.[0] ?? '';
+        assert.doesNotMatch(kpiSectionOpenTag, /\bis-three-cols\b/);
+        assert.equal(
+            (html.match(/assist-kpi-bg-icon/g) ?? []).length,
+            4,
+            `Expected 4 KPI background icons for stage ${cfg.stage}`,
+        );
+
+        const idxPorConfirmar = html.search(/Por Confirmar\s*<\/span>/);
+        const idxConfirmadasHoy = html.search(/Confirmadas hoy\s*<\/span>/);
+        const idxReprogramadas = html.search(/Reprogramadas hoy\s*<\/span>/);
+        const idxCanceladas = html.search(/Canceladas hoy\s*<\/span>/);
+        assert.ok(
+            idxPorConfirmar > -1 &&
+                idxPorConfirmar < idxConfirmadasHoy &&
+                idxConfirmadasHoy < idxReprogramadas &&
+                idxReprogramadas < idxCanceladas,
+            `Expected KPI order Por Confirmar < Confirmadas hoy < Reprogramadas hoy < Canceladas hoy for stage ${cfg.stage}`,
+        );
+
+        assert.match(html, /lucide-calendar-check/);
+        assert.match(html, /lucide-(?:circle-check|check-circle-2)/);
+        assert.match(html, /lucide-calendar-sync/);
+        assert.match(html, /lucide-(?:circle-x|x-circle)/);
+
+        const kpiSection =
+            html.match(/<section[^>]*assist-kpi-grid[\s\S]*?<\/section>/)?.[0] ??
+            '';
+        assert.match(
+            kpiSection,
+            /<span[^>]*class="[^"]*assist-kpi-metric[^"]*"[^>]*>\s*2\s*<\/span>[\s\S]*?Confirmadas hoy\s*<\/span>[\s\S]*?Citas confirmadas en la jornada/,
+        );
+        assert.match(
+            kpiSection,
+            /<span[^>]*class="[^"]*assist-kpi-metric[^"]*"[^>]*>\s*1\s*<\/span>[\s\S]*?Reprogramadas hoy\s*<\/span>/,
+        );
+        assert.match(
+            kpiSection,
+            /<span[^>]*class="[^"]*assist-kpi-metric[^"]*"[^>]*>\s*2\s*<\/span>[\s\S]*?Canceladas hoy\s*<\/span>/,
+        );
+        const activeBtnMatch = kpiSection.match(
+            new RegExp(
+                `<button[^>]*class="[^"]*\\bis-active\\b[^"]*"[^>]*aria-pressed="true"[^>]*>[\\s\\S]*?${cfg.activeLabel}\\s*<\\/span>`,
+            ),
+        );
+        assert.ok(
+            activeBtnMatch &&
+                /\bassist-kpi-card--interactive\b/.test(activeBtnMatch[0]),
+            `Expected active pressed KPI card for ${cfg.activeLabel} in stage ${cfg.stage}`,
+        );
+        assert.doesNotMatch(kpiSection, /Chequeados\s*<\/span>/);
+        assert.doesNotMatch(kpiSection, /Con Turno\s*<\/span>/);
+        assert.doesNotMatch(kpiSection, /En Preconsulta\s*<\/span>/);
+        assert.doesNotMatch(kpiSection, /En consulta\s*<\/span>/);
+        assert.doesNotMatch(kpiSection, /assist-nurse-icon/);
+        assert.doesNotMatch(kpiSection, /role="progressbar"/);
+
+        // Status filter select is hidden when a sidebar stage is active, search stays visible
+        assert.doesNotMatch(html, /id="assistance-checkin-filter"/);
+        assert.match(html, /id="assistance-checkin-search"/);
+
+        if (cfg.stage === 'rescheduled') {
+            const renderedBody = html.replace(
+                /<script\b[^>]*data-page="app"[^>]*>[\s\S]*?<\/script>/,
+                '',
+            );
+            assert.doesNotMatch(renderedBody, /assist-order-select/);
+            assert.doesNotMatch(renderedBody, /assist-appt-footer/);
+            assert.doesNotMatch(renderedBody, /assist-call-btn/);
+            assert.doesNotMatch(renderedBody, /Por Chequear/);
+            assert.doesNotMatch(renderedBody, />\s*Pasar a Preconsulta\s*</);
+        }
+
+        if (cfg.stage === 'cancelled') {
+            const cancelledHtml = await renderDashboard('Dra. Ana Pérez', {
+                activeStage: 'cancelled',
+                bookings: [
+                    {
+                        ...SAMPLE_BOOKINGS[1],
+                        id: 99,
+                        status: 'cancelled',
+                        statusBadge: {
+                            label: 'Cancelada',
+                            tone: 'danger',
+                            category: 'cancelled',
+                        },
+                        confirmedAt: '2026-12-20T12:00:00Z',
+                        confirmedDateFormatted: '20/12/2026',
+                        isRescheduled: true,
+                        rescheduledAt: '2026-12-20T14:00:00Z',
+                        rescheduledDateFormatted: '20/12/2026',
+                        cancelledAt: '2026-12-21T16:00:00Z',
+                        cancelledDateFormatted: '21/12/2026',
+                        canConfirm: false,
+                        canToggleCheckIn: false,
+                        canSendToPreconsultation: false,
+                        canCallPatient: false,
+                        canMarkDeferred: false,
+                        canReschedule: false,
+                        canCancel: false,
+                        canAssignArrivalOrder: false,
+                    },
+                ],
+            });
+            const cancelledBody = cancelledHtml.replace(
+                /<script\b[^>]*data-page="app"[^>]*>[\s\S]*?<\/script>/,
+                '',
+            );
+            const idxApptDate = cancelledBody.indexOf(
+                'Día de la cita: 21/12/2026',
+            );
+            const idxCancelDate = cancelledBody.indexOf(
+                'Cancelada el: 21/12/2026',
+            );
+            assert.ok(
+                idxApptDate > -1 && idxCancelDate > idxApptDate,
+                `Cancelada el: 21/12/2026 (${idxCancelDate}) debe ir debajo de Día de la cita (${idxApptDate})`,
+            );
+            assert.doesNotMatch(cancelledBody, /Confirmada el:/);
+            assert.doesNotMatch(cancelledBody, /Reprogramada el:/);
+        }
+    }
 
     const toCheckHtml = await renderDashboard('Dra. Ana Pérez', {
         activeStage: 'to_check',
@@ -569,6 +741,74 @@ test('updates patient listing heading dynamically based on activeStage', async (
         toCheckHtml,
         /Recepción, verificación de llegada y derivación a preconsulta/,
     );
+    assert.doesNotMatch(toCheckHtml, /is-three-cols/);
+    assert.equal(
+        (toCheckHtml.match(/assist-kpi-bg-icon/g) ?? []).length,
+        4,
+        'Expected 4 confirmed KPI background icons for stage to_check',
+    );
+    const toCheckKpiSection =
+        toCheckHtml.match(
+            /<section[^>]*assist-kpi-grid[\s\S]*?<\/section>/,
+        )?.[0] ?? '';
+
+    const idxConfirmadas = toCheckKpiSection.search(/Confirmadas\s*<\/span>/);
+    const idxAsistentes = toCheckKpiSection.search(/Asistentes\s*<\/span>/);
+    const idxConTurnoTc = toCheckKpiSection.search(/Con turno\s*<\/span>/);
+    const idxEnPreTc = toCheckKpiSection.search(/En Preconsulta\s*<\/span>/);
+    assert.ok(
+        idxConfirmadas > -1 &&
+            idxConfirmadas < idxAsistentes &&
+            idxAsistentes < idxConTurnoTc &&
+            idxConTurnoTc < idxEnPreTc,
+        `Expected confirmed KPI order Confirmadas (${idxConfirmadas}) < Asistentes (${idxAsistentes}) < Con turno (${idxConTurnoTc}) < En Preconsulta (${idxEnPreTc})`,
+    );
+
+    const activeConfirmadasBtn = toCheckKpiSection.match(
+        /<button[^>]*class="[^"]*\bis-active\b[^"]*"[^>]*aria-pressed="true"[^>]*>[\s\S]*?Confirmadas\s*<\/span>/,
+    );
+    assert.ok(
+        activeConfirmadasBtn &&
+            /\bassist-kpi-card--interactive\b/.test(activeConfirmadasBtn[0]),
+        'Expected active pressed KPI card for Confirmadas in stage to_check',
+    );
+    assert.match(
+        toCheckKpiSection,
+        /<span[^>]*class="[^"]*assist-kpi-metric[^"]*"[^>]*>\s*3\s*<\/span>[\s\S]*?Confirmadas\s*<\/span>/,
+    );
+    assert.match(toCheckKpiSection, /1 cita en bandeja de recepción/);
+    assert.match(toCheckKpiSection, /lucide-(?:circle-check|check-circle-2)/);
+
+    assert.match(
+        toCheckKpiSection,
+        /<span[^>]*>2<\/span>[\s\S]*?\/3[\s\S]*?Asistentes\s*<\/span>/,
+    );
+    assert.match(toCheckKpiSection, /67% · 1 por llegar/);
+    assert.match(toCheckKpiSection, /lucide-user-check/);
+
+    assert.match(
+        toCheckKpiSection,
+        /<span[^>]*>1<\/span>[\s\S]*?\/2[\s\S]*?Con turno\s*<\/span>/,
+    );
+    assert.match(toCheckKpiSection, /1 sin turno/);
+    assert.match(toCheckKpiSection, /lucide-list-ordered/);
+
+    assert.match(
+        toCheckKpiSection,
+        /<span[^>]*class="[^"]*assist-kpi-metric[^"]*"[^>]*>\s*1\s*<\/span>[\s\S]*?En Preconsulta\s*<\/span>/,
+    );
+    assert.match(toCheckKpiSection, /En valoración de Enfermería/);
+    assert.match(toCheckKpiSection, /assist-nurse-icon/);
+    assert.equal(
+        (toCheckKpiSection.match(/role="progressbar"/g) ?? []).length,
+        2,
+        'Expected progress bars on Asistentes and Con turno KPI cards',
+    );
+
+    assert.doesNotMatch(toCheckKpiSection, /Chequeados\s*<\/span>/);
+    assert.doesNotMatch(toCheckKpiSection, /En consulta\s*<\/span>/);
+    assert.doesNotMatch(toCheckHtml, /id="assistance-checkin-filter"/);
+    assert.match(toCheckHtml, /id="assistance-checkin-search"/);
 });
 
 test('all assistance dashboard SFCs have zero Tailwind residuals, zero hex literals, zero transition:all, and cover 6 states + reduced motion', async () => {
@@ -606,13 +846,81 @@ test('all assistance dashboard SFCs have zero Tailwind residuals, zero hex liter
     }
 
     const cardSource = await readFile(COMPONENT_PATHS[1], 'utf8');
-    assert.match(cardSource, /Ver auditoría/);
-    assert.match(cardSource, /emit\('view-audit'/);
+    assert.match(cardSource, /<template v-if="isCancelledView"\s*\/>/);
+    const rescheduledMenuMatch = cardSource.match(
+        /<template v-else-if="isRescheduledStage">([\s\S]*?)<\/template>/,
+    );
+    assert.ok(
+        rescheduledMenuMatch,
+        'Debe existir bloque de dropdown reducido para la fase Reprogramadas',
+    );
+    const rescheduledMenu = rescheduledMenuMatch[1];
+    assert.match(rescheduledMenu, /Reprogramar/);
+    assert.match(rescheduledMenu, /assist-dropdown-item--danger[\s\S]*?Cancelar/);
+    assert.doesNotMatch(rescheduledMenu, /Confirmar/);
+    assert.doesNotMatch(rescheduledMenu, /Llamar paciente|Volver a llamar/);
+    assert.doesNotMatch(rescheduledMenu, /Marcar como rezagado/);
+
+    assert.match(cardSource, /isPendingConfirmationBooking/);
+    const pendingMenuMatch = cardSource.match(
+        /<template v-else-if="isPendingConfirmationBooking">([\s\S]*?)<\/template>/,
+    );
+    assert.ok(
+        pendingMenuMatch,
+        'Debe existir bloque de dropdown reducido para pending_confirmation',
+    );
+    const pendingMenu = pendingMenuMatch[1];
+    assert.match(pendingMenu, /Confirmar/);
+    assert.match(pendingMenu, /Reprogramar/);
+    assert.match(pendingMenu, /Cancelar/);
+    assert.doesNotMatch(pendingMenu, /Llamar paciente|Volver a llamar/);
+    assert.doesNotMatch(pendingMenu, /Marcar como rezagado/);
+    assert.doesNotMatch(pendingMenu, /DropdownMenuSeparator/);
+    assert.match(pendingMenu, /assist-dropdown-item--danger[\s\S]*?Cancelar/);
+
+    const idxPendingEnd = cardSource.indexOf(
+        '</template>',
+        cardSource.indexOf('<template v-else>'),
+    );
+    const idxConsultar = cardSource.indexOf('<span>Consultar solicitud</span>');
+    const idxSuperadminStart = cardSource.indexOf('<template v-if="canViewAudit">');
+    assert.ok(
+        idxPendingEnd > -1 &&
+            idxConsultar > idxPendingEnd &&
+            idxConsultar < idxSuperadminStart,
+        `Consultar solicitud debe ir después de Cancelar y antes de Superadministrador (${idxPendingEnd} < ${idxConsultar} < ${idxSuperadminStart})`,
+    );
+    assert.doesNotMatch(
+        cardSource.slice(idxPendingEnd, idxConsultar),
+        /<DropdownMenuSeparator\s*\/>/,
+        'No debe existir un separador entre Cancelar y Consultar solicitud',
+    );
+
+    const superadminMenuMatch = cardSource.match(
+        /<template v-if="canViewAudit">([\s\S]*?)<\/template>/,
+    );
+    assert.ok(
+        superadminMenuMatch,
+        'La sección de auditoría debe estar protegida con v-if="canViewAudit"',
+    );
+    assert.match(superadminMenuMatch[1], /<DropdownMenuSeparator\s*\/>/);
+    assert.match(superadminMenuMatch[1], /Superadministrador/);
+    assert.match(superadminMenuMatch[1], /Ver auditoría/);
+    assert.match(superadminMenuMatch[1], /emit\('view-audit'/);
+    assert.equal(
+        (cardSource.match(/Ver auditoría/g) ?? []).length,
+        1,
+        'Ver auditoría solo debe aparecer dentro de la sección de superadministrador',
+    );
 
     const detailSheetSource = await readFile(COMPONENT_PATHS[2], 'utf8');
+    assert.match(detailSheetSource, /canViewAudit\?: boolean/);
+    assert.match(detailSheetSource, /showAuditUi/);
+    assert.match(detailSheetSource, /v-if="showAuditUi"[\s\S]*?id="assist-tab-audit"/);
+    assert.match(detailSheetSource, /v-if="showAuditUi"[\s\S]*?Ver bitácora completa/);
+    assert.match(detailSheetSource, /showAuditUi && activeTab === 'audit'/);
     assert.match(detailSheetSource, /role="tablist"/);
     assert.match(detailSheetSource, /Auditoría/);
-    assert.match(detailSheetSource, /Ver bitácora completa/);
     assert.match(detailSheetSource, /assist-audit-chip/);
     assert.match(detailSheetSource, /assist-audit-diff-row/);
 
@@ -623,7 +931,42 @@ test('all assistance dashboard SFCs have zero Tailwind residuals, zero hex liter
     assert.match(cancelModalSource, /COMMON_CANCELLATION_REASONS/);
     assert.match(cancelModalSource, /assist-preset-chip/);
 
+    const rescheduleModalSource = await readFile(COMPONENT_PATHS[5], 'utf8');
+    assert.match(rescheduleModalSource, /clinic-dialog-panel--wide/);
+    assert.match(rescheduleModalSource, /clinic-dialog-panel--sticky-layout/);
+    assert.match(rescheduleModalSource, /assist-resched-header/);
+    assert.match(rescheduleModalSource, /assist-resched-body/);
+    assert.match(rescheduleModalSource, /assist-resched-footer/);
+    assert.match(rescheduleModalSource, /DoctorAvailabilityCalendar/);
+    assert.match(rescheduleModalSource, /mode="reschedule"/);
+    assert.doesNotMatch(rescheduleModalSource, /Horarios disponibles/);
+    assert.doesNotMatch(rescheduleModalSource, /assist-slots-grid/);
+    assert.doesNotMatch(rescheduleModalSource, /appointment_time/);
+    assert.match(rescheduleModalSource, /appointment_date:\s*selectedDateIso\.value/);
+    assert.match(rescheduleModalSource, /AbortController/);
+
+    const calendarSource = await readFile(
+        path.resolve(
+            'resources/js/components/new_appointment/DoctorAvailabilityCalendar.vue',
+        ),
+        'utf8',
+    );
+    assert.match(calendarSource, /mode\?: 'booking' \| 'reschedule'/);
+    assert.match(calendarSource, /Cupo disponible/);
+    assert.match(
+        calendarSource,
+        /El número de turno se asigna en recepción al llegar/,
+    );
+
     const indexSource = await readFile(COMPONENT_PATHS[0], 'utf8');
+    assert.match(indexSource, /const isSuperuser = computed/);
+    assert.match(indexSource, /:can-view-audit="isSuperuser"/);
+    assert.match(indexSource, /:active-stage="activeStage"/);
+    assert.equal(
+        (indexSource.match(/:can-view-audit="isSuperuser"/g) ?? []).length,
+        2,
+        'isSuperuser debe pasarse tanto a AssistanceAppointmentCard como a BookingDetailSheet',
+    );
     assert.doesNotMatch(indexSource, /Traslados y logística/);
     assert.doesNotMatch(indexSource, /Logística activa/);
     assert.doesNotMatch(indexSource, /Centro Operativo/);
@@ -655,6 +998,28 @@ test('all assistance dashboard SFCs have zero Tailwind residuals, zero hex liter
     );
     assert.match(clinicCss, /--clinic-gender-female\s*:/);
     assert.match(clinicCss, /--clinic-gender-male\s*:/);
+    assert.match(
+        clinicCss,
+        /\.clinic-dialog-panel\s*\{[\s\S]*?display:\s*grid;/,
+    );
+    assert.match(
+        clinicCss,
+        /\.clinic-dialog-panel\.clinic-dialog-panel--wide\s*\{[\s\S]*?58rem/,
+    );
+    assert.match(
+        clinicCss,
+        /\.clinic-dialog-panel\.clinic-dialog-panel--sticky-layout\s*\{[\s\S]*?display:\s*flex;/,
+    );
+
+    const dialogContentSource = await readFile(
+        path.resolve('resources/js/components/ui/dialog/DialogContent.vue'),
+        'utf8',
+    );
+    assert.doesNotMatch(
+        dialogContentSource,
+        /\bd-grid\b/,
+        'DialogContent.vue no debe fijar d-grid para no bloquear layouts flex en @layer clinic',
+    );
 });
 
 test('digital queue view is strictly event- and observer-driven with zero setInterval or setTimeout', async () => {

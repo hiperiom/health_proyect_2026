@@ -217,7 +217,7 @@ function proceedWithSelectedBeneficiary(): void {
         query.beneficiary_user_id = selectedBeneficiaryId.value;
     }
 
-    router.visit(newAppointmentIndex({ query }).url);
+    router.visit(newAppointmentIndex(undefined, { query }).url);
 }
 
 const appointmentsView = ref<'active' | 'completed'>(props.initialView);
@@ -998,7 +998,7 @@ function showToast(message: string): void {
                                     <Link
                                         v-else-if="canBookAppointment"
                                         :href="
-                                            newAppointmentIndex({
+                                            newAppointmentIndex(undefined, {
                                                 query: {
                                                     appointment_type:
                                                         'in_person',
@@ -1045,7 +1045,7 @@ function showToast(message: string): void {
                                     <Link
                                         v-else-if="canBookAppointment"
                                         :href="
-                                            newAppointmentIndex({
+                                            newAppointmentIndex(undefined, {
                                                 query: {
                                                     appointment_type: 'video',
                                                 },
@@ -1090,7 +1090,7 @@ function showToast(message: string): void {
                                     <Link
                                         v-else-if="canBookAppointment"
                                         :href="
-                                            newAppointmentIndex({
+                                            newAppointmentIndex(undefined, {
                                                 query: {
                                                     appointment_type:
                                                         'laboratory',
@@ -2448,7 +2448,7 @@ function showToast(message: string): void {
                         <Link
                             v-if="canBookAppointment"
                             :href="
-                                newAppointmentIndex({
+                                newAppointmentIndex(undefined, {
                                     query: selectedPromotion.appointmentModality
                                         ? {
                                               appointment_type:

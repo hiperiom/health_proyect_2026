@@ -152,7 +152,7 @@
     function openEditSheet(item: State) { editingItem.value = item; open.value = true; }
     function toggleItemStatus(item: State) {
         router.patch(
-            toggleActiveRoute(item.id).url,
+            toggleActiveRoute({ item: item.id }).url,
             {},
             {
                 preserveScroll: true,
@@ -163,7 +163,7 @@
     function confirmDelete(item: State) { itemToDelete.value = item; deleteDialogOpen.value = true; }
     function deleteItem() {
         if (!itemToDelete.value) return;
-        router.delete(destroy(itemToDelete.value.id), {
+        router.delete(destroy({ item: itemToDelete.value.id }), {
             preserveScroll: true,
             onSuccess: () => { deleteDialogOpen.value = false; itemToDelete.value = null; },
         });
@@ -300,7 +300,7 @@
                             <SheetTitle>{{ editingItem ? 'Editar' : 'Crear' }} Estado</SheetTitle>
                             <SheetDescription>{{ editingItem ? 'Actualizar' : 'Crear una nueva' }} Estado.</SheetDescription>
                         </SheetHeader>
-                        <Form :key="editingItem?.id ?? 'create'" v-bind="editingItem ? update.form(editingItem.id) : store.form()" class="space-y-6 px-4 mt-4" v-slot="{ errors, processing }" @success="closeSheet">
+                        <Form :key="editingItem?.id ?? 'create'" v-bind="editingItem ? update.form({ item: editingItem.id }) : store.form()" class="space-y-6 px-4 mt-4" v-slot="{ errors, processing }" @success="closeSheet">
                             <div id="tour-form" class="space-y-4">
                                 <div class="grid gap-2">
                                     <Label for="name">Nombre <span class="text-destructive">*</span></Label>
