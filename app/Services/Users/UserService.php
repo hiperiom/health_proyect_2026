@@ -12,11 +12,12 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\UsersProfile;
-use App\Notifications\UserCreatedTemporaryPassword;
+use App\Notifications\AccountPasswordSetupNotification;
 use App\Support\AvatarCatalog;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -88,19 +89,19 @@ class UserService implements UserServiceInterface
 
     /**
      * @param  array<string, mixed>  $data
-     * @return array{user: User, temporaryPassword: string}
+     * @return array{user: User, passwordSetupSent: bool}
      */
     public function store(array $data, ?int $actorId): array
     {
-        $temporaryPassword = Str::password(16);
+        $internalPassword = Str::password(24);
         $data = $this->normalizeOptionalFields($data);
 
-        $user = DB::transaction(function () use ($data, $temporaryPassword, $actorId): User {
+        $user = DB::transaction(function () use ($data, $internalPassword, $actorId): User {
             $user = User::create([
                 'name' => trim($data['first_name'].' '.$data['last_name']),
                 'email' => $data['email'],
                 'status' => $data['status'],
-                'password' => $temporaryPassword,
+                'password' => $internalPassword,
                 'password_updated' => false,
             ]);
 
@@ -126,14 +127,19 @@ class UserService implements UserServiceInterface
                 'created_by_user_id' => $actorId,
             ]);
 
-            $user->notify(new UserCreatedTemporaryPassword($temporaryPassword));
+            if (filled($user->email)) {
+                DB::afterCommit(static function () use ($user): void {
+                    $token = Password::broker()->createToken($user);
+                    $user->notify(new AccountPasswordSetupNotification($token, (string) $user->email));
+                });
+            }
 
             return $user;
         });
 
         return [
             'user' => $user,
-            'temporaryPassword' => $temporaryPassword,
+            'passwordSetupSent' => filled($user->email),
         ];
     }
 
@@ -143,6 +149,10 @@ class UserService implements UserServiceInterface
      */
     public function update(User $target, array $data, ?User $actor): array
     {
+        if ($this->isSuperuser($target) && ! $this->actingUserActiveAsSuperuser($actor)) {
+            return ['error' => __('No puedes modificar la cuenta de un superusuario.')];
+        }
+
         $roleIds = $data['role_ids'] ?? null;
         unset($data['role_ids']);
 
@@ -239,8 +249,15 @@ class UserService implements UserServiceInterface
     /**
      * @return array{error: string|null, photoUrl: string|null}
      */
-    public function storePhoto(User $user, UploadedFile $photo): array
+    public function storePhoto(User $user, UploadedFile $photo, ?User $actor = null): array
     {
+        if ($this->isSuperuser($user) && ! $this->actingUserActiveAsSuperuser($actor)) {
+            return [
+                'error' => __('No puedes modificar la fotografía de un superusuario.'),
+                'photoUrl' => null,
+            ];
+        }
+
         $profile = $user->usersProfile->first();
 
         if ($profile === null) {
@@ -271,8 +288,12 @@ class UserService implements UserServiceInterface
     /**
      * @return array{error: string|null}
      */
-    public function destroyPhoto(User $user): array
+    public function destroyPhoto(User $user, ?User $actor = null): array
     {
+        if ($this->isSuperuser($user) && ! $this->actingUserActiveAsSuperuser($actor)) {
+            return ['error' => __('No puedes eliminar la fotografía de un superusuario.')];
+        }
+
         $profile = $user->usersProfile->first();
 
         if ($profile === null) {
@@ -298,14 +319,21 @@ class UserService implements UserServiceInterface
             return ['error' => __('No puedes restablecer la contraseña de un superusuario.')];
         }
 
-        $temporaryPassword = Str::password(16);
+        if (! filled($target->email)) {
+            return ['error' => __('El usuario no tiene un correo electrónico registrado para recibir el enlace de restablecimiento.')];
+        }
 
         $target->update([
-            'password' => $temporaryPassword,
+            'password' => Str::password(24),
             'password_updated' => false,
         ]);
 
-        $target->notify(new UserCreatedTemporaryPassword($temporaryPassword));
+        $token = Password::broker()->createToken($target);
+        $target->notify(new AccountPasswordSetupNotification(
+            $token,
+            (string) $target->email,
+            context: 'password_reset',
+        ));
 
         return ['error' => null];
     }
@@ -336,10 +364,45 @@ class UserService implements UserServiceInterface
 
     /**
      * @param  list<int>  $permissionIds
+     * @return array{error: string|null}
      */
-    public function assignPermissions(User $user, array $permissionIds): void
+    public function assignPermissions(User $user, array $permissionIds, ?User $actor = null): array
     {
-        $user->permissions()->sync(array_values(array_unique($permissionIds)));
+        $normalized = array_values(array_unique(array_map(static fn ($id): int => (int) $id, $permissionIds)));
+
+        if (! $this->actingUserActiveAsSuperuser($actor)) {
+            if ($actor !== null && $user->id === $actor->id) {
+                return ['error' => __('No puedes modificar tus propios permisos directos.')];
+            }
+
+            if ($this->isSuperuser($user)) {
+                return ['error' => __('No puedes modificar los permisos de un superusuario.')];
+            }
+
+            if ($normalized !== []) {
+                $requestedSlugs = Permission::query()
+                    ->whereIn('id', $normalized)
+                    ->pluck('slug')
+                    ->all();
+
+                $actorSlugs = $actor?->permissionSlugs() ?? [];
+
+                foreach ($requestedSlugs as $slug) {
+                    if (
+                        str_starts_with($slug, 'roles.')
+                        || str_starts_with($slug, 'permissions.')
+                        || str_starts_with($slug, 'modules.')
+                        || ! in_array($slug, $actorSlugs, true)
+                    ) {
+                        return ['error' => __('No puedes asignar permisos que tu rol activo no posee.')];
+                    }
+                }
+            }
+        }
+
+        $user->permissions()->sync($normalized);
+
+        return ['error' => null];
     }
 
     /**
@@ -468,6 +531,10 @@ class UserService implements UserServiceInterface
 
         if ($actor !== null && $target->id === $actor->id && in_array($newStatus, $inactiveStatuses, true)) {
             return __('No puedes desactivar tu propia cuenta.');
+        }
+
+        if ($this->isSuperuser($target) && ! $this->actingUserActiveAsSuperuser($actor) && in_array($newStatus, $inactiveStatuses, true)) {
+            return __('No puedes desactivar la cuenta de un superusuario.');
         }
 
         if ($this->isLastActiveSuperuser($target) && in_array($newStatus, $inactiveStatuses, true)) {

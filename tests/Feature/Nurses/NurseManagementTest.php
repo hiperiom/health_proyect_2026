@@ -11,7 +11,7 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\State;
 use App\Models\User;
-use App\Notifications\UserCreatedTemporaryPassword;
+use App\Notifications\AccountPasswordSetupNotification;
 use App\Support\AvatarCatalog;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -164,7 +164,7 @@ it('creates a new nurse account with photo, location, operational fields, and li
         ->and($nurse->shift_notes)->toBe('Disponible para cobertura de UCI fines de semana.');
 
     Storage::disk('public')->assertExists($profile->photo_path);
-    Notification::assertSentTo($nurse->user, UserCreatedTemporaryPassword::class);
+    Notification::assertSentTo($nurse->user, AccountPasswordSetupNotification::class);
 
     // Real-time check endpoints
     $this->actingAs($admin)
@@ -228,8 +228,8 @@ it('links an existing user as a nurse, filters, edits, updates, removes photo, t
         ])
         ->assertRedirect('/nurses');
 
-    // No temporary password email sent when linking an existing user
-    Notification::assertNotSentTo($existingUser, UserCreatedTemporaryPassword::class);
+    // No password setup email sent when linking an existing user
+    Notification::assertNotSentTo($existingUser, AccountPasswordSetupNotification::class);
 
     expect($existingUser->fresh()->roles->pluck('slug')->all())
         ->toContain('paciente')

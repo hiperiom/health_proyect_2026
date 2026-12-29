@@ -128,6 +128,10 @@ class EnsureModuleAccess
         }
 
         if ($matchedModuleName === null) {
+            if ($firstSegment === 'dashboard') {
+                abort(403, 'No tienes acceso a este módulo.');
+            }
+
             return $next($request);
         }
 

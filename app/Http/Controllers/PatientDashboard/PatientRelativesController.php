@@ -61,12 +61,10 @@ class PatientRelativesController extends Controller
         Inertia::flash('toast', [
             'type' => 'success',
             'title' => 'Familiar registrado',
-            'message' => 'El familiar fue creado y vinculado correctamente a tu grupo familiar.',
+            'message' => $result['passwordSetupSent']
+                ? 'El familiar fue creado y vinculado correctamente. Se envió un enlace de activación a su correo electrónico.'
+                : 'El familiar fue creado y vinculado correctamente a tu grupo familiar.',
         ]);
-
-        if ($result['temporaryPassword'] !== null) {
-            Inertia::flash('temporary_password', $result['temporaryPassword']);
-        }
 
         return back();
     }

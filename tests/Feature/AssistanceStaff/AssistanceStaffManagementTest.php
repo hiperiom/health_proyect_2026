@@ -12,7 +12,7 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\State;
 use App\Models\User;
-use App\Notifications\UserCreatedTemporaryPassword;
+use App\Notifications\AccountPasswordSetupNotification;
 use App\Support\AvatarCatalog;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -170,7 +170,7 @@ it('creates a new assistance staff account with photo, location, operational fie
         ->and($staff->has_biosecurity_training)->toBeTrue();
 
     Storage::disk('public')->assertExists($profile->photo_path);
-    Notification::assertSentTo($staff->user, UserCreatedTemporaryPassword::class);
+    Notification::assertSentTo($staff->user, AccountPasswordSetupNotification::class);
 
     // Real-time check endpoints
     $this->actingAs($admin)
@@ -237,7 +237,7 @@ it('links an existing user, filters, edits, updates, removes photo, toggles acti
         ])
         ->assertRedirect('/assistance-staff');
 
-    Notification::assertNotSentTo($existingUser, UserCreatedTemporaryPassword::class);
+    Notification::assertNotSentTo($existingUser, AccountPasswordSetupNotification::class);
 
     expect($existingUser->fresh()->roles->pluck('slug')->all())
         ->toContain('paciente')

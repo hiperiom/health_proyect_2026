@@ -90,7 +90,10 @@ final readonly class BarcodeResolverService implements BarcodeResolverServiceInt
         }
 
         if (ctype_digit($stripped)) {
-            $user = User::query()->with('usersProfile')->find((int) $stripped);
+            $user = User::query()
+                ->with('usersProfile')
+                ->whereHas('roles', static fn (Builder $q) => $q->where('slug', 'paciente'))
+                ->find((int) $stripped);
 
             if ($user !== null) {
                 $userRecord = MedicalRecord::query()
@@ -104,6 +107,7 @@ final readonly class BarcodeResolverService implements BarcodeResolverServiceInt
         $dniDigits = preg_replace('/^[VE]-?/i', '', $stripped) ?? $stripped;
         $profile = UsersProfile::query()
             ->with('user')
+            ->whereHas('user.roles', static fn (Builder $q) => $q->where('slug', 'paciente'))
             ->where(function (Builder $query) use ($stripped, $dniDigits): void {
                 $query->where('dni', $stripped);
 
@@ -159,15 +163,40 @@ final readonly class BarcodeResolverService implements BarcodeResolverServiceInt
                 'mrn' => $record?->mrn,
                 'full_name' => $fullName,
                 'dni' => $dniFormatted,
-                'email' => $user->email,
+                'email' => $this->maskEmail($user->email),
                 'blood_type' => $record?->blood_type,
                 'allergies' => $record !== null ? ($record->allergies ?? []) : [],
                 'record_status' => $record?->status,
                 'birth_date' => $profile?->birth_date?->toDateString(),
                 'gender' => $profile?->gender?->value,
-                'phone_mobile' => $profile?->phone_mobile,
+                'phone_mobile' => $this->maskPhone($profile?->phone_mobile),
             ],
         );
+    }
+
+    private function maskEmail(?string $email): ?string
+    {
+        if ($email === null || trim($email) === '') {
+            return null;
+        }
+
+        return preg_replace('/(^.).*(@.*$)/', '$1***$2', trim($email));
+    }
+
+    private function maskPhone(?string $phone): ?string
+    {
+        if ($phone === null || trim($phone) === '') {
+            return null;
+        }
+
+        $trimmed = trim($phone);
+        $len = strlen($trimmed);
+
+        if ($len <= 4) {
+            return str_repeat('*', $len);
+        }
+
+        return str_repeat('*', max(4, $len - 4)).substr($trimmed, -4);
     }
 
     private function resolveLabOrder(string $code): BarcodeResolutionResult

@@ -14,6 +14,7 @@ use Illuminate\Support\Str;
     'code',
     'openvidu_session_id',
     'invite_token',
+    'invite_token_expires_at',
     'doctor_user_id',
     'patient_user_id',
     'specialty_name',
@@ -46,6 +47,7 @@ class TelemedicineSession extends Model
     protected function casts(): array
     {
         return [
+            'invite_token_expires_at' => 'datetime',
             'scheduled_at' => 'datetime',
             'started_at' => 'datetime',
             'ended_at' => 'datetime',
@@ -85,7 +87,24 @@ class TelemedicineSession extends Model
             if (! $session->invite_token) {
                 $session->invite_token = Str::random(48);
             }
+
+            if ($session->invite_token_expires_at === null) {
+                $base = $session->scheduled_at !== null && $session->scheduled_at->isFuture()
+                    ? $session->scheduled_at
+                    : now();
+                $session->invite_token_expires_at = $base->copy()->addHours(4);
+            }
         });
+    }
+
+    public function isInviteTokenExpired(): bool
+    {
+        return $this->invite_token_expires_at !== null && $this->invite_token_expires_at->isPast();
+    }
+
+    public function refreshInviteTokenExpiry(int $hours = 4): void
+    {
+        $this->invite_token_expires_at = now()->addHours($hours);
     }
 
     public function ensureInviteToken(): string

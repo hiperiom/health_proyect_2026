@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\AttendanceEnrollmentController;
 use App\Http\Controllers\Api\V1\AttendanceTotemController;
 use App\Http\Controllers\Api\V1\ScannerController;
 use App\Http\Controllers\Ocr\OcrController;
+use App\Http\Middleware\EnsureRoleSelection;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -16,7 +17,7 @@ use Illuminate\Support\Facades\Route;
 | permitir peticiones autenticadas desde Vue/Axios con protección CSRF.
 |
 */
-Route::middleware(['web', 'auth', 'verified'])->group(function (): void {
+Route::middleware(['web', 'auth', 'verified', EnsureRoleSelection::class])->group(function (): void {
     Route::post('/ocr/escanear', [OcrController::class, 'escanear'])
         ->middleware('throttle:ocr')
         ->name('api.ocr.escanear');

@@ -56,12 +56,10 @@ class DoctorsController extends Controller
 
         Inertia::flash('toast', [
             'type' => 'success',
-            'message' => __('Doctor registrado exitosamente.'),
+            'message' => $result['passwordSetupSent']
+                ? __('Doctor registrado exitosamente. Se envió un enlace de activación al correo registrado.')
+                : __('Doctor registrado exitosamente.'),
         ]);
-
-        if ($result['temporaryPassword'] !== null) {
-            Inertia::flash('temporary_password', $result['temporaryPassword']);
-        }
 
         return to_route('doctors.index');
     }

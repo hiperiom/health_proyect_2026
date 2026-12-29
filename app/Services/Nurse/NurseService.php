@@ -7,15 +7,18 @@ use App\Contracts\NurseServiceInterface;
 use App\Enums\NursingArea;
 use App\Enums\NursingLevel;
 use App\Enums\WorkShift;
+use App\Models\Ambulatory;
+use App\Models\HealthCenter;
 use App\Models\Nurse;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\UsersProfile;
-use App\Notifications\UserCreatedTemporaryPassword;
+use App\Notifications\AccountPasswordSetupNotification;
 use App\Support\AvatarCatalog;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -35,6 +38,8 @@ class NurseService implements NurseServiceInterface
             'user.usersProfile.state:id,name',
             'user.usersProfile.municipality:id,name',
             'user.usersProfile.parish:id,name',
+            'healthCenters:id,name',
+            'ambulatories:id,name,health_center_id',
         ]);
 
         if (! empty($filters['search'])) {
@@ -173,15 +178,52 @@ class NurseService implements NurseServiceInterface
     }
 
     /**
+     * @return list<array{
+     *     id: int,
+     *     name: string,
+     *     centerTypeLabel: string,
+     *     branches: list<array{id: int, name: string, health_center_id: int}>
+     * }>
+     */
+    public function getHealthCenterOptions(): array
+    {
+        return HealthCenter::query()
+            ->where('is_active', true)
+            ->with([
+                'branches' => fn ($query) => $query
+                    ->where('is_active', true)
+                    ->orderBy('name')
+                    ->select(['id', 'health_center_id', 'name']),
+            ])
+            ->orderBy('name')
+            ->get(['id', 'name', 'center_type'])
+            ->map(fn (HealthCenter $center): array => [
+                'id' => $center->id,
+                'name' => $center->name,
+                'centerTypeLabel' => $center->center_type_label,
+                'branches' => $center->branches
+                    ->map(fn (Ambulatory $branch): array => [
+                        'id' => $branch->id,
+                        'name' => $branch->name,
+                        'health_center_id' => (int) $branch->health_center_id,
+                    ])
+                    ->values()
+                    ->all(),
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
      * @param  array<string, mixed>  $data
-     * @return array{nurse: Nurse, temporaryPassword: string|null}
+     * @return array{nurse: Nurse, passwordSetupSent: bool}
      */
     public function store(array $data, ?UploadedFile $photo = null): array
     {
         $data = $this->normalizeLocation($data);
 
         return DB::transaction(function () use ($data, $photo): array {
-            $temporaryPassword = null;
+            $isNewUser = false;
             $fullName = trim($data['first_name'].' '.$data['last_name']);
             $nurseRole = Role::query()->firstOrCreate(
                 ['slug' => 'enfermeria'],
@@ -198,12 +240,12 @@ class NurseService implements NurseServiceInterface
                 ]);
                 $user->roles()->syncWithoutDetaching([$nurseRole->id]);
             } else {
-                $temporaryPassword = Str::password(16);
+                $isNewUser = true;
                 $user = User::query()->create([
                     'name' => $fullName,
                     'email' => $data['email'],
                     'status' => $data['status'],
-                    'password' => $temporaryPassword,
+                    'password' => Str::password(24),
                     'password_updated' => false,
                 ]);
                 $user->roles()->sync([$nurseRole->id]);
@@ -250,13 +292,20 @@ class NurseService implements NurseServiceInterface
                 ]));
             }
 
-            if ($temporaryPassword !== null) {
-                $user->notify(new UserCreatedTemporaryPassword($temporaryPassword));
+            $this->syncFacilities($nurse, $user, $data);
+
+            $passwordSetupSent = $isNewUser && filled($user->email);
+
+            if ($passwordSetupSent) {
+                DB::afterCommit(static function () use ($user): void {
+                    $token = Password::broker()->createToken($user);
+                    $user->notify(new AccountPasswordSetupNotification($token, (string) $user->email));
+                });
             }
 
             return [
                 'nurse' => $nurse->refresh(),
-                'temporaryPassword' => $temporaryPassword,
+                'passwordSetupSent' => $passwordSetupSent,
             ];
         });
     }
@@ -313,6 +362,7 @@ class NurseService implements NurseServiceInterface
             }
 
             $nurse->update($payload);
+            $this->syncFacilities($nurse, $user, $data);
 
             return $nurse->refresh();
         });
@@ -328,6 +378,81 @@ class NurseService implements NurseServiceInterface
     public function destroy(Nurse $nurse): bool
     {
         return (bool) $nurse->delete();
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    protected function syncFacilities(Nurse $nurse, User $user, array $data): void
+    {
+        $hasCentersInput = array_key_exists('health_center_ids', $data);
+        $hasBranchesInput = array_key_exists('ambulatory_ids', $data);
+
+        if (! $hasCentersInput && ! $hasBranchesInput) {
+            return;
+        }
+
+        $centerIds = $hasCentersInput && is_array($data['health_center_ids'])
+            ? $this->normalizeIds($data['health_center_ids'])
+            : $nurse->healthCenters()->pluck('health_centers.id')->map(static fn ($id): int => (int) $id)->all();
+
+        if ($hasCentersInput) {
+            $nurse->healthCenters()->sync($centerIds);
+        }
+
+        $branchIds = $hasBranchesInput && is_array($data['ambulatory_ids'])
+            ? $this->normalizeIds($data['ambulatory_ids'])
+            : $nurse->ambulatories()->pluck('ambulatories.id')->map(static fn ($id): int => (int) $id)->all();
+
+        if ($centerIds !== [] && $branchIds !== []) {
+            $branchIds = Ambulatory::query()
+                ->whereIn('id', $branchIds)
+                ->whereIn('health_center_id', $centerIds)
+                ->pluck('id')
+                ->map(static fn ($id): int => (int) $id)
+                ->all();
+        }
+
+        if ($hasBranchesInput || $hasCentersInput) {
+            $nurse->ambulatories()->sync($branchIds);
+        }
+
+        $userUpdates = [];
+        if (
+            $centerIds !== []
+            && ($user->active_health_center_id === null || ! in_array((int) $user->active_health_center_id, $centerIds, true))
+        ) {
+            $userUpdates['active_health_center_id'] = $centerIds[0];
+        }
+
+        if (
+            $branchIds !== []
+            && ($user->active_ambulatory_id === null || ! in_array((int) $user->active_ambulatory_id, $branchIds, true))
+        ) {
+            $userUpdates['active_ambulatory_id'] = $branchIds[0];
+        } elseif ($hasBranchesInput && $branchIds === [] && $centerIds !== [] && $user->active_ambulatory_id !== null) {
+            $belongsToAssignedCenter = Ambulatory::query()
+                ->where('id', $user->active_ambulatory_id)
+                ->whereIn('health_center_id', $centerIds)
+                ->exists();
+
+            if (! $belongsToAssignedCenter) {
+                $userUpdates['active_ambulatory_id'] = null;
+            }
+        }
+
+        if ($userUpdates !== []) {
+            $user->update($userUpdates);
+        }
+    }
+
+    /**
+     * @param  array<int, int|string>  $ids
+     * @return list<int>
+     */
+    protected function normalizeIds(array $ids): array
+    {
+        return array_values(array_unique(array_map(static fn ($id): int => (int) $id, $ids)));
     }
 
     /**

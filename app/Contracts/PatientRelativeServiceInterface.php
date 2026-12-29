@@ -117,7 +117,7 @@ interface PatientRelativeServiceInterface
 
     /**
      * @param  array<string, mixed>  $data
-     * @return array{relative: PatientRelative, temporaryPassword: string|null}
+     * @return array{relative: PatientRelative, passwordSetupSent: bool}
      */
     public function registerRelative(
         User $patient,

@@ -18,6 +18,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 class TelemedicineController extends Controller
 {
@@ -212,64 +213,83 @@ class TelemedicineController extends Controller
         ]);
     }
 
-    public function showGuestRoom(string $inviteToken): Response
+    public function showGuestRoom(Request $request, string $inviteToken): HttpResponse
     {
         $session = TelemedicineSession::query()
-            ->with(['doctor:id,name', 'patient:id,name'])
+            ->with(['doctor:id,name'])
             ->where('invite_token', $inviteToken)
             ->firstOrFail();
 
-        return Inertia::render('telemedicine/GuestJoin', [
+        if (in_array($session->status, ['completed', 'cancelled'], true) || $session->isInviteTokenExpired()) {
+            abort(410, 'El enlace de invitación a esta teleconsulta ha expirado o la consulta ya finalizó.');
+        }
+
+        $response = Inertia::render('telemedicine/GuestJoin', [
             'session' => [
                 'id' => $session->id,
                 'code' => $session->code,
                 'openvidu_session_id' => $session->openvidu_session_id,
                 'invite_token' => $session->invite_token,
+                'invite_token_expires_at' => $session->invite_token_expires_at?->toIso8601String(),
                 'specialty_name' => $session->specialty_name,
-                'reason' => $session->reason,
                 'status' => $session->status,
                 'scheduled_at' => $session->scheduled_at?->format('d/m/Y h:i A'),
                 'doctor_name' => $session->doctor?->name ?? 'Médico asignado',
-                'default_guest_name' => $session->patient?->name ?? 'Paciente Invitado',
+                'default_guest_name' => 'Paciente Invitado',
             ],
             'openviduConfigured' => (string) config('services.openvidu.url', '') !== ''
                 && (string) config('services.openvidu.secret', '') !== '',
-        ]);
+        ])->toResponse($request);
+
+        $response->headers->set('Referrer-Policy', 'no-referrer');
+        $response->headers->set('X-Robots-Tag', 'noindex, nofollow');
+        $response->headers->set('Cache-Control', 'private, no-store');
+
+        return $response;
     }
 
     public function generateGuestToken(GenerateGuestTokenRequest $request, string $inviteToken): JsonResponse
     {
         $session = TelemedicineSession::query()
-            ->with(['patient:id,name'])
             ->where('invite_token', $inviteToken)
             ->firstOrFail();
 
-        if ($session->status === 'completed') {
+        if (in_array($session->status, ['completed', 'cancelled'], true)) {
             return response()->json([
                 'message' => 'Esta teleconsulta ya ha finalizado. Espera a que el médico la reactive para volver a ingresar.',
                 'session_status' => $session->status,
-            ], 409);
+            ], 409)->withHeaders([
+                'Referrer-Policy' => 'no-referrer',
+                'Cache-Control' => 'private, no-store',
+            ]);
+        }
+
+        if ($session->isInviteTokenExpired()) {
+            return response()->json([
+                'message' => 'El enlace de invitación ha expirado. Solicita al médico un nuevo enlace.',
+                'session_status' => $session->status,
+            ], 410)->withHeaders([
+                'Referrer-Policy' => 'no-referrer',
+                'Cache-Control' => 'private, no-store',
+            ]);
         }
 
         $validated = $request->validated();
 
         $guestName = trim((string) ($validated['guest_name'] ?? '')) !== ''
             ? trim((string) $validated['guest_name'])
-            : ($session->patient?->name ?? 'Paciente Invitado');
+            : 'Paciente Invitado';
 
         $connection = $this->openViduService->createGuestConnectionToken($session, $guestName);
-
-        if ($session->status === 'scheduled') {
-            $session->status = 'active';
-            $session->started_at = $session->started_at ?? now();
-            $session->save();
-        }
 
         return response()->json([
             'connection' => $connection,
             'participant_role' => 'guest',
             'guest_name' => $guestName,
             'session_status' => $session->status,
+        ])->withHeaders([
+            'Referrer-Policy' => 'no-referrer',
+            'Cache-Control' => 'private, no-store',
         ]);
     }
 

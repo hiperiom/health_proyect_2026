@@ -58,6 +58,13 @@ return [
         'vapid_subject' => env('VAPID_SUBJECT', 'mailto:soporte@medicaraguaney.local'),
         'vapid_public_key' => env('VAPID_PUBLIC_KEY', ''),
         'vapid_private_key' => env('VAPID_PRIVATE_KEY', ''),
+        'allowed_hosts' => array_values(array_filter(array_map(
+            static fn (string $host): string => strtolower(trim($host)),
+            explode(',', (string) env(
+                'WEBPUSH_ALLOWED_HOSTS',
+                'fcm.googleapis.com,android.googleapis.com,updates.push.services.mozilla.com,updates-autopush.stage.mozaws.net,web.push.apple.com,*.push.apple.com,*.notify.windows.com,*.push.opera.com'
+            )),
+        ))),
     ],
 
 ];

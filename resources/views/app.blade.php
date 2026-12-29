@@ -42,7 +42,7 @@
         <link rel="manifest" href="/pwa/manifest.webmanifest" crossorigin="use-credentials">
 
         {{-- Inline script to apply clinical theme & system dark mode preference immediately before paint --}}
-        <script>
+        <script @if(\Illuminate\Support\Facades\Vite::cspNonce()) nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}" @endif>
             (function() {
                 const root = document.documentElement;
                 const appearance = '{{ $appearance ?? "system" }}';

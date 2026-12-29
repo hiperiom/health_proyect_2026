@@ -4,8 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Contracts\RoleRedirectResolverInterface;
 use App\Models\Ambulatory;
+use App\Models\AssistanceStaff;
 use App\Models\Doctor;
 use App\Models\HealthCenter;
+use App\Models\Nurse;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
@@ -41,7 +43,8 @@ class FacilitySelectionController extends Controller
         }
 
         $doctor = $this->resolveActingDoctor($user);
-        $centers = $this->loadAvailableCenters($doctor);
+        $scopedStaff = $doctor === null ? $this->resolveScopedSupportStaff($user) : null;
+        $centers = $this->loadAvailableCenters($doctor, $scopedStaff);
 
         if ($doctor === null && $centers->isEmpty()) {
             return $this->roleRedirect->redirectToHome($user);
@@ -97,6 +100,17 @@ class FacilitySelectionController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        /** @var User|null $user */
+        $user = $request->user();
+
+        if (! $user) {
+            return to_route('login');
+        }
+
+        if ($this->roleRedirect->isActingAs($user, 'paciente')) {
+            abort(403, 'Los pacientes no pueden seleccionar centros o sucursales operativas.');
+        }
+
         $validated = $request->validate([
             'health_center_id' => ['required', 'integer', 'exists:health_centers,id'],
             'ambulatory_id' => ['nullable', 'integer', 'exists:ambulatories,id'],
@@ -106,13 +120,6 @@ class FacilitySelectionController extends Controller
             'health_center_id.exists' => 'El centro de salud seleccionado no es válido.',
             'ambulatory_id.exists' => 'La sucursal seleccionada no es válida.',
         ]);
-
-        /** @var User|null $user */
-        $user = $request->user();
-
-        if (! $user) {
-            return to_route('login');
-        }
 
         $center = HealthCenter::query()
             ->where('is_active', true)
@@ -125,6 +132,7 @@ class FacilitySelectionController extends Controller
         }
 
         $doctor = $this->resolveActingDoctor($user);
+        $scopedStaff = $doctor === null ? $this->resolveScopedSupportStaff($user) : null;
 
         if ($doctor !== null && ! $doctor->hasOperationalFacility()) {
             throw ValidationException::withMessages([
@@ -138,7 +146,13 @@ class FacilitySelectionController extends Controller
             ]);
         }
 
-        $activeBranches = $this->resolveCenterBranches($center, $doctor);
+        if ($scopedStaff !== null && ! $scopedStaff->healthCenters()->where('health_centers.id', $center->id)->exists()) {
+            throw ValidationException::withMessages([
+                'health_center_id' => 'No tienes permiso para operar en el centro de salud seleccionado.',
+            ]);
+        }
+
+        $activeBranches = $this->resolveCenterBranches($center, $doctor, $scopedStaff);
 
         // If branches exist and no branch was supplied yet, advance automatically or go to branch selection
         if ($activeBranches->isNotEmpty() && ! array_key_exists('ambulatory_id', $validated)) {
@@ -162,7 +176,7 @@ class FacilitySelectionController extends Controller
                 ]);
             }
 
-            $selectedBranch = $this->validateCenterBranch($center, $branchId, $doctor);
+            $selectedBranch = $this->validateCenterBranch($center, $branchId, $doctor, $scopedStaff);
         } elseif ($doctor !== null) {
             throw ValidationException::withMessages([
                 'health_center_id' => 'No tienes permiso para operar en el centro de salud y sucursal seleccionados.',
@@ -190,6 +204,7 @@ class FacilitySelectionController extends Controller
         }
 
         $doctor = $this->resolveActingDoctor($user);
+        $scopedStaff = $doctor === null ? $this->resolveScopedSupportStaff($user) : null;
 
         if ($doctor !== null && ! $doctor->hasOperationalFacility()) {
             return to_route('facility.selection');
@@ -203,7 +218,7 @@ class FacilitySelectionController extends Controller
             return to_route('facility.selection');
         }
 
-        $centers = $this->loadAvailableCenters($doctor);
+        $centers = $this->loadAvailableCenters($doctor, $scopedStaff);
         $center = $centers->firstWhere('id', $centerId);
 
         if ($center === null || $center->branches->isEmpty()) {
@@ -246,6 +261,17 @@ class FacilitySelectionController extends Controller
 
     public function branchStore(Request $request): RedirectResponse
     {
+        /** @var User|null $user */
+        $user = $request->user();
+
+        if (! $user) {
+            return to_route('login');
+        }
+
+        if ($this->roleRedirect->isActingAs($user, 'paciente')) {
+            abort(403, 'Los pacientes no pueden seleccionar centros o sucursales operativas.');
+        }
+
         $validated = $request->validate([
             'health_center_id' => ['required', 'integer', 'exists:health_centers,id'],
             'ambulatory_id' => ['required', 'integer', 'exists:ambulatories,id'],
@@ -256,13 +282,6 @@ class FacilitySelectionController extends Controller
             'ambulatory_id.required' => 'Selecciona una sucursal para continuar.',
             'ambulatory_id.exists' => 'La sucursal seleccionada no es válida.',
         ]);
-
-        /** @var User|null $user */
-        $user = $request->user();
-
-        if (! $user) {
-            return to_route('login');
-        }
 
         $center = HealthCenter::query()
             ->where('is_active', true)
@@ -275,6 +294,7 @@ class FacilitySelectionController extends Controller
         }
 
         $doctor = $this->resolveActingDoctor($user);
+        $scopedStaff = $doctor === null ? $this->resolveScopedSupportStaff($user) : null;
 
         if ($doctor !== null && ! $doctor->hasOperationalFacility()) {
             throw ValidationException::withMessages([
@@ -282,17 +302,18 @@ class FacilitySelectionController extends Controller
             ]);
         }
 
-        $selectedBranch = $this->validateCenterBranch($center, (int) $validated['ambulatory_id'], $doctor);
+        $selectedBranch = $this->validateCenterBranch($center, (int) $validated['ambulatory_id'], $doctor, $scopedStaff);
 
         return $this->finalizeFacilitySelection($request, $user, $center, $selectedBranch);
     }
 
     /**
-     * Load active health centers and branches (restricted to assigned facilities for doctors).
+     * Load active health centers and branches (restricted to assigned facilities for doctors
+     * and for nurses/assistance staff that have facility assignments configured).
      *
      * @return Collection<int, HealthCenter>
      */
-    private function loadAvailableCenters(?Doctor $doctor): Collection
+    private function loadAvailableCenters(?Doctor $doctor, Nurse|AssistanceStaff|null $scopedStaff = null): Collection
     {
         if ($doctor !== null) {
             $assignedCenterIds = $doctor->healthCenters()
@@ -325,6 +346,51 @@ class FacilitySelectionController extends Controller
                 ->get();
         }
 
+        if ($scopedStaff !== null) {
+            $assignedCenterIds = $scopedStaff->healthCenters()
+                ->where('health_centers.is_active', true)
+                ->pluck('health_centers.id')
+                ->map(static fn ($id): int => (int) $id)
+                ->all();
+            $hasAnyBranchAssignment = $scopedStaff->ambulatories()->exists();
+            $assignedBranchIds = $hasAnyBranchAssignment
+                ? $scopedStaff->ambulatories()
+                    ->where('ambulatories.is_active', true)
+                    ->pluck('ambulatories.id')
+                    ->map(static fn ($id): int => (int) $id)
+                    ->all()
+                : [];
+
+            if ($assignedCenterIds === []) {
+                return new Collection;
+            }
+
+            return HealthCenter::query()
+                ->where('is_active', true)
+                ->whereIn('id', $assignedCenterIds)
+                ->when(
+                    $hasAnyBranchAssignment,
+                    static fn ($query) => $query->where(static function ($sub) use ($assignedBranchIds): void {
+                        $sub->doesntHave('branches');
+                        if ($assignedBranchIds !== []) {
+                            $sub->orWhereHas('branches', fn ($b) => $b->where('is_active', true)->whereIn('id', $assignedBranchIds));
+                        }
+                    }),
+                )
+                ->with([
+                    'branches' => fn ($query) => $query
+                        ->where('is_active', true)
+                        ->when(
+                            $hasAnyBranchAssignment,
+                            static fn ($b) => $b->whereIn('id', $assignedBranchIds === [] ? [-1] : $assignedBranchIds),
+                        )
+                        ->orderBy('name')
+                        ->select(['id', 'health_center_id', 'name', 'description']),
+                ])
+                ->orderBy('name')
+                ->get();
+        }
+
         return HealthCenter::query()
             ->where('is_active', true)
             ->with([
@@ -340,8 +406,11 @@ class FacilitySelectionController extends Controller
     /**
      * @return Collection<int, Ambulatory>
      */
-    private function resolveCenterBranches(HealthCenter $center, ?Doctor $doctor): Collection
-    {
+    private function resolveCenterBranches(
+        HealthCenter $center,
+        ?Doctor $doctor,
+        Nurse|AssistanceStaff|null $scopedStaff = null,
+    ): Collection {
         $query = $center->branches()
             ->where('is_active', true)
             ->orderBy('name');
@@ -358,13 +427,29 @@ class FacilitySelectionController extends Controller
             }
 
             $query->whereIn('id', $assignedBranchIds);
+        } elseif ($scopedStaff !== null && $scopedStaff->ambulatories()->exists()) {
+            $assignedBranchIds = $scopedStaff->ambulatories()
+                ->where('ambulatories.is_active', true)
+                ->pluck('ambulatories.id')
+                ->map(static fn ($id): int => (int) $id)
+                ->all();
+
+            if ($assignedBranchIds === []) {
+                return new Collection;
+            }
+
+            $query->whereIn('id', $assignedBranchIds);
         }
 
         return $query->get(['id', 'name']);
     }
 
-    private function validateCenterBranch(HealthCenter $center, int $branchId, ?Doctor $doctor): Ambulatory
-    {
+    private function validateCenterBranch(
+        HealthCenter $center,
+        int $branchId,
+        ?Doctor $doctor,
+        Nurse|AssistanceStaff|null $scopedStaff = null,
+    ): Ambulatory {
         $selectedBranch = $center->branches()
             ->where('is_active', true)
             ->where('id', $branchId)
@@ -377,6 +462,12 @@ class FacilitySelectionController extends Controller
         }
 
         if ($doctor !== null && ! $doctor->isAssignedToFacility($center->id, $selectedBranch->id)) {
+            throw ValidationException::withMessages([
+                'ambulatory_id' => 'No tienes permiso para operar en el centro de salud y sucursal seleccionados.',
+            ]);
+        }
+
+        if ($scopedStaff !== null && ! $scopedStaff->isAssignedToFacility($center->id, $selectedBranch->id)) {
             throw ValidationException::withMessages([
                 'ambulatory_id' => 'No tienes permiso para operar en el centro de salud y sucursal seleccionados.',
             ]);
@@ -421,5 +512,26 @@ class FacilitySelectionController extends Controller
         }
 
         return $user->doctor()->where('is_active', true)->first() ?? $user->doctor()->first();
+    }
+
+    /**
+     * Return the active nurse or assistance staff record ONLY when it has facility
+     * assignments configured, so unassigned accounts remain able to select any active facility.
+     */
+    private function resolveScopedSupportStaff(User $user): Nurse|AssistanceStaff|null
+    {
+        if ($this->roleRedirect->isActingAs($user, 'enfermeria')) {
+            $nurse = $user->nurse()->where('is_active', true)->first() ?? $user->nurse()->first();
+
+            return ($nurse !== null && $nurse->hasAnyAssignedFacilities()) ? $nurse : null;
+        }
+
+        if ($this->roleRedirect->isActingAs($user, 'asistencial')) {
+            $staff = $user->assistanceStaff()->where('is_active', true)->first() ?? $user->assistanceStaff()->first();
+
+            return ($staff !== null && $staff->hasAnyAssignedFacilities()) ? $staff : null;
+        }
+
+        return null;
     }
 }

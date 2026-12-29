@@ -330,15 +330,25 @@ class AppServiceProvider extends ServiceProvider
             app()->isProduction(),
         );
 
-        Password::defaults(fn (): ?Password => app()->isProduction()
-            ? Password::min(12)
+        Password::defaults(function (): Password {
+            if ($this->app->isProduction()) {
+                return Password::min(12)
+                    ->mixedCase()
+                    ->letters()
+                    ->numbers()
+                    ->symbols()
+                    ->uncompromised();
+            }
+
+            if ($this->app->runningUnitTests()) {
+                return Password::min(8);
+            }
+
+            return Password::min(10)
                 ->mixedCase()
                 ->letters()
-                ->numbers()
-                ->symbols()
-                ->uncompromised()
-            : null,
-        );
+                ->numbers();
+        });
     }
 
     /**

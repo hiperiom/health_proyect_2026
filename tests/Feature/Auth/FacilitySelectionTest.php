@@ -23,7 +23,7 @@ it('redirects to facility selection after role selection when multiple active he
 
     $this->actingAs($user)
         ->post('/role-selection', ['role_id' => $doctorRole->id])
-        ->assertRedirect('/dashboard');
+        ->assertRedirect('/dashboard/doctor');
 
     // With 2 active health centers -> renders facility selection screen
     $centerA = HealthCenter::factory()->create(['name' => 'Hospital Metropolitano', 'is_active' => true]);
@@ -70,12 +70,12 @@ it('auto-advances /facility-selection when only one center or one branch exists'
 
     $this->actingAs($user)
         ->get('/facility-selection')
-        ->assertRedirect('/dashboard');
+        ->assertRedirect('/dashboard/administrador');
 
     expect($user->fresh()->active_health_center_id)->toBe($standalone->id)
         ->and($user->fresh()->active_ambulatory_id)->toBeNull();
 
-    // 2. Single center with 1 active branch -> assigns both and skips straight to /dashboard
+    // 2. Single center with 1 active branch -> assigns both and skips straight to /dashboard/administrador
     $onlyBranch = Ambulatory::factory()->create([
         'name' => 'Sucursal Principal',
         'health_center_id' => $standalone->id,
@@ -86,7 +86,7 @@ it('auto-advances /facility-selection when only one center or one branch exists'
 
     $this->actingAs($user->fresh())
         ->get('/facility-selection')
-        ->assertRedirect('/dashboard');
+        ->assertRedirect('/dashboard/administrador');
 
     expect($user->fresh()->active_health_center_id)->toBe($standalone->id)
         ->and($user->fresh()->active_ambulatory_id)->toBe($onlyBranch->id);
@@ -184,25 +184,25 @@ it('handles standalone centers directly, auto-advances single-branch centers, an
         ->post('/facility-selection', [
             'health_center_id' => $standaloneCenter->id,
         ])
-        ->assertRedirect('/dashboard');
+        ->assertRedirect('/dashboard/administrador');
 
     expect($user->fresh()->active_health_center_id)->toBe($standaloneCenter->id)
         ->and($user->fresh()->active_ambulatory_id)->toBeNull();
 
-    // 2. Center with only 1 active branch auto-assigns that branch from POST /facility-selection -> /dashboard
+    // 2. Center with only 1 active branch auto-assigns that branch from POST /facility-selection -> /dashboard/administrador
     $this->actingAs($user->fresh())
         ->post('/facility-selection', [
             'health_center_id' => $singleBranchCenter->id,
         ])
-        ->assertRedirect('/dashboard');
+        ->assertRedirect('/dashboard/administrador');
 
     expect($user->fresh()->active_health_center_id)->toBe($singleBranchCenter->id)
         ->and($user->fresh()->active_ambulatory_id)->toBe($onlyChildBranch->id);
 
-    // 2b. Visiting /branch-selection directly with that 1-branch center also auto-advances to /dashboard
+    // 2b. Visiting /branch-selection directly with that 1-branch center also auto-advances to /dashboard/administrador
     $this->actingAs($user->fresh())
         ->get('/branch-selection')
-        ->assertRedirect('/dashboard');
+        ->assertRedirect('/dashboard/administrador');
 
     // 3. Multi-branch center (2+ branches) from /facility-selection saves center in session and redirects to /branch-selection
     $this->actingAs($user->fresh())
@@ -251,13 +251,13 @@ it('handles standalone centers directly, auto-advances single-branch centers, an
             'health_center_id' => $multiBranchCenter->id,
             'ambulatory_id' => $branchA->id,
         ])
-        ->assertRedirect('/dashboard');
+        ->assertRedirect('/dashboard/administrador');
 
     expect($user->fresh()->active_health_center_id)->toBe($multiBranchCenter->id)
         ->and($user->fresh()->active_ambulatory_id)->toBe($branchA->id);
 
     $this->actingAs($user->fresh())
-        ->get('/dashboard')
+        ->get('/dashboard/administrador')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('auth.activeFacility.healthCenter.id', $multiBranchCenter->id)
@@ -277,19 +277,19 @@ it('skips facility and branch selection for the patient role and redirects strai
     ]);
     $user->roles()->sync([$patientRole->id, $doctorRole->id]);
 
-    // Selecting patient role redirects directly to patient-dashboard, skipping facility-selection
+    // Selecting patient role redirects directly to patient home, skipping facility-selection
     $this->actingAs($user)
         ->post('/role-selection', ['role_id' => $patientRole->id])
-        ->assertRedirect(route('patient-dashboard.index'));
+        ->assertRedirect('/dashboard/paciente');
 
-    // Direct visit to /facility-selection or /branch-selection as patient redirects straight to patient-dashboard
+    // Direct visit to /facility-selection or /branch-selection as patient redirects straight to patient home
     $this->actingAs($user->fresh())
         ->get('/facility-selection')
-        ->assertRedirect(route('patient-dashboard.index'));
+        ->assertRedirect('/dashboard/paciente');
 
     $this->actingAs($user->fresh())
         ->get('/branch-selection')
-        ->assertRedirect(route('patient-dashboard.index'));
+        ->assertRedirect('/dashboard/paciente');
 });
 
 it('auto-advances doctors with a single assigned facility and restricts doctors with multiple options across both screens', function (): void {
@@ -314,9 +314,9 @@ it('auto-advances doctors with a single assigned facility and restricts doctors 
     $doctorUser->roles()->sync([$doctorRole->id]);
     $doctor = Doctor::factory()->create(['user_id' => $doctorUser->id, 'is_active' => true]);
 
-    // 1. Without assigned center & branch, doctor is blocked from /dashboard and redirected to /facility-selection with warning
+    // 1. Without assigned center & branch, doctor is blocked from /dashboard/doctor and redirected to /facility-selection with warning
     $this->actingAs($doctorUser)
-        ->get('/dashboard')
+        ->get('/dashboard/doctor')
         ->assertRedirect('/facility-selection');
 
     $this->actingAs($doctorUser)
@@ -334,13 +334,13 @@ it('auto-advances doctors with a single assigned facility and restricts doctors 
         ])
         ->assertSessionHasErrors('health_center_id');
 
-    // 2. Assigned to exactly 1 center + 1 branch -> GET /facility-selection auto-assigns both and skips to /dashboard
+    // 2. Assigned to exactly 1 center + 1 branch -> GET /facility-selection auto-assigns both and skips to /dashboard/doctor
     $doctor->healthCenters()->sync([$centerA->id]);
     $doctor->ambulatories()->sync([$branchA1->id]);
 
     $this->actingAs($doctorUser->fresh())
         ->get('/facility-selection')
-        ->assertRedirect('/dashboard');
+        ->assertRedirect('/dashboard/doctor');
 
     expect($doctorUser->fresh()->active_health_center_id)->toBe($centerA->id)
         ->and($doctorUser->fresh()->active_ambulatory_id)->toBe($branchA1->id);
@@ -390,10 +390,10 @@ it('auto-advances doctors with a single assigned facility and restricts doctors 
             'health_center_id' => $centerA->id,
             'ambulatory_id' => $branchA2->id,
         ])
-        ->assertRedirect('/dashboard');
+        ->assertRedirect('/dashboard/doctor');
 
     $this->actingAs($doctorUser->fresh())
-        ->get('/dashboard')
+        ->get('/dashboard/doctor')
         ->assertOk();
 });
 
@@ -425,7 +425,7 @@ it('shares availableFacilities for inline user-menu switching and supports stay_
 
     // Admin sees all active centers and branches in shared auth.availableFacilities
     $this->actingAs($admin)
-        ->get('/dashboard')
+        ->get('/dashboard/administrador')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->has('auth.availableFacilities', 2)
@@ -435,13 +435,13 @@ it('shares availableFacilities for inline user-menu switching and supports stay_
 
     // Inline switch with stay_on_page keeps user on referring page
     $this->actingAs($admin)
-        ->from('/dashboard')
+        ->from('/dashboard/administrador')
         ->post('/facility-selection', [
             'health_center_id' => $centerA->id,
             'ambulatory_id' => $branchA2->id,
             'stay_on_page' => true,
         ])
-        ->assertRedirect('/dashboard');
+        ->assertRedirect('/dashboard/administrador');
 
     expect($admin->fresh()->active_health_center_id)->toBe($centerA->id)
         ->and($admin->fresh()->active_ambulatory_id)->toBe($branchA2->id);
@@ -459,7 +459,7 @@ it('shares availableFacilities for inline user-menu switching and supports stay_
     $doctor->ambulatories()->sync([$branchA1->id, $branchA2->id]);
 
     $this->actingAs($doctorUser)
-        ->get('/dashboard')
+        ->get('/dashboard/doctor')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->has('auth.availableFacilities', 1)
@@ -475,7 +475,7 @@ it('shares availableFacilities for inline user-menu switching and supports stay_
     $patient->roles()->sync([$patientRole->id]);
 
     $this->actingAs($patient)
-        ->get('/patient-dashboard')
+        ->get('/dashboard/paciente/patient-dashboard')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->has('auth.availableFacilities', 0)

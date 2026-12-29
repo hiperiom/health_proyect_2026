@@ -14,7 +14,7 @@ use App\Models\MedicalSpecialty;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\UsersProfile;
-use App\Notifications\UserCreatedTemporaryPassword;
+use App\Notifications\AccountPasswordSetupNotification;
 use App\Support\AvatarCatalog;
 use App\Support\RichTextSanitizer;
 use Carbon\CarbonImmutable;
@@ -22,6 +22,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -301,7 +302,7 @@ class DoctorService implements DoctorServiceInterface
 
     /**
      * @param  array<string, mixed>  $data
-     * @return array{doctor: Doctor, temporaryPassword: string|null}
+     * @return array{doctor: Doctor, passwordSetupSent: bool}
      */
     public function store(
         array $data,
@@ -312,7 +313,7 @@ class DoctorService implements DoctorServiceInterface
         $data = $this->normalizeLocation($data);
 
         return DB::transaction(function () use ($data, $photo, $signature, $stamp): array {
-            $temporaryPassword = null;
+            $isNewUser = false;
             $fullName = trim($data['first_name'].' '.$data['last_name']);
             $doctorRole = Role::query()->firstOrCreate(
                 ['slug' => 'doctor'],
@@ -329,12 +330,12 @@ class DoctorService implements DoctorServiceInterface
                 ]);
                 $user->roles()->syncWithoutDetaching([$doctorRole->id]);
             } else {
-                $temporaryPassword = Str::password(16);
+                $isNewUser = true;
                 $user = User::query()->create([
                     'name' => $fullName,
                     'email' => $data['email'],
                     'status' => $data['status'],
-                    'password' => $temporaryPassword,
+                    'password' => Str::password(24),
                     'password_updated' => false,
                 ]);
                 $user->roles()->sync([$doctorRole->id]);
@@ -388,13 +389,18 @@ class DoctorService implements DoctorServiceInterface
             $this->syncFacilities($doctor, $user, $data, isCreate: true);
             $this->syncTitles($doctor, $data['titles'] ?? []);
 
-            if ($temporaryPassword !== null) {
-                $user->notify(new UserCreatedTemporaryPassword($temporaryPassword));
+            $passwordSetupSent = $isNewUser && filled($user->email);
+
+            if ($passwordSetupSent) {
+                DB::afterCommit(static function () use ($user): void {
+                    $token = Password::broker()->createToken($user);
+                    $user->notify(new AccountPasswordSetupNotification($token, (string) $user->email));
+                });
             }
 
             return [
                 'doctor' => $doctor->refresh(),
-                'temporaryPassword' => $temporaryPassword,
+                'passwordSetupSent' => $passwordSetupSent,
             ];
         });
     }

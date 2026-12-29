@@ -1,21 +1,13 @@
 <script setup lang="ts">
-import { Head, router, usePage } from '@inertiajs/vue3';
-import {
-    CircleCheck,
-    HelpCircle,
-    Plus,
-    RefreshCw,
-    Search,
-    X,
-} from '@lucide/vue';
+import { Head, router } from '@inertiajs/vue3';
+import { HelpCircle, Plus, RefreshCw, Search } from '@lucide/vue';
 import { driver } from 'driver.js';
 import 'driver.js/dist/driver.css';
-import { onUnmounted, ref, watch } from 'vue';
+import { ref, watch } from 'vue';
 import Heading from '@/components/Heading.vue';
 import NurseDetailSheet from '@/components/nurses/NurseDetailSheet.vue';
 import NurseFormSheet from '@/components/nurses/NurseFormSheet.vue';
 import NurseTable from '@/components/nurses/NurseTable.vue';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -40,7 +32,10 @@ import {
     index,
     toggleActive as toggleActiveRoute,
 } from '@/routes/nurses';
-import type { AvatarPresetOption } from '@/types/doctors';
+import type {
+    AvatarPresetOption,
+    DoctorHealthCenterOption,
+} from '@/types/doctors';
 import type {
     NurseModel,
     NurseOption,
@@ -63,26 +58,6 @@ defineOptions({
     }),
 });
 
-const page = usePage();
-const temporaryPassword = ref<string | null>(
-    (page.flash as { temporary_password?: string } | undefined)
-        ?.temporary_password ?? null,
-);
-
-const removeFlashListener = router.on('flash', (event) => {
-    const flash = (event as CustomEvent).detail?.flash as
-        | { temporary_password?: string }
-        | undefined;
-
-    if (flash?.temporary_password) {
-        temporaryPassword.value = flash.temporary_password;
-    }
-});
-
-onUnmounted(() => {
-    removeFlashListener();
-});
-
 type Props = {
     items: {
         data: NurseModel[];
@@ -101,6 +76,7 @@ type Props = {
     availableServiceAreas?: NurseOption[];
     availableShifts?: NurseOption[];
     availableStates?: StateOption[];
+    availableHealthCenters?: DoctorHealthCenterOption[];
     availableMunicipalities?: MunicipalityOption[];
     availableParishes?: NurseParishOption[];
     availableAvatars?: AvatarPresetOption[];
@@ -122,6 +98,7 @@ const props = withDefaults(defineProps<Props>(), {
     availableServiceAreas: () => [],
     availableShifts: () => [],
     availableStates: () => [],
+    availableHealthCenters: () => [],
     availableMunicipalities: () => [],
     availableParishes: () => [],
     availableAvatars: () => [],
@@ -525,35 +502,6 @@ const startTour = (): void => {
             </div>
         </div>
 
-        <Alert
-            v-if="temporaryPassword"
-            variant="default"
-            class="relative border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/60"
-        >
-            <CircleCheck class="size-4" />
-            <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                class="absolute top-2 right-2 size-7"
-                aria-label="Cerrar alerta"
-                @click="temporaryPassword = null"
-            >
-                <X class="size-4" />
-            </Button>
-            <AlertTitle>Enfermero/a registrado exitosamente</AlertTitle>
-            <AlertDescription>
-                La contraseña temporal para la nueva cuenta de enfermería es:
-                <strong class="mt-2 block font-mono text-lg">{{
-                    temporaryPassword
-                }}</strong>
-                <p class="mt-2 text-sm">
-                    Compártela de forma segura; el sistema le pedirá actualizarla
-                    en su primer inicio de sesión.
-                </p>
-            </AlertDescription>
-        </Alert>
-
         <NurseFormSheet
             v-model:open="open"
             :editing-item="editingItem"
@@ -564,6 +512,7 @@ const startTour = (): void => {
             :available-service-areas="availableServiceAreas"
             :available-shifts="availableShifts"
             :available-states="availableStates"
+            :available-health-centers="availableHealthCenters"
             :available-municipalities="availableMunicipalities"
             :available-parishes="availableParishes"
             :available-avatars="availableAvatars"

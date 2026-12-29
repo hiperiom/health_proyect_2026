@@ -17,6 +17,8 @@ use thiagoalessio\TesseractOCR\UnsuccessfulCommandException;
 
 class TesseractOcrDocumentService implements OcrDocumentServiceInterface
 {
+    public const MAX_PDF_PAGES = 5;
+
     public function __construct(
         private readonly VenezuelanIdCardParser $venezuelanIdCardParser,
         private readonly MedicalOrderParser $medicalOrderParser,
@@ -35,6 +37,8 @@ class TesseractOcrDocumentService implements OcrDocumentServiceInterface
      */
     public function scanDocument(UploadedFile $file, OcrPreset $preset = OcrPreset::General): array
     {
+        $this->configureImagickLimits();
+
         $tempDirectory = storage_path('app/temp_ocr');
 
         if (! is_dir($tempDirectory) && ! mkdir($tempDirectory, 0755, true) && ! is_dir($tempDirectory)) {
@@ -42,7 +46,7 @@ class TesseractOcrDocumentService implements OcrDocumentServiceInterface
         }
 
         $uuid = Str::uuid()->toString();
-        $extension = strtolower($file->getClientOriginalExtension() ?: ($file->guessExtension() ?? 'bin'));
+        $extension = $this->resolveSafeExtension($file);
         $tempFilename = "{$uuid}.{$extension}";
         $tempFilePath = $tempDirectory.DIRECTORY_SEPARATOR.$tempFilename;
 
@@ -112,7 +116,14 @@ class TesseractOcrDocumentService implements OcrDocumentServiceInterface
                 ->resolution(200)
                 ->format(OutputFormat::Png);
 
-            $pageImagePaths = array_values($pdf->saveAllPages($tempDirectory, "{$uuid}_page_"));
+            $totalPages = $pdf->pageCount();
+            if ($totalPages <= 0) {
+                return [];
+            }
+
+            $pagesToProcess = min($totalPages, self::MAX_PDF_PAGES);
+            $pdf->selectPages(...range(1, $pagesToProcess));
+            $pageImagePaths = array_values($pdf->save($tempDirectory, "{$uuid}_page_"));
 
             foreach ($pageImagePaths as $pageImagePath) {
                 $temporaryFiles[] = $pageImagePath;
@@ -381,5 +392,26 @@ class TesseractOcrDocumentService implements OcrDocumentServiceInterface
         $collapsedParagraphs = preg_replace("/\n{3,}/", "\n\n", $joined) ?? $joined;
 
         return trim($collapsedParagraphs);
+    }
+
+    private function resolveSafeExtension(UploadedFile $file): string
+    {
+        return match (strtolower((string) $file->getMimeType())) {
+            'application/pdf' => 'pdf',
+            'image/png' => 'png',
+            'image/jpeg', 'image/jpg' => 'jpg',
+            default => 'bin',
+        };
+    }
+
+    private function configureImagickLimits(): void
+    {
+        if (! class_exists(Imagick::class)) {
+            return;
+        }
+
+        @Imagick::setResourceLimit(Imagick::RESOURCETYPE_MEMORY, 128 * 1024 * 1024);
+        @Imagick::setResourceLimit(Imagick::RESOURCETYPE_MAP, 256 * 1024 * 1024);
+        @Imagick::setResourceLimit(Imagick::RESOURCETYPE_TIME, 15);
     }
 }

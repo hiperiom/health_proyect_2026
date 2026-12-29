@@ -91,6 +91,12 @@ class PatientOnboardingController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
+
+        abort_unless(
+            $user->needsPatientProfileCompletion() && $user->roles()->where('slug', 'paciente')->exists(),
+            403,
+        );
+
         $data = $request->validated();
 
         foreach (['state_id', 'municipality_id'] as $field) {
@@ -107,14 +113,9 @@ class PatientOnboardingController extends Controller
         $data['phone_landline'] = ($data['phone_landline'] ?? null) === '' ? null : ($data['phone_landline'] ?? null);
 
         DB::transaction(function () use ($user, $data): void {
-            $patientRole = Role::query()->firstOrCreate(
-                ['slug' => 'paciente'],
-                ['name' => 'Paciente']
-            );
+            $patientRole = Role::query()->where('slug', 'paciente')->first();
 
-            $user->roles()->syncWithoutDetaching([$patientRole->id]);
-
-            if ($user->active_role_id === null) {
+            if ($user->active_role_id === null && $patientRole !== null) {
                 $user->active_role_id = $patientRole->id;
             }
 

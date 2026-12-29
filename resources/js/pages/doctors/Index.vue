@@ -1,14 +1,12 @@
 <script setup lang="ts">
 import { Head, router, usePage } from '@inertiajs/vue3';
 import {
-    CircleCheck,
     HelpCircle,
     Plus,
     RefreshCw,
     RotateCcw,
     Search,
     SlidersHorizontal,
-    X,
 } from '@lucide/vue';
 import { driver } from 'driver.js';
 import 'driver.js/dist/driver.css';
@@ -17,7 +15,6 @@ import DoctorDetailSheet from '@/components/doctors/DoctorDetailSheet.vue';
 import DoctorFormSheet from '@/components/doctors/DoctorFormSheet.vue';
 import DoctorTable from '@/components/doctors/DoctorTable.vue';
 import Heading from '@/components/Heading.vue';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -67,27 +64,11 @@ defineOptions({
 });
 
 const page = usePage();
-const temporaryPassword = ref<string | null>(
-    (page.flash as { temporary_password?: string } | undefined)
-        ?.temporary_password ?? null,
-);
-
-const removeFlashListener = router.on('flash', (event) => {
-    const flash = (event as CustomEvent).detail?.flash as
-        | { temporary_password?: string }
-        | undefined;
-
-    if (flash?.temporary_password) {
-        temporaryPassword.value = flash.temporary_password;
-    }
-});
 
 onUnmounted(() => {
     if (searchDebounce) {
         clearTimeout(searchDebounce);
     }
-
-    removeFlashListener();
 });
 
 type Props = {
@@ -618,35 +599,6 @@ const startTour = (): void => {
                 </div>
             </div>
         </div>
-
-        <Alert
-            v-if="temporaryPassword"
-            variant="default"
-            class="doctors-success-alert position-relative"
-        >
-            <CircleCheck :size="16" aria-hidden="true" />
-            <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                class="doctors-alert-close"
-                aria-label="Cerrar alerta"
-                @click="temporaryPassword = null"
-            >
-                <X :size="15" aria-hidden="true" />
-            </Button>
-            <AlertTitle>Doctor registrado exitosamente</AlertTitle>
-            <AlertDescription>
-                La contraseña temporal para la nueva cuenta médica es:
-                <strong class="d-block mt-2 font-monospace fs-5 clinic-tabular">
-                    {{ temporaryPassword }}
-                </strong>
-                <p class="mt-2 mb-0 clinic-text-sm">
-                    Compártela de forma segura con el doctor; el sistema le
-                    pedirá actualizarla en su primer inicio de sesión.
-                </p>
-            </AlertDescription>
-        </Alert>
 
         <DoctorFormSheet
             v-model:open="open"

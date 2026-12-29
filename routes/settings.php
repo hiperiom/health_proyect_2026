@@ -11,18 +11,19 @@ Route::middleware(['auth'])->group(function () {
 
     Route::get('settings/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('settings/profile', [ProfileController::class, 'update'])->name('profile.update');
-    Route::get('settings/profile/check-email', [ProfileController::class, 'checkEmail'])
-        ->middleware('throttle:lookup')
-        ->name('profile.check-email');
-    Route::get('settings/profile/check-dni', [ProfileController::class, 'checkDni'])
-        ->middleware('throttle:lookup')
-        ->name('profile.check-dni');
     Route::post('settings/profile/photo', [ProfileController::class, 'photoStore'])->name('profile.photo.store');
     Route::delete('settings/profile/photo', [ProfileController::class, 'photoDestroy'])->name('profile.photo.destroy');
     Route::patch('settings/theme', [ThemeSettingsController::class, 'update'])->name('theme.update');
 });
 
 Route::middleware(['auth', 'verified'])->group(function () {
+    Route::get('settings/profile/check-email', [ProfileController::class, 'checkEmail'])
+        ->middleware('throttle:lookup')
+        ->name('profile.check-email');
+    Route::get('settings/profile/check-dni', [ProfileController::class, 'checkDni'])
+        ->middleware('throttle:lookup')
+        ->name('profile.check-dni');
+
     Route::delete('settings/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 
     Route::get('settings/security', [SecurityController::class, 'edit'])

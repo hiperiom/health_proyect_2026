@@ -33,8 +33,39 @@ class AuditLogMiddleware
         'recovery_code',
         'nonce',
         'authorization',
+        'auth_token',
+        'p256dh',
         'api_key',
         'cookie',
+    ];
+
+    /**
+     * Sensitive exact input/query keys redacted before logging (avoids false positives like `author`).
+     *
+     * @var list<string>
+     */
+    private const SENSITIVE_EXACT_KEYS = [
+        'auth',
+        'p256dh',
+        'clinical_notes',
+        'chief_complaint',
+        'medical_history',
+        'surgical_history',
+        'family_history',
+        'allergies',
+        'chronic_medications',
+        'subjective',
+        'objective',
+        'assessment',
+        'plan',
+        'diagnosis',
+        'observations',
+        'body',
+        'dni',
+        'phone_mobile',
+        'phone_landline',
+        'address',
+        'birth_date',
     ];
 
     public function handle(Request $request, Closure $next): Response
@@ -114,6 +145,10 @@ class AuditLogMiddleware
     protected function isSensitiveKey(string $key): bool
     {
         $normalized = strtolower($key);
+
+        if (in_array($normalized, self::SENSITIVE_EXACT_KEYS, true)) {
+            return true;
+        }
 
         foreach (self::SENSITIVE_KEY_FRAGMENTS as $fragment) {
             if (str_contains($normalized, $fragment)) {

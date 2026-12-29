@@ -16,11 +16,12 @@ use App\Models\PatientRelative;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\UsersProfile;
-use App\Notifications\UserCreatedTemporaryPassword;
+use App\Notifications\AccountPasswordSetupNotification;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -257,9 +258,13 @@ class PatientRelativeService implements PatientRelativeServiceInterface
             throw $exception;
         }
 
-        if ($temporaryPassword !== null && $created['user']->email !== null) {
+        $passwordSetupSent = false;
+
+        if (! $isMinorChild && filled($created['user']->email)) {
             try {
-                $created['user']->notify(new UserCreatedTemporaryPassword($temporaryPassword));
+                $token = Password::broker()->createToken($created['user']);
+                $created['user']->notify(new AccountPasswordSetupNotification($token, (string) $created['user']->email));
+                $passwordSetupSent = true;
             } catch (\Throwable $exception) {
                 report($exception);
             }
@@ -267,7 +272,7 @@ class PatientRelativeService implements PatientRelativeServiceInterface
 
         return [
             'relative' => $created['relative'],
-            'temporaryPassword' => $temporaryPassword,
+            'passwordSetupSent' => $passwordSetupSent,
         ];
     }
 

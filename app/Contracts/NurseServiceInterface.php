@@ -40,8 +40,18 @@ interface NurseServiceInterface
     public function getParishOptions(): array;
 
     /**
+     * @return list<array{
+     *     id: int,
+     *     name: string,
+     *     centerTypeLabel: string,
+     *     branches: list<array{id: int, name: string, health_center_id: int}>
+     * }>
+     */
+    public function getHealthCenterOptions(): array;
+
+    /**
      * @param  array<string, mixed>  $data
-     * @return array{nurse: Nurse, temporaryPassword: string|null}
+     * @return array{nurse: Nurse, passwordSetupSent: bool}
      */
     public function store(array $data, ?UploadedFile $photo = null): array;
 

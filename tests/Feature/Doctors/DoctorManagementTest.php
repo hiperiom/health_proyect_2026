@@ -20,7 +20,7 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\State;
 use App\Models\User;
-use App\Notifications\UserCreatedTemporaryPassword;
+use App\Notifications\AccountPasswordSetupNotification;
 use App\Support\AvatarCatalog;
 use Carbon\CarbonImmutable;
 use Database\Seeders\DoctorSeeder;
@@ -206,7 +206,7 @@ it('creates a new doctor account with photo, signature, location, specialties, a
 
     Storage::disk('public')->assertExists($profile->photo_path);
     Storage::disk('public')->assertExists($doctor->signature_path);
-    Notification::assertSentTo($doctor->user, UserCreatedTemporaryPassword::class);
+    Notification::assertSentTo($doctor->user, AccountPasswordSetupNotification::class);
 
     // Real-time check endpoints detect existing values and respect ignore IDs
     $this->actingAs($admin)
@@ -271,8 +271,8 @@ it('links an existing user to a doctor profile, filters, edits, updates, toggles
         ])
         ->assertRedirect('/doctors');
 
-    // No temporary password email sent when linking an existing user
-    Notification::assertNotSentTo($existingUser, UserCreatedTemporaryPassword::class);
+    // No password setup email sent when linking an existing user
+    Notification::assertNotSentTo($existingUser, AccountPasswordSetupNotification::class);
 
     // Existing user keeps previous role and gains doctor role
     expect($existingUser->fresh()->roles->pluck('slug')->all())

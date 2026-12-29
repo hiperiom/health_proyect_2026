@@ -41,6 +41,14 @@ export type NurseModel = {
     parishId: number | null;
     parishName: string | null;
     address: string | null;
+    healthCenterIds?: number[];
+    ambulatoryIds?: number[];
+    healthCenters?: Array<{ id: number; name: string }>;
+    ambulatories?: Array<{
+        id: number;
+        name: string;
+        healthCenterId: number | null;
+    }>;
     createdAt: string | null;
     updatedAt: string | null;
 };

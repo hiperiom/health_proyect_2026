@@ -17,6 +17,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -76,9 +77,18 @@ class MedicalRecordsController extends Controller
         return to_route('medical-records.show', $record);
     }
 
-    public function show(MedicalRecord $medicalRecord): Response
+    public function show(Request $request, MedicalRecord $medicalRecord): Response
     {
         Gate::authorize('view', $medicalRecord);
+
+        $actor = $request->user();
+        Log::channel('security')->info('phi.medical_record_viewed', [
+            'actor_id' => $actor?->id,
+            'actor_role' => ($actor?->activeRole ?? $actor?->primaryRole())?->slug,
+            'medical_record_id' => $medicalRecord->id,
+            'patient_user_id' => $medicalRecord->patient_user_id,
+            'ip' => $request->ip(),
+        ]);
 
         return Inertia::render(
             'medical_records/Show',

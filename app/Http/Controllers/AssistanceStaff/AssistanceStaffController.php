@@ -57,12 +57,10 @@ class AssistanceStaffController extends Controller
 
         Inertia::flash('toast', [
             'type' => 'success',
-            'message' => __('Personal asistencial registrado exitosamente.'),
+            'message' => $result['passwordSetupSent']
+                ? __('Personal asistencial registrado exitosamente. Se envió un enlace de activación al correo registrado.')
+                : __('Personal asistencial registrado exitosamente.'),
         ]);
-
-        if ($result['temporaryPassword'] !== null) {
-            Inertia::flash('temporary_password', $result['temporaryPassword']);
-        }
 
         return to_route('assistance-staff.index');
     }
@@ -75,6 +73,8 @@ class AssistanceStaffController extends Controller
             'user.usersProfile.state:id,name',
             'user.usersProfile.municipality:id,name',
             'user.usersProfile.parish:id,name',
+            'healthCenters:id,name',
+            'ambulatories:id,name,health_center_id',
         ]);
 
         $items = $this->service->getList($request->query())
@@ -221,6 +221,7 @@ class AssistanceStaffController extends Controller
             'availableShifts' => fn (): array => WorkShift::options(),
             'availableEmploymentTypes' => fn (): array => EmploymentType::options(),
             'availableStates' => fn (): array => $this->service->getStateOptions(),
+            'availableHealthCenters' => fn (): array => $this->service->getHealthCenterOptions(),
             'availableMunicipalities' => fn (): array => $this->service->getMunicipalityOptions(),
             'availableParishes' => fn (): array => $this->service->getParishOptions(),
             'availableAvatars' => fn (): array => AvatarCatalog::optionsFor('assistance-staff'),

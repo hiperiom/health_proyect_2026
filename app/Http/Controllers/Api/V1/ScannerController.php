@@ -13,6 +13,7 @@ use App\Models\MedicalRecord;
 use App\Models\NursingInventoryItem;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -44,6 +45,15 @@ class ScannerController extends Controller
         $codigo = (string) $request->validated('codigo');
         $result = $this->resolver->resolve($codigo);
 
+        if ($result->success && in_array($result->entityType, ['patient', 'lab_order'], true)) {
+            Log::channel('security')->info('phi.scanner_lookup', [
+                'actor_id' => $request->user()?->id,
+                'entity_type' => $result->entityType,
+                'target_id' => $result->data['user_id'] ?? $result->data['id'] ?? null,
+                'ip' => $request->ip(),
+            ]);
+        }
+
         return response()->json($result->toArray(), $result->httpStatus);
     }
 
@@ -54,28 +64,30 @@ class ScannerController extends Controller
     {
         $samples = [];
 
-        $record = MedicalRecord::query()->first(['id', 'mrn', 'patient_user_id']);
-        if ($record !== null) {
-            $samples[] = [
-                'label' => 'Paciente (Brazalete)',
-                'code' => 'PAC-'.$record->patient_user_id,
-                'category' => 'patient',
-                'note' => "Resuelve expediente {$record->mrn}",
-            ];
-        }
+        if (app()->isLocal() || app()->runningUnitTests()) {
+            $record = MedicalRecord::query()->first(['id', 'mrn', 'patient_user_id']);
+            if ($record !== null) {
+                $samples[] = [
+                    'label' => 'Paciente (Brazalete)',
+                    'code' => 'PAC-'.$record->patient_user_id,
+                    'category' => 'patient',
+                    'note' => "Resuelve expediente {$record->mrn}",
+                ];
+            }
 
-        $labOrder = ClinicalActivity::query()
-            ->where('activity_type', ClinicalActivityType::LabExam->value)
-            ->first(['id', 'activity_code', 'lab_test_name']);
-        if ($labOrder !== null) {
-            $samples[] = [
-                'label' => 'Muestra Lab',
-                'code' => str_starts_with(strtoupper($labOrder->activity_code), 'LAB-')
-                    ? $labOrder->activity_code
-                    : 'LAB-'.$labOrder->activity_code,
-                'category' => 'lab_order',
-                'note' => $labOrder->lab_test_name ?? 'Orden de laboratorio clínico',
-            ];
+            $labOrder = ClinicalActivity::query()
+                ->where('activity_type', ClinicalActivityType::LabExam->value)
+                ->first(['id', 'activity_code', 'lab_test_name']);
+            if ($labOrder !== null) {
+                $samples[] = [
+                    'label' => 'Muestra Lab',
+                    'code' => str_starts_with(strtoupper($labOrder->activity_code), 'LAB-')
+                        ? $labOrder->activity_code
+                        : 'LAB-'.$labOrder->activity_code,
+                    'category' => 'lab_order',
+                    'note' => $labOrder->lab_test_name ?? 'Orden de laboratorio clínico',
+                ];
+            }
         }
 
         $items = NursingInventoryItem::query()

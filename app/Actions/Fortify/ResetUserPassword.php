@@ -26,6 +26,7 @@ class ResetUserPassword implements ResetsUserPasswords
         $user->forceFill([
             'password' => $input['password'],
             'password_updated' => true,
+            'email_verified_at' => $user->email_verified_at ?? now(),
             'remember_token' => Str::random(60),
         ])->save();
     }

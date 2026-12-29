@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\PasswordUpdateRequest;
 use App\Http\Requests\Settings\TwoFactorAuthenticationRequest;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -55,9 +56,20 @@ class SecurityController extends Controller
      */
     public function update(PasswordUpdateRequest $request): RedirectResponse
     {
+        $newPassword = (string) $request->password;
+
         $request->user()->update([
-            'password' => $request->password,
+            'password' => $newPassword,
         ]);
+
+        $guard = Auth::guard('web');
+        if (method_exists($guard, 'logoutOtherDevices')) {
+            $guard->logoutOtherDevices($newPassword);
+        }
+
+        if ($request->hasSession()) {
+            $request->session()->regenerate();
+        }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Contraseña actualizada exitosamente.')]);
 

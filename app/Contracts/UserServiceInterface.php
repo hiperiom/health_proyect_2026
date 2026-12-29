@@ -21,7 +21,7 @@ interface UserServiceInterface
 
     /**
      * @param  array<string, mixed>  $data
-     * @return array{user: User, temporaryPassword: string}
+     * @return array{user: User, passwordSetupSent: bool}
      */
     public function store(array $data, ?int $actorId): array;
 
@@ -38,12 +38,12 @@ interface UserServiceInterface
     /**
      * @return array{error: string|null, photoUrl: string|null}
      */
-    public function storePhoto(User $user, UploadedFile $photo): array;
+    public function storePhoto(User $user, UploadedFile $photo, ?User $actor = null): array;
 
     /**
      * @return array{error: string|null}
      */
-    public function destroyPhoto(User $user): array;
+    public function destroyPhoto(User $user, ?User $actor = null): array;
 
     /**
      * @return array{error: string|null}
@@ -57,8 +57,9 @@ interface UserServiceInterface
 
     /**
      * @param  list<int>  $permissionIds
+     * @return array{error: string|null}
      */
-    public function assignPermissions(User $user, array $permissionIds): void;
+    public function assignPermissions(User $user, array $permissionIds, ?User $actor = null): array;
 
     /**
      * @param  array<int, int|string>  $roleIds

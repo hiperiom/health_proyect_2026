@@ -231,9 +231,9 @@ class HandleInertiaRequests extends Middleware
         }
 
         $activeRole = $user->activeRole ?? $user->primaryRole();
-        $isActingAsDoctor = $activeRole?->slug === 'doctor';
+        $activeSlug = $activeRole?->slug;
 
-        if ($isActingAsDoctor) {
+        if ($activeSlug === 'doctor') {
             $doctor = $user->doctor()->where('is_active', true)->first() ?? $user->doctor()->first();
 
             if ($doctor !== null) {
@@ -260,6 +260,68 @@ class HandleInertiaRequests extends Middleware
                         'branches' => fn ($query) => $query
                             ->where('is_active', true)
                             ->whereIn('id', $assignedBranchIds)
+                            ->orderBy('name')
+                            ->select(['id', 'health_center_id', 'name']),
+                    ])
+                    ->orderBy('name')
+                    ->get(['id', 'name', 'center_type'])
+                    ->map(fn (HealthCenter $center): array => [
+                        'id' => $center->id,
+                        'name' => $center->name,
+                        'centerTypeLabel' => $center->center_type_label,
+                        'branches' => $center->branches->map(fn (Ambulatory $branch): array => [
+                            'id' => $branch->id,
+                            'name' => $branch->name,
+                        ])->values()->all(),
+                    ])
+                    ->values()
+                    ->all();
+            }
+        }
+
+        if ($activeSlug === 'enfermeria' || $activeSlug === 'asistencial') {
+            $scopedStaff = $activeSlug === 'enfermeria'
+                ? ($user->nurse()->where('is_active', true)->first() ?? $user->nurse()->first())
+                : ($user->assistanceStaff()->where('is_active', true)->first() ?? $user->assistanceStaff()->first());
+
+            if ($scopedStaff !== null && $scopedStaff->hasAnyAssignedFacilities()) {
+                $assignedCenterIds = $scopedStaff->healthCenters()
+                    ->where('health_centers.is_active', true)
+                    ->pluck('health_centers.id')
+                    ->map(static fn ($id): int => (int) $id)
+                    ->all();
+                $hasAnyBranchAssignment = $scopedStaff->ambulatories()->exists();
+                $assignedBranchIds = $hasAnyBranchAssignment
+                    ? $scopedStaff->ambulatories()
+                        ->where('ambulatories.is_active', true)
+                        ->pluck('ambulatories.id')
+                        ->map(static fn ($id): int => (int) $id)
+                        ->all()
+                    : [];
+
+                if ($assignedCenterIds === []) {
+                    return [];
+                }
+
+                return HealthCenter::query()
+                    ->where('is_active', true)
+                    ->whereIn('id', $assignedCenterIds)
+                    ->when(
+                        $hasAnyBranchAssignment,
+                        static fn ($query) => $query->where(static function ($sub) use ($assignedBranchIds): void {
+                            $sub->doesntHave('branches');
+                            if ($assignedBranchIds !== []) {
+                                $sub->orWhereHas('branches', fn ($b) => $b->where('is_active', true)->whereIn('id', $assignedBranchIds));
+                            }
+                        }),
+                    )
+                    ->with([
+                        'branches' => fn ($query) => $query
+                            ->where('is_active', true)
+                            ->when(
+                                $hasAnyBranchAssignment,
+                                static fn ($b) => $b->whereIn('id', $assignedBranchIds === [] ? [-1] : $assignedBranchIds),
+                            )
                             ->orderBy('name')
                             ->select(['id', 'health_center_id', 'name']),
                     ])

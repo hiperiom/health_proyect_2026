@@ -8,10 +8,12 @@ use App\Enums\NursingArea;
 use App\Enums\NursingLevel;
 use App\Enums\UserStatus;
 use App\Enums\WorkShift;
+use App\Models\Ambulatory;
 use App\Models\Nurse;
 use App\Support\AvatarCatalog;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class StoreNurseRequest extends FormRequest
 {
@@ -51,6 +53,13 @@ class StoreNurseRequest extends FormRequest
                 if ($parsed !== null) {
                     $merge[$boolField] = $parsed;
                 }
+            }
+        }
+
+        foreach (['health_center_ids', 'ambulatory_ids'] as $arrayField) {
+            if ($this->has($arrayField) && is_string($this->input($arrayField))) {
+                $decoded = json_decode((string) $this->input($arrayField), true);
+                $merge[$arrayField] = is_array($decoded) ? $decoded : [];
             }
         }
 
@@ -113,7 +122,48 @@ class StoreNurseRequest extends FormRequest
             'is_active' => ['sometimes', 'boolean'],
             'photo' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             'avatar_preset' => ['nullable', 'string', Rule::in(AvatarCatalog::pathsFor('nurse'))],
+            'health_center_ids' => ['nullable', 'array'],
+            'health_center_ids.*' => ['integer', Rule::exists('health_centers', 'id')],
+            'ambulatory_ids' => ['nullable', 'array'],
+            'ambulatory_ids.*' => ['integer', Rule::exists('ambulatories', 'id')],
         ];
+    }
+
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $validator): void {
+            $branchIds = array_values(array_unique(array_map(
+                static fn ($id): int => (int) $id,
+                is_array($this->input('ambulatory_ids')) ? $this->input('ambulatory_ids') : [],
+            )));
+
+            if ($branchIds === []) {
+                return;
+            }
+
+            $centerIds = array_values(array_unique(array_map(
+                static fn ($id): int => (int) $id,
+                is_array($this->input('health_center_ids')) ? $this->input('health_center_ids') : [],
+            )));
+
+            $invalidExists = Ambulatory::query()
+                ->whereIn('id', $branchIds)
+                ->when(
+                    $centerIds !== [],
+                    static fn ($query) => $query->where(static function ($sub) use ($centerIds): void {
+                        $sub->whereNull('health_center_id')
+                            ->orWhereNotIn('health_center_id', $centerIds);
+                    }),
+                )
+                ->exists();
+
+            if ($centerIds === [] || $invalidExists) {
+                $validator->errors()->add(
+                    'ambulatory_ids',
+                    'Cada sucursal debe pertenecer a uno de los centros de salud seleccionados.',
+                );
+            }
+        });
     }
 
     /**

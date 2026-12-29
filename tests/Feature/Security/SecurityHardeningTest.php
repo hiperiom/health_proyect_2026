@@ -59,7 +59,7 @@ it('sanitizes malicious SVG payloads and rejects XSS vectors on role creation', 
     $superuser->roles()->sync([$superRole->id]);
 
     $this->actingAs($superuser)
-        ->post('/roles', [
+        ->post('/dashboard/superusuario/roles', [
             'name' => 'Rol Prueba Seguridad',
             'slug' => 'rol-prueba-seguridad',
             'icon_svg' => '<svg><script>alert(1)</script><path d="M0 0"/></svg>',
@@ -77,11 +77,11 @@ it('rejects non-numeric route parameters via global route patterns', function ()
     $superuser->roles()->sync([$superRole->id]);
 
     $this->actingAs($superuser)
-        ->get('/users/not-an-id/edit')
+        ->get('/dashboard/superusuario/users/not-an-id/edit')
         ->assertNotFound();
 
     $this->actingAs($superuser)
-        ->get('/roles/invalid-slug/edit')
+        ->get('/dashboard/superusuario/roles/invalid-slug/edit')
         ->assertNotFound();
 });
 

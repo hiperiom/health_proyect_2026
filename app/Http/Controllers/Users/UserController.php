@@ -41,8 +41,12 @@ class UserController extends Controller
 
         $result = $this->userService->store($request->validated(), $request->user()?->id);
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Usuario creado exitosamente.')]);
-        Inertia::flash('temporary_password', $result['temporaryPassword']);
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => $result['passwordSetupSent']
+                ? __('Usuario creado exitosamente. Se envió un enlace de activación al correo registrado.')
+                : __('Usuario creado exitosamente.'),
+        ]);
 
         return to_route('users.index');
     }
@@ -104,7 +108,7 @@ class UserController extends Controller
     {
         Gate::authorize('update', $user);
 
-        $result = $this->userService->storePhoto($user, $request->file('photo'));
+        $result = $this->userService->storePhoto($user, $request->file('photo'), $request->user());
 
         if ($result['error'] !== null) {
             return $this->denyWithError($result['error']);
@@ -116,11 +120,11 @@ class UserController extends Controller
         return back();
     }
 
-    public function photoDestroy(User $user): RedirectResponse
+    public function photoDestroy(Request $request, User $user): RedirectResponse
     {
         Gate::authorize('update', $user);
 
-        $result = $this->userService->destroyPhoto($user);
+        $result = $this->userService->destroyPhoto($user, $request->user());
 
         if ($result['error'] !== null) {
             return $this->denyWithError($result['error']);
@@ -142,7 +146,7 @@ class UserController extends Controller
             return $this->denyWithError($result['error']);
         }
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Contraseña temporal enviada al usuario.')]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Enlace de restablecimiento de contraseña enviado al correo del usuario.')]);
 
         return to_route('users.index');
     }
@@ -166,7 +170,15 @@ class UserController extends Controller
     {
         Gate::authorize('assignPermissions', $user);
 
-        $this->userService->assignPermissions($user, $request->validated('permission_ids') ?? []);
+        $result = $this->userService->assignPermissions(
+            $user,
+            $request->validated('permission_ids') ?? [],
+            $request->user(),
+        );
+
+        if ($result['error'] !== null) {
+            return $this->denyWithError($result['error']);
+        }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Permisos actualizados exitosamente.')]);
 

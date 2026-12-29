@@ -11,7 +11,7 @@ use App\Models\Role;
 use App\Models\State;
 use App\Models\User;
 use App\Models\UsersProfile;
-use App\Notifications\UserCreatedTemporaryPassword;
+use App\Notifications\AccountPasswordSetupNotification;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
@@ -19,6 +19,11 @@ use Illuminate\Support\Facades\Storage;
 beforeEach(function () {
     Notification::fake();
 });
+
+function usersRoute(string $name, array $params = [], string $role = 'administrador'): string
+{
+    return route($name, array_merge(['role' => $role], $params));
+}
 
 function createAuthorizedUsersActor(bool $asSuperuser = true, ?string $email = null): User
 {
@@ -83,8 +88,9 @@ test('store creates a user with the user profile and default paciente role', fun
     $admin = createAuthorizedUsersActor(asSuperuser: false);
 
     $this->actingAs($admin)
-        ->post(route('users.store'), validUserPayload())
-        ->assertRedirect(route('users.index'));
+        ->post(usersRoute('users.store'), validUserPayload())
+        ->assertRedirect(usersRoute('users.index'))
+        ->assertSessionMissing('inertia.flash_data.temporary_password');
 
     $created = User::query()->where('email', 'nuevo.usuario@example.com')->firstOrFail();
 
@@ -106,14 +112,14 @@ test('store creates a user with the user profile and default paciente role', fun
         $created->roles()->where('slug', UserRole::Paciente->value)->exists()
     );
 
-    Notification::assertSentTo($created, UserCreatedTemporaryPassword::class);
+    Notification::assertSentTo($created, AccountPasswordSetupNotification::class);
 });
 
 test('store fails validation when required fields are missing', function () {
     $admin = createAuthorizedUsersActor(asSuperuser: false);
 
     $this->actingAs($admin)
-        ->post(route('users.store'), [])
+        ->post(usersRoute('users.store'), [])
         ->assertSessionHasErrors([
             'email',
             'status',
@@ -131,7 +137,7 @@ test('store fails when the email is already taken', function () {
     $admin = createAuthorizedUsersActor(asSuperuser: false);
 
     $this->actingAs($admin)
-        ->post(route('users.store'), validUserPayload(['email' => $admin->email]))
+        ->post(usersRoute('users.store'), validUserPayload(['email' => $admin->email]))
         ->assertSessionHasErrors('email');
 });
 
@@ -142,7 +148,7 @@ test('store fails when the dni is already taken', function () {
     UsersProfile::factory()->create(['dni' => '99887766', 'user_id' => $existing->id, 'created_by_user_id' => $admin->id]);
 
     $this->actingAs($admin)
-        ->post(route('users.store'), validUserPayload(['dni' => '99887766']))
+        ->post(usersRoute('users.store'), validUserPayload(['dni' => '99887766']))
         ->assertSessionHasErrors('dni');
 });
 
@@ -150,7 +156,7 @@ test('store fails when birth_date is before the year 1900', function () {
     $admin = createAuthorizedUsersActor(asSuperuser: false);
 
     $this->actingAs($admin)
-        ->post(route('users.store'), validUserPayload(['birth_date' => '1899-12-31']))
+        ->post(usersRoute('users.store'), validUserPayload(['birth_date' => '1899-12-31']))
         ->assertSessionHasErrors('birth_date');
 });
 
@@ -159,7 +165,7 @@ test('store fails when birth_date is after the current year', function () {
     $nextYear = ((int) date('Y')) + 1;
 
     $this->actingAs($admin)
-        ->post(route('users.store'), validUserPayload(['birth_date' => $nextYear.'-01-01']))
+        ->post(usersRoute('users.store'), validUserPayload(['birth_date' => $nextYear.'-01-01']))
         ->assertSessionHasErrors('birth_date');
 });
 
@@ -174,7 +180,7 @@ test('update edits the user account and the user profile', function () {
     ]);
 
     $this->actingAs($admin)
-        ->patch(route('users.update', $user), [
+        ->patch(usersRoute('users.update', ['user' => $user]), [
             'email' => 'actualizado@example.com',
             'status' => UserStatus::Inactive->value,
             'first_name' => 'Carlos',
@@ -186,7 +192,7 @@ test('update edits the user account and the user profile', function () {
             'phone_mobile' => '04241234567',
             'phone_landline' => '02121234567',
         ])
-        ->assertRedirect(route('users.index'));
+        ->assertRedirect(usersRoute('users.index'));
 
     $this->assertDatabaseHas('users', [
         'id' => $user->id,
@@ -204,16 +210,16 @@ test('update edits the user account and the user profile', function () {
     ]);
 });
 
-test('admin can reset another user password and send temporary password notification', function () {
+test('admin can reset another user password and send password setup notification', function () {
     $admin = createAuthorizedUsersActor(asSuperuser: false);
     $user = User::factory()->create();
     $originalHash = $user->password;
 
     $this->actingAs($admin)
-        ->patch(route('users.reset-password', $user))
-        ->assertRedirect(route('users.index'));
+        ->patch(usersRoute('users.reset-password', ['user' => $user]))
+        ->assertRedirect(usersRoute('users.index'));
 
-    Notification::assertSentTo($user, UserCreatedTemporaryPassword::class);
+    Notification::assertSentTo($user, AccountPasswordSetupNotification::class);
     $this->assertNotSame($originalHash, $user->refresh()->password);
     $this->assertFalse($user->password_updated);
 });
@@ -223,7 +229,7 @@ test('user cannot reset their own password', function () {
     $originalHash = $user->password;
 
     $this->actingAs($user)
-        ->patch(route('users.reset-password', $user))
+        ->patch(usersRoute('users.reset-password', ['user' => $user]))
         ->assertRedirect()
         ->assertSessionHas('inertia.flash_data.toast.type', 'error');
 
@@ -237,7 +243,7 @@ test('non-superuser cannot reset a superuser password', function () {
     $originalHash = $superuser->password;
 
     $this->actingAs($admin)
-        ->patch(route('users.reset-password', $superuser))
+        ->patch(usersRoute('users.reset-password', ['user' => $superuser]))
         ->assertRedirect()
         ->assertSessionHas('inertia.flash_data.toast.type', 'error');
 
@@ -249,7 +255,7 @@ test('user cannot delete their own account', function () {
     $user = createAuthorizedUsersActor(asSuperuser: false);
 
     $this->actingAs($user)
-        ->delete(route('users.destroy', $user))
+        ->delete(usersRoute('users.destroy', ['user' => $user]))
         ->assertRedirect()
         ->assertSessionHas('inertia.flash_data.toast.type', 'error');
 
@@ -261,7 +267,7 @@ test('non-superuser cannot delete a superuser', function () {
     $superuser = User::factory()->superusuario()->create(['email' => 'super.dos@test.com']);
 
     $this->actingAs($admin)
-        ->delete(route('users.destroy', $superuser))
+        ->delete(usersRoute('users.destroy', ['user' => $superuser]))
         ->assertRedirect()
         ->assertSessionHas('inertia.flash_data.toast.type', 'error');
 
@@ -273,8 +279,8 @@ test('superuser can delete another superuser when more than one exists', functio
     $targetSuperuser = User::factory()->superusuario()->create(['email' => 'super.target@test.com']);
 
     $this->actingAs($actingSuperuser)
-        ->delete(route('users.destroy', $targetSuperuser))
-        ->assertRedirect(route('users.index'));
+        ->delete(usersRoute('users.destroy', ['user' => $targetSuperuser], Role::SUPERUSER_SLUG))
+        ->assertRedirect(usersRoute('users.index', [], Role::SUPERUSER_SLUG));
 
     $this->assertDatabaseMissing('users', ['id' => $targetSuperuser->id]);
 });
@@ -284,7 +290,7 @@ test('superuser cannot remove their own superuser role', function () {
     $paciente = Role::query()->where('slug', UserRole::Paciente->value)->firstOrFail();
 
     $this->actingAs($superuser)
-        ->patch(route('users.assignRoles', $superuser), [
+        ->patch(usersRoute('users.assignRoles', ['user' => $superuser], Role::SUPERUSER_SLUG), [
             'role_ids' => [$paciente->id],
         ])
         ->assertRedirect()
@@ -301,10 +307,10 @@ test('superuser can remove the superuser role from another superuser when more t
     $paciente = Role::query()->where('slug', UserRole::Paciente->value)->firstOrFail();
 
     $this->actingAs($actingSuperuser)
-        ->patch(route('users.assignRoles', $targetSuperuser), [
+        ->patch(usersRoute('users.assignRoles', ['user' => $targetSuperuser], Role::SUPERUSER_SLUG), [
             'role_ids' => [$paciente->id],
         ])
-        ->assertRedirect(route('users.index'));
+        ->assertRedirect(usersRoute('users.index', [], Role::SUPERUSER_SLUG));
 
     $this->assertFalse(
         $targetSuperuser->refresh()->roles()->where('slug', UserRole::Superusuario->value)->exists()
@@ -317,7 +323,7 @@ test('non-superuser cannot assign the superuser role', function () {
     $superuserRole = Role::query()->where('slug', UserRole::Superusuario->value)->firstOrFail();
 
     $this->actingAs($admin)
-        ->patch(route('users.assignRoles', $user), [
+        ->patch(usersRoute('users.assignRoles', ['user' => $user]), [
             'role_ids' => [$superuserRole->id],
         ])
         ->assertRedirect()
@@ -332,7 +338,7 @@ test('user cannot deactivate their own account', function () {
     $user = createAuthorizedUsersActor(asSuperuser: false);
 
     $this->actingAs($user)
-        ->patch(route('users.update', $user), [
+        ->patch(usersRoute('users.update', ['user' => $user]), [
             'status' => UserStatus::Inactive->value,
         ])
         ->assertRedirect()
@@ -346,7 +352,7 @@ test('non-superuser cannot deactivate the last active superuser', function () {
     $superuser = User::factory()->superusuario()->create(['email' => 'super.cuatro@test.com']);
 
     $this->actingAs($admin)
-        ->patch(route('users.update', $superuser), [
+        ->patch(usersRoute('users.update', ['user' => $superuser]), [
             'status' => UserStatus::Inactive->value,
         ])
         ->assertRedirect()
@@ -361,7 +367,7 @@ test('non-superuser cannot change the roles of a superuser through update', func
     $paciente = Role::query()->where('slug', UserRole::Paciente->value)->firstOrFail();
 
     $this->actingAs($admin)
-        ->patch(route('users.update', $superuser), [
+        ->patch(usersRoute('users.update', ['user' => $superuser]), [
             'role_ids' => [$paciente->id],
         ])
         ->assertRedirect()
@@ -381,10 +387,10 @@ test('user role is updated through the pivot table', function () {
     $doctorRole = Role::query()->where('slug', UserRole::Doctor->value)->firstOrFail();
 
     $this->actingAs($admin)
-        ->patch(route('users.update', $user), [
+        ->patch(usersRoute('users.update', ['user' => $user]), [
             'role_ids' => [$doctorRole->id],
         ])
-        ->assertRedirect(route('users.index'));
+        ->assertRedirect(usersRoute('users.index'));
 
     $this->assertTrue(
         $user->fresh()->roles()->where('slug', UserRole::Doctor->value)->exists()
@@ -407,7 +413,7 @@ test('users can be filtered by role slug in the index', function () {
     $paciente->roles()->attach($pacienteRole);
 
     $this->actingAs($admin)
-        ->get(route('users.index', ['role' => UserRole::Doctor->value]))
+        ->get(usersRoute('users.index').'?role='.UserRole::Doctor->value)
         ->assertInertia(fn ($page) => $page
             ->where('filters.role', UserRole::Doctor->value)
             ->has('items.data', 1)
@@ -419,7 +425,7 @@ test('index exposes role filter options with slug values', function () {
     $admin = createAuthorizedUsersActor(asSuperuser: false);
 
     $this->actingAs($admin)
-        ->get(route('users.index'))
+        ->get(usersRoute('users.index'))
         ->assertInertia(fn ($page) => $page
             ->where('availableRoles.0.value', UserRole::Paciente->value)
             ->where('availableRoles.1.value', UserRole::Doctor->value)
@@ -430,7 +436,7 @@ test('index returns user fields and select options', function () {
     $admin = createAuthorizedUsersActor(asSuperuser: false);
 
     $this->actingAs($admin)
-        ->get(route('users.index'))
+        ->get(usersRoute('users.index'))
         ->assertInertia(fn ($page) => $page
             ->has('items')
             ->has('availableStatuses')
@@ -443,7 +449,7 @@ test('check-email returns exists false for a new email', function () {
     $admin = createAuthorizedUsersActor(asSuperuser: false);
 
     $this->actingAs($admin)
-        ->get(route('users.check-email', ['email' => 'nuevo@example.com']))
+        ->get(usersRoute('users.check-email', ['email' => 'nuevo@example.com']))
         ->assertOk()
         ->assertJson(['exists' => false]);
 });
@@ -452,7 +458,7 @@ test('check-email returns exists true for a taken email', function () {
     $admin = createAuthorizedUsersActor(asSuperuser: false);
 
     $this->actingAs($admin)
-        ->get(route('users.check-email', ['email' => $admin->email]))
+        ->get(usersRoute('users.check-email', ['email' => $admin->email]))
         ->assertOk()
         ->assertJson(['exists' => true]);
 });
@@ -461,7 +467,7 @@ test('check-email ignores the provided user id', function () {
     $admin = createAuthorizedUsersActor(asSuperuser: false);
 
     $this->actingAs($admin)
-        ->get(route('users.check-email', ['email' => $admin->email, 'ignore_id' => $admin->id]))
+        ->get(usersRoute('users.check-email', ['email' => $admin->email, 'ignore_id' => $admin->id]))
         ->assertOk()
         ->assertJson(['exists' => false]);
 });
@@ -470,12 +476,12 @@ test('check-email requires a valid email parameter', function () {
     $admin = createAuthorizedUsersActor(asSuperuser: false);
 
     $this->actingAs($admin)
-        ->get(route('users.check-email'))
+        ->get(usersRoute('users.check-email'))
         ->assertSessionHasErrors('email');
 });
 
 test('check-email redirects guests to the login page', function () {
-    $this->get(route('users.check-email', ['email' => 'test@example.com']))
+    $this->get(usersRoute('users.check-email', ['email' => 'test@example.com']))
         ->assertRedirect('/login');
 });
 
@@ -492,7 +498,7 @@ test('admin can upload a user profile photo', function () {
     $file = UploadedFile::fake()->image('foto.png', 512, 512);
 
     $this->actingAs($admin)
-        ->post(route('users.photo.store', $user), ['photo' => $file])
+        ->post(usersRoute('users.photo.store', ['user' => $user]), ['photo' => $file])
         ->assertRedirect();
 
     $this->assertNotSame(null, $profile->refresh()->photo_path);
@@ -517,7 +523,7 @@ test('admin can remove a user profile photo', function () {
     Storage::disk('public')->put($profile->photo_path, 'fake-content');
 
     $this->actingAs($admin)
-        ->delete(route('users.photo.destroy', $user))
+        ->delete(usersRoute('users.photo.destroy', ['user' => $user]))
         ->assertRedirect();
 
     $this->assertSame(null, $profile->refresh()->photo_path);
@@ -537,7 +543,7 @@ test('photo upload is rejected for unsupported formats', function () {
     $file = UploadedFile::fake()->create('documento.txt', 100, 'text/plain');
 
     $this->actingAs($admin)
-        ->post(route('users.photo.store', $user), ['photo' => $file])
+        ->post(usersRoute('users.photo.store', ['user' => $user]), ['photo' => $file])
         ->assertSessionHasErrors('photo');
 });
 
@@ -546,7 +552,7 @@ test('edit page includes paginated items and filters alongside the edited user',
     $user = User::factory()->create();
 
     $this->actingAs($admin)
-        ->get(route('users.edit', $user))
+        ->get(usersRoute('users.edit', ['user' => $user]))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('users/Index')
@@ -563,7 +569,7 @@ test('assign roles requires at least one role', function () {
     $user->roles()->sync([$paciente->id]);
 
     $this->actingAs($admin)
-        ->patch(route('users.assignRoles', $user), [
+        ->patch(usersRoute('users.assignRoles', ['user' => $user]), [
             'role_ids' => [],
         ])
         ->assertSessionHasErrors('role_ids');
@@ -577,7 +583,7 @@ test('store and update reject non-numeric dni values', function () {
     $admin = createAuthorizedUsersActor(asSuperuser: false);
 
     $this->actingAs($admin)
-        ->post(route('users.store'), validUserPayload(['dni' => 'abc123']))
+        ->post(usersRoute('users.store'), validUserPayload(['dni' => 'abc123']))
         ->assertSessionHasErrors('dni');
 
     $user = User::factory()->create();
@@ -587,11 +593,11 @@ test('store and update reject non-numeric dni values', function () {
     ]);
 
     $this->actingAs($admin)
-        ->patch(route('users.update', $user), ['dni' => 'abc123'])
+        ->patch(usersRoute('users.update', ['user' => $user]), ['dni' => 'abc123'])
         ->assertSessionHasErrors('dni');
 
     $this->actingAs($admin)
-        ->get(route('users.check-dni', ['dni' => 'abc123']))
+        ->get(usersRoute('users.check-dni', ['dni' => 'abc123']))
         ->assertSessionHasErrors('dni');
 });
 
@@ -613,11 +619,11 @@ test('update clears municipality_id when state_id or municipality_id is emptied'
     ]);
 
     $this->actingAs($admin)
-        ->patch(route('users.update', $user), [
+        ->patch(usersRoute('users.update', ['user' => $user]), [
             'state_id' => '',
             'municipality_id' => '',
         ])
-        ->assertRedirect(route('users.index'));
+        ->assertRedirect(usersRoute('users.index'));
 
     $this->assertDatabaseHas('users_profiles', [
         'id' => $profile->id,
@@ -634,7 +640,7 @@ test('photo upload returns an error toast when user has no profile yet', functio
     $file = UploadedFile::fake()->image('foto.png', 512, 512);
 
     $this->actingAs($admin)
-        ->post(route('users.photo.store', $user), ['photo' => $file])
+        ->post(usersRoute('users.photo.store', ['user' => $user]), ['photo' => $file])
         ->assertRedirect()
         ->assertSessionHas('inertia.flash_data.toast.type', 'error');
 });

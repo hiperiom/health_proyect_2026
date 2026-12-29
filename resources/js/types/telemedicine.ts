@@ -111,8 +111,9 @@ export type TelemedicineGuestSessionDto = {
     code: string;
     openvidu_session_id: string;
     invite_token: string;
+    invite_token_expires_at?: string | null;
     specialty_name: string;
-    reason: string;
+    reason?: string;
     status: 'scheduled' | 'active' | 'completed' | 'cancelled';
     scheduled_at: string | null;
     doctor_name: string;

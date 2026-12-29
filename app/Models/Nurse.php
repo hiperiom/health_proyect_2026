@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 
@@ -83,5 +84,87 @@ class Nurse extends Model
     public function createdBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by_user_id');
+    }
+
+    /**
+     * Health centers where this nurse is assigned.
+     *
+     * @return BelongsToMany<HealthCenter, $this>
+     */
+    public function healthCenters(): BelongsToMany
+    {
+        return $this->belongsToMany(HealthCenter::class, 'health_center_nurse')
+            ->withTimestamps();
+    }
+
+    /**
+     * Branches (Sucursales) where this nurse is assigned.
+     *
+     * @return BelongsToMany<Ambulatory, $this>
+     */
+    public function ambulatories(): BelongsToMany
+    {
+        return $this->belongsToMany(Ambulatory::class, 'ambulatory_nurse')
+            ->withTimestamps();
+    }
+
+    /**
+     * Determine whether this nurse has any facility assignments configured.
+     */
+    public function hasAnyAssignedFacilities(): bool
+    {
+        return $this->healthCenters()->exists() || $this->ambulatories()->exists();
+    }
+
+    /**
+     * Determine whether this nurse is assigned to at least one active health center
+     * (and, when branches are assigned, at least one active branch belonging to those centers).
+     */
+    public function hasOperationalFacility(): bool
+    {
+        $activeCenterIds = $this->healthCenters()
+            ->where('health_centers.is_active', true)
+            ->pluck('health_centers.id')
+            ->map(static fn ($id): int => (int) $id)
+            ->all();
+
+        if ($activeCenterIds === []) {
+            return false;
+        }
+
+        if (! $this->ambulatories()->exists()) {
+            return true;
+        }
+
+        return $this->ambulatories()
+            ->where('ambulatories.is_active', true)
+            ->whereIn('ambulatories.health_center_id', $activeCenterIds)
+            ->exists();
+    }
+
+    /**
+     * Determine whether this nurse is assigned to the given active health center
+     * and optional active branch belonging to that center.
+     */
+    public function isAssignedToFacility(int $healthCenterId, ?int $ambulatoryId = null): bool
+    {
+        $hasCenter = $this->healthCenters()
+            ->where('health_centers.id', $healthCenterId)
+            ->where('health_centers.is_active', true)
+            ->exists();
+
+        if (! $hasCenter) {
+            return false;
+        }
+
+        if ($ambulatoryId === null || ! $this->ambulatories()->exists()) {
+            return true;
+        }
+
+        return $this->ambulatories()
+            ->where('ambulatories.id', $ambulatoryId)
+            ->where('ambulatories.health_center_id', $healthCenterId)
+            ->where('ambulatories.is_active', true)
+            ->exists();
     }
 }

@@ -12,7 +12,13 @@ class CompletePatientProfileRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user() !== null;
+        $user = $this->user();
+
+        if ($user === null || ! $user->needsPatientProfileCompletion()) {
+            return false;
+        }
+
+        return $user->roles()->where('slug', 'paciente')->exists();
     }
 
     protected function prepareForValidation(): void

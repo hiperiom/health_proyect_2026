@@ -40,8 +40,18 @@ interface AssistanceStaffServiceInterface
     public function getParishOptions(): array;
 
     /**
+     * @return list<array{
+     *     id: int,
+     *     name: string,
+     *     centerTypeLabel: string,
+     *     branches: list<array{id: int, name: string, health_center_id: int}>
+     * }>
+     */
+    public function getHealthCenterOptions(): array;
+
+    /**
      * @param  array<string, mixed>  $data
-     * @return array{staff: AssistanceStaff, temporaryPassword: string|null}
+     * @return array{staff: AssistanceStaff, passwordSetupSent: bool}
      */
     public function store(array $data, ?UploadedFile $photo = null): array;
 

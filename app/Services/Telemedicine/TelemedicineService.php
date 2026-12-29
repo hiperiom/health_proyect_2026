@@ -188,6 +188,7 @@ class TelemedicineService implements TelemedicineServiceInterface
         $session->status = 'active';
         $session->started_at = $session->started_at ?? now();
         $session->ended_at = null;
+        $session->refreshInviteTokenExpiry();
         $session->save();
 
         return $session->refresh();

@@ -6,7 +6,7 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\SystemParameter;
 use App\Models\User;
-use App\Notifications\UserCreatedTemporaryPassword;
+use App\Notifications\AccountPasswordSetupNotification;
 use App\Services\SystemParameters\SystemParameterService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Http\UploadedFile;
@@ -145,11 +145,7 @@ it('allows superuser and administrator to update the application name and propag
     $loginResponse = $this->get('/login')->assertOk();
     expect($loginResponse->getContent())->toContain('<title>Clínica Santa Ana</title>');
 
-    Lang::addLines([
-        'mail.temporary_password.intro' => 'Tu cuenta fue creada en :app.',
-    ], app()->getLocale());
-
-    $notification = new UserCreatedTemporaryPassword('TempPass123!');
+    $notification = new AccountPasswordSetupNotification('fake-token', (string) $actor->email);
     $mailMessage = $notification->toMail($actor);
     expect($mailMessage->introLines[0])->toContain('Clínica Santa Ana');
 })->with([Role::SUPERUSER_SLUG, 'administrador']);

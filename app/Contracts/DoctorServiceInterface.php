@@ -56,7 +56,7 @@ interface DoctorServiceInterface
 
     /**
      * @param  array<string, mixed>  $data
-     * @return array{doctor: Doctor, temporaryPassword: string|null}
+     * @return array{doctor: Doctor, passwordSetupSent: bool}
      */
     public function store(
         array $data,

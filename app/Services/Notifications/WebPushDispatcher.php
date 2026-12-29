@@ -7,6 +7,7 @@ namespace App\Services\Notifications;
 use App\Contracts\WebPushDispatcherInterface;
 use App\Models\PushSubscription;
 use App\Models\User;
+use App\Support\WebPushEndpointValidator;
 use GuzzleHttp\Client as GuzzleClient;
 use Illuminate\Support\Facades\Log;
 use Minishlink\WebPush\Subscription;
@@ -33,8 +34,18 @@ class WebPushDispatcher implements WebPushDispatcherInterface
         try {
             $webPush = $this->makeWebPushClient($subject, $publicKey, $privateKey);
             $encodedPayload = json_encode($payload, JSON_THROW_ON_ERROR);
+            $queued = 0;
 
             foreach ($subscriptions as $record) {
+                if (! WebPushEndpointValidator::isAllowed((string) $record->endpoint)) {
+                    Log::warning('notifications.webpush_endpoint_blocked', [
+                        'user_id' => $user->id,
+                        'endpoint_hash' => $record->endpoint_hash,
+                    ]);
+
+                    continue;
+                }
+
                 $subscription = Subscription::create([
                     'endpoint' => $record->endpoint,
                     'publicKey' => $record->public_key,
@@ -43,6 +54,11 @@ class WebPushDispatcher implements WebPushDispatcherInterface
                 ]);
 
                 $webPush->queueNotification($subscription, $encodedPayload);
+                $queued += 1;
+            }
+
+            if ($queued === 0) {
+                return 0;
             }
 
             $delivered = 0;
@@ -117,7 +133,11 @@ class WebPushDispatcher implements WebPushDispatcherInterface
             defaultOptions: [
                 'TTL' => 3600,
             ],
-            client: new GuzzleClient(['timeout' => 5]),
+            client: new GuzzleClient([
+                'timeout' => 5,
+                'connect_timeout' => 3,
+                'allow_redirects' => false,
+            ]),
         );
     }
 }

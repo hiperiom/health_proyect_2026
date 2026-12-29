@@ -56,12 +56,10 @@ class NursesController extends Controller
 
         Inertia::flash('toast', [
             'type' => 'success',
-            'message' => __('Enfermero/a registrado exitosamente.'),
+            'message' => $result['passwordSetupSent']
+                ? __('Enfermero/a registrado exitosamente. Se envió un enlace de activación al correo registrado.')
+                : __('Enfermero/a registrado exitosamente.'),
         ]);
-
-        if ($result['temporaryPassword'] !== null) {
-            Inertia::flash('temporary_password', $result['temporaryPassword']);
-        }
 
         return to_route('nurses.index');
     }
@@ -74,6 +72,8 @@ class NursesController extends Controller
             'user.usersProfile.state:id,name',
             'user.usersProfile.municipality:id,name',
             'user.usersProfile.parish:id,name',
+            'healthCenters:id,name',
+            'ambulatories:id,name,health_center_id',
         ]);
 
         $items = $this->service->getList($request->query())
@@ -219,6 +219,7 @@ class NursesController extends Controller
             'availableServiceAreas' => fn (): array => NursingArea::options(),
             'availableShifts' => fn (): array => WorkShift::options(),
             'availableStates' => fn (): array => $this->service->getStateOptions(),
+            'availableHealthCenters' => fn (): array => $this->service->getHealthCenterOptions(),
             'availableMunicipalities' => fn (): array => $this->service->getMunicipalityOptions(),
             'availableParishes' => fn (): array => $this->service->getParishOptions(),
             'availableAvatars' => fn (): array => AvatarCatalog::optionsFor('nurse'),

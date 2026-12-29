@@ -36,7 +36,10 @@ import {
     SheetTitle,
 } from '@/components/ui/sheet';
 import { store, update } from '@/routes/nurses';
-import type { AvatarPresetOption } from '@/types/doctors';
+import type {
+    AvatarPresetOption,
+    DoctorHealthCenterOption,
+} from '@/types/doctors';
 import type {
     LinkableNurseUser,
     NurseModel,
@@ -51,20 +54,26 @@ import type {
     UserStatusOption,
 } from '@/types/users';
 
-const props = defineProps<{
-    open: boolean;
-    editingItem: NurseModel | null;
-    availableStatuses: UserStatusOption[];
-    availableNacionalities: UserNacionalityOption[];
-    availableGenders: UserGenderOption[];
-    availableNursingLevels: NurseOption[];
-    availableServiceAreas: NurseOption[];
-    availableShifts: NurseOption[];
-    availableStates: StateOption[];
-    availableMunicipalities: MunicipalityOption[];
-    availableParishes: NurseParishOption[];
-    availableAvatars: AvatarPresetOption[];
-}>();
+const props = withDefaults(
+    defineProps<{
+        open: boolean;
+        editingItem: NurseModel | null;
+        availableStatuses: UserStatusOption[];
+        availableNacionalities: UserNacionalityOption[];
+        availableGenders: UserGenderOption[];
+        availableNursingLevels: NurseOption[];
+        availableServiceAreas: NurseOption[];
+        availableShifts: NurseOption[];
+        availableStates: StateOption[];
+        availableHealthCenters?: DoctorHealthCenterOption[];
+        availableMunicipalities: MunicipalityOption[];
+        availableParishes: NurseParishOption[];
+        availableAvatars: AvatarPresetOption[];
+    }>(),
+    {
+        availableHealthCenters: () => [],
+    },
+);
 
 const emit = defineEmits<{
     'update:open': [value: boolean];
@@ -122,6 +131,8 @@ const form = useForm<{
     photo: File | null;
     avatar_preset: string;
     remove_photo: boolean;
+    health_center_ids: number[];
+    ambulatory_ids: number[];
 }>({
     existing_user_id: '',
     email: '',
@@ -151,7 +162,47 @@ const form = useForm<{
     photo: null,
     avatar_preset: '',
     remove_photo: false,
+    health_center_ids: [],
+    ambulatory_ids: [],
 });
+
+function toggleHealthCenter(center: DoctorHealthCenterOption): void {
+    form.clearErrors('health_center_ids');
+    form.clearErrors('ambulatory_ids');
+
+    if (form.health_center_ids.includes(center.id)) {
+        const branchIdsToRemove = new Set(center.branches.map((b) => b.id));
+        form.health_center_ids = form.health_center_ids.filter(
+            (id) => id !== center.id,
+        );
+        form.ambulatory_ids = form.ambulatory_ids.filter(
+            (id) => !branchIdsToRemove.has(id),
+        );
+
+        return;
+    }
+
+    form.health_center_ids = [...form.health_center_ids, center.id];
+}
+
+function toggleBranch(centerId: number, branchId: number): void {
+    form.clearErrors('health_center_ids');
+    form.clearErrors('ambulatory_ids');
+
+    if (form.ambulatory_ids.includes(branchId)) {
+        form.ambulatory_ids = form.ambulatory_ids.filter(
+            (id) => id !== branchId,
+        );
+
+        return;
+    }
+
+    if (!form.health_center_ids.includes(centerId)) {
+        form.health_center_ids = [...form.health_center_ids, centerId];
+    }
+
+    form.ambulatory_ids = [...form.ambulatory_ids, branchId];
+}
 
 const initialPhotoUrl = computed<string | null>(() => {
     if (props.editingItem) {
@@ -396,6 +447,8 @@ async function hydrateFromItem(item: NurseModel | null): Promise<void> {
     form.photo = null;
     form.avatar_preset = '';
     form.remove_photo = false;
+    form.health_center_ids = [...(item?.healthCenterIds ?? [])];
+    form.ambulatory_ids = [...(item?.ambulatoryIds ?? [])];
 
     photoCropperKey.value += 1;
 
@@ -683,6 +736,8 @@ function submitForm(): void {
             has_bls_certification: data.has_bls_certification ? '1' : '0',
             is_active: data.is_active ? '1' : '0',
             remove_photo: data.remove_photo ? '1' : '0',
+            health_center_ids: JSON.stringify(data.health_center_ids),
+            ambulatory_ids: JSON.stringify(data.ambulatory_ids),
             _method: 'patch',
         })).post(update({ nurse: props.editingItem.id }).url, {
             forceFormData: true,
@@ -701,6 +756,8 @@ function submitForm(): void {
         shift: normalizeOptional(data.shift),
         has_bls_certification: data.has_bls_certification ? '1' : '0',
         is_active: data.is_active ? '1' : '0',
+        health_center_ids: JSON.stringify(data.health_center_ids),
+        ambulatory_ids: JSON.stringify(data.ambulatory_ids),
     })).post(store().url, {
         forceFormData: true,
         preserveScroll: true,
@@ -1558,6 +1615,84 @@ const todayIso = new Date().toISOString().slice(0, 10);
                                 class="crud-textarea min-h-[88px]"
                             />
                             <InputError :message="form.errors.shift_notes" />
+                        </div>
+
+                        <div
+                            v-if="availableHealthCenters.length > 0"
+                            class="space-y-3 rounded-lg border border-border bg-muted/15 p-3"
+                        >
+                            <div class="space-y-0.5">
+                                <Label>
+                                    Centros de salud y sucursales asignados
+                                    (opcional)
+                                </Label>
+                                <p class="text-xs text-muted-foreground">
+                                    Si no seleccionas ninguno, la cuenta podrá
+                                    operar en cualquier centro activo.
+                                </p>
+                            </div>
+
+                            <div class="space-y-2">
+                                <div
+                                    v-for="center in availableHealthCenters"
+                                    :key="center.id"
+                                    class="space-y-2 rounded-md border border-border bg-card p-2.5"
+                                >
+                                    <label
+                                        class="flex cursor-pointer items-center gap-2 text-sm font-medium"
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            class="h-4 w-4 accent-primary"
+                                            :checked="
+                                                form.health_center_ids.includes(
+                                                    center.id,
+                                                )
+                                            "
+                                            @change="toggleHealthCenter(center)"
+                                        />
+                                        <span>{{ center.name }}</span>
+                                        <span
+                                            class="text-xs font-normal text-muted-foreground"
+                                        >
+                                            ({{ center.centerTypeLabel }})
+                                        </span>
+                                    </label>
+
+                                    <div
+                                        v-if="center.branches.length > 0"
+                                        class="grid gap-1.5 pl-6 sm:grid-cols-2"
+                                    >
+                                        <label
+                                            v-for="branch in center.branches"
+                                            :key="branch.id"
+                                            class="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground"
+                                        >
+                                            <input
+                                                type="checkbox"
+                                                class="h-3.5 w-3.5 accent-primary"
+                                                :checked="
+                                                    form.ambulatory_ids.includes(
+                                                        branch.id,
+                                                    )
+                                                "
+                                                @change="
+                                                    toggleBranch(
+                                                        center.id,
+                                                        branch.id,
+                                                    )
+                                                "
+                                            />
+                                            <span>{{ branch.name }}</span>
+                                        </label>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <InputError
+                                :message="form.errors.health_center_ids"
+                            />
+                            <InputError :message="form.errors.ambulatory_ids" />
                         </div>
                     </CollapsibleContent>
                 </Collapsible>

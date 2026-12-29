@@ -1,10 +1,8 @@
 <script setup lang="ts">
-import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import {
     Baby,
     Calendar,
-    Check,
-    Copy,
     Eye,
     FileUp,
     GitFork,
@@ -19,7 +17,6 @@ import {
     UserCheck,
     UserPlus,
     Users,
-    X,
 } from '@lucide/vue';
 import type { Driver } from 'driver.js';
 import 'driver.js/dist/driver.css';
@@ -99,48 +96,14 @@ const props = withDefaults(
     },
 );
 
-const page = usePage();
-const temporaryPassword = ref<string | null>(
-    (page.flash as { temporary_password?: string } | undefined)
-        ?.temporary_password ?? null,
-);
-const copiedPassword = ref(false);
-
-const removeFlashListener = router.on('flash', (event) => {
-    const flash = (event as CustomEvent).detail?.flash as
-        | { temporary_password?: string }
-        | undefined;
-
-    if (flash?.temporary_password) {
-        temporaryPassword.value = flash.temporary_password;
-        copiedPassword.value = false;
-    }
-});
-
 let activeTour: Driver | null = null;
 
 onUnmounted(() => {
-    removeFlashListener();
-
     if (activeTour) {
         activeTour.destroy();
         activeTour = null;
     }
 });
-
-async function copyTemporaryPassword(): Promise<void> {
-    if (!temporaryPassword.value) {
-        return;
-    }
-
-    try {
-        await navigator.clipboard.writeText(temporaryPassword.value);
-        copiedPassword.value = true;
-        toast.success('Contraseña temporal copiada al portapapeles.');
-    } catch {
-        toast.error('No se pudo copiar automáticamente. Cópiala manualmente.');
-    }
-}
 
 const sheetOpen = ref(false);
 const defaultRelationship = ref<FamilyRelationshipValue | null>(null);
@@ -411,52 +374,6 @@ async function startRelativesTour(): Promise<void> {
                             </TooltipContent>
                         </Tooltip>
                     </TooltipProvider>
-                </div>
-            </div>
-
-            <!-- Banner de contraseña temporal generada -->
-            <div
-                v-if="temporaryPassword"
-                class="alert alert-success d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-0 rounded-4 clinic-glass-surface border border-success-subtle"
-                role="status"
-            >
-                <div class="d-flex flex-column gap-1">
-                    <strong class="clinic-text-sm">
-                        Contraseña temporal generada para el familiar
-                    </strong>
-                    <span class="clinic-text-xs text-body-secondary">
-                        Compártela de forma segura para su primer ingreso al
-                        sistema.
-                    </span>
-                </div>
-
-                <div class="d-flex align-items-center gap-2">
-                    <code
-                        class="px-3 py-1 rounded-3 bg-body-tertiary text-body fw-semibold clinic-tabular"
-                    >
-                        {{ temporaryPassword }}
-                    </code>
-                    <button
-                        type="button"
-                        class="btn btn-sm btn-outline-success d-inline-flex align-items-center gap-1"
-                        @click="copyTemporaryPassword"
-                    >
-                        <Check
-                            v-if="copiedPassword"
-                            :size="14"
-                            aria-hidden="true"
-                        />
-                        <Copy v-else :size="14" aria-hidden="true" />
-                        <span>{{ copiedPassword ? 'Copiada' : 'Copiar' }}</span>
-                    </button>
-                    <button
-                        type="button"
-                        class="btn btn-sm btn-outline-secondary"
-                        aria-label="Cerrar aviso"
-                        @click="temporaryPassword = null"
-                    >
-                        <X :size="14" aria-hidden="true" />
-                    </button>
                 </div>
             </div>
 

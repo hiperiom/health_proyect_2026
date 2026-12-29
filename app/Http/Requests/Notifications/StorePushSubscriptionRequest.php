@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Notifications;
 
+use App\Support\WebPushEndpointValidator;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -19,17 +20,15 @@ class StorePushSubscriptionRequest extends FormRequest
      */
     public function rules(): array
     {
-        $requireHttps = app()->isProduction();
-
         return [
             'endpoint' => [
                 'required',
                 'string',
-                'url:https,http',
+                'url:https',
                 'max:1000',
-                function (string $attribute, mixed $value, Closure $fail) use ($requireHttps): void {
-                    if ($requireHttps && is_string($value) && ! str_starts_with(strtolower(trim($value)), 'https://')) {
-                        $fail('El endpoint de notificaciones push debe utilizar HTTPS.');
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    if (! is_string($value) || ! WebPushEndpointValidator::isAllowed($value)) {
+                        $fail('El endpoint de notificaciones push no pertenece a un proveedor HTTPS autorizado.');
                     }
                 },
             ],

@@ -59,6 +59,25 @@ class NurseResource extends JsonResource
             'parishId' => $profile?->parish_id,
             'parishName' => $profile && $profile->relationLoaded('parish') ? $profile->parish?->name : null,
             'address' => $profile?->address,
+            'healthCenterIds' => $this->relationLoaded('healthCenters')
+                ? $this->healthCenters->pluck('id')->map(static fn ($id): int => (int) $id)->values()->all()
+                : [],
+            'ambulatoryIds' => $this->relationLoaded('ambulatories')
+                ? $this->ambulatories->pluck('id')->map(static fn ($id): int => (int) $id)->values()->all()
+                : [],
+            'healthCenters' => $this->relationLoaded('healthCenters')
+                ? $this->healthCenters->map(static fn ($center): array => [
+                    'id' => (int) $center->id,
+                    'name' => (string) $center->name,
+                ])->values()->all()
+                : [],
+            'ambulatories' => $this->relationLoaded('ambulatories')
+                ? $this->ambulatories->map(static fn ($branch): array => [
+                    'id' => (int) $branch->id,
+                    'name' => (string) $branch->name,
+                    'healthCenterId' => $branch->health_center_id !== null ? (int) $branch->health_center_id : null,
+                ])->values()->all()
+                : [],
             'createdAt' => $this->created_at?->toISOString(),
             'updatedAt' => $this->updated_at?->toISOString(),
         ];

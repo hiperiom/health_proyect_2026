@@ -6,12 +6,19 @@ namespace App\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Vite;
 use Symfony\Component\HttpFoundation\Response;
 
 class SecurityHeadersMiddleware
 {
     public function handle(Request $request, Closure $next): Response
     {
+        $shouldEmitCsp = config('security.csp_enabled', true)
+            && ! app()->isLocal()
+            && ! app()->runningUnitTests();
+
+        $cspNonce = $shouldEmitCsp ? Vite::useCspNonce() : null;
+
         /** @var Response $response */
         $response = $next($request);
 
@@ -38,16 +45,14 @@ class SecurityHeadersMiddleware
         }
 
         if (
-            config('security.csp_enabled', true)
-            && ! app()->isLocal()
-            && ! app()->runningUnitTests()
+            $shouldEmitCsp
             && ! $response->headers->has('Content-Security-Policy')
         ) {
             $response->headers->set(
                 'Content-Security-Policy',
                 implode('; ', [
                     "default-src 'self'",
-                    "script-src 'self' 'unsafe-inline'",
+                    "script-src 'self' 'nonce-{$cspNonce}'",
                     "style-src 'self' 'unsafe-inline'",
                     "img-src 'self' data: blob:",
                     "font-src 'self' data:",

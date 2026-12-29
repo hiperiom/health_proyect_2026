@@ -504,7 +504,7 @@ it('removes expired 410 push subscriptions inside WebPushDispatcher', function (
     config()->set('services.webpush.vapid_private_key', 'test-private');
 
     $patient = createRoleUser('paciente', 'Paciente');
-    $endpoint = 'https://push.example.test/expired-subscription';
+    $endpoint = 'https://fcm.googleapis.com/fcm/send/expired-subscription';
 
     PushSubscription::query()->create([
         'user_id' => $patient->id,
@@ -557,7 +557,7 @@ it('shares patientNotifications only when active role is paciente', function ():
     $patient->notify(new AppointmentNotification($booking, AppointmentNotificationEvent::Approved));
 
     $this->actingAs($patient)
-        ->get('/patient-dashboard')
+        ->get('/dashboard/paciente/patient-dashboard')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('patientNotifications.unreadCount', 1)
@@ -566,7 +566,7 @@ it('shares patientNotifications only when active role is paciente', function ():
         );
 
     $this->actingAs($patient)
-        ->get('/patient-dashboard/documents')
+        ->get('/dashboard/paciente/patient-dashboard/documents')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('patientNotifications.unreadCount', 1)
@@ -574,7 +574,7 @@ it('shares patientNotifications only when active role is paciente', function ():
         );
 
     $this->actingAs($doctor)
-        ->get('/doctor-dashboard')
+        ->get('/dashboard/doctor/doctor-dashboard')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('patientNotifications', null)
@@ -588,7 +588,7 @@ it('normalizes insecure http vapid_subject to mailto inside WebPushDispatcher', 
     config()->set('app.url', 'http://localhost:8000');
 
     $patient = createRoleUser('paciente', 'Paciente');
-    $endpoint = 'https://push.example.test/valid-subscription';
+    $endpoint = 'https://fcm.googleapis.com/fcm/send/valid-subscription';
 
     PushSubscription::query()->create([
         'user_id' => $patient->id,

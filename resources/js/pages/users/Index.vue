@@ -1,18 +1,10 @@
 <script setup lang="ts">
 import { Head, router, usePage } from '@inertiajs/vue3';
-import {
-    CircleCheck,
-    HelpCircle,
-    Plus,
-    RefreshCw,
-    Search,
-    X,
-} from '@lucide/vue';
+import { HelpCircle, Plus, RefreshCw, Search } from '@lucide/vue';
 import { driver } from 'driver.js';
 import 'driver.js/dist/driver.css';
-import { computed, onUnmounted, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import Heading from '@/components/Heading.vue';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -51,24 +43,6 @@ defineOptions({
             { title: 'Usuarios', href: index().url },
         ],
     }),
-});
-const temporaryPassword = ref<string | null>(
-    (page.flash as { temporary_password?: string } | undefined)
-        ?.temporary_password ?? null,
-);
-
-const removeFlashListener = router.on('flash', (event) => {
-    const flash = (event as CustomEvent).detail?.flash as
-        | { temporary_password?: string }
-        | undefined;
-
-    if (flash?.temporary_password) {
-        temporaryPassword.value = flash.temporary_password;
-    }
-});
-
-onUnmounted(() => {
-    removeFlashListener();
 });
 
 type Props = {
@@ -549,35 +523,6 @@ const startTour = () => {
             @confirm-reset="resetPassword"
             @confirm-assign="assignRole"
         />
-
-        <Alert
-            v-if="temporaryPassword"
-            variant="default"
-            class="relative border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/60"
-        >
-            <CircleCheck class="h-4 w-4" />
-            <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                class="absolute top-2 right-2 h-7 w-7"
-                aria-label="Cerrar alerta"
-                @click="temporaryPassword = null"
-            >
-                <X class="h-4 w-4" />
-            </Button>
-            <AlertTitle>Usuario creado exitosamente</AlertTitle>
-            <AlertDescription>
-                La contraseña temporal para este usuario es:
-                <strong class="mt-2 block font-mono text-lg">{{
-                    temporaryPassword
-                }}</strong>
-                <p class="mt-2 text-sm">
-                    Comparta esta contraseña de forma segura con el usuario. Se
-                    le solicitará cambiarla en el primer inicio de sesión.
-                </p>
-            </AlertDescription>
-        </Alert>
 
         <UserTable
             :items="items"

@@ -51,6 +51,7 @@ class DigitalQueueController extends Controller
     public function call(Request $request, AppointmentBooking $booking): JsonResponse
     {
         Gate::authorize('viewDigitalQueue');
+        Gate::authorize('viewAssistanceDashboard');
 
         /** @var User $user */
         $user = $request->user();
