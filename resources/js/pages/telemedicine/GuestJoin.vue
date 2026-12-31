@@ -572,7 +572,7 @@ onBeforeUnmount(() => {
             <section
                 v-else
                 aria-label="Sala de videollamada del paciente"
-                class="relative flex min-h-[560px] flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
+                class="clinic-tlm-stage relative flex flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
             >
                 <!-- Barra superior de la sala -->
                 <div
@@ -634,12 +634,12 @@ onBeforeUnmount(() => {
                                 </p>
                             </div>
                         </div>
-                        <div class="flex shrink-0 items-center gap-2">
+                        <div class="flex shrink-0 flex-wrap items-center gap-2">
                             <Button
                                 type="button"
                                 variant="outline"
                                 size="sm"
-                                class="h-8 gap-1.5 bg-card text-xs"
+                                class="min-h-11 sm:min-h-8 gap-1.5 bg-card text-xs"
                                 @click="initLocalMedia({ video: true, audio: true })"
                             >
                                 <RefreshCw class="size-3.5" />
@@ -649,7 +649,7 @@ onBeforeUnmount(() => {
                                 type="button"
                                 variant="ghost"
                                 size="sm"
-                                class="h-8 text-xs"
+                                class="min-h-11 sm:min-h-8 text-xs"
                                 @click="dismissMediaBanner"
                             >
                                 Continuar sin cámara
@@ -742,7 +742,7 @@ onBeforeUnmount(() => {
                             </span>
                             <button
                                 type="button"
-                                class="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                                class="inline-flex min-h-10 min-w-10 items-center justify-center rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground sm:min-h-0 sm:min-w-0 sm:p-0.5"
                                 aria-label="Cerrar chat"
                                 @click="chatOpen = false"
                             >
@@ -796,12 +796,12 @@ onBeforeUnmount(() => {
                                 v-model="chatInput"
                                 type="text"
                                 placeholder="Escribir al médico..."
-                                class="h-8 flex-1 rounded-md border border-border bg-background px-2.5 text-xs text-foreground focus:border-primary focus:outline-none"
+                                class="min-h-11 flex-1 rounded-md border border-border bg-background px-2.5 text-base text-foreground focus:border-primary focus:outline-none sm:min-h-8 sm:text-xs"
                             />
                             <Button
                                 type="submit"
                                 size="icon"
-                                class="size-8 shrink-0"
+                                class="size-11 shrink-0 sm:size-8"
                                 aria-label="Enviar mensaje al médico"
                             >
                                 <Send class="size-3.5" />
@@ -811,7 +811,7 @@ onBeforeUnmount(() => {
 
                     <!-- PiP flotante del Paciente / Invitado -->
                     <div
-                        class="absolute right-3 bottom-3 z-20 overflow-hidden rounded-xl border border-white/20 bg-card/95 shadow-lg transition-[width,height] duration-200 sm:right-4 sm:bottom-4"
+                        class="absolute right-3 bottom-3 z-20 overflow-hidden rounded-xl border border-white/20 bg-card/95 shadow-lg transition-transform duration-200 sm:right-4 sm:bottom-4"
                         :class="pipMinimized ? 'w-32 sm:w-36' : 'w-36 sm:w-52'"
                     >
                         <div
@@ -864,7 +864,7 @@ onBeforeUnmount(() => {
 
                 <!-- Barra inferior de controles del paciente -->
                 <div
-                    class="flex flex-wrap items-center justify-center gap-2 border-t border-border bg-card px-4 py-3 sm:justify-between"
+                    class="clinic-tlm-controls-bar clinic-tlm-controls-bar--guest flex flex-wrap items-center justify-center gap-2 border-t border-border bg-card px-4 py-3 sm:justify-between"
                 >
                     <div class="hidden text-xs text-muted-foreground sm:block">
                         <span>Participante: </span>
@@ -878,7 +878,7 @@ onBeforeUnmount(() => {
                             type="button"
                             :variant="isMicMuted ? 'destructive' : 'outline'"
                             size="sm"
-                            class="h-10 gap-1.5 px-3.5 text-xs"
+                            class="min-h-11 min-w-11 gap-1.5 px-3.5 text-xs sm:min-h-10 sm:min-w-0"
                             @click="toggleMic"
                         >
                             <MicOff v-if="isMicMuted" class="size-4" />
@@ -892,7 +892,7 @@ onBeforeUnmount(() => {
                             type="button"
                             :variant="isCameraOff ? 'destructive' : 'outline'"
                             size="sm"
-                            class="h-10 gap-1.5 px-3.5 text-xs"
+                            class="min-h-11 min-w-11 gap-1.5 px-3.5 text-xs sm:min-h-10 sm:min-w-0"
                             @click="toggleCamera"
                         >
                             <VideoOff v-if="isCameraOff" class="size-4" />
@@ -906,7 +906,7 @@ onBeforeUnmount(() => {
                             type="button"
                             :variant="chatOpen ? 'default' : 'outline'"
                             size="sm"
-                            class="relative h-10 gap-1.5 px-3.5 text-xs"
+                            class="relative min-h-11 min-w-11 gap-1.5 px-3.5 text-xs sm:min-h-10 sm:min-w-0"
                             @click="toggleChat"
                         >
                             <MessageSquare class="size-4" />
@@ -923,7 +923,7 @@ onBeforeUnmount(() => {
                             type="button"
                             variant="destructive"
                             size="sm"
-                            class="h-10 gap-1.5 px-4 text-xs"
+                            class="min-h-11 gap-1.5 px-4 text-xs sm:min-h-10"
                             @click="leaveCall(true)"
                         >
                             <PhoneOff class="size-4" />

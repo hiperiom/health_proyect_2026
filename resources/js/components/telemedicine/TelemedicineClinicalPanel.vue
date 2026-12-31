@@ -49,9 +49,15 @@ import type {
     TelemedicineSessionDto,
 } from '@/types/telemedicine';
 
-const props = defineProps<{
-    session: TelemedicineSessionDto;
-}>();
+const props = withDefaults(
+    defineProps<{
+        session: TelemedicineSessionDto;
+        inSheet?: boolean;
+    }>(),
+    {
+        inSheet: false,
+    },
+);
 
 const emit = defineEmits<{
     'notes-saved': [notes: string];
@@ -466,7 +472,11 @@ async function deleteCertificate(certificateId: string): Promise<void> {
 <template>
     <aside
         aria-label="Panel clínico interactivo de la consulta"
-        class="app-surface-card flex min-h-[520px] flex-col overflow-hidden lg:max-h-[680px]"
+        :class="
+            inSheet
+                ? 'flex h-full min-h-0 flex-col overflow-hidden'
+                : 'app-surface-card flex min-h-[520px] flex-col overflow-hidden lg:max-h-[680px]'
+        "
     >
         <!-- Barra de 4 Pestañas Clínicas (v-show mantiene el video y los borradores intactos) -->
         <div
@@ -720,7 +730,7 @@ async function deleteCertificate(certificateId: string): Promise<void> {
                         <Button
                             type="button"
                             size="sm"
-                            class="h-8 gap-1.5 text-xs"
+                            class="min-h-11 sm:min-h-8 gap-1.5 text-xs"
                             :disabled="isSavingNotes"
                             @click="persistNotes(false)"
                         >
@@ -772,7 +782,7 @@ async function deleteCertificate(certificateId: string): Promise<void> {
                                 name="rx_drug"
                                 v-model="rxForm.drug"
                                 placeholder="Ej. Acetaminofén"
-                                class="h-8 bg-background text-xs"
+                                class="min-h-11 sm:min-h-8 bg-background text-base sm:text-xs"
                             />
                         </div>
 
@@ -785,7 +795,7 @@ async function deleteCertificate(certificateId: string): Promise<void> {
                                 name="rx_presentation"
                                 v-model="rxForm.presentation"
                                 placeholder="Tabletas 500 mg"
-                                class="h-8 bg-background text-xs"
+                                class="min-h-11 sm:min-h-8 bg-background text-base sm:text-xs"
                             />
                         </div>
 
@@ -798,7 +808,7 @@ async function deleteCertificate(certificateId: string): Promise<void> {
                                 name="rx_dosage"
                                 v-model="rxForm.dosage"
                                 placeholder="1 tableta"
-                                class="h-8 bg-background text-xs"
+                                class="min-h-11 sm:min-h-8 bg-background text-base sm:text-xs"
                             />
                         </div>
 
@@ -811,7 +821,7 @@ async function deleteCertificate(certificateId: string): Promise<void> {
                                 name="rx_frequency"
                                 v-model="rxForm.frequency"
                                 placeholder="Cada 8 horas"
-                                class="h-8 bg-background text-xs"
+                                class="min-h-11 sm:min-h-8 bg-background text-base sm:text-xs"
                             />
                         </div>
 
@@ -824,7 +834,7 @@ async function deleteCertificate(certificateId: string): Promise<void> {
                                 name="rx_duration"
                                 v-model="rxForm.duration"
                                 placeholder="5 días"
-                                class="h-8 bg-background text-xs"
+                                class="min-h-11 sm:min-h-8 bg-background text-base sm:text-xs"
                             />
                         </div>
 
@@ -837,7 +847,7 @@ async function deleteCertificate(certificateId: string): Promise<void> {
                                 name="rx_instructions"
                                 v-model="rxForm.instructions"
                                 placeholder="Tomar con alimentos..."
-                                class="h-8 bg-background text-xs"
+                                class="min-h-11 sm:min-h-8 bg-background text-base sm:text-xs"
                             />
                         </div>
                     </div>
@@ -847,7 +857,7 @@ async function deleteCertificate(certificateId: string): Promise<void> {
                             type="button"
                             variant="outline"
                             size="sm"
-                            class="h-8 gap-1 bg-card text-xs"
+                            class="min-h-11 sm:min-h-8 gap-1 bg-card text-xs"
                             :disabled="!rxForm.drug.trim()"
                             @click="addMedicationDraft"
                         >
@@ -895,7 +905,7 @@ async function deleteCertificate(certificateId: string): Promise<void> {
                             name="rx_notes"
                             v-model="rxNotes"
                             placeholder="Dieta, hidratación, fecha de control..."
-                            class="h-8 bg-background text-xs"
+                            class="min-h-11 sm:min-h-8 bg-background text-base sm:text-xs"
                         />
                     </div>
 
@@ -903,7 +913,7 @@ async function deleteCertificate(certificateId: string): Promise<void> {
                         <Button
                             type="button"
                             size="sm"
-                            class="h-8 gap-1.5 text-xs"
+                            class="min-h-11 sm:min-h-8 gap-1.5 text-xs"
                             :disabled="
                                 isSavingRx ||
                                 (rxItemsDraft.length === 0 &&
@@ -948,7 +958,7 @@ async function deleteCertificate(certificateId: string): Promise<void> {
                                     type="button"
                                     variant="outline"
                                     size="sm"
-                                    class="h-7 gap-1 px-2 text-[11px]"
+                                    class="min-h-10 sm:min-h-7 gap-1 px-2 text-xs sm:text-[11px]"
                                     @click="emit('preview-prescription', rx)"
                                 >
                                     <Printer class="size-3" />
@@ -1003,7 +1013,7 @@ async function deleteCertificate(certificateId: string): Promise<void> {
                             v-model="labSearch"
                             placeholder="Buscar hematología, perfil lipídico, rayos X..."
                             aria-label="Buscar estudio de laboratorio o imagenología"
-                            class="h-8 bg-background pl-8 text-xs"
+                            class="min-h-11 sm:min-h-8 bg-background pl-8 text-base sm:text-xs"
                         />
                     </div>
 
@@ -1057,7 +1067,7 @@ async function deleteCertificate(certificateId: string): Promise<void> {
                             <Select v-model="labPriority">
                                 <SelectTrigger
                                     id="tlm-lab-priority"
-                                    class="h-8 w-full bg-background text-xs"
+                                    class="min-h-11 sm:min-h-8 w-full bg-background text-base sm:text-xs"
                                 >
                                     <SelectValue />
                                 </SelectTrigger>
@@ -1091,7 +1101,7 @@ async function deleteCertificate(certificateId: string): Promise<void> {
                         <Button
                             type="button"
                             size="sm"
-                            class="h-8 gap-1.5 text-xs"
+                            class="min-h-11 sm:min-h-8 gap-1.5 text-xs"
                             :disabled="
                                 isSavingLab || selectedStudies.length === 0
                             "
@@ -1186,7 +1196,7 @@ async function deleteCertificate(certificateId: string): Promise<void> {
                             <Select v-model="certType">
                                 <SelectTrigger
                                     id="tlm-cert-type"
-                                    class="h-8 w-full bg-background text-xs"
+                                    class="min-h-11 sm:min-h-8 w-full bg-background text-base sm:text-xs"
                                 >
                                     <SelectValue />
                                 </SelectTrigger>
@@ -1210,7 +1220,7 @@ async function deleteCertificate(certificateId: string): Promise<void> {
                                 name="cert_start_date"
                                 v-model="certStartDate"
                                 type="date"
-                                class="h-8 bg-background text-xs"
+                                class="min-h-11 sm:min-h-8 bg-background text-base sm:text-xs"
                             />
                         </div>
 
@@ -1233,7 +1243,7 @@ async function deleteCertificate(certificateId: string): Promise<void> {
                                 type="number"
                                 min="1"
                                 max="90"
-                                class="h-8 bg-background text-xs tabular-nums"
+                                class="min-h-11 sm:min-h-8 bg-background text-base sm:text-xs tabular-nums"
                             />
                         </div>
 
@@ -1246,7 +1256,7 @@ async function deleteCertificate(certificateId: string): Promise<void> {
                                 name="cert_cie10"
                                 v-model="certCie10"
                                 placeholder="Ej. J06.9"
-                                class="h-8 bg-background font-mono text-xs uppercase"
+                                class="min-h-11 sm:min-h-8 bg-background font-mono text-base sm:text-xs uppercase"
                             />
                         </div>
 
@@ -1259,7 +1269,7 @@ async function deleteCertificate(certificateId: string): Promise<void> {
                                 name="cert_diagnosis"
                                 v-model="certDiagnosis"
                                 placeholder="Descripción clínica del diagnóstico"
-                                class="h-8 bg-background text-xs"
+                                class="min-h-11 sm:min-h-8 bg-background text-base sm:text-xs"
                             />
                         </div>
                     </div>
@@ -1282,7 +1292,7 @@ async function deleteCertificate(certificateId: string): Promise<void> {
                         <Button
                             type="submit"
                             size="sm"
-                            class="h-8 gap-1.5 text-xs"
+                            class="min-h-11 sm:min-h-8 gap-1.5 text-xs"
                             :disabled="isSavingCert"
                         >
                             <FileBadge class="size-3.5" />
@@ -1327,7 +1337,7 @@ async function deleteCertificate(certificateId: string): Promise<void> {
                                     type="button"
                                     variant="outline"
                                     size="sm"
-                                    class="h-7 gap-1 px-2 text-[11px]"
+                                    class="min-h-10 sm:min-h-7 gap-1 px-2 text-xs sm:text-[11px]"
                                     @click="emit('preview-certificate', cert)"
                                 >
                                     <Printer class="size-3" />

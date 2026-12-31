@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3';
-import { CheckCircle2, Video } from '@lucide/vue';
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { ClipboardList, CheckCircle2, Video } from '@lucide/vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import Heading from '@/components/Heading.vue';
 import TelemedicineClinicalPanel from '@/components/telemedicine/TelemedicineClinicalPanel.vue';
 import TelemedicineDocumentPreviewDialog from '@/components/telemedicine/TelemedicineDocumentPreviewDialog.vue';
@@ -14,6 +14,13 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import {
+    Sheet,
+    SheetContent,
+    SheetDescription,
+    SheetHeader,
+    SheetTitle,
+} from '@/components/ui/sheet';
 import { dashboard } from '@/routes';
 import { index as telemedicineIndexRoute } from '@/routes/telemedicine';
 import type {
@@ -50,6 +57,25 @@ const activeSessionId = ref<string>(
     localSessions.value[0] ? String(localSessions.value[0].id) : '',
 );
 const clinicalPanelOpen = ref(true);
+const isMobileViewport = ref(false);
+const mobilePanelOpen = ref(false);
+let mediaQuery: MediaQueryList | null = null;
+
+function syncViewport(): void {
+    isMobileViewport.value = mediaQuery?.matches ?? false;
+    if (!isMobileViewport.value) {
+        mobilePanelOpen.value = false;
+    }
+}
+
+onMounted(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) {
+        return;
+    }
+    mediaQuery = window.matchMedia('(max-width: 1023.98px)');
+    syncViewport();
+    mediaQuery.addEventListener('change', syncViewport);
+});
 
 const activeSession = computed<TelemedicineSessionDto | null>(
     () =>
@@ -57,6 +83,29 @@ const activeSession = computed<TelemedicineSessionDto | null>(
             (s) => String(s.id) === activeSessionId.value,
         ) ?? null,
 );
+
+const effectivePanelOpen = computed(() =>
+    isMobileViewport.value ? mobilePanelOpen.value : clinicalPanelOpen.value,
+);
+
+const clinicalItemsCount = computed(() => {
+    if (!activeSession.value) {
+        return 0;
+    }
+    return (
+        activeSession.value.prescriptions.length +
+        activeSession.value.lab_orders.length +
+        activeSession.value.certificates.length
+    );
+});
+
+function handleTogglePanel(): void {
+    if (isMobileViewport.value) {
+        mobilePanelOpen.value = !mobilePanelOpen.value;
+        return;
+    }
+    clinicalPanelOpen.value = !clinicalPanelOpen.value;
+}
 
 const previewOpen = ref(false);
 const previewPrescription = ref<TelemedicinePrescription | null>(null);
@@ -68,6 +117,9 @@ const toastVisible = ref(false);
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
 
 onBeforeUnmount(() => {
+    if (mediaQuery) {
+        mediaQuery.removeEventListener('change', syncViewport);
+    }
     if (toastTimer) {
         clearTimeout(toastTimer);
     }
@@ -141,13 +193,13 @@ function handleSessionReopened(payload: {
             <div class="flex flex-wrap items-center gap-2">
                 <div
                     v-if="localSessions.length > 1"
-                    class="w-[230px]"
+                    class="w-full sm:w-[240px]"
                 >
                     <Select v-model="activeSessionId">
                         <SelectTrigger
                             id="tlm-session-select"
                             aria-label="Seleccionar teleconsulta"
-                            class="h-9 w-full bg-card text-xs"
+                            class="min-h-11 sm:min-h-9 w-full bg-card text-base sm:text-xs"
                         >
                             <SelectValue placeholder="Seleccionar consulta" />
                         </SelectTrigger>
@@ -202,13 +254,13 @@ function handleSessionReopened(payload: {
             </p>
         </section>
 
-        <!-- LAYOUT SPLIT-SCREEN (Izquierda 68% OpenVidu | Derecha 32% Panel Clínico Colapsable) -->
+        <!-- LAYOUT SPLIT-SCREEN (Izquierda 68% OpenVidu | Derecha 32% Panel Clínico Colapsable / Bottom Sheet móvil) -->
         <div
             v-else
             class="flex flex-col gap-4 lg:flex-row lg:items-stretch"
         >
             <div
-                class="min-w-0 transition-[width] duration-200 ease-out"
+                class="min-w-0"
                 :class="
                     clinicalPanelOpen
                         ? 'w-full lg:w-[66%] xl:w-[68%]'
@@ -218,17 +270,37 @@ function handleSessionReopened(payload: {
                 <TelemedicineVideoStage
                     :key="activeSession.id"
                     :session="activeSession"
-                    :panel-open="clinicalPanelOpen"
-                    @toggle-panel="clinicalPanelOpen = !clinicalPanelOpen"
+                    :panel-open="effectivePanelOpen"
+                    @toggle-panel="handleTogglePanel"
                     @session-ended="handleSessionEnded"
                     @session-reopened="handleSessionReopened"
                     @notify="showToast"
                 />
             </div>
 
+            <!-- Disparador rápido en móvil (< 1024px) para abrir el Panel Clínico en Bottom Sheet -->
+            <button
+                type="button"
+                class="btn btn-outline-primary d-flex d-lg-none align-items-center justify-content-between gap-2 w-100"
+                style="min-height: 2.75rem"
+                @click="mobilePanelOpen = true"
+            >
+                <span class="d-inline-flex align-items-center gap-2 text-start">
+                    <ClipboardList :size="16" aria-hidden="true" />
+                    <span>Panel clínico (Historia, Récipes, Labs)</span>
+                </span>
+                <span
+                    v-if="clinicalItemsCount > 0"
+                    class="clinic-mobile-filter-badge clinic-tabular"
+                >
+                    {{ clinicalItemsCount }}
+                </span>
+            </button>
+
             <div
+                v-if="!isMobileViewport"
                 v-show="clinicalPanelOpen"
-                class="w-full min-w-0 lg:w-[34%] xl:w-[32%]"
+                class="d-none d-lg-block w-full min-w-0 lg:w-[34%] xl:w-[32%]"
             >
                 <TelemedicineClinicalPanel
                     :session="activeSession"
@@ -250,6 +322,43 @@ function handleSessionReopened(payload: {
                     @notify="showToast"
                 />
             </div>
+
+            <!-- Bottom Sheet del Panel Clínico en móvil/tablet (< 1024px) -->
+            <Sheet v-if="isMobileViewport" v-model:open="mobilePanelOpen">
+                <SheetContent
+                    side="right"
+                    class="d-flex flex-column p-0 overflow-hidden"
+                >
+                    <SheetHeader class="px-3 pt-2 pb-2 border-bottom">
+                        <SheetTitle>Panel clínico</SheetTitle>
+                        <SheetDescription>
+                            {{ activeSession.code }} · {{ activeSession.patient.name }}
+                        </SheetDescription>
+                    </SheetHeader>
+                    <div class="clinic-tlm-panel-sheet">
+                        <TelemedicineClinicalPanel
+                            :session="activeSession"
+                            :in-sheet="true"
+                            @notes-saved="activeSession.clinical_notes = $event"
+                            @prescriptions-updated="
+                                activeSession.prescriptions =
+                                    $event as TelemedicinePrescription[]
+                            "
+                            @lab-orders-updated="
+                                activeSession.lab_orders =
+                                    $event as TelemedicineLabOrder[]
+                            "
+                            @certificates-updated="
+                                activeSession.certificates =
+                                    $event as TelemedicineCertificate[]
+                            "
+                            @preview-prescription="openPrescriptionPreview"
+                            @preview-certificate="openCertificatePreview"
+                            @notify="showToast"
+                        />
+                    </div>
+                </SheetContent>
+            </Sheet>
         </div>
 
         <!-- Visor imprimible / PDF para Récipes y Constancias -->
@@ -267,7 +376,7 @@ function handleSessionReopened(payload: {
                 v-if="toastVisible"
                 role="status"
                 aria-live="polite"
-                class="fixed right-5 bottom-5 z-50 flex max-w-sm items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 shadow-lg"
+                class="clinic-tlm-toast fixed right-5 bottom-5 z-50 flex max-w-sm items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 shadow-lg"
             >
                 <span
                     class="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/12 text-primary"

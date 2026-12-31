@@ -832,7 +832,7 @@ function completeTriage(): void {
                         />
                     </button>
 
-                    <div v-show="!collapsed.vitals">
+                    <div v-show="!collapsed.vitals" class="overflow-x-hidden">
                         <table class="w-full border-collapse text-xs">
                             <tbody class="divide-y divide-border/70">
                                 <tr>
@@ -849,7 +849,7 @@ function completeTriage(): void {
                                             type="number"
                                             step="0.1"
                                             placeholder="0.0"
-                                            class="h-8 px-2.5 text-xs tabular-nums"
+                                            class="px-2.5 clinic-tabular"
                                         />
                                     </td>
                                     <td
@@ -872,7 +872,7 @@ function completeTriage(): void {
                                             type="number"
                                             step="0.01"
                                             placeholder="0.00"
-                                            class="h-8 px-2.5 text-xs tabular-nums"
+                                            class="px-2.5 clinic-tabular"
                                         />
                                     </td>
                                     <td
@@ -895,7 +895,7 @@ function completeTriage(): void {
                                             type="number"
                                             step="0.1"
                                             placeholder="36.5"
-                                            class="h-8 px-2.5 text-xs tabular-nums"
+                                            class="px-2.5 clinic-tabular"
                                         />
                                     </td>
                                     <td
@@ -917,7 +917,7 @@ function completeTriage(): void {
                                             v-model="vitals.spo2"
                                             type="number"
                                             placeholder="98"
-                                            class="h-8 px-2.5 text-xs tabular-nums"
+                                            class="px-2.5 clinic-tabular"
                                         />
                                     </td>
                                     <td
@@ -939,7 +939,7 @@ function completeTriage(): void {
                                             v-model="vitals.heartRate"
                                             type="number"
                                             placeholder="72"
-                                            class="h-8 px-2.5 text-xs tabular-nums"
+                                            class="px-2.5 clinic-tabular"
                                         />
                                     </td>
                                     <td
@@ -961,7 +961,7 @@ function completeTriage(): void {
                                             v-model="vitals.respiratoryRate"
                                             type="number"
                                             placeholder="16"
-                                            class="h-8 px-2.5 text-xs tabular-nums"
+                                            class="px-2.5 clinic-tabular"
                                         />
                                     </td>
                                     <td
@@ -983,7 +983,7 @@ function completeTriage(): void {
                                             v-model="vitals.glycemia"
                                             type="number"
                                             placeholder="90"
-                                            class="h-8 px-2.5 text-xs tabular-nums"
+                                            class="px-2.5 clinic-tabular"
                                         />
                                     </td>
                                     <td

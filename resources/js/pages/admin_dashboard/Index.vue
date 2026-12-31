@@ -350,13 +350,13 @@ function shiftStatusBadge(status: string): { label: string; classes: string } {
                 <div
                     role="group"
                     aria-label="Rango de análisis operativo"
-                    class="inline-flex rounded-lg border border-border bg-muted/40 p-0.5"
+                    class="inline-flex w-full rounded-lg border border-border bg-muted/40 p-0.5 sm:w-auto"
                 >
                     <button
                         v-for="opt in RANGE_OPTIONS"
                         :key="opt.value"
                         type="button"
-                        class="rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors"
+                        class="flex-1 rounded-md px-3 py-1.5 min-h-11 sm:min-h-8 sm:flex-none text-xs font-medium whitespace-nowrap transition-colors"
                         :class="
                             activeRange === opt.value
                                 ? 'bg-card text-foreground shadow-2xs'
@@ -373,7 +373,7 @@ function shiftStatusBadge(status: string): { label: string; classes: string } {
         <!-- Franja de telemetría operativa (4 columnas unificadas) -->
         <section
             aria-label="Indicadores operativos clave"
-            class="app-surface-card grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4"
+            class="app-surface-card grid grid-cols-2 xl:grid-cols-4"
         >
             <div class="border-b border-border p-4 sm:border-r xl:border-b-0">
                 <div class="flex items-center justify-between gap-2">
@@ -521,7 +521,7 @@ function shiftStatusBadge(status: string): { label: string; classes: string } {
                                     name="branch_search"
                                     type="search"
                                     placeholder="Filtrar sucursal..."
-                                    class="h-8 pl-8 text-xs"
+                                    class="min-h-11 sm:min-h-8 pl-8 text-base sm:text-xs"
                                 />
                             </div>
 
@@ -628,7 +628,7 @@ function shiftStatusBadge(status: string): { label: string; classes: string } {
                                     :href="branch.google_maps_url"
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    class="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+                                    class="inline-flex min-h-11 sm:min-h-8 items-center gap-1 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
                                 >
                                     <MapPin class="size-3.5" />
                                     Mapa
@@ -637,7 +637,7 @@ function shiftStatusBadge(status: string): { label: string; classes: string } {
                                     type="button"
                                     variant="outline"
                                     size="sm"
-                                    class="h-8 bg-card text-xs"
+                                    class="min-h-11 sm:min-h-8 bg-card text-xs"
                                     @click="openBranchDetail(branch)"
                                 >
                                     <Eye class="size-3.5" />

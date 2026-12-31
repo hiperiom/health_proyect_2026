@@ -191,7 +191,181 @@ function completionTooltip(item: DoctorModel): string {
 
 <template>
     <div class="d-flex flex-column gap-3 doctors-table-shell">
-        <div class="crud-table-card" :aria-busy="loading" id="tour-table">
+        <!-- Vista móvil en tarjetas (< 768px) -->
+        <div
+            class="clinic-mobile-card-list d-md-none"
+            :aria-busy="loading"
+        >
+            <template v-if="loading">
+                <div
+                    v-for="row in 4"
+                    :key="`doc-skel-${row}`"
+                    class="clinic-mobile-record-card"
+                >
+                    <div class="d-flex align-items-center gap-3">
+                        <span
+                            class="clinic-skeleton rounded-circle flex-shrink-0"
+                            style="width: 2.5rem; height: 2.5rem"
+                        />
+                        <div class="d-flex flex-column gap-2 flex-grow-1 min-w-0">
+                            <span class="clinic-skeleton" style="width: 58%; height: 0.9rem" />
+                            <span class="clinic-skeleton" style="width: 78%; height: 0.75rem" />
+                        </div>
+                    </div>
+                    <div class="clinic-skeleton" style="width: 100%; height: 1.5rem" />
+                </div>
+            </template>
+
+            <div
+                v-else-if="!(items?.data?.length)"
+                class="clinic-mobile-record-empty"
+            >
+                No se encontraron doctores registrados.
+            </div>
+
+            <template v-else>
+                <article
+                    v-for="item in items?.data ?? []"
+                    :key="`doc-card-${item.id}`"
+                    class="clinic-mobile-record-card is-tappable"
+                    tabindex="0"
+                    :aria-label="`Ver detalles de ${item.name}`"
+                    @click="emit('view', item)"
+                    @keydown.enter.self="emit('view', item)"
+                >
+                    <div class="clinic-mobile-record-header">
+                        <div class="d-flex align-items-center gap-3 min-w-0">
+                            <Avatar class="doctors-avatar flex-shrink-0">
+                                <AvatarImage
+                                    v-if="item.photoUrl"
+                                    :src="item.photoUrl"
+                                    :alt="item.name"
+                                />
+                                <AvatarFallback class="doctors-avatar-fallback">
+                                    {{ initials(item.name || 'DR') }}
+                                </AvatarFallback>
+                            </Avatar>
+                            <div class="min-w-0">
+                                <p class="mb-0 fw-semibold text-body text-truncate">
+                                    {{ item.name }}
+                                </p>
+                                <p class="mb-0 clinic-text-xs text-body-secondary text-truncate">
+                                    {{ item.email }}
+                                </p>
+                            </div>
+                        </div>
+
+                        <span class="badge rounded-pill bg-body-secondary text-body clinic-tabular flex-shrink-0">
+                            {{ resolvedCompletion(item).percentage }}%
+                        </span>
+                    </div>
+
+                    <div
+                        v-if="item.specialties.length > 0"
+                        class="doctors-specs-wrap"
+                    >
+                        <span
+                            v-for="spec in item.specialties.slice(0, 3)"
+                            :key="spec.id"
+                            class="doctors-spec-chip"
+                        >
+                            {{ spec.name }}
+                        </span>
+                        <span
+                            v-if="item.specialties.length > 3"
+                            class="doctors-spec-more clinic-tabular"
+                        >
+                            +{{ item.specialties.length - 3 }}
+                        </span>
+                    </div>
+                    <span v-else class="clinic-text-xs text-body-secondary">
+                        Sin especialidad asignada
+                    </span>
+
+                    <div
+                        v-if="hasAttentionData(item)"
+                        class="d-flex align-items-center gap-2 clinic-text-xs text-body-secondary clinic-tabular"
+                    >
+                        <CalendarDays :size="14" aria-hidden="true" />
+                        <span>
+                            {{ item.attentionSummary?.totalUpcomingBookings ?? 0 }} cita(s) vigente(s)
+                        </span>
+                    </div>
+
+                    <div class="clinic-mobile-record-footer">
+                        <div
+                            class="d-inline-flex align-items-center gap-2"
+                            @click.stop
+                        >
+                            <button
+                                type="button"
+                                role="switch"
+                                :aria-checked="item.isActive"
+                                :aria-label="`Cambiar estatus de ${item.name}`"
+                                class="status-switch"
+                                :class="{ 'is-checked': item.isActive }"
+                                @click="emit('toggleActive', item)"
+                            >
+                                <span class="status-switch-thumb" />
+                            </button>
+                            <span
+                                class="doctors-status-pill"
+                                :class="item.isActive ? 'is-active' : 'is-inactive'"
+                            >
+                                {{ item.isActive ? 'Activo' : 'Inactivo' }}
+                            </span>
+                        </div>
+
+                        <div class="clinic-mobile-record-actions" @click.stop>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                @click="emit('view', item)"
+                            >
+                                <Eye :size="14" aria-hidden="true" />
+                                <span>Ver</span>
+                            </Button>
+                            <DropdownMenu>
+                                <DropdownMenuTrigger as-child>
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon"
+                                        class="doctors-action-btn"
+                                        :aria-label="`Acciones para ${item.name}`"
+                                    >
+                                        <MoreVertical :size="16" aria-hidden="true" />
+                                    </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                    <DropdownMenuItem @click="emit('edit', item)">
+                                        <Pencil :size="15" class="me-2" aria-hidden="true" />
+                                        Editar
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem
+                                        v-if="canManageAgenda"
+                                        @click="emit('manageAgenda', item)"
+                                    >
+                                        <CalendarDays :size="15" class="me-2" aria-hidden="true" />
+                                        Gestionar agenda
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem
+                                        class="doctors-menu-danger"
+                                        @click="emit('delete', item)"
+                                    >
+                                        <Trash :size="15" class="me-2" aria-hidden="true" />
+                                        Eliminar
+                                    </DropdownMenuItem>
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                        </div>
+                    </div>
+                </article>
+            </template>
+        </div>
+
+        <div class="crud-table-card d-none d-md-block" :aria-busy="loading" id="tour-table">
             <table class="crud-table doctors-table">
                 <thead class="crud-table-head">
                     <tr>

@@ -614,14 +614,14 @@ function resetFilters(): void {
                 <div
                     v-for="row in 4"
                     :key="row"
-                    class="flex items-center justify-between gap-4 px-4 py-4"
+                    class="flex flex-col gap-3 px-4 py-4 lg:flex-row lg:items-center lg:justify-between"
                 >
-                    <div class="flex items-center gap-3">
-                        <div class="flex flex-col gap-2">
-                            <div class="h-12 w-24 animate-pulse rounded-xl bg-muted" />
-                            <div class="h-11 w-24 animate-pulse rounded-xl bg-muted" />
+                    <div class="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-stretch">
+                        <div class="flex shrink-0 flex-row gap-2 sm:w-[104px] sm:flex-col">
+                            <div class="h-12 flex-1 animate-pulse rounded-xl bg-muted sm:w-24" />
+                            <div class="h-12 flex-1 animate-pulse rounded-xl bg-muted sm:h-11 sm:w-24" />
                         </div>
-                        <div class="h-28 w-80 animate-pulse rounded-xl bg-muted sm:w-[410px]" />
+                        <div class="h-28 min-w-0 flex-1 animate-pulse rounded-xl bg-muted" />
                     </div>
                     <div class="hidden flex-col gap-2 lg:flex">
                         <div class="h-8 w-28 animate-pulse rounded-lg bg-muted" />
@@ -703,7 +703,7 @@ function resetFilters(): void {
                     </div>
                 </div>
 
-                <div class="flex items-center gap-1">
+                <div class="flex flex-wrap items-center gap-1">
                     <Button
                         type="button"
                         variant="outline"

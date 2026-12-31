@@ -3,11 +3,12 @@ import { Head, router } from '@inertiajs/vue3';
 import { HelpCircle, Plus, RefreshCw, Search } from '@lucide/vue';
 import { driver } from 'driver.js';
 import 'driver.js/dist/driver.css';
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import AssistanceStaffDetailSheet from '@/components/assistance_staff/AssistanceStaffDetailSheet.vue';
 import AssistanceStaffFormSheet from '@/components/assistance_staff/AssistanceStaffFormSheet.vue';
 import AssistanceStaffTable from '@/components/assistance_staff/AssistanceStaffTable.vue';
 import Heading from '@/components/Heading.vue';
+import MobileFiltersSheet from '@/components/MobileFiltersSheet.vue';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -188,6 +189,23 @@ function applyFilters(): void {
             isNavigating.value = false;
         },
     });
+}
+
+const activeFiltersCount = computed<number>(() => {
+    let count = 0;
+    if (positionFilter.value !== 'all') count += 1;
+    if (areaFilter.value !== 'all') count += 1;
+    if (shiftFilter.value !== 'all') count += 1;
+    if (statusFilter.value !== 'all') count += 1;
+
+    return count;
+});
+
+function resetFilters(): void {
+    positionFilter.value = 'all';
+    areaFilter.value = 'all';
+    shiftFilter.value = 'all';
+    statusFilter.value = 'all';
 }
 
 function reloadList(): void {
@@ -387,7 +405,94 @@ const startTour = (): void => {
                     />
                 </div>
 
-                <div class="flex flex-wrap items-center gap-2">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <MobileFiltersSheet
+                        title="Filtrar personal asistencial"
+                        description="Filtra por cargo, área, turno o estatus."
+                        :active-count="activeFiltersCount"
+                        @reset="resetFilters"
+                    >
+                        <div class="d-flex flex-column gap-1">
+                            <span class="clinic-text-xs fw-semibold text-body-secondary">
+                                Cargo
+                            </span>
+                            <Select v-model="positionFilter">
+                                <SelectTrigger class="w-100" aria-label="Filtrar por cargo en móvil">
+                                    <SelectValue placeholder="Todos los cargos" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">Todos los cargos</SelectItem>
+                                    <SelectItem
+                                        v-for="opt in availablePositions"
+                                        :key="opt.value"
+                                        :value="opt.value"
+                                    >
+                                        {{ opt.label }}
+                                    </SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
+
+                        <div class="d-flex flex-column gap-1">
+                            <span class="clinic-text-xs fw-semibold text-body-secondary">
+                                Área
+                            </span>
+                            <Select v-model="areaFilter">
+                                <SelectTrigger class="w-100" aria-label="Filtrar por área en móvil">
+                                    <SelectValue placeholder="Todas las áreas" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">Todas las áreas</SelectItem>
+                                    <SelectItem
+                                        v-for="opt in availableServiceAreas"
+                                        :key="opt.value"
+                                        :value="opt.value"
+                                    >
+                                        {{ opt.label }}
+                                    </SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
+
+                        <div class="d-flex flex-column gap-1">
+                            <span class="clinic-text-xs fw-semibold text-body-secondary">
+                                Turno
+                            </span>
+                            <Select v-model="shiftFilter">
+                                <SelectTrigger class="w-100" aria-label="Filtrar por turno en móvil">
+                                    <SelectValue placeholder="Todos los turnos" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">Todos los turnos</SelectItem>
+                                    <SelectItem
+                                        v-for="opt in availableShifts"
+                                        :key="opt.value"
+                                        :value="opt.value"
+                                    >
+                                        {{ opt.label }}
+                                    </SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
+
+                        <div class="d-flex flex-column gap-1">
+                            <span class="clinic-text-xs fw-semibold text-body-secondary">
+                                Estatus
+                            </span>
+                            <Select v-model="statusFilter">
+                                <SelectTrigger class="w-100" aria-label="Filtrar por estatus en móvil">
+                                    <SelectValue placeholder="Todos" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">Todos</SelectItem>
+                                    <SelectItem value="active">Activos</SelectItem>
+                                    <SelectItem value="inactive">Inactivos</SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
+                    </MobileFiltersSheet>
+
+                    <div class="d-none d-md-flex flex-wrap align-items-center gap-2">
                     <Select v-model="positionFilter">
                         <SelectTrigger
                             class="w-44 bg-card"
@@ -462,6 +567,7 @@ const startTour = (): void => {
                             <SelectItem value="inactive">Inactivos</SelectItem>
                         </SelectContent>
                     </Select>
+                    </div>
 
                     <Button
                         type="button"

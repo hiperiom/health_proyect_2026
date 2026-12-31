@@ -463,7 +463,105 @@ function moduleBadgeClasses(m: {
                 <DialogFooter class="gap-2"><DialogClose as-child><Button variant="secondary">Cancelar</Button></DialogClose><Button @click="saveModulePermissions">Guardar permisos</Button></DialogFooter>
             </DialogContent>
         </Dialog>
-        <div class="crud-table-card" :aria-busy="isLoading">
+        <div class="clinic-mobile-card-list d-md-none" :aria-busy="isLoading">
+            <template v-if="isLoading">
+                <div
+                    v-for="idx in items.data.length || 4"
+                    :key="`roles-mobile-skel-${idx}`"
+                    class="clinic-mobile-record-card"
+                    aria-hidden="true"
+                >
+                    <div class="clinic-mobile-record-header">
+                        <span class="clinic-skeleton" style="width: 45%; height: 1.5rem; border-radius: 9999px" />
+                        <span class="clinic-skeleton" style="width: 30%; height: 0.9rem" />
+                    </div>
+                    <span class="clinic-skeleton" style="width: 85%; height: 1.1rem" />
+                </div>
+            </template>
+
+            <div v-else-if="!items.data.length" class="clinic-mobile-record-empty">
+                No se encontraron roles.
+            </div>
+
+            <article
+                v-for="item in items.data"
+                v-else
+                :key="`roles-mobile-${item.id}`"
+                class="clinic-mobile-record-card is-tappable"
+                tabindex="0"
+                @click="openEditSheet(item)"
+                @keydown.enter.prevent="openEditSheet(item)"
+            >
+                <div class="clinic-mobile-record-header">
+                    <span class="role-badge" :class="roleBadgeClasses(item)">
+                        <span v-if="item.icon_svg" class="role-badge-icon" v-html="item.icon_svg" />
+                        {{ item.name }}
+                    </span>
+                    <span class="clinic-text-xs text-body-secondary font-monospace text-truncate">
+                        {{ item.slug }}
+                    </span>
+                </div>
+
+                <div class="d-flex flex-wrap gap-1">
+                    <template v-if="item.modules && item.modules.length > 0">
+                        <span
+                            v-for="m in item.modules.slice(0, 4)"
+                            :key="`mobile-mod-${item.id}-${m.id}`"
+                            class="badge rounded-pill border fw-medium clinic-text-xs"
+                            :class="moduleBadgeClasses(m)"
+                        >
+                            {{ m.display_name ?? m.name }}
+                        </span>
+                        <span
+                            v-if="item.modules.length > 4"
+                            class="badge rounded-pill bg-secondary-subtle text-body-secondary border clinic-text-xs clinic-tabular"
+                        >
+                            +{{ item.modules.length - 4 }}
+                        </span>
+                    </template>
+                    <span v-else class="clinic-text-xs text-body-secondary">
+                        Sin módulos asignados
+                    </span>
+                </div>
+
+                <div class="clinic-mobile-record-footer">
+                    <span class="clinic-text-xs text-body-secondary clinic-tabular">
+                        {{ item.modules?.length ?? 0 }} módulos
+                    </span>
+                    <div class="clinic-mobile-record-actions">
+                        <button
+                            type="button"
+                            class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
+                            style="min-height: 2.75rem"
+                            @click.stop="openEditSheet(item)"
+                        >
+                            <Pencil :size="14" aria-hidden="true" />
+                            <span>Editar</span>
+                        </button>
+                        <button
+                            type="button"
+                            class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1"
+                            style="min-height: 2.75rem"
+                            @click.stop="openAssignModules(item)"
+                        >
+                            <LayoutGrid :size="14" aria-hidden="true" />
+                            <span>Módulos</span>
+                        </button>
+                        <button
+                            type="button"
+                            class="btn btn-sm btn-outline-danger d-inline-flex align-items-center justify-content-center"
+                            style="min-width: 2.75rem; min-height: 2.75rem"
+                            :aria-label="`Eliminar ${item.name}`"
+                            @click.stop="confirmDelete(item)"
+                        >
+                            <Trash :size="15" aria-hidden="true" />
+                        </button>
+                    </div>
+                </div>
+            </article>
+        </div>
+
+        <div class="crud-table-card d-none d-md-block" :aria-busy="isLoading">
             <table class="crud-table">
                 <thead class="crud-table-head">
                     <tr>

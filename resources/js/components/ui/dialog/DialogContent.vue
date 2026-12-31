@@ -41,6 +41,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
             v-bind="{ ...$attrs, ...forwarded }"
             :class="cn('clinic-dialog-panel', props.class)"
         >
+            <div class="clinic-dialog-grab-handle" aria-hidden="true" />
             <slot />
 
             <DialogClose

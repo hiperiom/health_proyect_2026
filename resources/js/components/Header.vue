@@ -226,8 +226,8 @@ const isPatientExperience = computed(
         page.component.startsWith('patient_home_care/'),
 );
 
-const hasPatientBottomNav = computed(
-    () => isPatientExperience.value,
+const hasMobileBottomNav = computed(
+    () => Boolean(page.props.auth?.user) || isPatientExperience.value,
 );
 
 const resolvedBreadcrumbs = computed<BreadcrumbItem[]>(() => {
@@ -286,12 +286,12 @@ function toggleAppearance(): void {
         <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1">
             <SidebarTrigger
                 aria-label="Alternar barra lateral"
-                :class="{ 'd-none d-md-inline-flex': hasPatientBottomNav }"
+                :class="{ 'd-none d-md-inline-flex': hasMobileBottomNav }"
             />
             <Separator
                 orientation="vertical"
                 class="clinic-header-sep me-1"
-                :class="{ 'd-none d-md-block': hasPatientBottomNav }"
+                :class="{ 'd-none d-md-block': hasMobileBottomNav }"
             />
             <div v-if="isPatientDashboard" class="d-md-none min-w-0">
                 <AppLogo variant="compact" :show-subtitle="false" />
@@ -392,13 +392,46 @@ function toggleAppearance(): void {
                 </DropdownMenu>
             </template>
 
-            <!-- Píldora de rol en el resto de módulos -->
-            <span
-                v-else-if="activeRoleName"
-                class="d-none d-sm-inline-flex align-items-center rounded-pill clinic-glass-subtle px-3 py-1 clinic-text-xs fw-medium text-body"
-            >
-                {{ activeRoleName }}
-            </span>
+            <!-- Píldora de rol y menú compacto de cuenta/sede en móvil para el resto de módulos -->
+            <template v-else>
+                <span
+                    v-if="activeRoleName"
+                    class="d-none d-sm-inline-flex align-items-center rounded-pill clinic-glass-subtle px-3 py-1 clinic-text-xs fw-medium text-body"
+                >
+                    {{ activeRoleName }}
+                </span>
+
+                <DropdownMenu v-if="authUser">
+                    <DropdownMenuTrigger as-child>
+                        <button
+                            type="button"
+                            class="mobile-account-trigger d-inline-flex d-md-none"
+                            aria-label="Menú de cuenta y sede"
+                            :title="`${userDisplayName}${activeRoleName ? ` · ${activeRoleName}` : ''}`"
+                        >
+                            <span
+                                class="patient-user-avatar"
+                                aria-hidden="true"
+                            >
+                                {{ userInitial }}
+                            </span>
+                            <ChevronDown
+                                :size="14"
+                                class="text-body-secondary flex-shrink-0"
+                                aria-hidden="true"
+                            />
+                        </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent
+                        align="end"
+                        :side-offset="4"
+                        class="rounded-3"
+                        style="min-width: 15rem"
+                    >
+                        <UserMenuContent :user="authUser" />
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            </template>
 
             <Button
                 type="button"
@@ -454,7 +487,8 @@ function toggleAppearance(): void {
 </template>
 
 <style scoped>
-.patient-user-trigger {
+.patient-user-trigger,
+.mobile-account-trigger {
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
@@ -467,15 +501,27 @@ function toggleAppearance(): void {
     transition:
         background-color var(--clinic-duration-fast) var(--clinic-ease-out),
         border-color var(--clinic-duration-fast) var(--clinic-ease-out),
-        box-shadow var(--clinic-duration-fast) var(--clinic-ease-out);
+        box-shadow var(--clinic-duration-fast) var(--clinic-ease-out),
+        transform var(--clinic-duration-fast) var(--clinic-ease-out);
 }
 
-.patient-user-trigger:hover {
+.mobile-account-trigger {
+    min-height: 2.75rem;
+    padding: 0.25rem 0.55rem 0.25rem 0.3rem;
+}
+
+.patient-user-trigger:hover,
+.mobile-account-trigger:hover {
     border-color: rgba(var(--bs-primary-rgb), 0.38);
     background-color: var(--bs-primary-bg-subtle);
 }
 
-.patient-user-trigger:focus-visible {
+.mobile-account-trigger:active {
+    transform: scale(0.97);
+}
+
+.patient-user-trigger:focus-visible,
+.mobile-account-trigger:focus-visible {
     outline: 0;
     box-shadow: 0 0 0 var(--bs-focus-ring-width) var(--bs-focus-ring-color);
 }

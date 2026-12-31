@@ -850,9 +850,53 @@ function saveConsultation(): void {
                             </div>
                         </div>
 
+                        <!-- Tarjetas móviles de diagnósticos confirmados (< 768px) -->
+                        <div class="clinic-mobile-card-list d-md-none">
+                            <div
+                                v-if="diagnoses.length === 0"
+                                class="clinic-mobile-record-empty"
+                            >
+                                No se han agregado diagnósticos
+                            </div>
+                            <article
+                                v-for="diag in diagnoses"
+                                :key="`diag-card-${diag.id}`"
+                                class="clinic-mobile-record-card"
+                            >
+                                <div class="clinic-mobile-record-header">
+                                    <div class="min-w-0">
+                                        <span
+                                            v-if="diag.code"
+                                            class="badge rounded-pill bg-primary-subtle text-primary-emphasis mb-1 font-monospace"
+                                        >
+                                            {{ diag.code }}
+                                        </span>
+                                        <div class="fw-semibold text-body clinic-text-sm">
+                                            {{ diag.name }}
+                                        </div>
+                                        <div
+                                            v-if="diag.desc"
+                                            class="clinic-text-xs text-body-secondary mt-1"
+                                        >
+                                            {{ diag.desc }}
+                                        </div>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        class="btn btn-outline-danger btn-icon flex-shrink-0"
+                                        title="Eliminar diagnóstico"
+                                        aria-label="Eliminar diagnóstico"
+                                        @click="removeDiagnosis(diag.id)"
+                                    >
+                                        <X :size="15" aria-hidden="true" />
+                                    </button>
+                                </div>
+                            </article>
+                        </div>
+
                         <!-- Tabla de diagnósticos confirmados -->
                         <div
-                            class="overflow-x-auto rounded-lg border border-border"
+                            class="d-none d-md-block overflow-x-auto rounded-lg border border-border"
                         >
                             <table class="w-full border-collapse text-xs">
                                 <thead>

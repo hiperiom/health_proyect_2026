@@ -262,7 +262,90 @@ const formattedPayload = computed(() => {
             </div>
         </div>
 
-        <div class="crud-table-card" :aria-busy="isLoading">
+        <div class="clinic-mobile-card-list d-md-none" :aria-busy="isLoading">
+            <template v-if="isLoading">
+                <div
+                    v-for="idx in items.data.length || 4"
+                    :key="`audit-mobile-skel-${idx}`"
+                    class="clinic-mobile-record-card"
+                    aria-hidden="true"
+                >
+                    <div class="clinic-mobile-record-header">
+                        <span class="clinic-skeleton" style="width: 55%; height: 1rem" />
+                        <span class="clinic-skeleton" style="width: 4.5rem; height: 1.35rem; border-radius: 9999px" />
+                    </div>
+                    <div class="clinic-mobile-record-meta">
+                        <span class="clinic-skeleton" style="width: 80%; height: 0.9rem" />
+                        <span class="clinic-skeleton" style="width: 75%; height: 0.9rem" />
+                    </div>
+                </div>
+            </template>
+
+            <div v-else-if="!items.data.length" class="clinic-mobile-record-empty">
+                No se encontraron registros de auditoría.
+            </div>
+
+            <article
+                v-for="item in items.data"
+                v-else
+                :key="`audit-mobile-${item.id}`"
+                class="clinic-mobile-record-card is-tappable"
+                tabindex="0"
+                @click="openDetail(item)"
+                @keydown.enter.prevent="openDetail(item)"
+            >
+                <div class="clinic-mobile-record-header">
+                    <div class="min-w-0">
+                        <div class="clinic-text-sm fw-semibold text-body font-monospace text-break">
+                            {{ item.target_resource }}<span v-if="item.target_id !== null" class="text-body-secondary ms-1 clinic-tabular">#{{ item.target_id }}</span>
+                        </div>
+                        <div class="clinic-text-xs text-body-secondary clinic-tabular">
+                            {{ item.performed_at ?? '—' }}
+                        </div>
+                    </div>
+                    <span
+                        class="badge rounded-pill clinic-text-xs fw-semibold flex-shrink-0"
+                        :class="actionBadgeClass(item.action)"
+                    >
+                        {{ item.action }}
+                    </span>
+                </div>
+
+                <div class="clinic-mobile-record-meta">
+                    <div class="clinic-mobile-record-meta-item">
+                        <span class="clinic-mobile-record-meta-label">Usuario</span>
+                        <span class="clinic-mobile-record-meta-value text-truncate">
+                            {{ item.user?.name ?? 'Sistema' }}
+                        </span>
+                    </div>
+                    <div class="clinic-mobile-record-meta-item">
+                        <span class="clinic-mobile-record-meta-label">IP</span>
+                        <span class="clinic-mobile-record-meta-value clinic-tabular">
+                            {{ item.ip_address ?? '—' }}
+                        </span>
+                    </div>
+                </div>
+
+                <div class="clinic-mobile-record-footer">
+                    <span class="clinic-text-xs text-body-secondary text-truncate">
+                        {{ item.performed_at_human ?? '' }}
+                    </span>
+                    <div class="clinic-mobile-record-actions">
+                        <button
+                            type="button"
+                            class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
+                            style="min-height: 2.75rem"
+                            @click.stop="openDetail(item)"
+                        >
+                            <Eye :size="15" aria-hidden="true" />
+                            <span>Ver detalle</span>
+                        </button>
+                    </div>
+                </div>
+            </article>
+        </div>
+
+        <div class="crud-table-card d-none d-md-block" :aria-busy="isLoading">
             <table class="crud-table">
                 <thead class="crud-table-head">
                     <tr>

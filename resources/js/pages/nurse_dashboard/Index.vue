@@ -374,7 +374,7 @@ const NURSING_SHORTCUTS = [
                             <SelectTrigger
                                 id="nurse-med-filter"
                                 aria-label="Filtrar ronda de medicación"
-                                class="h-8 w-[156px] bg-background text-xs"
+                                class="min-h-11 sm:min-h-8 w-full sm:w-[164px] bg-background text-base sm:text-xs"
                             >
                                 <SelectValue />
                             </SelectTrigger>
@@ -473,7 +473,7 @@ const NURSING_SHORTCUTS = [
                                         : 'outline'
                                 "
                                 size="sm"
-                                class="h-8 shrink-0 gap-1.5 text-xs"
+                                class="min-h-11 sm:min-h-8 shrink-0 gap-1.5 text-xs"
                                 :disabled="med.status === 'administered'"
                                 @click="administerMedication(med)"
                             >
@@ -585,7 +585,7 @@ const NURSING_SHORTCUTS = [
                                 type="button"
                                 variant="outline"
                                 size="sm"
-                                class="h-8 shrink-0 gap-1.5 bg-card text-xs"
+                                class="min-h-11 sm:min-h-8 shrink-0 gap-1.5 bg-card text-xs"
                                 :disabled="patient.rechecked"
                                 @click="confirmVitalRecheck(patient)"
                             >
@@ -680,7 +680,7 @@ const NURSING_SHORTCUTS = [
                             type="button"
                             variant="outline"
                             size="sm"
-                            class="h-8 gap-1.5 bg-card text-xs"
+                            class="min-h-11 sm:min-h-8 gap-1.5 bg-card text-xs"
                             @click="saveSbarDraft"
                         >
                             <Save class="size-3.5 text-primary" />

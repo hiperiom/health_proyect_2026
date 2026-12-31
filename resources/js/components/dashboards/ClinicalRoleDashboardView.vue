@@ -686,13 +686,36 @@ function handleRefresh(): void {
 
 .role-clin-kpi-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.875rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.625rem;
+}
+
+@media (max-width: 639.98px) {
+    .role-clin-kpi-card {
+        min-height: 6rem;
+        padding: 0.875rem 0.9rem;
+    }
+
+    .role-clin-kpi-content {
+        padding-inline-end: 0;
+    }
+
+    .role-clin-kpi-watermark {
+        opacity: 0.09;
+        inset-inline-end: 0.5rem;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .role-clin-error-retry {
+        min-height: 2.75rem;
+    }
 }
 
 @media (min-width: 640px) {
     .role-clin-kpi-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.875rem;
     }
 }
 

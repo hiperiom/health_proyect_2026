@@ -39,6 +39,11 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
             :class="cn('clinic-sheet-panel gap-3', props.class)"
             v-bind="{ ...$attrs, ...forwarded }"
         >
+            <div
+                v-if="side === 'right' || side === 'bottom'"
+                class="clinic-sheet-grab-handle d-md-none"
+                aria-hidden="true"
+            />
             <slot />
 
             <DialogClose

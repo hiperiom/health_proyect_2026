@@ -20,6 +20,7 @@ import {
 } from '@lucide/vue';
 import { computed, nextTick, ref, watch } from 'vue';
 import Heading from '@/components/Heading.vue';
+import MobileFiltersSheet from '@/components/MobileFiltersSheet.vue';
 import {
     Dialog,
     DialogClose,
@@ -131,6 +132,20 @@ const hasActiveFilters = computed<boolean>(
         scopeFilter.value !== '' ||
         recurringFilter.value !== '',
 );
+
+const activeFiltersCount = computed<number>(() => {
+    let count = 0;
+    if (typeFilter.value !== '') {
+        count++;
+    }
+    if (scopeFilter.value !== '') {
+        count++;
+    }
+    if (recurringFilter.value !== '') {
+        count++;
+    }
+    return count;
+});
 
 const isEditing = computed<boolean>(() => editingItem.value !== null);
 
@@ -600,8 +615,8 @@ function scopeLabel(day: NonWorkingDayRecord): string {
                 <section class="card nwd-card mb-3">
                     <div class="card-body p-3">
                         <div class="row g-2 align-items-center">
-                            <div class="col-12 col-md-4">
-                                <div class="position-relative">
+                            <div class="col-12 col-md-4 d-flex align-items-center gap-2">
+                                <div class="position-relative flex-grow-1">
                                     <Search
                                         :size="15"
                                         class="nwd-search-icon text-body-secondary"
@@ -615,9 +630,60 @@ function scopeLabel(day: NonWorkingDayRecord): string {
                                         aria-label="Buscar días no laborables"
                                     />
                                 </div>
+                                <MobileFiltersSheet
+                                    title="Filtrar días no laborables"
+                                    :active-count="activeFiltersCount"
+                                    @reset="clearFilters"
+                                >
+                                    <div>
+                                        <label class="form-label clinic-text-xs mb-1" for="nwd-mob-type">Tipo</label>
+                                        <select
+                                            id="nwd-mob-type"
+                                            v-model="typeFilter"
+                                            class="form-select clinic-text-sm"
+                                            aria-label="Filtrar por tipo"
+                                        >
+                                            <option value="">Todos los tipos</option>
+                                            <option
+                                                v-for="opt in availableTypes"
+                                                :key="`mob-opt-${opt.value}`"
+                                                :value="opt.value"
+                                            >
+                                                {{ opt.label }}
+                                            </option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="form-label clinic-text-xs mb-1" for="nwd-mob-scope">Alcance</label>
+                                        <select
+                                            id="nwd-mob-scope"
+                                            v-model="scopeFilter"
+                                            class="form-select clinic-text-sm"
+                                            aria-label="Filtrar por alcance"
+                                        >
+                                            <option value="">Todo alcance</option>
+                                            <option value="global">Todo el centro</option>
+                                            <option value="specialty">Por especialidad</option>
+                                            <option value="doctor">Por doctor</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="form-label clinic-text-xs mb-1" for="nwd-mob-recurring">Frecuencia</label>
+                                        <select
+                                            id="nwd-mob-recurring"
+                                            v-model="recurringFilter"
+                                            class="form-select clinic-text-sm"
+                                            aria-label="Filtrar por frecuencia"
+                                        >
+                                            <option value="">Frecuencia</option>
+                                            <option value="recurring">Anual fijo</option>
+                                            <option value="single">Fecha única</option>
+                                        </select>
+                                    </div>
+                                </MobileFiltersSheet>
                             </div>
 
-                            <div class="col-6 col-md-3">
+                            <div class="col-6 col-md-3 d-none d-md-block">
                                 <select
                                     v-model="typeFilter"
                                     class="form-select nwd-input clinic-text-sm"
@@ -634,7 +700,7 @@ function scopeLabel(day: NonWorkingDayRecord): string {
                                 </select>
                             </div>
 
-                            <div class="col-6 col-md-2">
+                            <div class="col-6 col-md-2 d-none d-md-block">
                                 <select
                                     v-model="scopeFilter"
                                     class="form-select nwd-input clinic-text-sm"
@@ -651,7 +717,7 @@ function scopeLabel(day: NonWorkingDayRecord): string {
                                 </select>
                             </div>
 
-                            <div class="col-6 col-md-2">
+                            <div class="col-6 col-md-2 d-none d-md-block">
                                 <select
                                     v-model="recurringFilter"
                                     class="form-select nwd-input clinic-text-sm"
@@ -666,7 +732,7 @@ function scopeLabel(day: NonWorkingDayRecord): string {
                             </div>
 
                             <div
-                                class="col-6 col-md-1 d-flex justify-content-end gap-1"
+                                class="col-12 col-md-1 d-none d-md-flex justify-content-end gap-1"
                             >
                                 <button
                                     type="button"
@@ -734,7 +800,132 @@ function scopeLabel(day: NonWorkingDayRecord): string {
                         </div>
                     </div>
 
-                    <div class="table-responsive">
+                    <div class="clinic-mobile-card-list d-md-none p-3" :aria-busy="isNavigating">
+                        <template v-if="isNavigating">
+                            <div
+                                v-for="n in 4"
+                                :key="`nwd-mobile-skel-${n}`"
+                                class="clinic-mobile-record-card"
+                                aria-hidden="true"
+                            >
+                                <div class="clinic-mobile-record-header">
+                                    <span class="clinic-skeleton" style="width: 55%; height: 1rem" />
+                                    <span class="clinic-skeleton" style="width: 4.5rem; height: 1.35rem; border-radius: 9999px" />
+                                </div>
+                                <span class="clinic-skeleton" style="width: 75%; height: 0.9rem" />
+                            </div>
+                        </template>
+
+                        <div v-else-if="items.data.length === 0" class="clinic-mobile-record-empty">
+                            <p class="fw-semibold text-body mb-1">
+                                No se encontraron días no laborables
+                            </p>
+                            <p class="clinic-text-xs text-body-secondary mb-2">
+                                {{
+                                    hasActiveFilters
+                                        ? 'Prueba ajustando o limpiando los filtros de búsqueda.'
+                                        : 'Registra el primer feriado, vacación médica o bloqueo administrativo.'
+                                }}
+                            </p>
+                            <button
+                                v-if="hasActiveFilters"
+                                type="button"
+                                class="btn btn-sm btn-outline-secondary rounded-pill"
+                                style="min-height: 2.75rem"
+                                @click="clearFilters"
+                            >
+                                Limpiar filtros
+                            </button>
+                        </div>
+
+                        <article
+                            v-for="day in items.data"
+                            v-else
+                            :key="`nwd-mobile-${day.id}`"
+                            class="clinic-mobile-record-card"
+                            :class="{
+                                'is-tappable': can.update,
+                                'border-primary': editingItem?.id === day.id,
+                            }"
+                            :tabindex="can.update ? 0 : undefined"
+                            @click="can.update && startEdit(day)"
+                            @keydown.enter.prevent="can.update && startEdit(day)"
+                        >
+                            <div class="clinic-mobile-record-header">
+                                <div class="min-w-0">
+                                    <div class="clinic-text-sm fw-semibold text-body">
+                                        {{ day.title }}
+                                    </div>
+                                    <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
+                                        <span
+                                            class="badge rounded-pill clinic-text-xs fw-medium"
+                                            :class="typeBadgeClass(day.type)"
+                                        >
+                                            {{ day.typeLabel }}
+                                        </span>
+                                        <span
+                                            v-if="day.isRecurring"
+                                            class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle clinic-text-xs d-inline-flex align-items-center gap-1"
+                                        >
+                                            <Repeat :size="11" aria-hidden="true" />
+                                            <span>Anual</span>
+                                        </span>
+                                    </div>
+                                </div>
+                                <span class="badge rounded-pill bg-secondary-subtle text-body border clinic-text-xs fw-semibold clinic-tabular flex-shrink-0">
+                                    {{ formatDate(day.date) }}
+                                </span>
+                            </div>
+
+                            <div class="clinic-mobile-record-meta">
+                                <div class="clinic-mobile-record-meta-item">
+                                    <span class="clinic-mobile-record-meta-label">Alcance</span>
+                                    <span class="clinic-mobile-record-meta-value">
+                                        {{ scopeLabel(day) }}
+                                    </span>
+                                </div>
+                                <div class="clinic-mobile-record-meta-item">
+                                    <span class="clinic-mobile-record-meta-label">Frecuencia</span>
+                                    <span class="clinic-mobile-record-meta-value">
+                                        {{ day.isRecurring ? 'Anual fijo' : 'Fecha única' }}
+                                    </span>
+                                </div>
+                            </div>
+
+                            <p v-if="day.notes" class="clinic-text-xs text-body-secondary mb-0">
+                                {{ day.notes }}
+                            </p>
+
+                            <div v-if="can.update || can.delete" class="clinic-mobile-record-footer">
+                                <span class="clinic-text-xs text-body-secondary">Excepción de agenda</span>
+                                <div class="clinic-mobile-record-actions">
+                                    <button
+                                        v-if="can.update"
+                                        type="button"
+                                        class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
+                                        style="min-height: 2.75rem"
+                                        :aria-label="`Editar ${day.title}`"
+                                        @click.stop="startEdit(day)"
+                                    >
+                                        <Pencil :size="14" aria-hidden="true" />
+                                        <span>Editar</span>
+                                    </button>
+                                    <button
+                                        v-if="can.delete"
+                                        type="button"
+                                        class="btn btn-sm btn-outline-danger d-inline-flex align-items-center justify-content-center"
+                                        style="min-width: 2.75rem; min-height: 2.75rem"
+                                        :aria-label="`Eliminar ${day.title}`"
+                                        @click.stop="confirmDelete(day)"
+                                    >
+                                        <Trash :size="15" aria-hidden="true" />
+                                    </button>
+                                </div>
+                            </div>
+                        </article>
+                    </div>
+
+                    <div class="table-responsive d-none d-md-block">
                         <table class="table table-hover align-middle mb-0 nwd-table">
                             <thead>
                                 <tr>

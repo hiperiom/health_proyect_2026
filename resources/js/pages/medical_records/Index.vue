@@ -13,7 +13,9 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import Heading from '@/components/Heading.vue';
 import EditIpsSummarySheet from '@/components/medical_records/EditIpsSummarySheet.vue';
 import NewMedicalRecordSheet from '@/components/medical_records/NewMedicalRecordSheet.vue';
-import TableSkeletonRows from '@/components/TableSkeletonRows.vue';
+import TableSkeletonRows, {
+    type TableSkeletonColumn,
+} from '@/components/TableSkeletonRows.vue';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -97,6 +99,15 @@ const canUpdate = computed(() =>
 const canDelete = computed(() =>
     userPermissions.value.includes('medical-records.delete'),
 );
+
+const skeletonColumns: TableSkeletonColumn[] = [
+    { variant: 'two-line', widthClass: 'w-28' },
+    { variant: 'two-line', widthClass: 'w-40' },
+    { variant: 'badges' },
+    { variant: 'badges' },
+    { variant: 'badge', widthClass: 'w-20' },
+    { variant: 'actions', align: 'right' },
+];
 
 const search = ref(props.filters.search ?? '');
 const statusFilter = ref(props.filters.status || 'all');
@@ -346,7 +357,132 @@ function formatPaginationLabel(rawLabel: string): string {
                 </Select>
             </div>
 
-            <div class="overflow-x-auto">
+            <!-- Tarjetas móviles de historias médicas (< 768px) -->
+            <div class="clinic-mobile-card-list d-md-none p-3" :aria-busy="isLoading">
+                <template v-if="isLoading">
+                    <div
+                        v-for="row in 4"
+                        :key="`mr-skel-${row}`"
+                        class="clinic-mobile-record-card"
+                    >
+                        <div class="clinic-skeleton" style="width: 45%; height: 0.9rem" />
+                        <div class="clinic-skeleton" style="width: 80%; height: 1rem" />
+                        <div class="clinic-skeleton" style="width: 100%; height: 2rem" />
+                    </div>
+                </template>
+
+                <div
+                    v-else-if="records.data.length === 0"
+                    class="clinic-mobile-record-empty"
+                >
+                    No se encontraron historias médicas con los criterios seleccionados.
+                </div>
+
+                <template v-else>
+                    <article
+                        v-for="item in records.data"
+                        :key="`mr-card-${item.id}`"
+                        class="clinic-mobile-record-card"
+                    >
+                        <div class="clinic-mobile-record-header">
+                            <div class="min-w-0">
+                                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                    <Link
+                                        :href="`/medical-records/${item.id}`"
+                                        class="fw-semibold font-monospace clinic-text-xs text-primary text-decoration-none clinic-tabular"
+                                    >
+                                        {{ item.mrn }}
+                                    </Link>
+                                    <span class="clinic-text-xs text-body-secondary">
+                                        {{ formatDate(item.opened_at) }}
+                                    </span>
+                                </div>
+                                <div class="fw-semibold text-body clinic-text-sm text-truncate">
+                                    {{ item.patient.name }}
+                                </div>
+                                <div class="clinic-text-xs text-body-secondary clinic-tabular">
+                                    <span v-if="item.patient.dni">{{ item.patient.dni }}</span>
+                                    <span v-if="item.patient.age !== null"> · {{ item.patient.age }} años</span>
+                                    <span v-if="item.patient.gender"> · {{ item.patient.gender }}</span>
+                                </div>
+                            </div>
+
+                            <span
+                                class="badge rounded-pill flex-shrink-0"
+                                :class="
+                                    item.status === 'active'
+                                        ? 'bg-primary-subtle text-primary-emphasis'
+                                        : 'bg-secondary-subtle text-secondary-emphasis'
+                                "
+                            >
+                                {{ item.status === 'active' ? 'Activa' : 'Archivada' }}
+                            </span>
+                        </div>
+
+                        <div class="clinic-mobile-record-meta">
+                            <div class="clinic-mobile-record-meta-item">
+                                <span class="clinic-mobile-record-meta-label">Sangre / Alergias</span>
+                                <span class="clinic-mobile-record-meta-value d-inline-flex flex-wrap align-items-center gap-1">
+                                    <span class="badge bg-body-secondary text-body">{{ item.blood_type || 'N/D' }}</span>
+                                    <span
+                                        v-if="item.allergies_count > 0"
+                                        class="badge rounded-pill bg-danger-subtle text-danger-emphasis clinic-tabular"
+                                    >
+                                        {{ item.allergies_count }}
+                                        {{ item.allergies_count === 1 ? 'alergia' : 'alergias' }}
+                                    </span>
+                                    <span v-else class="clinic-text-xs text-body-secondary">Sin alergias</span>
+                                </span>
+                            </div>
+                            <div class="clinic-mobile-record-meta-item">
+                                <span class="clinic-mobile-record-meta-label">Actividad</span>
+                                <span class="clinic-mobile-record-meta-value clinic-tabular">
+                                    {{ item.open_episodes_count }} ep. · {{ item.activities_count }} act.
+                                </span>
+                            </div>
+                        </div>
+
+                        <div class="clinic-mobile-record-footer">
+                            <Button as-child size="sm" variant="outline">
+                                <Link :href="`/medical-records/${item.id}`">
+                                    <FolderOpen :size="14" aria-hidden="true" />
+                                    <span>Abrir Historia</span>
+                                </Link>
+                            </Button>
+
+                            <DropdownMenu v-if="canUpdate || canDelete">
+                                <DropdownMenuTrigger as-child>
+                                    <Button
+                                        type="button"
+                                        size="icon"
+                                        variant="ghost"
+                                        aria-label="Más acciones de historia médica"
+                                    >
+                                        <EllipsisVertical :size="16" aria-hidden="true" />
+                                    </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                    <DropdownMenuItem v-if="canUpdate" @select="openEditIps(item)">
+                                        <Pencil :size="14" class="me-2" aria-hidden="true" />
+                                        Editar resumen IPS
+                                    </DropdownMenuItem>
+                                    <DropdownMenuSeparator v-if="canUpdate && canDelete" />
+                                    <DropdownMenuItem
+                                        v-if="canDelete"
+                                        class="text-danger"
+                                        @select="confirmDelete(item)"
+                                    >
+                                        <Trash2 :size="14" class="me-2" aria-hidden="true" />
+                                        Retirar historia
+                                    </DropdownMenuItem>
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                        </div>
+                    </article>
+                </template>
+            </div>
+
+            <div class="d-none d-md-block overflow-x-auto">
                 <table
                     class="w-full border-collapse text-left text-sm"
                     :aria-busy="isLoading"
@@ -365,7 +501,7 @@ function formatPaginationLabel(rawLabel: string): string {
                     </thead>
 
                     <tbody v-if="isLoading">
-                        <TableSkeletonRows :rows="5" :columns="6" />
+                        <TableSkeletonRows :rows="5" :columns="skeletonColumns" />
                     </tbody>
 
                     <tbody

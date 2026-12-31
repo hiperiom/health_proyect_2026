@@ -74,7 +74,174 @@ function initials(name: string): string {
 
 <template>
     <div class="flex min-h-0 flex-1 flex-col gap-4">
-        <div class="crud-table-card" :aria-busy="loading" id="tour-table">
+        <!-- Vista móvil en tarjetas (< 768px) -->
+        <div
+            class="clinic-mobile-card-list d-md-none"
+            :aria-busy="loading"
+        >
+            <template v-if="loading">
+                <div
+                    v-for="row in 4"
+                    :key="`staff-skel-${row}`"
+                    class="clinic-mobile-record-card"
+                >
+                    <div class="d-flex align-items-center gap-3">
+                        <span
+                            class="clinic-skeleton rounded-circle flex-shrink-0"
+                            style="width: 2.5rem; height: 2.5rem"
+                        />
+                        <div class="d-flex flex-column gap-2 flex-grow-1 min-w-0">
+                            <span class="clinic-skeleton" style="width: 56%; height: 0.9rem" />
+                            <span class="clinic-skeleton" style="width: 75%; height: 0.75rem" />
+                        </div>
+                    </div>
+                    <div class="clinic-skeleton" style="width: 100%; height: 2.25rem" />
+                </div>
+            </template>
+
+            <div
+                v-else-if="!(items?.data?.length)"
+                class="clinic-mobile-record-empty"
+            >
+                No se encontró personal asistencial registrado.
+            </div>
+
+            <template v-else>
+                <article
+                    v-for="item in items?.data ?? []"
+                    :key="`staff-card-${item.id}`"
+                    class="clinic-mobile-record-card is-tappable"
+                    tabindex="0"
+                    :aria-label="`Ver detalles de ${item.name}`"
+                    @click="emit('view', item)"
+                    @keydown.enter.self="emit('view', item)"
+                >
+                    <div class="clinic-mobile-record-header">
+                        <div class="d-flex align-items-center gap-2 min-w-0">
+                            <Avatar class="flex-shrink-0" style="width: 2.5rem; height: 2.5rem">
+                                <AvatarImage
+                                    v-if="item.photoUrl"
+                                    :src="item.photoUrl"
+                                    :alt="item.name"
+                                />
+                                <AvatarFallback class="bg-primary-subtle text-primary-emphasis fw-semibold clinic-text-xs">
+                                    {{ initials(item.name || 'PA') }}
+                                </AvatarFallback>
+                            </Avatar>
+                            <div class="min-w-0">
+                                <div class="fw-semibold text-body text-truncate clinic-text-sm">
+                                    {{ item.name }}
+                                </div>
+                                <div class="text-body-secondary text-truncate clinic-text-xs">
+                                    {{ item.email }}
+                                </div>
+                            </div>
+                        </div>
+
+                        <span
+                            v-if="item.hasBiosecurityTraining"
+                            class="badge rounded-pill bg-success-subtle text-success-emphasis d-inline-flex align-items-center gap-1 flex-shrink-0"
+                        >
+                            <ShieldCheck :size="12" aria-hidden="true" />
+                            <span>Bio</span>
+                        </span>
+                    </div>
+
+                    <div class="clinic-mobile-record-meta">
+                        <div class="clinic-mobile-record-meta-item">
+                            <span class="clinic-mobile-record-meta-label">Código / DNI</span>
+                            <span class="clinic-mobile-record-meta-value text-truncate clinic-tabular">
+                                {{ item.employeeCode || 'Sin código' }}
+                            </span>
+                        </div>
+                        <div class="clinic-mobile-record-meta-item">
+                            <span class="clinic-mobile-record-meta-label">Cargo</span>
+                            <span class="clinic-mobile-record-meta-value text-truncate">
+                                {{ item.positionLabel || '—' }}
+                            </span>
+                        </div>
+                        <div class="clinic-mobile-record-meta-item">
+                            <span class="clinic-mobile-record-meta-label">Área</span>
+                            <span class="clinic-mobile-record-meta-value text-truncate">
+                                {{ item.serviceAreaLabel || 'Sin área' }}
+                            </span>
+                        </div>
+                        <div class="clinic-mobile-record-meta-item">
+                            <span class="clinic-mobile-record-meta-label">Turno / Ext.</span>
+                            <span class="clinic-mobile-record-meta-value text-truncate clinic-tabular">
+                                {{ item.shiftLabel || 'Sin turno' }}
+                                <template v-if="item.internalExtension">
+                                    · {{ item.internalExtension }}
+                                </template>
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="clinic-mobile-record-footer">
+                        <div class="d-inline-flex align-items-center gap-2" @click.stop>
+                            <button
+                                type="button"
+                                role="switch"
+                                :aria-checked="item.isActive"
+                                :aria-label="`Cambiar estatus de ${item.name}`"
+                                class="status-switch"
+                                :class="{ 'is-checked': item.isActive }"
+                                @click="emit('toggleActive', item)"
+                            >
+                                <span class="status-switch-thumb" />
+                            </button>
+                            <span class="clinic-text-xs fw-medium text-body-secondary">
+                                {{ item.isActive ? 'Activo' : 'Inactivo' }}
+                            </span>
+                        </div>
+
+                        <div class="clinic-mobile-record-actions" @click.stop>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                @click="emit('view', item)"
+                            >
+                                <Eye :size="14" aria-hidden="true" />
+                                <span>Ver</span>
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                @click="emit('edit', item)"
+                            >
+                                <Pencil :size="14" aria-hidden="true" />
+                                <span>Editar</span>
+                            </Button>
+                            <DropdownMenu>
+                                <DropdownMenuTrigger as-child>
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon"
+                                        :aria-label="`Más acciones para ${item.name}`"
+                                    >
+                                        <MoreVertical :size="16" aria-hidden="true" />
+                                    </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                    <DropdownMenuItem
+                                        class="text-danger"
+                                        @click="emit('delete', item)"
+                                    >
+                                        <Trash :size="15" class="me-2" aria-hidden="true" />
+                                        Eliminar
+                                    </DropdownMenuItem>
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                        </div>
+                    </div>
+                </article>
+            </template>
+        </div>
+
+        <div class="crud-table-card d-none d-md-block" :aria-busy="loading" id="tour-table">
             <table class="crud-table">
                 <thead class="crud-table-head">
                     <tr>

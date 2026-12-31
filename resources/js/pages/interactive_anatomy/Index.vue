@@ -28,6 +28,13 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { RichTextContent } from '@/components/ui/rich-text';
 import {
+    Sheet,
+    SheetContent,
+    SheetDescription,
+    SheetHeader,
+    SheetTitle,
+} from '@/components/ui/sheet';
+import {
     ANATOMY_CATEGORIES,
     ANATOMY_REGIONS,
 } from '@/data/anatomyCatalog';
@@ -75,6 +82,8 @@ const observationScope = ref<'current' | 'all'>('current');
 
 const dialogOpen = ref(false);
 const dialogPartId = ref<AnatomyPartId | null>(null);
+const regionsSheetOpen = ref(false);
+const observationsSheetOpen = ref(false);
 
 const stageRef = ref<HTMLElement | null>(null);
 const tooltipVisible = ref(false);
@@ -264,6 +273,16 @@ function focusObservation(obs: AnatomyObservation): void {
     focusedPart.value = obs.partId;
 }
 
+function handleMobileRegionSelect(partId: AnatomyPartId): void {
+    regionsSheetOpen.value = false;
+    handlePartSelect(partId);
+}
+
+function handleMobileObservationFocus(obs: AnatomyObservation): void {
+    observationsSheetOpen.value = false;
+    focusObservation(obs);
+}
+
 function severityBadgeClass(severity: ObservationSeverity): string {
     switch (severity) {
         case 'leve':
@@ -318,12 +337,50 @@ function severityLabel(severity: ObservationSeverity): string {
             </div>
         </div>
 
+        <!-- Barra rápida móvil (< 1280px) para abrir Regiones y Observaciones en Bottom Sheet -->
+        <div
+            class="clinic-anatomy-mobile-bar d-flex d-xl-none flex-wrap align-items-center gap-2"
+        >
+            <Button
+                type="button"
+                variant="outline"
+                class="clinic-anatomy-touch-btn flex-1 gap-2"
+                @click="regionsSheetOpen = true"
+            >
+                <Scan class="h-4 w-4 text-primary" />
+                <span>Regiones</span>
+                <Badge
+                    v-if="selectedParts.size > 0"
+                    variant="secondary"
+                    class="px-1.5 py-0 text-[11px] tabular-nums"
+                >
+                    {{ selectedParts.size }}
+                </Badge>
+            </Button>
+
+            <Button
+                type="button"
+                variant="outline"
+                class="clinic-anatomy-touch-btn flex-1 gap-2"
+                @click="observationsSheetOpen = true"
+            >
+                <ClipboardList class="h-4 w-4 text-primary" />
+                <span>Observaciones</span>
+                <Badge
+                    variant="secondary"
+                    class="px-1.5 py-0 text-[11px] tabular-nums"
+                >
+                    {{ visibleObservations.length }}
+                </Badge>
+            </Button>
+        </div>
+
         <div
             class="grid grid-cols-1 items-start gap-6 pb-6 xl:grid-cols-[276px_minmax(0,1fr)_316px]"
         >
-            <!-- PANEL IZQUIERDO: Regiones anatómicas -->
+            <!-- PANEL IZQUIERDO: Regiones anatómicas (desktop xl+) -->
             <aside
-                class="app-surface-card p-5 xl:sticky xl:top-20"
+                class="app-surface-card hidden p-5 xl:sticky xl:top-20 xl:block"
             >
                 <div
                     class="mb-4 flex items-center justify-between gap-3 border-b border-border pb-4"
@@ -434,7 +491,7 @@ function severityLabel(severity: ObservationSeverity): string {
                                 type="button"
                                 role="tab"
                                 :aria-selected="gender === 'male'"
-                                class="inline-flex min-h-8 items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold transition-colors"
+                                class="clinic-anatomy-touch-btn inline-flex min-h-8 items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold transition-colors"
                                 :class="
                                     gender === 'male'
                                         ? 'bg-primary text-primary-foreground shadow-2xs'
@@ -449,7 +506,7 @@ function severityLabel(severity: ObservationSeverity): string {
                                 type="button"
                                 role="tab"
                                 :aria-selected="gender === 'female'"
-                                class="inline-flex min-h-8 items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold transition-colors"
+                                class="clinic-anatomy-touch-btn inline-flex min-h-8 items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold transition-colors"
                                 :class="
                                     gender === 'female'
                                         ? 'bg-primary text-primary-foreground shadow-2xs'
@@ -470,7 +527,7 @@ function severityLabel(severity: ObservationSeverity): string {
                                 type="button"
                                 variant="ghost"
                                 size="icon"
-                                class="size-8"
+                                class="clinic-anatomy-touch-btn size-8"
                                 title="Alejar"
                                 aria-label="Alejar modelo anatómico"
                                 :disabled="zoom <= 70"
@@ -480,7 +537,7 @@ function severityLabel(severity: ObservationSeverity): string {
                             </Button>
                             <button
                                 type="button"
-                                class="min-w-[46px] px-1.5 text-center text-xs font-semibold text-muted-foreground tabular-nums hover:text-foreground"
+                                class="clinic-anatomy-touch-btn min-w-[46px] px-1.5 text-center text-xs font-semibold text-muted-foreground tabular-nums hover:text-foreground"
                                 title="Restablecer zoom"
                                 aria-label="Restablecer zoom al cien por ciento"
                                 @click="resetZoom"
@@ -491,7 +548,7 @@ function severityLabel(severity: ObservationSeverity): string {
                                 type="button"
                                 variant="ghost"
                                 size="icon"
-                                class="size-8"
+                                class="clinic-anatomy-touch-btn size-8"
                                 title="Acercar"
                                 aria-label="Acercar modelo anatómico"
                                 :disabled="zoom >= 140"
@@ -506,7 +563,7 @@ function severityLabel(severity: ObservationSeverity): string {
                             type="button"
                             variant="outline"
                             size="icon"
-                            class="size-8"
+                            class="clinic-anatomy-touch-btn size-8"
                             title="Limpiar selección"
                             aria-label="Limpiar selección anatómica"
                             @click="clearSelection"
@@ -519,7 +576,7 @@ function severityLabel(severity: ObservationSeverity): string {
                 <!-- Escenario SVG -->
                 <div
                     ref="stageRef"
-                    class="anatomy-stage relative flex min-h-[520px] items-center justify-center overflow-auto px-4 py-5 sm:px-8"
+                    class="anatomy-stage clinic-anatomy-stage relative flex items-center justify-center overflow-auto px-4 py-5 sm:px-8"
                 >
                     <!-- Tooltip flotante -->
                     <div
@@ -604,10 +661,33 @@ function severityLabel(severity: ObservationSeverity): string {
                         <span>Clic para observar</span>
                     </div>
                 </div>
+
+                <!-- Tira compacta de región activa en móvil (< 1280px) -->
+                <div
+                    v-if="activeRegion"
+                    class="d-flex d-xl-none align-items-center justify-content-between gap-2 border-t border-border px-3 py-3"
+                >
+                    <div class="min-w-0">
+                        <p class="truncate text-sm font-semibold text-foreground">
+                            {{ activeRegion.name }}
+                        </p>
+                        <p class="truncate text-xs text-muted-foreground">
+                            {{ activeRegion.categoryLabel }}
+                        </p>
+                    </div>
+                    <Button
+                        type="button"
+                        class="clinic-anatomy-touch-btn shrink-0 gap-1.5"
+                        @click="openObservationDialog(activeRegion.id)"
+                    >
+                        <Stethoscope class="h-4 w-4" />
+                        Observar
+                    </Button>
+                </div>
             </main>
 
-            <!-- PANEL DERECHO: Detalle y Observaciones -->
-            <aside class="space-y-5 xl:sticky xl:top-20">
+            <!-- PANEL DERECHO: Detalle y Observaciones (desktop xl+) -->
+            <aside class="hidden space-y-5 xl:sticky xl:top-20 xl:block">
                 <!-- Detalle de región -->
                 <section
                     class="app-surface-card p-5"
@@ -856,6 +936,206 @@ function severityLabel(severity: ObservationSeverity): string {
             </aside>
         </div>
 
+        <!-- Bottom Sheet de Regiones Anatómicas en móvil (< 1280px) -->
+        <Sheet v-model:open="regionsSheetOpen">
+            <SheetContent
+                side="right"
+                class="d-flex flex-column p-0 overflow-hidden"
+            >
+                <SheetHeader class="px-3 pt-2 pb-2 border-bottom">
+                    <SheetTitle>Regiones anatómicas</SheetTitle>
+                    <SheetDescription>
+                        Selecciona una región corporal para inspeccionar o registrar un hallazgo.
+                    </SheetDescription>
+                </SheetHeader>
+                <div class="clinic-mobile-filter-sheet-body flex-grow-1 px-3 py-3 space-y-4">
+                    <section
+                        v-for="group in ANATOMY_CATEGORIES"
+                        :key="`mobile-${group.key}`"
+                        class="space-y-1.5"
+                    >
+                        <div
+                            class="flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-primary uppercase"
+                        >
+                            <component
+                                :is="ICON_MAP[group.icon]"
+                                class="h-3.5 w-3.5"
+                            />
+                            <span>{{ group.label }}</span>
+                        </div>
+
+                        <div class="flex flex-col gap-1.5">
+                            <button
+                                v-for="region in group.regions"
+                                :key="`mobile-${region.id}`"
+                                type="button"
+                                class="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-sm font-medium transition-colors"
+                                :class="
+                                    selectedParts.has(region.id)
+                                        ? 'border-primary bg-primary text-primary-foreground'
+                                        : 'border-border bg-card text-foreground'
+                                "
+                                @click="handleMobileRegionSelect(region.id)"
+                            >
+                                <span class="truncate">{{ region.name }}</span>
+                                <span
+                                    v-if="observationCountByPart[region.id]"
+                                    class="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] font-bold"
+                                    :class="
+                                        selectedParts.has(region.id)
+                                            ? 'bg-primary-foreground/20 text-primary-foreground'
+                                            : 'bg-primary/15 text-primary'
+                                    "
+                                >
+                                    {{ observationCountByPart[region.id] }}
+                                </span>
+                            </button>
+                        </div>
+                    </section>
+                </div>
+            </SheetContent>
+        </Sheet>
+
+        <!-- Bottom Sheet de Observaciones y Detalle en móvil (< 1280px) -->
+        <Sheet v-model:open="observationsSheetOpen">
+            <SheetContent
+                side="right"
+                class="d-flex flex-column p-0 overflow-hidden"
+            >
+                <SheetHeader class="px-3 pt-2 pb-2 border-bottom">
+                    <SheetTitle>
+                        Observaciones ({{ visibleObservations.length }})
+                    </SheetTitle>
+                    <SheetDescription>
+                        Detalle de la región seleccionada y hallazgos registrados.
+                    </SheetDescription>
+                </SheetHeader>
+                <div class="clinic-mobile-filter-sheet-body flex-grow-1 px-3 py-3 space-y-4">
+                    <section
+                        v-if="activeRegion"
+                        class="rounded-xl border border-border bg-muted/25 p-3 space-y-2.5"
+                    >
+                        <div>
+                            <h3 class="text-sm font-semibold text-foreground">
+                                {{ activeRegion.name }}
+                            </h3>
+                            <p class="text-xs text-muted-foreground">
+                                {{ activeRegion.categoryLabel }}
+                            </p>
+                        </div>
+                        <p class="text-xs leading-relaxed text-foreground">
+                            {{ activeRegion.description }}
+                        </p>
+                        <Button
+                            type="button"
+                            class="clinic-anatomy-touch-btn w-full gap-2"
+                            @click="
+                                observationsSheetOpen = false;
+                                openObservationDialog(activeRegion.id);
+                            "
+                        >
+                            <Stethoscope class="h-4 w-4" />
+                            Agregar observación clínica
+                        </Button>
+                    </section>
+
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-semibold text-muted-foreground">
+                            Mostrar hallazgos
+                        </span>
+                        <div class="inline-flex rounded-md border border-border bg-muted/60 p-0.5 text-xs">
+                            <button
+                                type="button"
+                                class="min-h-9 rounded px-3 py-1 font-medium transition-colors"
+                                :class="
+                                    observationScope === 'current'
+                                        ? 'bg-card text-foreground shadow-xs'
+                                        : 'text-muted-foreground'
+                                "
+                                @click="observationScope = 'current'"
+                            >
+                                {{ gender === 'male' ? 'Hombre' : 'Mujer' }}
+                            </button>
+                            <button
+                                type="button"
+                                class="min-h-9 rounded px-3 py-1 font-medium transition-colors"
+                                :class="
+                                    observationScope === 'all'
+                                        ? 'bg-card text-foreground shadow-xs'
+                                        : 'text-muted-foreground'
+                                "
+                                @click="observationScope = 'all'"
+                            >
+                                Todas
+                            </button>
+                        </div>
+                    </div>
+
+                    <div
+                        v-if="visibleObservations.length === 0"
+                        class="rounded-xl border border-dashed border-border bg-muted/20 px-4 py-6 text-center text-xs text-muted-foreground"
+                    >
+                        Aún no hay observaciones registradas para
+                        {{
+                            observationScope === 'all'
+                                ? 'ningún modelo'
+                                : gender === 'male'
+                                  ? 'el modelo masculino'
+                                  : 'el modelo femenino'
+                        }}.
+                    </div>
+
+                    <div v-else class="space-y-2.5">
+                        <article
+                            v-for="obs in visibleObservations"
+                            :key="`mobile-${obs.id}`"
+                            class="rounded-xl border border-border bg-card p-3"
+                            @click="handleMobileObservationFocus(obs)"
+                        >
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="min-w-0">
+                                    <div class="flex flex-wrap items-center gap-1.5">
+                                        <span class="truncate text-sm font-bold text-foreground">
+                                            {{ obs.partName }}
+                                        </span>
+                                        <span class="rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                                            {{ obs.gender === 'male' ? 'Hombre' : 'Mujer' }}
+                                        </span>
+                                    </div>
+                                    <div class="mt-1 flex flex-wrap items-center gap-1.5">
+                                        <span class="rounded-md bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-primary">
+                                            {{ obs.typeLabel }}
+                                        </span>
+                                        <span
+                                            v-if="obs.severity"
+                                            class="rounded-md border px-1.5 py-0.5 text-[11px] font-semibold"
+                                            :class="severityBadgeClass(obs.severity)"
+                                        >
+                                            {{ severityLabel(obs.severity) }}
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <button
+                                    type="button"
+                                    class="clinic-anatomy-touch-btn inline-flex items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                                    title="Eliminar observación"
+                                    aria-label="Eliminar observación clínica"
+                                    @click.stop="removeObservation(obs.id)"
+                                >
+                                    <Trash2 class="h-4 w-4" />
+                                </button>
+                            </div>
+
+                            <div class="mt-2 text-xs leading-relaxed text-foreground/90">
+                                <RichTextContent :content="obs.description" compact />
+                            </div>
+                        </article>
+                    </div>
+                </div>
+            </SheetContent>
+        </Sheet>
+
         <!-- Modal de observación clínica -->
         <ObservationDialog
             v-model:open="dialogOpen"
@@ -870,7 +1150,7 @@ function severityLabel(severity: ObservationSeverity): string {
                 v-if="toastVisible"
                 role="status"
                 aria-live="polite"
-                class="fixed right-6 bottom-6 z-50 flex items-center gap-2 rounded-xl bg-foreground px-4 py-2.5 text-xs font-semibold text-background shadow-lg"
+                class="clinic-anatomy-toast fixed right-6 bottom-6 z-50 flex items-center gap-2 rounded-xl bg-foreground px-4 py-2.5 text-xs font-semibold text-background shadow-lg"
             >
                 <CheckCircle2 class="h-4 w-4 text-primary" />
                 <span>{{ toastMessage }}</span>

@@ -17,6 +17,7 @@ import 'driver.js/dist/driver.css';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
+import MobileFiltersSheet from '@/components/MobileFiltersSheet.vue';
 import TableSkeletonRows from '@/components/TableSkeletonRows.vue';
 import type { TableSkeletonColumn } from '@/components/TableSkeletonRows.vue';
 import { Button } from '@/components/ui/button';
@@ -116,6 +117,22 @@ const pagination = computed(() => {
         to: source?.to ?? null,
     };
 });
+
+const activeFiltersCount = computed(() => {
+    let count = 0;
+    if (parentFilter.value !== 'all') {
+        count++;
+    }
+    if (statusFilter.value !== 'all') {
+        count++;
+    }
+    return count;
+});
+
+function resetMobileFilters(): void {
+    parentFilter.value = 'all';
+    statusFilter.value = 'all';
+}
 
 const open = ref(Boolean(props.item));
 const editingItem = ref<MedicalSpecialty | null>(props.item ?? null);
@@ -560,46 +577,88 @@ const startTour = () => {
                     />
                 </div>
 
-                <div class="flex flex-wrap items-center gap-2">
-                    <Select v-model="parentFilter">
-                        <SelectTrigger
-                            class="w-44 bg-card"
-                            aria-label="Filtrar por jerarquía"
-                        >
-                            <SelectValue placeholder="Todas las jerarquías" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="all">
-                                Todas las jerarquías
-                            </SelectItem>
-                            <SelectItem value="root">
-                                Solo principales
-                            </SelectItem>
-                            <SelectItem
-                                v-for="parent in filterParentOptions"
-                                :key="parent.id"
-                                :value="String(parent.id)"
-                            >
-                                {{ parent.name }}
-                            </SelectItem>
-                        </SelectContent>
-                    </Select>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <MobileFiltersSheet
+                        title="Filtrar especialidades"
+                        :active-count="activeFiltersCount"
+                        @reset="resetMobileFilters"
+                    >
+                        <div>
+                            <label class="form-label clinic-text-xs mb-1">Jerarquía</label>
+                            <Select v-model="parentFilter">
+                                <SelectTrigger class="w-full bg-card" aria-label="Filtrar por jerarquía">
+                                    <SelectValue placeholder="Todas las jerarquías" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">Todas las jerarquías</SelectItem>
+                                    <SelectItem value="root">Solo principales</SelectItem>
+                                    <SelectItem
+                                        v-for="parent in filterParentOptions"
+                                        :key="`mob-parent-${parent.id}`"
+                                        :value="String(parent.id)"
+                                    >
+                                        {{ parent.name }}
+                                    </SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
 
-                    <Select v-model="statusFilter">
-                        <SelectTrigger
-                            class="w-36 bg-card"
-                            aria-label="Filtrar por estatus"
-                        >
-                            <SelectValue placeholder="Todos los estatus" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="all">
-                                Todos los estatus
-                            </SelectItem>
-                            <SelectItem value="active">Activas</SelectItem>
-                            <SelectItem value="inactive">Inactivas</SelectItem>
-                        </SelectContent>
-                    </Select>
+                        <div>
+                            <label class="form-label clinic-text-xs mb-1">Estatus</label>
+                            <Select v-model="statusFilter">
+                                <SelectTrigger class="w-full bg-card" aria-label="Filtrar por estatus">
+                                    <SelectValue placeholder="Todos los estatus" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">Todos los estatus</SelectItem>
+                                    <SelectItem value="active">Activas</SelectItem>
+                                    <SelectItem value="inactive">Inactivas</SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
+                    </MobileFiltersSheet>
+
+                    <div class="d-none d-md-inline-flex align-items-center gap-2">
+                        <Select v-model="parentFilter">
+                            <SelectTrigger
+                                class="w-44 bg-card"
+                                aria-label="Filtrar por jerarquía"
+                            >
+                                <SelectValue placeholder="Todas las jerarquías" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">
+                                    Todas las jerarquías
+                                </SelectItem>
+                                <SelectItem value="root">
+                                    Solo principales
+                                </SelectItem>
+                                <SelectItem
+                                    v-for="parent in filterParentOptions"
+                                    :key="parent.id"
+                                    :value="String(parent.id)"
+                                >
+                                    {{ parent.name }}
+                                </SelectItem>
+                            </SelectContent>
+                        </Select>
+
+                        <Select v-model="statusFilter">
+                            <SelectTrigger
+                                class="w-36 bg-card"
+                                aria-label="Filtrar por estatus"
+                            >
+                                <SelectValue placeholder="Todos los estatus" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">
+                                    Todos los estatus
+                                </SelectItem>
+                                <SelectItem value="active">Activas</SelectItem>
+                                <SelectItem value="inactive">Inactivas</SelectItem>
+                            </SelectContent>
+                        </Select>
+                    </div>
 
                     <Button
                         type="button"
@@ -616,22 +675,6 @@ const startTour = () => {
                             :class="{ 'animate-spin': isNavigating }"
                         />
                     </Button>
-
-                    <Select v-model="statusFilter">
-                        <SelectTrigger
-                            class="w-36 bg-card"
-                            aria-label="Filtrar por estatus"
-                        >
-                            <SelectValue placeholder="Todos los estatus" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="all">
-                                Todos los estatus
-                            </SelectItem>
-                            <SelectItem value="active">Activas</SelectItem>
-                            <SelectItem value="inactive">Inactivas</SelectItem>
-                        </SelectContent>
-                    </Select>
 
                     <Button
                         id="tour-new-btn"
@@ -904,8 +947,122 @@ const startTour = () => {
             </DialogContent>
         </Dialog>
 
+        <div class="clinic-mobile-card-list d-md-none" :aria-busy="isNavigating">
+            <template v-if="isNavigating">
+                <div
+                    v-for="idx in items?.data?.length || 4"
+                    :key="`spec-mobile-skel-${idx}`"
+                    class="clinic-mobile-record-card"
+                    aria-hidden="true"
+                >
+                    <div class="clinic-mobile-record-header">
+                        <span class="clinic-skeleton" style="width: 55%; height: 1rem" />
+                        <span class="clinic-skeleton" style="width: 4.5rem; height: 1.35rem; border-radius: 9999px" />
+                    </div>
+                    <span class="clinic-skeleton" style="width: 80%; height: 0.9rem" />
+                </div>
+            </template>
+
+            <div v-else-if="!(items?.data?.length)" class="clinic-mobile-record-empty">
+                No se encontraron especialidades médicas.
+            </div>
+
+            <article
+                v-for="item in items?.data ?? []"
+                v-else
+                :key="`spec-mobile-${item.id}`"
+                class="clinic-mobile-record-card is-tappable"
+                tabindex="0"
+                @click="openEditSheet(item)"
+                @keydown.enter.prevent="openEditSheet(item)"
+            >
+                <div class="clinic-mobile-record-header">
+                    <div class="d-flex align-items-center gap-2 min-w-0">
+                        <span
+                            class="d-inline-flex align-items-center justify-content-center rounded border bg-primary-subtle text-primary overflow-hidden flex-shrink-0"
+                            style="width: 2.25rem; height: 2.25rem"
+                        >
+                            <img
+                                v-if="item.imageUrl"
+                                :src="item.imageUrl"
+                                :alt="item.name"
+                                class="w-100 h-100 object-fit-cover"
+                                loading="lazy"
+                            />
+                            <Stethoscope v-else :size="16" aria-hidden="true" />
+                        </span>
+                        <div class="min-w-0">
+                            <div class="clinic-text-sm fw-semibold text-body text-break">
+                                {{ item.name }}
+                            </div>
+                            <div
+                                v-if="item.childrenCount > 0"
+                                class="clinic-text-xs text-body-secondary clinic-tabular"
+                            >
+                                {{ item.childrenCount }}
+                                {{ item.childrenCount === 1 ? 'subespecialidad' : 'subespecialidades' }}
+                            </div>
+                        </div>
+                    </div>
+                    <span
+                        class="badge rounded-pill clinic-text-xs fw-medium flex-shrink-0"
+                        :class="item.parent ? 'bg-secondary-subtle text-body border' : 'bg-primary-subtle text-primary-emphasis border border-primary-subtle'"
+                    >
+                        {{ item.parent ? item.parent.name : 'Principal' }}
+                    </span>
+                </div>
+
+                <div v-if="richTextToPlainText(item.description)" class="clinic-mobile-record-meta-item">
+                    <span class="clinic-mobile-record-meta-label">Descripción</span>
+                    <span class="clinic-mobile-record-meta-value text-body-secondary">
+                        {{ richTextToPlainText(item.description) }}
+                    </span>
+                </div>
+
+                <div class="clinic-mobile-record-footer">
+                    <div class="d-inline-flex align-items-center gap-2" @click.stop>
+                        <button
+                            type="button"
+                            role="switch"
+                            :aria-checked="item.isActive"
+                            :aria-label="item.isActive ? `Desactivar ${item.name}` : `Activar ${item.name}`"
+                            :disabled="togglingId === item.id"
+                            class="status-switch"
+                            :class="{ 'is-checked': item.isActive }"
+                            @click.stop="toggleItemStatus(item)"
+                        >
+                            <span class="status-switch-thumb" />
+                        </button>
+                        <span class="clinic-text-xs fw-medium" :class="item.isActive ? 'text-primary' : 'text-body-secondary'">
+                            {{ item.isActive ? 'Activa' : 'Inactiva' }}
+                        </span>
+                    </div>
+                    <div class="clinic-mobile-record-actions">
+                        <button
+                            type="button"
+                            class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
+                            style="min-height: 2.75rem"
+                            @click.stop="openEditSheet(item)"
+                        >
+                            <Pencil :size="14" aria-hidden="true" />
+                            <span>Editar</span>
+                        </button>
+                        <button
+                            type="button"
+                            class="btn btn-sm btn-outline-danger d-inline-flex align-items-center justify-content-center"
+                            style="min-width: 2.75rem; min-height: 2.75rem"
+                            :aria-label="`Eliminar ${item.name}`"
+                            @click.stop="confirmDelete(item)"
+                        >
+                            <Trash :size="15" aria-hidden="true" />
+                        </button>
+                    </div>
+                </div>
+            </article>
+        </div>
+
         <div
-            class="crud-table-card"
+            class="crud-table-card d-none d-md-block"
             :aria-busy="isNavigating"
             id="tour-table"
         >

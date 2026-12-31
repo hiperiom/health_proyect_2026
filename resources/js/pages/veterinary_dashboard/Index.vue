@@ -424,7 +424,7 @@ function applyProphylaxis(item: VeterinaryProphylaxisItem): void {
         <!-- Riel unificado de telemetría veterinaria -->
         <section
             aria-label="Indicadores clínicos del turno veterinario"
-            class="app-surface-card grid grid-cols-1 divide-y divide-border sm:grid-cols-2 sm:divide-y-0 xl:grid-cols-4"
+            class="app-surface-card grid grid-cols-2 divide-y divide-border xl:grid-cols-4"
         >
             <div class="px-5 py-4 sm:border-r sm:border-b sm:border-border xl:border-b-0">
                 <p
@@ -573,7 +573,7 @@ function applyProphylaxis(item: VeterinaryProphylaxisItem): void {
 
                             <!-- Filtro rápido por especie -->
                             <div
-                                class="inline-flex flex-wrap items-center gap-1 rounded-lg border border-border bg-muted/40 p-1"
+                                class="clinic-dashboard-scroll-strip inline-flex max-w-full flex-nowrap items-center gap-1 rounded-lg border border-border bg-muted/40 p-1 sm:flex-wrap"
                                 role="group"
                                 aria-label="Filtrar por especie"
                             >
@@ -586,7 +586,7 @@ function applyProphylaxis(item: VeterinaryProphylaxisItem): void {
                                     ] as const"
                                     :key="option.value"
                                     type="button"
-                                    class="rounded-md px-2.5 py-1 text-xs font-medium transition-[color,background-color,transform] duration-150 ease-out active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                    class="min-h-11 sm:min-h-8 shrink-0 rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-[color,background-color,transform] duration-150 ease-out active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                                     :class="
                                         speciesFilter === option.value
                                             ? 'bg-card text-foreground shadow-2xs'
@@ -806,7 +806,7 @@ function applyProphylaxis(item: VeterinaryProphylaxisItem): void {
                                             type="button"
                                             size="sm"
                                             variant="outline"
-                                            class="h-8 gap-1 px-2.5 text-xs"
+                                            class="min-h-11 sm:min-h-8 gap-1 px-2.5 text-xs"
                                             @click="openPatientDetail(item)"
                                         >
                                             <Eye class="size-3.5" />
@@ -817,7 +817,7 @@ function applyProphylaxis(item: VeterinaryProphylaxisItem): void {
                                             v-if="item.status === 'waiting'"
                                             type="button"
                                             size="sm"
-                                            class="h-8 px-2.5 text-xs"
+                                            class="min-h-11 sm:min-h-8 px-2.5 text-xs"
                                             @click="
                                                 updateAppointmentStatus(
                                                     item,
@@ -833,7 +833,7 @@ function applyProphylaxis(item: VeterinaryProphylaxisItem): void {
                                             "
                                             type="button"
                                             size="sm"
-                                            class="h-8 gap-1 px-2.5 text-xs"
+                                            class="min-h-11 sm:min-h-8 gap-1 px-2.5 text-xs"
                                             @click="
                                                 updateAppointmentStatus(
                                                     item,
@@ -846,7 +846,7 @@ function applyProphylaxis(item: VeterinaryProphylaxisItem): void {
                                         </Button>
                                         <span
                                             v-else
-                                            class="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-muted/40 px-2.5 text-xs font-medium text-muted-foreground"
+                                            class="inline-flex min-h-11 sm:min-h-8 items-center gap-1 rounded-md border border-border bg-muted/40 px-2.5 text-xs font-medium text-muted-foreground"
                                         >
                                             <CheckCircle2
                                                 class="size-3.5 text-primary"
@@ -1014,7 +1014,7 @@ function applyProphylaxis(item: VeterinaryProphylaxisItem): void {
                                             ? 'outline'
                                             : 'default'
                                     "
-                                    class="h-7 gap-1 px-2.5 text-xs"
+                                    class="min-h-10 sm:min-h-7 gap-1 px-2.5 text-xs"
                                     @click="recordBoxRound(box)"
                                 >
                                     <CheckCircle2 class="size-3.5" />
@@ -1198,7 +1198,7 @@ function applyProphylaxis(item: VeterinaryProphylaxisItem): void {
                                     type="button"
                                     size="sm"
                                     variant="outline"
-                                    class="h-7 px-2 text-[11px]"
+                                    class="min-h-10 sm:min-h-7 px-2 text-xs sm:text-[11px]"
                                     @click="markLabReviewed(lab)"
                                 >
                                     Marcar revisado
@@ -1267,7 +1267,7 @@ function applyProphylaxis(item: VeterinaryProphylaxisItem): void {
                                 v-if="!item.applied"
                                 type="button"
                                 size="sm"
-                                class="h-7 shrink-0 px-2.5 text-[11px]"
+                                class="min-h-10 sm:min-h-7 shrink-0 px-2.5 text-xs sm:text-[11px]"
                                 @click="applyProphylaxis(item)"
                             >
                                 Aplicar

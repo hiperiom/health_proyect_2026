@@ -140,7 +140,7 @@ test('Header hides patient notification bell for non-patient active roles', asyn
     assert.doesNotMatch(html, /patient-user-trigger/);
     assert.doesNotMatch(html, /Notificaciones de citas/);
     assert.match(html, /data-sidebar="trigger"/);
-    assert.doesNotMatch(html, /<button[^>]*class="[^"]*d-none d-md-inline-flex[^"]*"[^>]*data-sidebar="trigger"/);
+    assert.match(html, /<button[^>]*class="[^"]*d-none d-md-inline-flex[^"]*"[^>]*data-sidebar="trigger"/);
 });
 
 test('Header renders bell without unread badge when patient has zero unread notifications', async () => {

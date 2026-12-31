@@ -187,7 +187,10 @@ function selectCondition(condition: ToothCondition): void {
         </div>
 
         <!-- Grilla de 4 cuadrantes FDI -->
-        <div class="overflow-x-auto pb-2">
+        <p class="d-md-none mb-2 text-xs text-muted-foreground">
+            Desliza horizontalmente para ver las 32 piezas FDI
+        </p>
+        <div class="clinic-dashboard-scroll-strip overflow-x-auto pb-2">
             <div class="min-w-[620px] space-y-3">
                 <!-- Arcada Superior -->
                 <div class="space-y-1">
@@ -359,7 +362,7 @@ function selectCondition(condition: ToothCondition): void {
                     v-for="opt in CONDITION_OPTIONS"
                     :key="opt.value"
                     type="button"
-                    class="inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium transition-[color,background-color,border-color,transform] duration-150 ease-out active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    class="inline-flex min-h-10 sm:min-h-0 items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-[color,background-color,border-color,transform] duration-150 ease-out active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:px-2 sm:py-1 sm:text-[11px]"
                     :class="
                         activeFinding.condition === opt.value
                             ? 'border-primary bg-primary/10 text-primary'

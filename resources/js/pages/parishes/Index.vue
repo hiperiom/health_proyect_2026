@@ -15,6 +15,7 @@ import 'driver.js/dist/driver.css';
 import { computed, nextTick, ref, watch } from 'vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
+import MobileFiltersSheet from '@/components/MobileFiltersSheet.vue';
 import TableSkeletonRows from '@/components/TableSkeletonRows.vue';
 import type { TableSkeletonColumn } from '@/components/TableSkeletonRows.vue';
 import { Button } from '@/components/ui/button';
@@ -118,6 +119,26 @@ const pagination = computed(() => {
         to: source?.to ?? null,
     };
 });
+
+const activeFiltersCount = computed(() => {
+    let count = 0;
+    if (stateFilter.value !== 'all') {
+        count++;
+    }
+    if (municipalityFilter.value !== 'all') {
+        count++;
+    }
+    if (statusFilter.value !== 'all') {
+        count++;
+    }
+    return count;
+});
+
+function resetMobileFilters(): void {
+    stateFilter.value = 'all';
+    municipalityFilter.value = 'all';
+    statusFilter.value = 'all';
+}
 
 const open = ref(Boolean(props.item));
 const editingItem = ref<Parish | null>(props.item ?? null);
@@ -534,64 +555,124 @@ const startTour = () => {
                     />
                 </div>
 
-                <div class="flex flex-wrap items-center gap-2">
-                    <Select v-model="stateFilter">
-                        <SelectTrigger
-                            class="w-40 bg-card"
-                            aria-label="Filtrar por estado"
-                        >
-                            <SelectValue placeholder="Todos los estados" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="all">
-                                Todos los estados
-                            </SelectItem>
-                            <SelectItem
-                                v-for="state in availableStates"
-                                :key="state.id"
-                                :value="String(state.id)"
-                            >
-                                {{ state.name }}
-                            </SelectItem>
-                        </SelectContent>
-                    </Select>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <MobileFiltersSheet
+                        title="Filtrar parroquias"
+                        :active-count="activeFiltersCount"
+                        @reset="resetMobileFilters"
+                    >
+                        <div>
+                            <label class="form-label clinic-text-xs mb-1">Estado</label>
+                            <Select v-model="stateFilter">
+                                <SelectTrigger class="w-full bg-card" aria-label="Filtrar por estado">
+                                    <SelectValue placeholder="Todos los estados" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">Todos los estados</SelectItem>
+                                    <SelectItem
+                                        v-for="state in availableStates"
+                                        :key="`mob-state-${state.id}`"
+                                        :value="String(state.id)"
+                                    >
+                                        {{ state.name }}
+                                    </SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
 
-                    <Select v-model="municipalityFilter">
-                        <SelectTrigger
-                            class="w-44 bg-card"
-                            aria-label="Filtrar por municipio"
-                        >
-                            <SelectValue placeholder="Todos los municipios" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="all">
-                                Todos los municipios
-                            </SelectItem>
-                            <SelectItem
-                                v-for="municipality in toolbarMunicipalities"
-                                :key="municipality.id"
-                                :value="String(municipality.id)"
-                            >
-                                {{ municipality.name }}
-                            </SelectItem>
-                        </SelectContent>
-                    </Select>
+                        <div>
+                            <label class="form-label clinic-text-xs mb-1">Municipio</label>
+                            <Select v-model="municipalityFilter">
+                                <SelectTrigger class="w-full bg-card" aria-label="Filtrar por municipio">
+                                    <SelectValue placeholder="Todos los municipios" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">Todos los municipios</SelectItem>
+                                    <SelectItem
+                                        v-for="municipality in toolbarMunicipalities"
+                                        :key="`mob-mun-${municipality.id}`"
+                                        :value="String(municipality.id)"
+                                    >
+                                        {{ municipality.name }}
+                                    </SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
 
-                    <Select v-model="statusFilter">
-                        <SelectTrigger
-                            class="w-40 bg-card"
-                            aria-label="Filtrar por estatus"
-                        >
-                            <SelectValue placeholder="Todos los estatus" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="all">
-                                Todos los estatus
-                            </SelectItem>
-                            <SelectItem value="active">Activos</SelectItem>
-                            <SelectItem value="inactive">Inactivos</SelectItem>
-                        </SelectContent>
-                    </Select>
+                        <div>
+                            <label class="form-label clinic-text-xs mb-1">Estatus</label>
+                            <Select v-model="statusFilter">
+                                <SelectTrigger class="w-full bg-card" aria-label="Filtrar por estatus">
+                                    <SelectValue placeholder="Todos los estatus" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">Todos los estatus</SelectItem>
+                                    <SelectItem value="active">Activos</SelectItem>
+                                    <SelectItem value="inactive">Inactivos</SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
+                    </MobileFiltersSheet>
+
+                    <div class="d-none d-md-inline-flex flex-wrap align-items-center gap-2">
+                        <Select v-model="stateFilter">
+                            <SelectTrigger
+                                class="w-40 bg-card"
+                                aria-label="Filtrar por estado"
+                            >
+                                <SelectValue placeholder="Todos los estados" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">
+                                    Todos los estados
+                                </SelectItem>
+                                <SelectItem
+                                    v-for="state in availableStates"
+                                    :key="state.id"
+                                    :value="String(state.id)"
+                                >
+                                    {{ state.name }}
+                                </SelectItem>
+                            </SelectContent>
+                        </Select>
+
+                        <Select v-model="municipalityFilter">
+                            <SelectTrigger
+                                class="w-44 bg-card"
+                                aria-label="Filtrar por municipio"
+                            >
+                                <SelectValue placeholder="Todos los municipios" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">
+                                    Todos los municipios
+                                </SelectItem>
+                                <SelectItem
+                                    v-for="municipality in toolbarMunicipalities"
+                                    :key="municipality.id"
+                                    :value="String(municipality.id)"
+                                >
+                                    {{ municipality.name }}
+                                </SelectItem>
+                            </SelectContent>
+                        </Select>
+
+                        <Select v-model="statusFilter">
+                            <SelectTrigger
+                                class="w-40 bg-card"
+                                aria-label="Filtrar por estatus"
+                            >
+                                <SelectValue placeholder="Todos los estatus" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">
+                                    Todos los estatus
+                                </SelectItem>
+                                <SelectItem value="active">Activos</SelectItem>
+                                <SelectItem value="inactive">Inactivos</SelectItem>
+                            </SelectContent>
+                        </Select>
+                    </div>
 
                     <Button
                         type="button"
@@ -827,8 +908,118 @@ const startTour = () => {
             </DialogContent>
         </Dialog>
 
+        <div class="clinic-mobile-card-list d-md-none" :aria-busy="isNavigating">
+            <template v-if="isNavigating">
+                <div
+                    v-for="idx in items?.data?.length || 4"
+                    :key="`parish-mobile-skel-${idx}`"
+                    class="clinic-mobile-record-card"
+                    aria-hidden="true"
+                >
+                    <div class="clinic-mobile-record-header">
+                        <span class="clinic-skeleton" style="width: 55%; height: 1rem" />
+                        <span class="clinic-skeleton" style="width: 3rem; height: 1.35rem; border-radius: 0.375rem" />
+                    </div>
+                    <span class="clinic-skeleton" style="width: 75%; height: 0.9rem" />
+                </div>
+            </template>
+
+            <div v-else-if="!(items?.data?.length)" class="clinic-mobile-record-empty">
+                No se encontraron parroquias.
+            </div>
+
+            <article
+                v-for="item in items?.data ?? []"
+                v-else
+                :key="`parish-mobile-${item.id}`"
+                class="clinic-mobile-record-card is-tappable"
+                tabindex="0"
+                @click="openEditSheet(item)"
+                @keydown.enter.prevent="openEditSheet(item)"
+            >
+                <div class="clinic-mobile-record-header">
+                    <div class="d-flex align-items-center gap-2 min-w-0">
+                        <MapPin :size="16" class="text-primary flex-shrink-0" aria-hidden="true" />
+                        <span class="clinic-text-sm fw-semibold text-body text-break">
+                            {{ item.name }}
+                        </span>
+                    </div>
+                    <span
+                        v-if="item.value"
+                        class="badge bg-secondary-subtle text-body border font-monospace clinic-text-xs clinic-tabular flex-shrink-0"
+                    >
+                        {{ item.value }}
+                    </span>
+                </div>
+
+                <div class="clinic-mobile-record-meta">
+                    <div class="clinic-mobile-record-meta-item">
+                        <span class="clinic-mobile-record-meta-label">Municipio</span>
+                        <span class="clinic-mobile-record-meta-value">
+                            {{ item.municipality?.name ?? '—' }}
+                        </span>
+                    </div>
+                    <div class="clinic-mobile-record-meta-item">
+                        <span class="clinic-mobile-record-meta-label">Estado</span>
+                        <span class="clinic-mobile-record-meta-value">
+                            {{ item.municipality?.state?.name ?? '—' }}
+                        </span>
+                    </div>
+                </div>
+
+                <div v-if="richTextToPlainText(item.description)" class="clinic-mobile-record-meta-item">
+                    <span class="clinic-mobile-record-meta-label">Descripción</span>
+                    <span class="clinic-mobile-record-meta-value text-body-secondary">
+                        {{ richTextToPlainText(item.description) }}
+                    </span>
+                </div>
+
+                <div class="clinic-mobile-record-footer">
+                    <div class="d-inline-flex align-items-center gap-2" @click.stop>
+                        <button
+                            type="button"
+                            role="switch"
+                            :aria-checked="item.is_active"
+                            :aria-label="`Cambiar estatus de ${item.name}`"
+                            class="status-switch"
+                            :class="item.is_active ? 'bg-primary' : 'bg-muted-foreground/30'"
+                            @click.stop="toggleStatus(item)"
+                        >
+                            <span
+                                class="status-switch-thumb"
+                                :class="item.is_active ? 'translate-x-4' : 'translate-x-0.5'"
+                            />
+                        </button>
+                        <span class="clinic-text-xs fw-medium" :class="item.is_active ? 'text-primary' : 'text-body-secondary'">
+                            {{ item.is_active ? 'Activo' : 'Inactivo' }}
+                        </span>
+                    </div>
+                    <div class="clinic-mobile-record-actions">
+                        <button
+                            type="button"
+                            class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
+                            style="min-height: 2.75rem"
+                            @click.stop="openEditSheet(item)"
+                        >
+                            <Pencil :size="14" aria-hidden="true" />
+                            <span>Editar</span>
+                        </button>
+                        <button
+                            type="button"
+                            class="btn btn-sm btn-outline-danger d-inline-flex align-items-center justify-content-center"
+                            style="min-width: 2.75rem; min-height: 2.75rem"
+                            :aria-label="`Eliminar ${item.name}`"
+                            @click.stop="confirmDelete(item)"
+                        >
+                            <Trash :size="15" aria-hidden="true" />
+                        </button>
+                    </div>
+                </div>
+            </article>
+        </div>
+
         <div
-            class="crud-table-card"
+            class="crud-table-card d-none d-md-block"
             :aria-busy="isNavigating"
             id="tour-table"
         >

@@ -12,11 +12,12 @@ import {
     Trash2,
     UserRoundX,
 } from '@lucide/vue';
-import { onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import EmergencyCareDetailSheet from '@/components/emergency_care/EmergencyCareDetailSheet.vue';
 import EmergencyCareFormSheet from '@/components/emergency_care/EmergencyCareFormSheet.vue';
 import LinkEmergencyPatientSheet from '@/components/emergency_care/LinkEmergencyPatientSheet.vue';
 import Heading from '@/components/Heading.vue';
+import MobileFiltersSheet from '@/components/MobileFiltersSheet.vue';
 import TableSkeletonRows, {
     type TableSkeletonColumn,
 } from '@/components/TableSkeletonRows.vue';
@@ -173,6 +174,15 @@ watch(search, () => {
 
 watch([statusFilter, triageFilter, eventTypeFilter, onlyUnidentified], () => {
     applyFilters(1);
+});
+
+const activeFiltersCount = computed<number>(() => {
+    let count = 0;
+    if (triageFilter.value !== 'all') count += 1;
+    if (statusFilter.value !== 'all') count += 1;
+    if (eventTypeFilter.value !== 'all') count += 1;
+
+    return count;
 });
 
 function resetFilters(): void {
@@ -386,23 +396,95 @@ function goToUrl(url: string | null): void {
                     >
                         Buscar
                     </label>
-                    <div class="emg-search-wrap">
-                        <Search
-                            :size="15"
-                            class="emg-search-icon"
-                            aria-hidden="true"
-                        />
-                        <Input
-                            id="emg_search"
-                            v-model="search"
-                            type="search"
-                            placeholder="Código, paciente, cédula, alias o motivo..."
-                            class="emg-filter-input emg-filter-input--icon"
-                        />
+                    <div class="d-flex align-items-center gap-2">
+                        <div class="emg-search-wrap flex-grow-1 min-w-0">
+                            <Search
+                                :size="15"
+                                class="emg-search-icon"
+                                aria-hidden="true"
+                            />
+                            <Input
+                                id="emg_search"
+                                v-model="search"
+                                type="search"
+                                placeholder="Código, paciente, cédula, alias o motivo..."
+                                class="emg-filter-input emg-filter-input--icon"
+                            />
+                        </div>
+
+                        <MobileFiltersSheet
+                            title="Filtrar emergencias"
+                            description="Filtra los eventos por nivel de triaje, estado o tipo."
+                            :active-count="activeFiltersCount"
+                            @reset="resetFilters"
+                        >
+                            <div class="d-flex flex-column gap-1">
+                                <span class="clinic-text-xs fw-semibold text-body-secondary">
+                                    Triaje
+                                </span>
+                                <Select v-model="triageFilter">
+                                    <SelectTrigger class="w-100" aria-label="Filtrar por triaje en móvil">
+                                        <SelectValue placeholder="Todos" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="all">Todos</SelectItem>
+                                        <SelectItem
+                                            v-for="opt in catalogs.triageLevels"
+                                            :key="opt.value"
+                                            :value="opt.value"
+                                        >
+                                            {{ opt.shortLabel }}
+                                        </SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            </div>
+
+                            <div class="d-flex flex-column gap-1">
+                                <span class="clinic-text-xs fw-semibold text-body-secondary">
+                                    Estado
+                                </span>
+                                <Select v-model="statusFilter">
+                                    <SelectTrigger class="w-100" aria-label="Filtrar por estado en móvil">
+                                        <SelectValue placeholder="Todos" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="all">Todos</SelectItem>
+                                        <SelectItem
+                                            v-for="opt in catalogs.statuses"
+                                            :key="opt.value"
+                                            :value="opt.value"
+                                        >
+                                            {{ opt.label }}
+                                        </SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            </div>
+
+                            <div class="d-flex flex-column gap-1">
+                                <span class="clinic-text-xs fw-semibold text-body-secondary">
+                                    Tipo
+                                </span>
+                                <Select v-model="eventTypeFilter">
+                                    <SelectTrigger class="w-100" aria-label="Filtrar por tipo en móvil">
+                                        <SelectValue placeholder="Todos" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="all">Todos</SelectItem>
+                                        <SelectItem
+                                            v-for="opt in catalogs.eventTypes"
+                                            :key="opt.value"
+                                            :value="opt.value"
+                                        >
+                                            {{ opt.label }}
+                                        </SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                        </MobileFiltersSheet>
                     </div>
                 </div>
 
-                <div class="col-6 col-md-2">
+                <div class="d-none d-md-block col-md-2">
                     <label
                         for="emg_triage_filter"
                         class="clinic-text-xs fw-semibold mb-1 d-block"
@@ -429,7 +511,7 @@ function goToUrl(url: string | null): void {
                     </Select>
                 </div>
 
-                <div class="col-6 col-md-3">
+                <div class="d-none d-md-block col-md-3">
                     <label
                         for="emg_status_filter"
                         class="clinic-text-xs fw-semibold mb-1 d-block"
@@ -456,7 +538,7 @@ function goToUrl(url: string | null): void {
                     </Select>
                 </div>
 
-                <div class="col-12 col-md-2">
+                <div class="d-none d-md-block col-md-2">
                     <label
                         for="emg_type_filter"
                         class="clinic-text-xs fw-semibold mb-1 d-block"
@@ -483,7 +565,7 @@ function goToUrl(url: string | null): void {
                     </Select>
                 </div>
 
-                <div class="col-12 col-md-1 d-flex justify-content-md-end">
+                <div class="d-none d-md-flex col-md-1 justify-content-md-end">
                     <Button
                         type="button"
                         variant="outline"
@@ -502,7 +584,166 @@ function goToUrl(url: string | null): void {
             class="app-surface-card emg-table-card"
             :aria-busy="isLoading"
         >
-            <div class="table-responsive">
+            <!-- Tarjetas móviles de emergencias (< 768px) -->
+            <div class="clinic-mobile-card-list d-md-none p-3">
+                <template v-if="isLoading">
+                    <div
+                        v-for="row in 4"
+                        :key="`emg-skel-${row}`"
+                        class="clinic-mobile-record-card"
+                    >
+                        <div class="clinic-skeleton" style="width: 45%; height: 0.9rem" />
+                        <div class="clinic-skeleton" style="width: 85%; height: 1.1rem" />
+                        <div class="clinic-skeleton" style="width: 100%; height: 2rem" />
+                    </div>
+                </template>
+
+                <div
+                    v-else-if="items.data.length === 0"
+                    class="clinic-mobile-record-empty d-flex flex-column align-items-center gap-2"
+                >
+                    <Activity :size="24" aria-hidden="true" />
+                    <p class="mb-0 clinic-text-sm">
+                        No se encontraron eventos de emergencia con los filtros aplicados.
+                    </p>
+                    <Button
+                        v-if="permissions.create"
+                        type="button"
+                        size="sm"
+                        @click="openCreate"
+                    >
+                        Registrar primera emergencia
+                    </Button>
+                </div>
+
+                <template v-else>
+                    <article
+                        v-for="item in items.data"
+                        :key="`emg-card-${item.id}`"
+                        class="clinic-mobile-record-card is-tappable"
+                        tabindex="0"
+                        :aria-label="`Ver emergencia ${item.eventCode}`"
+                        @click="openDetail(item)"
+                        @keydown.enter.self="openDetail(item)"
+                    >
+                        <div class="clinic-mobile-record-header">
+                            <div class="min-w-0">
+                                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                    <span class="fw-semibold clinic-text-sm clinic-tabular">
+                                        {{ item.eventCode }}
+                                    </span>
+                                    <span
+                                        class="badge rounded-pill clinic-text-xs clinic-tabular"
+                                        :class="triageBadgeClass(item.triageColor)"
+                                    >
+                                        {{ item.triageShortLabel }}
+                                    </span>
+                                </div>
+                                <div class="d-flex align-items-center gap-1 fw-semibold clinic-text-sm text-body">
+                                    <UserRoundX
+                                        v-if="item.isUnidentified"
+                                        :size="14"
+                                        class="text-warning-emphasis flex-shrink-0"
+                                        aria-hidden="true"
+                                    />
+                                    <span class="text-truncate">{{ item.patientDisplayName }}</span>
+                                </div>
+                                <div
+                                    v-if="item.isUnidentified"
+                                    class="clinic-text-xs text-warning-emphasis"
+                                >
+                                    NN pendiente de vincular
+                                </div>
+                                <div
+                                    v-else-if="item.patient?.dniFormatted"
+                                    class="clinic-text-xs text-body-secondary clinic-tabular"
+                                >
+                                    {{ item.patient.dniFormatted }}
+                                    <span v-if="item.medicalRecord">
+                                        · {{ item.medicalRecord.mrn }}
+                                    </span>
+                                </div>
+                            </div>
+
+                            <span class="clinic-text-xs clinic-tabular text-body-secondary text-nowrap flex-shrink-0">
+                                {{ formatDateTime(item.arrivedAt) }}
+                            </span>
+                        </div>
+
+                        <div class="clinic-mobile-record-meta">
+                            <div class="clinic-mobile-record-meta-item">
+                                <span class="clinic-mobile-record-meta-label">Tipo</span>
+                                <span class="clinic-mobile-record-meta-value text-truncate">
+                                    {{ item.eventTypeLabel }}
+                                </span>
+                            </div>
+                            <div class="clinic-mobile-record-meta-item">
+                                <span class="clinic-mobile-record-meta-label">Equipo</span>
+                                <span class="clinic-mobile-record-meta-value text-truncate clinic-tabular">
+                                    {{ item.doctors.length }} méd. · {{ item.nurses.length }} enf.
+                                </span>
+                            </div>
+                        </div>
+
+                        <p
+                            v-if="item.chiefComplaint"
+                            class="mb-0 clinic-text-xs text-body-secondary"
+                        >
+                            {{ item.chiefComplaint }}
+                        </p>
+
+                        <div class="clinic-mobile-record-footer">
+                            <span class="badge rounded-pill text-bg-light border clinic-text-xs">
+                                {{ item.statusLabel }}
+                            </span>
+
+                            <div class="clinic-mobile-record-actions" @click.stop>
+                                <button
+                                    type="button"
+                                    class="emg-icon-btn"
+                                    aria-label="Ver detalles del evento"
+                                    title="Ver detalles"
+                                    @click="openDetail(item)"
+                                >
+                                    <Eye :size="15" />
+                                </button>
+                                <button
+                                    v-if="permissions.update && item.isUnidentified"
+                                    type="button"
+                                    class="emg-icon-btn emg-icon-btn--warning"
+                                    aria-label="Vincular paciente identificado"
+                                    title="Vincular paciente"
+                                    @click="openLinkPatient(item)"
+                                >
+                                    <Link2 :size="15" />
+                                </button>
+                                <button
+                                    v-if="permissions.update"
+                                    type="button"
+                                    class="emg-icon-btn"
+                                    aria-label="Editar evento"
+                                    title="Editar"
+                                    @click="openEdit(item)"
+                                >
+                                    <Pencil :size="15" />
+                                </button>
+                                <button
+                                    v-if="permissions.delete"
+                                    type="button"
+                                    class="emg-icon-btn emg-icon-btn--danger"
+                                    aria-label="Eliminar evento"
+                                    title="Eliminar"
+                                    @click="promptDelete(item)"
+                                >
+                                    <Trash2 :size="15" />
+                                </button>
+                            </div>
+                        </div>
+                    </article>
+                </template>
+            </div>
+
+            <div class="table-responsive d-none d-md-block">
                 <table class="table table-hover align-middle mb-0">
                     <thead>
                         <tr class="clinic-text-xs">

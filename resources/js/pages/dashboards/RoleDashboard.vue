@@ -95,7 +95,6 @@ function handleRefresh(): void {
 
     isRefreshing.value = true;
     router.reload({
-        preserveScroll: true,
         onFinish: () => {
             isRefreshing.value = false;
         },
@@ -145,7 +144,7 @@ function resolveModuleHref(item: AssignedModuleItem): string {
             />
             <button
                 type="button"
-                class="btn btn-sm custom-role-refresh-btn"
+                class="btn custom-role-refresh-btn"
                 :disabled="isRefreshing"
                 @click="handleRefresh"
             >
@@ -442,8 +441,34 @@ function resolveModuleHref(item: AssignedModuleItem): string {
 
 .custom-role-kpi-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.875rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.625rem;
+}
+
+@media (max-width: 639.98px) {
+    .custom-role-kpi-card {
+        min-height: 6rem;
+        padding: 0.875rem 0.9rem;
+    }
+
+    .custom-role-kpi-card:nth-child(3) {
+        grid-column: 1 / -1;
+    }
+
+    .custom-role-kpi-content {
+        padding-inline-end: 0;
+    }
+
+    .custom-role-kpi-watermark {
+        opacity: 0.09;
+        inset-inline-end: 0.5rem;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .custom-role-refresh-btn {
+        min-height: 2.75rem;
+    }
 }
 
 @media (min-width: 640px) {

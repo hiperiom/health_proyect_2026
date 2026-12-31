@@ -87,8 +87,188 @@ function progressBarClass(percent: number): string {
 
 <template>
     <TooltipProvider :delay-duration="150">
+        <!-- Vista móvil en tarjetas (< 768px) -->
         <div
-            class="crud-table-card"
+            class="clinic-mobile-card-list d-md-none"
+            :aria-busy="loading"
+        >
+            <template v-if="loading">
+                <div
+                    v-for="row in 4"
+                    :key="`user-skel-${row}`"
+                    class="clinic-mobile-record-card"
+                >
+                    <div class="d-flex align-items-center gap-3">
+                        <span
+                            class="clinic-skeleton rounded-circle flex-shrink-0"
+                            style="width: 2.5rem; height: 2.5rem"
+                        />
+                        <div class="d-flex flex-column gap-2 flex-grow-1 min-w-0">
+                            <span class="clinic-skeleton" style="width: 60%; height: 0.9rem" />
+                            <span class="clinic-skeleton" style="width: 80%; height: 0.75rem" />
+                        </div>
+                    </div>
+                    <div class="clinic-skeleton" style="width: 100%; height: 1.5rem" />
+                </div>
+            </template>
+
+            <div
+                v-else-if="!(items?.data?.length)"
+                class="clinic-mobile-record-empty"
+            >
+                No se encontraron usuarios.
+            </div>
+
+            <template v-else>
+                <article
+                    v-for="item in items?.data ?? []"
+                    :key="`user-card-${item.id}`"
+                    class="clinic-mobile-record-card is-tappable"
+                    tabindex="0"
+                    :aria-label="`Editar usuario ${item.name}`"
+                    @click="emit('edit', item)"
+                    @keydown.enter.self="emit('edit', item)"
+                >
+                    <div class="clinic-mobile-record-header">
+                        <div class="d-flex align-items-center gap-2 min-w-0">
+                            <Avatar class="flex-shrink-0" style="width: 2.5rem; height: 2.5rem">
+                                <AvatarImage
+                                    v-if="item.photoUrl"
+                                    :src="item.photoUrl"
+                                    :alt="item.name"
+                                />
+                                <AvatarFallback class="bg-primary-subtle text-primary-emphasis fw-semibold clinic-text-xs">
+                                    {{
+                                        item.name
+                                            .split(' ')
+                                            .map((n) => n[0])
+                                            .join('')
+                                            .slice(0, 2)
+                                            .toUpperCase()
+                                    }}
+                                </AvatarFallback>
+                            </Avatar>
+                            <div class="min-w-0">
+                                <div class="fw-semibold text-body text-truncate clinic-text-sm">
+                                    {{ item.name }}
+                                </div>
+                                <div class="text-body-secondary text-truncate clinic-text-xs">
+                                    {{ item.email }}
+                                </div>
+                            </div>
+                        </div>
+
+                        <span
+                            v-if="item.status"
+                            class="badge rounded-pill flex-shrink-0"
+                            :class="
+                                item.statusColorClass ??
+                                'bg-secondary-subtle text-secondary-emphasis'
+                            "
+                        >
+                            {{ item.statusLabel ?? item.status }}
+                        </span>
+                    </div>
+
+                    <div class="d-flex flex-wrap align-items-center gap-1">
+                        <span
+                            v-for="role in item.roles"
+                            :key="role.slug"
+                            class="role-badge"
+                            :class="resolveRoleBadgeClasses(role)"
+                        >
+                            <span
+                                v-if="userRoleIcon(role)"
+                                class="role-badge-icon"
+                                v-html="userRoleIcon(role)"
+                            ></span>
+                            {{ role.name }}
+                        </span>
+                        <span
+                            v-if="!(item.roles && item.roles.length > 0)"
+                            class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis"
+                        >
+                            Indefinido
+                        </span>
+                    </div>
+
+                    <div class="clinic-mobile-record-footer">
+                        <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1">
+                            <div
+                                class="progress flex-grow-1"
+                                style="height: 0.45rem; max-width: 6rem"
+                                role="progressbar"
+                                :aria-label="`Perfil completado al ${item.profileCompletion}%`"
+                                :aria-valuenow="item.profileCompletion"
+                                aria-valuemin="0"
+                                aria-valuemax="100"
+                            >
+                                <div
+                                    class="progress-bar"
+                                    :class="
+                                        item.profileCompletion >= 100
+                                            ? 'bg-success'
+                                            : item.profileCompletion >= 40
+                                              ? 'bg-primary'
+                                              : 'bg-warning'
+                                    "
+                                    :style="{ width: `${item.profileCompletion}%` }"
+                                />
+                            </div>
+                            <span class="clinic-text-xs text-body-secondary clinic-tabular">
+                                {{ item.profileCompletion }}%
+                            </span>
+                        </div>
+
+                        <div class="clinic-mobile-record-actions" @click.stop>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                @click="emit('edit', item)"
+                            >
+                                <Pencil :size="14" aria-hidden="true" />
+                                <span>Editar</span>
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                @click="emit('assignRole', item)"
+                            >
+                                <Shield :size="14" aria-hidden="true" />
+                                <span>Roles</span>
+                            </Button>
+                            <DropdownMenu>
+                                <DropdownMenuTrigger as-child>
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon"
+                                        :aria-label="`Más acciones para ${item.name}`"
+                                    >
+                                        <MoreVertical :size="16" aria-hidden="true" />
+                                    </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                    <DropdownMenuItem @click="emit('resetPassword', item)">
+                                        <Key :size="15" class="me-2" aria-hidden="true" />
+                                        Restablecer contraseña
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem @click="emit('delete', item)">
+                                        <Trash :size="15" class="me-2" aria-hidden="true" />
+                                        Eliminar
+                                    </DropdownMenuItem>
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                        </div>
+                    </div>
+                </article>
+            </template>
+        </div>
+
+        <div
+            class="crud-table-card d-none d-md-block"
             :aria-busy="loading"
             id="tour-table"
         >

@@ -430,7 +430,7 @@ const CLINICAL_SHORTCUTS = [
                                     type="text"
                                     placeholder="Buscar paciente..."
                                     aria-label="Buscar paciente en agenda"
-                                    class="h-8 bg-background pl-8 text-xs"
+                                    class="min-h-11 sm:min-h-8 bg-background pl-8 text-base sm:text-xs"
                                 />
                             </div>
 
@@ -438,7 +438,7 @@ const CLINICAL_SHORTCUTS = [
                                 <SelectTrigger
                                     id="doctor-agenda-filter"
                                     aria-label="Filtrar citas por estado o modalidad"
-                                    class="h-8 w-[148px] bg-background text-xs"
+                                    class="min-h-11 sm:min-h-8 w-full sm:w-[156px] bg-background text-base sm:text-xs"
                                 >
                                     <SelectValue />
                                 </SelectTrigger>
@@ -563,7 +563,7 @@ const CLINICAL_SHORTCUTS = [
                                     "
                                     variant="outline"
                                     size="sm"
-                                    class="h-8 gap-1 bg-card text-xs"
+                                    class="min-h-11 sm:min-h-8 gap-1 bg-card text-xs"
                                     as-child
                                 >
                                     <Link href="/telemedicine">
@@ -581,7 +581,7 @@ const CLINICAL_SHORTCUTS = [
                                             : 'default'
                                     "
                                     size="sm"
-                                    class="h-8 text-xs"
+                                    class="min-h-11 sm:min-h-8 text-xs"
                                     @click="advanceAppointment(appt)"
                                 >
                                     {{
@@ -663,7 +663,7 @@ const CLINICAL_SHORTCUTS = [
                                 type="button"
                                 variant="outline"
                                 size="sm"
-                                class="h-8 shrink-0 gap-1.5 bg-card text-xs"
+                                class="min-h-11 sm:min-h-8 shrink-0 gap-1.5 bg-card text-xs"
                                 :disabled="result.reviewed"
                                 @click="markResultReviewed(result)"
                             >

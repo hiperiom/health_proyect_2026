@@ -309,12 +309,12 @@
                                 </div>
                                 <div class="grid gap-2">
                                     <Label for="description">Descripción</Label>
-                                    <Input id="description" name="description" :default-value="editingItem?.description" placeholder="Descripción" />
+                                    <Input id="description" name="description" :default-value="editingItem?.description ?? ''" placeholder="Descripción" />
                                     <InputError :message="errors.description" />
                                 </div>
                                 <div class="grid gap-2">
                                     <Label for="value">Valor</Label>
-                                    <Input id="value" name="value" :default-value="editingItem?.value" placeholder="Valor" />
+                                    <Input id="value" name="value" :default-value="editingItem?.value ?? ''" placeholder="Valor" />
                                     <InputError :message="errors.value" />
                                 </div>
                             </div>
@@ -346,7 +346,99 @@
             </DialogContent>
         </Dialog>
 
-        <div class="crud-table-card" :aria-busy="isLoading" id="tour-table">
+        <div class="clinic-mobile-card-list d-md-none" :aria-busy="isLoading">
+            <template v-if="isLoading">
+                <div
+                    v-for="idx in items.data.length || 4"
+                    :key="`states-mobile-skel-${idx}`"
+                    class="clinic-mobile-record-card"
+                    aria-hidden="true"
+                >
+                    <div class="clinic-mobile-record-header">
+                        <span class="clinic-skeleton" style="width: 55%; height: 1rem" />
+                        <span class="clinic-skeleton" style="width: 3rem; height: 1.35rem; border-radius: 9999px" />
+                    </div>
+                    <span class="clinic-skeleton" style="width: 80%; height: 0.9rem" />
+                </div>
+            </template>
+
+            <div v-else-if="!items.data.length" class="clinic-mobile-record-empty">
+                No se encontraron estados.
+            </div>
+
+            <article
+                v-for="item in items.data"
+                v-else
+                :key="`states-mobile-${item.id}`"
+                class="clinic-mobile-record-card is-tappable"
+                tabindex="0"
+                @click="openEditSheet(item)"
+                @keydown.enter.prevent="openEditSheet(item)"
+            >
+                <div class="clinic-mobile-record-header">
+                    <div class="clinic-text-sm fw-semibold text-body min-w-0">
+                        {{ item.name }}
+                    </div>
+                    <span
+                        v-if="item.value"
+                        class="badge rounded-pill bg-secondary-subtle text-body border font-monospace clinic-text-xs flex-shrink-0"
+                    >
+                        {{ item.value }}
+                    </span>
+                </div>
+
+                <div class="clinic-mobile-record-meta-item">
+                    <span class="clinic-mobile-record-meta-label">Descripción</span>
+                    <span class="clinic-mobile-record-meta-value">
+                        {{ item.description || '—' }}
+                    </span>
+                </div>
+
+                <div class="clinic-mobile-record-footer">
+                    <div class="d-inline-flex align-items-center gap-2" @click.stop>
+                        <button
+                            type="button"
+                            role="switch"
+                            :aria-checked="item.isActive"
+                            :aria-label="`Cambiar estatus de ${item.name}`"
+                            class="status-switch"
+                            :class="item.isActive ? 'bg-primary' : 'bg-muted-foreground/30'"
+                            @click.stop="toggleItemStatus(item)"
+                        >
+                            <span
+                                class="status-switch-thumb"
+                                :class="item.isActive ? 'translate-x-4' : 'translate-x-0.5'"
+                            />
+                        </button>
+                        <span class="clinic-text-xs fw-medium" :class="item.isActive ? 'text-primary' : 'text-body-secondary'">
+                            {{ item.isActive ? 'Activo' : 'Inactivo' }}
+                        </span>
+                    </div>
+                    <div class="clinic-mobile-record-actions">
+                        <button
+                            type="button"
+                            class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
+                            style="min-height: 2.75rem"
+                            @click.stop="openEditSheet(item)"
+                        >
+                            <Pencil :size="14" aria-hidden="true" />
+                            <span>Editar</span>
+                        </button>
+                        <button
+                            type="button"
+                            class="btn btn-sm btn-outline-danger d-inline-flex align-items-center justify-content-center"
+                            style="min-width: 2.75rem; min-height: 2.75rem"
+                            :aria-label="`Eliminar ${item.name}`"
+                            @click.stop="confirmDelete(item)"
+                        >
+                            <Trash :size="15" aria-hidden="true" />
+                        </button>
+                    </div>
+                </div>
+            </article>
+        </div>
+
+        <div class="crud-table-card d-none d-md-block" :aria-busy="isLoading" id="tour-table">
             <table class="crud-table">
                 <thead class="crud-table-head">
                     <tr>

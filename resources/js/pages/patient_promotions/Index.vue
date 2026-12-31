@@ -20,6 +20,7 @@ import type { Component } from 'vue';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
+import MobileFiltersSheet from '@/components/MobileFiltersSheet.vue';
 import PatientPromotionCard from '@/components/patient_dashboard/PatientPromotionCard.vue';
 import TableSkeletonRows from '@/components/TableSkeletonRows.vue';
 import type { TableSkeletonColumn } from '@/components/TableSkeletonRows.vue';
@@ -143,6 +144,22 @@ const statusFilter = ref<string>(
         : 'all',
 );
 const modalityFilter = ref<string>(props.filters?.modality ?? 'all');
+
+const activeFiltersCount = computed<number>(() => {
+    let count = 0;
+    if (statusFilter.value !== 'all') {
+        count++;
+    }
+    if (modalityFilter.value !== 'all') {
+        count++;
+    }
+    return count;
+});
+
+function resetMobileFilters(): void {
+    statusFilter.value = 'all';
+    modalityFilter.value = 'all';
+}
 const perPage = ref<string>(
     props.filters?.per_page &&
         [10, 25, 50, 100].includes(Number(props.filters.per_page))
@@ -440,8 +457,8 @@ function clearFilters(): void {
         <section class="card clinic-glass-surface rounded-4">
             <div class="card-body p-3">
                 <div class="row g-2 align-items-center">
-                    <div class="col-12 col-md-5">
-                        <div class="position-relative">
+                    <div class="col-12 col-md-5 d-flex align-items-center gap-2">
+                        <div class="position-relative flex-grow-1">
                             <Search
                                 :size="15"
                                 class="promo-search-icon text-body-secondary"
@@ -457,9 +474,47 @@ function clearFilters(): void {
                                 aria-label="Buscar promociones"
                             />
                         </div>
+                        <MobileFiltersSheet
+                            title="Filtrar promociones"
+                            :active-count="activeFiltersCount"
+                            @reset="resetMobileFilters"
+                        >
+                            <div>
+                                <label class="form-label clinic-text-xs mb-1" for="promo-mob-status">Estado</label>
+                                <select
+                                    id="promo-mob-status"
+                                    v-model="statusFilter"
+                                    class="form-select clinic-text-sm"
+                                    aria-label="Filtrar por estado"
+                                >
+                                    <option value="all">Todos los estados</option>
+                                    <option value="active">Activas</option>
+                                    <option value="inactive">Inactivas</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="form-label clinic-text-xs mb-1" for="promo-mob-modality">Modalidad</label>
+                                <select
+                                    id="promo-mob-modality"
+                                    v-model="modalityFilter"
+                                    class="form-select clinic-text-sm"
+                                    aria-label="Filtrar por modalidad"
+                                >
+                                    <option value="all">Todas las modalidades</option>
+                                    <option
+                                        v-for="mod in props.availableModalities"
+                                        :key="`mob-mod-${mod.value}`"
+                                        :value="mod.value"
+                                    >
+                                        {{ mod.label }}
+                                    </option>
+                                    <option value="none">Sin modalidad</option>
+                                </select>
+                            </div>
+                        </MobileFiltersSheet>
                     </div>
 
-                    <div class="col-6 col-md-3">
+                    <div class="col-6 col-md-3 d-none d-md-block">
                         <select
                             id="patient-promotions-status-filter"
                             v-model="statusFilter"
@@ -473,7 +528,7 @@ function clearFilters(): void {
                         </select>
                     </div>
 
-                    <div class="col-6 col-md-2">
+                    <div class="col-6 col-md-2 d-none d-md-block">
                         <select
                             id="patient-promotions-modality-filter"
                             v-model="modalityFilter"
@@ -513,7 +568,125 @@ function clearFilters(): void {
 
         <!-- Tabla de promociones -->
         <section class="card clinic-glass-surface rounded-4 overflow-hidden">
-            <div class="table-responsive">
+            <div class="clinic-mobile-card-list d-md-none p-3" :aria-busy="isNavigating">
+                <template v-if="isNavigating">
+                    <div
+                        v-for="idx in 4"
+                        :key="`promo-mobile-skel-${idx}`"
+                        class="clinic-mobile-record-card"
+                        aria-hidden="true"
+                    >
+                        <div class="clinic-mobile-record-header">
+                            <span class="clinic-skeleton" style="width: 60%; height: 1rem" />
+                            <span class="clinic-skeleton" style="width: 4rem; height: 1.35rem; border-radius: 9999px" />
+                        </div>
+                        <span class="clinic-skeleton" style="width: 85%; height: 0.9rem" />
+                    </div>
+                </template>
+
+                <div v-else-if="props.items.data.length === 0" class="clinic-mobile-record-empty">
+                    <p class="fw-semibold text-body mb-1">No hay promociones que coincidan</p>
+                    <p class="clinic-text-xs text-body-secondary mb-0">
+                        Ajusta los filtros o crea una nueva oferta destacada para tus pacientes.
+                    </p>
+                </div>
+
+                <article
+                    v-for="promo in props.items.data"
+                    v-else
+                    :key="`promo-mobile-${promo.id}`"
+                    class="clinic-mobile-record-card is-tappable"
+                    tabindex="0"
+                    @click="openEditSheet(promo)"
+                    @keydown.enter.prevent="openEditSheet(promo)"
+                >
+                    <div class="clinic-mobile-record-header">
+                        <div class="d-flex align-items-center gap-2 min-w-0">
+                            <span class="promo-table-icon flex-shrink-0" aria-hidden="true">
+                                <component :is="resolvePromotionIcon(promo.icon)" :size="17" />
+                            </span>
+                            <div class="min-w-0">
+                                <div class="clinic-text-sm fw-semibold text-body text-break">
+                                    {{ promo.title }}
+                                </div>
+                                <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
+                                    <span class="clinic-text-xs fw-semibold text-body-secondary clinic-tabular">
+                                        #{{ promo.displayOrder }}
+                                    </span>
+                                    <span
+                                        v-if="promo.isFeatured"
+                                        class="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle d-inline-flex align-items-center gap-1 clinic-text-xs"
+                                    >
+                                        <Star :size="11" aria-hidden="true" />
+                                        <span>Destacada</span>
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                        <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle clinic-text-xs flex-shrink-0">
+                            {{ promo.badgeLabel }}
+                        </span>
+                    </div>
+
+                    <div class="clinic-mobile-record-meta">
+                        <div class="clinic-mobile-record-meta-item">
+                            <span class="clinic-mobile-record-meta-label">CTA / Modalidad</span>
+                            <span class="clinic-mobile-record-meta-value">
+                                {{ promo.ctaLabel }} · {{ promo.modalityLabel ?? 'General' }}
+                            </span>
+                        </div>
+                        <div class="clinic-mobile-record-meta-item">
+                            <span class="clinic-mobile-record-meta-label">Vigencia</span>
+                            <span class="clinic-mobile-record-meta-value clinic-tabular">
+                                {{ promo.validityLabel }}
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="clinic-mobile-record-footer">
+                        <div class="d-inline-flex align-items-center gap-2" @click.stop>
+                            <button
+                                type="button"
+                                role="switch"
+                                :aria-checked="promo.isActive"
+                                :aria-label="`Cambiar estado de ${promo.title}`"
+                                class="status-switch"
+                                :data-state="promo.isActive ? 'checked' : 'unchecked'"
+                                :disabled="togglingId === promo.id"
+                                @click.stop="toggleItemStatus(promo)"
+                            >
+                                <span class="status-switch-thumb" />
+                            </button>
+                            <span class="clinic-text-xs text-body-secondary">
+                                {{ promo.isActive ? 'Activa' : 'Inactiva' }}
+                            </span>
+                        </div>
+                        <div class="clinic-mobile-record-actions">
+                            <button
+                                type="button"
+                                class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
+                                style="min-height: 2.75rem"
+                                :aria-label="`Editar ${promo.title}`"
+                                @click.stop="openEditSheet(promo)"
+                            >
+                                <Pencil :size="14" aria-hidden="true" />
+                                <span>Editar</span>
+                            </button>
+                            <button
+                                type="button"
+                                class="btn btn-sm btn-outline-danger d-inline-flex align-items-center justify-content-center"
+                                style="min-width: 2.75rem; min-height: 2.75rem"
+                                :aria-label="`Eliminar ${promo.title}`"
+                                @click.stop="confirmDelete(promo)"
+                            >
+                                <Trash :size="15" aria-hidden="true" />
+                            </button>
+                        </div>
+                    </div>
+                </article>
+            </div>
+
+            <div class="table-responsive d-none d-md-block">
                 <table
                     class="table table-hover align-middle mb-0"
                     :aria-busy="isNavigating"

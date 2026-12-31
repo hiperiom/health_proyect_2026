@@ -449,7 +449,7 @@ function completeImagingConsent(item: DentalImagingConsentItem): void {
         <!-- Riel unificado de telemetría odontológica -->
         <section
             aria-label="Indicadores clínicos de la jornada odontológica"
-            class="app-surface-card grid grid-cols-1 divide-y divide-border sm:grid-cols-2 sm:divide-y-0 xl:grid-cols-4"
+            class="app-surface-card grid grid-cols-2 divide-y divide-border xl:grid-cols-4"
         >
             <div class="px-5 py-4 sm:border-r sm:border-b sm:border-border xl:border-b-0">
                 <p
@@ -595,7 +595,7 @@ function completeImagingConsent(item: DentalImagingConsentItem): void {
 
                             <!-- Filtros de especialidad -->
                             <div
-                                class="inline-flex flex-wrap items-center gap-1 rounded-lg border border-border bg-muted/40 p-1"
+                                class="clinic-dashboard-scroll-strip inline-flex max-w-full flex-nowrap items-center gap-1 rounded-lg border border-border bg-muted/40 p-1 sm:flex-wrap"
                                 role="group"
                                 aria-label="Filtrar por especialidad odontológica"
                             >
@@ -622,7 +622,7 @@ function completeImagingConsent(item: DentalImagingConsentItem): void {
                                     ] as const"
                                     :key="option.value"
                                     type="button"
-                                    class="rounded-md px-2.5 py-1 text-xs font-medium transition-[color,background-color,transform] duration-150 ease-out active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                    class="min-h-11 sm:min-h-8 shrink-0 rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-[color,background-color,transform] duration-150 ease-out active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                                     :class="
                                         specialtyFilter === option.value
                                             ? 'bg-card text-foreground shadow-2xs'
@@ -816,7 +816,7 @@ function completeImagingConsent(item: DentalImagingConsentItem): void {
                                                     ? 'secondary'
                                                     : 'outline'
                                             "
-                                            class="h-8 gap-1 px-2.5 text-xs"
+                                            class="min-h-11 sm:min-h-8 gap-1 px-2.5 text-xs"
                                             @click="
                                                 selectOdontogramPatient(item)
                                             "
@@ -829,7 +829,7 @@ function completeImagingConsent(item: DentalImagingConsentItem): void {
                                             type="button"
                                             size="sm"
                                             variant="outline"
-                                            class="h-8 gap-1 px-2.5 text-xs"
+                                            class="min-h-11 sm:min-h-8 gap-1 px-2.5 text-xs"
                                             @click="openPatientDetail(item)"
                                         >
                                             <Eye class="size-3.5" />
@@ -840,7 +840,7 @@ function completeImagingConsent(item: DentalImagingConsentItem): void {
                                             v-if="item.status === 'waiting'"
                                             type="button"
                                             size="sm"
-                                            class="h-8 px-2.5 text-xs"
+                                            class="min-h-11 sm:min-h-8 px-2.5 text-xs"
                                             @click="
                                                 updateAppointmentStatus(
                                                     item,
@@ -856,7 +856,7 @@ function completeImagingConsent(item: DentalImagingConsentItem): void {
                                             "
                                             type="button"
                                             size="sm"
-                                            class="h-8 gap-1 px-2.5 text-xs"
+                                            class="min-h-11 sm:min-h-8 gap-1 px-2.5 text-xs"
                                             @click="
                                                 updateAppointmentStatus(
                                                     item,
@@ -869,7 +869,7 @@ function completeImagingConsent(item: DentalImagingConsentItem): void {
                                         </Button>
                                         <span
                                             v-else
-                                            class="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-muted/40 px-2.5 text-xs font-medium text-muted-foreground"
+                                            class="inline-flex min-h-11 sm:min-h-8 items-center gap-1 rounded-md border border-border bg-muted/40 px-2.5 text-xs font-medium text-muted-foreground"
                                         >
                                             <CheckCircle2
                                                 class="size-3.5 text-primary"
@@ -1041,7 +1041,7 @@ function completeImagingConsent(item: DentalImagingConsentItem): void {
                                     type="button"
                                     size="sm"
                                     variant="outline"
-                                    class="h-7 px-2 text-[11px]"
+                                    class="min-h-10 sm:min-h-7 px-2 text-xs sm:text-[11px]"
                                     @click="advanceLabOrder(order)"
                                 >
                                     {{
@@ -1133,7 +1133,7 @@ function completeImagingConsent(item: DentalImagingConsentItem): void {
                                     v-if="!entry.completed"
                                     type="button"
                                     size="sm"
-                                    class="h-7 px-2.5 text-[11px]"
+                                    class="min-h-10 sm:min-h-7 px-2.5 text-xs sm:text-[11px]"
                                     @click="completeImagingConsent(entry)"
                                 >
                                     {{
