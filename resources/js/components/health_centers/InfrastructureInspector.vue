@@ -2,6 +2,7 @@
 import {
     Building2,
     ChevronRight,
+    Clock,
     ExternalLink,
     Hospital,
     Layers,
@@ -631,6 +632,22 @@ function forwardCreateSpace(presetType?: SpaceTypeValue): void {
                                     </div>
                                 </div>
                             </div>
+                            <div
+                                v-if="selection.branch.operatingHoursLabel"
+                                class="hc-subcard d-flex flex-wrap align-items-center gap-2 clinic-text-sm"
+                            >
+                                <Clock
+                                    :size="15"
+                                    class="text-primary flex-shrink-0"
+                                    aria-hidden="true"
+                                />
+                                <span class="text-body-secondary">
+                                    Horario de atención:
+                                </span>
+                                <strong class="text-body clinic-tabular">
+                                    {{ selection.branch.operatingHoursLabel }}
+                                </strong>
+                            </div>
                             <div class="hc-subcard">
                                 <h3 class="clinic-text-xs fw-semibold text-uppercase text-body-secondary mb-2">
                                     Descripción de la sucursal
@@ -770,6 +787,17 @@ function forwardCreateSpace(presetType?: SpaceTypeValue): void {
                                         <span class="clinic-text-xs text-body-secondary clinic-tabular">
                                             {{ branch.floorsCount }} piso(s) ·
                                             {{ branch.spacesCount }} espacio(s)
+                                        </span>
+                                        <span
+                                            v-if="branch.operatingHoursLabel"
+                                            class="d-inline-flex align-items-center gap-1 clinic-text-xs text-body-secondary clinic-tabular mt-1"
+                                        >
+                                            <Clock
+                                                :size="12"
+                                                class="text-primary flex-shrink-0"
+                                                aria-hidden="true"
+                                            />
+                                            <span>{{ branch.operatingHoursLabel }}</span>
                                         </span>
                                     </div>
                                     <InfrastructureStatusBadge

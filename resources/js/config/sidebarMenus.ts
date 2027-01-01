@@ -16,6 +16,7 @@ import {
     CalendarDays,
     CalendarOff,
     CalendarPlus,
+    CalendarSearch,
     CalendarSync,
     CheckCircle2,
     ClipboardCheck,
@@ -130,6 +131,7 @@ export const MODULE_ICON_MAP: Record<string, Component> = {
     nurses: Activity,
     'assistance-staff': ClipboardList,
     'doctor-directory': Stethoscope,
+    'assistance-directory': CalendarSearch,
     'patient-tracking': Activity,
     'preconsultation-triage': ClipboardPlus,
     'patient-evolution': FileText,
@@ -208,6 +210,7 @@ const MENU_SECTIONS: SidebarSectionDefinition[] = [
             { kind: 'module', module: 'digital-queue' },
             { kind: 'module', module: 'patient-registration' },
             { kind: 'module', module: 'emergency-care' },
+            { kind: 'module', module: 'assistance-directory' },
             {
                 kind: 'stub',
                 slug: 'arbol-familiar',
@@ -991,6 +994,21 @@ export function buildAssistanceSidebarGroups(
             icon: Siren,
             visibilityKey: 'module:emergency-care',
             matchPrefixes: [emgHref],
+        });
+    }
+
+    if (visibleSet.has('assistance-directory')) {
+        const dirBaseHref = withRolePrefix(ctx, 'assistance-directory');
+        const dirHref = validDate
+            ? `${dirBaseHref}?date=${validDate}`
+            : dirBaseHref;
+        admissionItems.push({
+            id: 'assistance-directory-link',
+            title: moduleTitle('assistance-directory', ctx.moduleDisplayNames),
+            href: dirHref,
+            icon: CalendarSearch,
+            visibilityKey: 'module:assistance-directory',
+            matchPrefixes: [dirBaseHref],
         });
     }
 

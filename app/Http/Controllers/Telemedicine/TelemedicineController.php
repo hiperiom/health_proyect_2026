@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Telemedicine;
 
 use App\Contracts\OpenViduServiceInterface;
+use App\Contracts\PatientRelativeServiceInterface;
 use App\Contracts\TelemedicineServiceInterface;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Telemedicine\GenerateGuestTokenRequest;
@@ -25,6 +26,7 @@ class TelemedicineController extends Controller
     public function __construct(
         protected TelemedicineServiceInterface $telemedicineService,
         protected OpenViduServiceInterface $openViduService,
+        protected PatientRelativeServiceInterface $relativeService,
     ) {}
 
     public function index(Request $request): Response
@@ -35,8 +37,17 @@ class TelemedicineController extends Controller
         $user = $request->user();
         $sessions = $this->telemedicineService->listAccessibleSessions($user);
 
+        $requestedSessionId = $request->integer('session') ?: null;
+        $initialSessionId = (
+            $requestedSessionId !== null
+            && $sessions->contains('id', $requestedSessionId)
+        )
+            ? $requestedSessionId
+            : null;
+
         return Inertia::render('telemedicine/Index', [
             'sessions' => $sessions->map(fn (TelemedicineSession $session): array => $this->serializeSession($session, $user))->values(),
+            'initialSessionId' => $initialSessionId,
             'openviduConfigured' => (string) config('services.openvidu.url', '') !== ''
                 && (string) config('services.openvidu.secret', '') !== '',
         ]);
@@ -216,12 +227,28 @@ class TelemedicineController extends Controller
     public function showGuestRoom(Request $request, string $inviteToken): HttpResponse
     {
         $session = TelemedicineSession::query()
-            ->with(['doctor:id,name'])
+            ->with(['doctor:id,name', 'patient:id,name'])
             ->where('invite_token', $inviteToken)
             ->firstOrFail();
 
         if (in_array($session->status, ['completed', 'cancelled'], true) || $session->isInviteTokenExpired()) {
             abort(410, 'El enlace de invitación a esta teleconsulta ha expirado o la consulta ya finalizó.');
+        }
+
+        $authUser = $request->user();
+        $defaultGuestName = 'Paciente Invitado';
+        $returnUrl = null;
+
+        if ($authUser instanceof User) {
+            $returnUrl = route('dashboard', [], false);
+            $isSuperuser = $authUser->activeRole?->slug === Role::SUPERUSER_SLUG;
+            $canIdentifyPatient = $isSuperuser
+                || $session->isParticipant($authUser)
+                || ($session->patient_user_id !== null && $this->relativeService->canManageBeneficiary($authUser, (int) $session->patient_user_id));
+
+            if ($canIdentifyPatient) {
+                $defaultGuestName = $session->patient?->name ?? $authUser->name ?? 'Paciente Invitado';
+            }
         }
 
         $response = Inertia::render('telemedicine/GuestJoin', [
@@ -235,10 +262,11 @@ class TelemedicineController extends Controller
                 'status' => $session->status,
                 'scheduled_at' => $session->scheduled_at?->format('d/m/Y h:i A'),
                 'doctor_name' => $session->doctor?->name ?? 'Médico asignado',
-                'default_guest_name' => 'Paciente Invitado',
+                'default_guest_name' => $defaultGuestName,
             ],
             'openviduConfigured' => (string) config('services.openvidu.url', '') !== ''
                 && (string) config('services.openvidu.secret', '') !== '',
+            'returnUrl' => $returnUrl,
         ])->toResponse($request);
 
         $response->headers->set('Referrer-Policy', 'no-referrer');

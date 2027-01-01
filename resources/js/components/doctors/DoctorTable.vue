@@ -4,6 +4,7 @@ import {
     Eye,
     MoreVertical,
     Pencil,
+    RefreshCw,
     Trash,
 } from '@lucide/vue';
 import TableSkeletonRows from '@/components/TableSkeletonRows.vue';
@@ -23,6 +24,12 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
 import type {
     DoctorAttentionDaySummary,
     DoctorModel,
@@ -45,9 +52,11 @@ withDefaults(
         perPage: string;
         loading?: boolean;
         canManageAgenda?: boolean;
+        canRenewAgenda?: boolean;
     }>(),
     {
         canManageAgenda: false,
+        canRenewAgenda: false,
     },
 );
 
@@ -57,6 +66,7 @@ const emit = defineEmits<{
     view: [item: DoctorModel];
     edit: [item: DoctorModel];
     manageAgenda: [item: DoctorModel];
+    renewAgenda: [item: DoctorModel];
     toggleActive: [item: DoctorModel];
     delete: [item: DoctorModel];
 }>();
@@ -190,7 +200,8 @@ function completionTooltip(item: DoctorModel): string {
 </script>
 
 <template>
-    <div class="d-flex flex-column gap-3 doctors-table-shell">
+    <TooltipProvider :delay-duration="200">
+        <div class="d-flex flex-column gap-3 doctors-table-shell">
         <!-- Vista móvil en tarjetas (< 768px) -->
         <div
             class="clinic-mobile-card-list d-md-none"
@@ -291,6 +302,21 @@ function completionTooltip(item: DoctorModel): string {
                             {{ item.attentionSummary?.totalUpcomingBookings ?? 0 }} cita(s) vigente(s)
                         </span>
                     </div>
+                    <div
+                        v-else-if="item.hasExpiredSchedule"
+                        class="d-flex align-items-center gap-2"
+                    >
+                        <span
+                            class="doctors-expired-pill clinic-text-xs"
+                            :title="
+                                item.latestScheduleEndDate
+                                    ? `Última agenda vencida el ${item.latestScheduleEndDate}`
+                                    : 'Agenda vencida'
+                            "
+                        >
+                            Agenda vencida
+                        </span>
+                    </div>
 
                     <div class="clinic-mobile-record-footer">
                         <div
@@ -326,6 +352,51 @@ function completionTooltip(item: DoctorModel): string {
                                 <Eye :size="14" aria-hidden="true" />
                                 <span>Ver</span>
                             </Button>
+                            <Tooltip v-if="canManageAgenda">
+                                <TooltipTrigger as-child>
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon"
+                                        class="doctors-action-btn doctors-agenda-btn"
+                                        :aria-label="`Gestionar agenda de ${item.name}`"
+                                        title="Gestionar agenda"
+                                        @click="emit('manageAgenda', item)"
+                                    >
+                                        <CalendarDays :size="16" aria-hidden="true" />
+                                    </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>
+                                    Gestionar agenda
+                                </TooltipContent>
+                            </Tooltip>
+                            <Tooltip v-if="canRenewAgenda && item.hasRenewableSchedule">
+                                <TooltipTrigger as-child>
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon"
+                                        class="doctors-action-btn doctors-renew-btn"
+                                        :class="{ 'is-expired': item.hasExpiredSchedule }"
+                                        :aria-label="`Renovar agenda de ${item.name}`"
+                                        :title="
+                                            item.hasExpiredSchedule
+                                                ? 'Renovar agenda vencida'
+                                                : 'Renovar agenda'
+                                        "
+                                        @click="emit('renewAgenda', item)"
+                                    >
+                                        <RefreshCw :size="16" aria-hidden="true" />
+                                    </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>
+                                    {{
+                                        item.hasExpiredSchedule
+                                            ? 'Renovar agenda vencida'
+                                            : 'Renovar agenda'
+                                    }}
+                                </TooltipContent>
+                            </Tooltip>
                             <DropdownMenu>
                                 <DropdownMenuTrigger as-child>
                                     <Button
@@ -342,13 +413,6 @@ function completionTooltip(item: DoctorModel): string {
                                     <DropdownMenuItem @click="emit('edit', item)">
                                         <Pencil :size="15" class="me-2" aria-hidden="true" />
                                         Editar
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem
-                                        v-if="canManageAgenda"
-                                        @click="emit('manageAgenda', item)"
-                                    >
-                                        <CalendarDays :size="15" class="me-2" aria-hidden="true" />
-                                        Gestionar agenda
                                     </DropdownMenuItem>
                                     <DropdownMenuItem
                                         class="doctors-menu-danger"
@@ -485,6 +549,17 @@ function completionTooltip(item: DoctorModel): string {
                                 </span>
                             </div>
                             <span
+                                v-else-if="item.hasExpiredSchedule"
+                                class="doctors-expired-pill clinic-text-xs"
+                                :title="
+                                    item.latestScheduleEndDate
+                                        ? `Última agenda vencida el ${item.latestScheduleEndDate}`
+                                        : 'Agenda vencida'
+                                "
+                            >
+                                Agenda vencida
+                            </span>
+                            <span
                                 v-else
                                 class="clinic-text-sm text-body-secondary"
                                 title="Sin agenda activa ni citas vigentes"
@@ -519,7 +594,52 @@ function completionTooltip(item: DoctorModel): string {
                         </td>
 
                         <td class="crud-table-cell text-end">
-                            <div class="d-inline-flex align-items-center justify-content-end">
+                            <div class="d-inline-flex align-items-center justify-content-end gap-1">
+                                <Tooltip v-if="canManageAgenda">
+                                    <TooltipTrigger as-child>
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon"
+                                            class="doctors-action-btn doctors-agenda-btn"
+                                            :aria-label="`Gestionar agenda de ${item.name}`"
+                                            title="Gestionar agenda"
+                                            @click="emit('manageAgenda', item)"
+                                        >
+                                            <CalendarDays :size="16" aria-hidden="true" />
+                                        </Button>
+                                    </TooltipTrigger>
+                                    <TooltipContent>
+                                        Gestionar agenda
+                                    </TooltipContent>
+                                </Tooltip>
+                                <Tooltip v-if="canRenewAgenda && item.hasRenewableSchedule">
+                                    <TooltipTrigger as-child>
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon"
+                                            class="doctors-action-btn doctors-renew-btn"
+                                            :class="{ 'is-expired': item.hasExpiredSchedule }"
+                                            :aria-label="`Renovar agenda de ${item.name}`"
+                                            :title="
+                                                item.hasExpiredSchedule
+                                                    ? 'Renovar agenda vencida'
+                                                    : 'Renovar agenda'
+                                            "
+                                            @click="emit('renewAgenda', item)"
+                                        >
+                                            <RefreshCw :size="16" aria-hidden="true" />
+                                        </Button>
+                                    </TooltipTrigger>
+                                    <TooltipContent>
+                                        {{
+                                            item.hasExpiredSchedule
+                                                ? 'Renovar agenda vencida'
+                                                : 'Renovar agenda'
+                                        }}
+                                    </TooltipContent>
+                                </Tooltip>
                                 <DropdownMenu>
                                     <DropdownMenuTrigger as-child>
                                         <Button
@@ -543,13 +663,6 @@ function completionTooltip(item: DoctorModel): string {
                                         >
                                             <Pencil :size="15" class="me-2" aria-hidden="true" />
                                             Editar
-                                        </DropdownMenuItem>
-                                        <DropdownMenuItem
-                                            v-if="canManageAgenda"
-                                            @click="emit('manageAgenda', item)"
-                                        >
-                                            <CalendarDays :size="15" class="me-2" aria-hidden="true" />
-                                            Gestionar agenda
                                         </DropdownMenuItem>
                                         <DropdownMenuItem
                                             class="doctors-menu-danger"
@@ -626,7 +739,8 @@ function completionTooltip(item: DoctorModel): string {
                 </div>
             </div>
         </div>
-    </div>
+        </div>
+    </TooltipProvider>
 </template>
 
 <style scoped>
@@ -700,6 +814,18 @@ function completionTooltip(item: DoctorModel): string {
 .doctors-status-pill.is-inactive {
     background-color: var(--bs-secondary-bg);
     color: var(--bs-secondary-color);
+}
+
+.doctors-expired-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.2rem 0.6rem;
+    border-radius: 9999px;
+    background-color: var(--bs-warning-bg-subtle);
+    color: var(--bs-warning-text-emphasis);
+    border: 1px solid var(--bs-warning-border-subtle);
+    font-weight: 600;
+    line-height: 1.2;
 }
 
 .doctors-days-grid {
@@ -806,6 +932,64 @@ function completionTooltip(item: DoctorModel): string {
 .doctors-action-btn {
     width: 2.25rem;
     height: 2.25rem;
+    transition:
+        background-color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
+        border-color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
+        color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
+        transform 120ms var(--clinic-ease-out, ease-out);
+}
+
+.doctors-action-btn:focus-visible {
+    outline: 0;
+    box-shadow: 0 0 0 var(--bs-focus-ring-width, 3px) var(--bs-focus-ring-color);
+}
+
+.doctors-action-btn:active {
+    transform: scale(0.985);
+}
+
+.doctors-agenda-btn {
+    color: var(--bs-primary-text-emphasis);
+    border: 1px solid transparent;
+}
+
+.doctors-agenda-btn:hover,
+.doctors-agenda-btn:focus-visible {
+    background-color: var(--bs-primary-bg-subtle);
+    border-color: var(--bs-primary-border-subtle);
+    color: var(--bs-primary-text-emphasis);
+}
+
+.doctors-renew-btn {
+    color: var(--bs-secondary-color);
+    border: 1px solid transparent;
+}
+
+.doctors-renew-btn:hover,
+.doctors-renew-btn:focus-visible {
+    background-color: var(--bs-primary-bg-subtle);
+    border-color: var(--bs-primary-border-subtle);
+    color: var(--bs-primary-text-emphasis);
+}
+
+.doctors-renew-btn.is-expired {
+    color: var(--bs-warning-text-emphasis);
+    background-color: var(--bs-warning-bg-subtle);
+    border-color: var(--bs-warning-border-subtle);
+}
+
+.doctors-renew-btn.is-expired:hover,
+.doctors-renew-btn.is-expired:focus-visible {
+    background-color: color-mix(in srgb, var(--bs-warning) 22%, transparent);
+    border-color: var(--bs-warning-border-subtle);
+    color: var(--bs-warning-text-emphasis);
+}
+
+@media (max-width: 767.98px) {
+    .doctors-action-btn {
+        min-width: 2.75rem;
+        min-height: 2.75rem;
+    }
 }
 
 :deep(.doctors-menu-danger) {
@@ -829,8 +1013,13 @@ function completionTooltip(item: DoctorModel): string {
 
 @media (prefers-reduced-motion: reduce) {
     .doctors-day-pill,
-    .doctors-profile-fill {
+    .doctors-profile-fill,
+    .doctors-action-btn {
         transition: none;
+    }
+
+    .doctors-action-btn:active {
+        transform: none;
     }
 }
 </style>

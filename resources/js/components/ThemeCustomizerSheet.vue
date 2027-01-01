@@ -38,6 +38,7 @@ const {
     isSaving,
     isCustomizerOpen,
     isPreviewing,
+    canCustomizeTheme,
     previewTheme,
     cancelPreview,
     closeCustomizer,
@@ -70,6 +71,16 @@ watch(
     (open) => {
         if (open) {
             syncDraftFromSaved();
+        }
+    },
+    { immediate: true },
+);
+
+watch(
+    canCustomizeTheme,
+    (allowed) => {
+        if (!allowed && isCustomizerOpen.value) {
+            closeCustomizer();
         }
     },
     { immediate: true },

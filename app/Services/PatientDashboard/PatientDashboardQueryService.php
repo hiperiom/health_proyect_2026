@@ -39,17 +39,19 @@ class PatientDashboardQueryService implements PatientDashboardQueryServiceInterf
             $beneficiariesById[$beneficiaryOption['userId']] = $beneficiaryOption;
         }
         $managedUserIds = array_keys($beneficiariesById);
+        $targetUserIds = array_map('intval', $managedUserIds !== [] ? $managedUserIds : [$user->id]);
+
+        $this->lifecycleService->expireUnprogressedPastBookings($targetUserIds, 'patient_dashboard');
 
         $bookings = AppointmentBooking::query()
-            ->whereIn('patient_user_id', $managedUserIds !== [] ? $managedUserIds : [$user->id])
+            ->whereIn('patient_user_id', $targetUserIds)
             ->whereNotIn('status', [
                 AppointmentBookingStatus::Cancelled->value,
                 AppointmentBookingStatus::NoShow->value,
-                AppointmentBookingStatus::Expired->value,
             ])
             ->with([
                 'healthCenter:id,name,description,google_maps_url',
-                'ambulatory:id,name,description,google_maps_url',
+                'ambulatory:id,name,description,google_maps_url,opening_time,closing_time',
                 'appointmentSlot:id,consulting_room,start_time,end_time,queue_number',
                 'doctor:id,user_id',
                 'doctor.user:id,name',
@@ -125,7 +127,7 @@ class PatientDashboardQueryService implements PatientDashboardQueryServiceInterf
     {
         $rawStatus = strtolower(trim((string) $booking->status));
 
-        if (in_array($rawStatus, ['completed', 'attended', 'finished'], true)) {
+        if (in_array($rawStatus, ['completed', 'attended', 'finished', AppointmentBookingStatus::Expired->value], true)) {
             return 'completed';
         }
 
@@ -153,6 +155,9 @@ class PatientDashboardQueryService implements PatientDashboardQueryServiceInterf
      *     parentBookingId: int|null,
      *     canCancelOrReschedule: bool,
      *     modifyBlockedReason: string|null,
+     *     canJoinVideoRoom: bool,
+     *     videoJoinBlockedReason: string|null,
+     *     videoRoomUrl: string|null,
      *     cancelUrl: string,
      *     rescheduleOptionsUrl: string,
      *     rescheduleUrl: string,
@@ -198,25 +203,31 @@ class PatientDashboardQueryService implements PatientDashboardQueryServiceInterf
                 : "Laboratorio - {$specialtyName}",
         };
 
-        $centerName = $this->cleanText($booking->outpatient_center)
-            ?? $this->cleanText($booking->ambulatory?->name)
-            ?? $this->cleanText($booking->healthCenter?->name);
+        if ($uiModality === 'video') {
+            $location = null;
+            $address = null;
+            $googleMapsUrl = null;
+        } else {
+            $centerName = $this->cleanText($booking->outpatient_center)
+                ?? $this->cleanText($booking->ambulatory?->name)
+                ?? $this->cleanText($booking->healthCenter?->name);
 
-        $consultingRoom = $this->cleanText($booking->appointmentSlot?->consulting_room);
+            $consultingRoom = $this->cleanText($booking->appointmentSlot?->consulting_room);
 
-        $location = match (true) {
-            $centerName !== null && $consultingRoom !== null => "{$centerName} · {$consultingRoom}",
-            $centerName !== null => $centerName,
-            $consultingRoom !== null => $consultingRoom,
-            default => null,
-        };
+            $location = match (true) {
+                $centerName !== null && $consultingRoom !== null => "{$centerName} · {$consultingRoom}",
+                $centerName !== null => $centerName,
+                $consultingRoom !== null => $consultingRoom,
+                default => null,
+            };
 
-        $address = $this->cleanText($booking->outpatient_location)
-            ?? $this->cleanText($booking->ambulatory?->description)
-            ?? $this->cleanText($booking->healthCenter?->description);
+            $address = $this->cleanText($booking->outpatient_location)
+                ?? $this->cleanText($booking->ambulatory?->description)
+                ?? $this->cleanText($booking->healthCenter?->description);
 
-        $googleMapsUrl = $this->cleanText($booking->ambulatory?->google_maps_url)
-            ?? $this->cleanText($booking->healthCenter?->google_maps_url);
+            $googleMapsUrl = $this->cleanText($booking->ambulatory?->google_maps_url)
+                ?? $this->cleanText($booking->healthCenter?->google_maps_url);
+        }
 
         $doctorName = $this->cleanText($booking->doctor_name)
             ?? $this->cleanText($booking->doctor?->user?->name);
@@ -224,7 +235,10 @@ class PatientDashboardQueryService implements PatientDashboardQueryServiceInterf
         $doctorPhoto = $booking->doctor?->user?->usersProfile?->first()?->photo_url;
 
         if ($uiModality === 'laboratorio') {
-            $provider = $centerName ?? $doctorName ?? 'Laboratorio Clínico';
+            $labCenterName = $this->cleanText($booking->outpatient_center)
+                ?? $this->cleanText($booking->ambulatory?->name)
+                ?? $this->cleanText($booking->healthCenter?->name);
+            $provider = $labCenterName ?? $doctorName ?? 'Laboratorio Clínico';
             $providerRole = ($doctorName !== null && $doctorName !== $provider)
                 ? "{$specialtyName} · {$doctorName}"
                 : $specialtyName;
@@ -237,7 +251,7 @@ class PatientDashboardQueryService implements PatientDashboardQueryServiceInterf
 
         $labExamsCount = is_array($booking->lab_exams) ? count($booking->lab_exams) : 0;
         $consultationReason = $this->cleanText($booking->consultation_reason);
-        $queueNumber = $booking->queue_number !== null ? (int) $booking->queue_number : null;
+        $checkedInTurnNumber = $this->resolveCheckedInTurnNumber($booking);
 
         $preparationNotice = null;
         if ($uiModality === 'laboratorio') {
@@ -248,6 +262,15 @@ class PatientDashboardQueryService implements PatientDashboardQueryServiceInterf
 
         $statusEnum = $booking->statusEnum();
         $modCheck = $this->lifecycleService->canPatientModifyBooking($booking);
+        $canJoinVideoRoom = $booking->isVideoRoomJoinable();
+        $videoJoinBlockedReason = null;
+
+        if ($uiModality === 'video' && ! $canJoinVideoRoom) {
+            $videoJoinBlockedReason = $statusEnum === AppointmentBookingStatus::PendingConfirmation
+                ? 'Tu videoconsulta aún está pendiente de confirmación. Podrás entrar a la sala en cuanto sea confirmada.'
+                : 'La sala de videoconsulta ya no se encuentra disponible.';
+        }
+
         $beneficiaryMeta = $beneficiariesById[(int) $booking->patient_user_id] ?? null;
         $isForRelative = (int) $booking->patient_user_id !== (int) $viewer->id;
 
@@ -268,6 +291,9 @@ class PatientDashboardQueryService implements PatientDashboardQueryServiceInterf
             'parentBookingId' => $booking->parent_booking_id !== null ? (int) $booking->parent_booking_id : null,
             'canCancelOrReschedule' => $modCheck['allowed'],
             'modifyBlockedReason' => $modCheck['reason'],
+            'canJoinVideoRoom' => $canJoinVideoRoom,
+            'videoJoinBlockedReason' => $videoJoinBlockedReason,
+            'videoRoomUrl' => $uiModality === 'video' ? route('patient-dashboard.appointments.video-room', $booking, false) : null,
             'cancelUrl' => route('patient-dashboard.appointments.cancel', $booking),
             'rescheduleOptionsUrl' => route('patient-dashboard.appointments.reschedule-options', $booking),
             'rescheduleUrl' => route('patient-dashboard.appointments.reschedule', $booking),
@@ -279,22 +305,33 @@ class PatientDashboardQueryService implements PatientDashboardQueryServiceInterf
             'dateTime' => $this->formatDateTime($booking),
             'appointmentDate' => $booking->appointment_date?->toDateString(),
             'appointmentTime' => $this->cleanText($booking->appointment_time),
-            'queueNumber' => $queueNumber,
+            'queueNumber' => $checkedInTurnNumber,
             'location' => $location,
+            'branchOpeningTimeLabel' => $booking->ambulatory?->formattedOpeningTime(),
+            'branchClosingTimeLabel' => $booking->ambulatory?->formattedClosingTime(),
             'address' => $address,
             'googleMapsUrl' => $googleMapsUrl,
             'consultationReason' => $consultationReason,
             'labExamsCount' => $labExamsCount,
             'documentsCount' => (int) ($booking->documents_count ?? 0) + (int) ($booking->reused_documents_count ?? 0),
             'preparationNotice' => $preparationNotice,
-            'instructions' => $this->buildInstructions($uiModality, (string) $booking->code, $queueNumber, $location),
+            'instructions' => $this->buildInstructions($uiModality, (string) $booking->code, $checkedInTurnNumber, $location),
             'rating' => null,
             'ratingComment' => '',
         ];
     }
 
+    private function resolveCheckedInTurnNumber(AppointmentBooking $booking): ?int
+    {
+        if ($booking->checked_in_at === null || $booking->arrival_order === null) {
+            return null;
+        }
+
+        return (int) $booking->arrival_order;
+    }
+
     /**
-     * Format date, time and arrival queue turn cleanly in Spanish.
+     * Format date, time and real checked-in turn cleanly in Spanish.
      */
     private function formatDateTime(AppointmentBooking $booking): string
     {
@@ -332,9 +369,10 @@ class PatientDashboardQueryService implements PatientDashboardQueryServiceInterf
         }
 
         $formatted = $timeLabel !== null ? "{$dateLabel}, {$timeLabel}" : $dateLabel;
+        $checkedInTurnNumber = $this->resolveCheckedInTurnNumber($booking);
 
-        if ($booking->queue_number !== null) {
-            $formatted .= " · Turno #{$booking->queue_number}";
+        if ($checkedInTurnNumber !== null) {
+            $formatted .= " · Turno #{$checkedInTurnNumber}";
         }
 
         return $formatted;
@@ -349,17 +387,17 @@ class PatientDashboardQueryService implements PatientDashboardQueryServiceInterf
     private function buildInstructions(
         string $uiModality,
         string $code,
-        ?int $queueNumber,
+        ?int $checkedInTurnNumber,
         ?string $location,
     ): array {
-        $turnDetail = $queueNumber !== null
-            ? " · Turno #{$queueNumber} por orden de llegada."
-            : '.';
+        $turnDetail = $checkedInTurnNumber !== null
+            ? " · Turno #{$checkedInTurnNumber} (en sala)."
+            : ' · La atención es por orden de llegada el día de la cita.';
         $codeLine = "Código de cita: {$code}{$turnDetail}";
 
         return match ($uiModality) {
             'video' => [
-                $codeLine,
+                "Código de cita: {$code} · Atención virtual programada según horario confirmado.",
                 'Conéctate al menos 10 minutos antes para validar cámara y micrófono.',
                 'Ten a mano tus informes médicos previos o estudios adjuntos en PDF.',
             ],

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3';
 import { ClipboardList, CheckCircle2, Video } from '@lucide/vue';
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import Heading from '@/components/Heading.vue';
 import TelemedicineClinicalPanel from '@/components/telemedicine/TelemedicineClinicalPanel.vue';
 import TelemedicineDocumentPreviewDialog from '@/components/telemedicine/TelemedicineDocumentPreviewDialog.vue';
@@ -41,6 +41,7 @@ defineOptions({
 
 const props = defineProps<{
     sessions: TelemedicineSessionDto[];
+    initialSessionId?: number | null;
     openviduConfigured: boolean;
 }>();
 
@@ -53,8 +54,33 @@ const localSessions = ref<TelemedicineSessionDto[]>(
     })),
 );
 
+function resolveInitialSessionId(preferredId?: number | null): string {
+    if (
+        preferredId !== null &&
+        preferredId !== undefined &&
+        localSessions.value.some((s) => s.id === preferredId)
+    ) {
+        return String(preferredId);
+    }
+
+    return localSessions.value[0] ? String(localSessions.value[0].id) : '';
+}
+
 const activeSessionId = ref<string>(
-    localSessions.value[0] ? String(localSessions.value[0].id) : '',
+    resolveInitialSessionId(props.initialSessionId),
+);
+
+watch(
+    () => props.initialSessionId,
+    (nextId) => {
+        if (
+            nextId !== null &&
+            nextId !== undefined &&
+            localSessions.value.some((s) => s.id === nextId)
+        ) {
+            activeSessionId.value = String(nextId);
+        }
+    },
 );
 const clinicalPanelOpen = ref(true);
 const isMobileViewport = ref(false);

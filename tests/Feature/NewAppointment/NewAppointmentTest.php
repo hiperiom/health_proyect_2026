@@ -2108,3 +2108,68 @@ it('applies one month booking penalty after three consecutive no_show bookings a
         $params->forgetCache();
     }
 });
+
+it('shows arrival-order day message without turn number in toast for in_person bookings and keeps turn number for video bookings', function (): void {
+    $chain = createAppointmentPlanningChain();
+    $patientInPerson = createPatientUserWithNewAppointmentPermissions();
+    $patientVideo = createPatientUserWithNewAppointmentPermissions();
+
+    $chain['openSlot']->update([
+        'appointment_modality' => AppointmentModality::InPerson,
+        'queue_number' => 1,
+    ]);
+
+    $videoSlot = AppointmentSlot::query()->create([
+        'appointment_schedule_id' => $chain['schedule']->id,
+        'medical_specialty_id' => $chain['specialty']->id,
+        'doctor_id' => $chain['doctor']->id,
+        'consulting_room' => 'Sala Virtual 1',
+        'slot_date' => $chain['openDate'],
+        'start_time' => '11:00',
+        'end_time' => '11:30',
+        'slot_type' => SlotType::Attention,
+        'appointment_modality' => AppointmentModality::Video,
+        'queue_number' => 2,
+        'visibility' => SlotVisibility::Public,
+        'capacity' => 1,
+        'status' => SlotStatus::Available,
+    ]);
+
+    $this->actingAs($patientInPerson)
+        ->post(route('new-appointment.store', ['role' => 'paciente']), [
+            'health_center_id' => $chain['center']->id,
+            'ambulatory_id' => $chain['branch']->id,
+            'medical_specialty_id' => $chain['specialty']->id,
+            'doctor_id' => $chain['doctor']->id,
+            'appointment_slot_id' => $chain['openSlot']->id,
+            'appointment_modality' => AppointmentModality::InPerson->value,
+            'appointment_date' => $chain['openDate'],
+            'appointment_time' => '09:00',
+            'consultation_reason' => 'Control presencial',
+        ])
+        ->assertRedirect();
+
+    $inPersonMessage = (string) session('inertia.flash_data.toast.message');
+    expect($inPersonMessage)
+        ->toContain('La atención es por orden de llegada el día de la cita.')
+        ->not->toContain('Turno #');
+
+    $this->actingAs($patientVideo)
+        ->post(route('new-appointment.store', ['role' => 'paciente']), [
+            'health_center_id' => $chain['center']->id,
+            'ambulatory_id' => $chain['branch']->id,
+            'medical_specialty_id' => $chain['specialty']->id,
+            'doctor_id' => $chain['doctor']->id,
+            'appointment_slot_id' => $videoSlot->id,
+            'appointment_modality' => AppointmentModality::Video->value,
+            'appointment_date' => $chain['openDate'],
+            'appointment_time' => '11:00',
+            'consultation_reason' => 'Control por videoconsulta',
+        ])
+        ->assertRedirect();
+
+    $videoMessage = (string) session('inertia.flash_data.toast.message');
+    expect($videoMessage)
+        ->toContain('Turno #2')
+        ->toContain('(orden de llegada)');
+});

@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 
@@ -201,6 +202,29 @@ class AppointmentBooking extends Model
     public function statusEnum(): AppointmentBookingStatus
     {
         return AppointmentBookingStatus::resolve((string) $this->status);
+    }
+
+    public function isVideoRoomJoinable(): bool
+    {
+        if ($this->appointment_modality !== AppointmentModality::Video) {
+            return false;
+        }
+
+        return in_array($this->statusEnum(), [
+            AppointmentBookingStatus::Confirmed,
+            AppointmentBookingStatus::WaitingAttention,
+            AppointmentBookingStatus::Preconsultation,
+            AppointmentBookingStatus::ReadyForConsultation,
+            AppointmentBookingStatus::InConsultation,
+        ], true);
+    }
+
+    /**
+     * @return HasOne<TelemedicineSession, $this>
+     */
+    public function telemedicineSession(): HasOne
+    {
+        return $this->hasOne(TelemedicineSession::class, 'appointment_booking_id');
     }
 
     /**

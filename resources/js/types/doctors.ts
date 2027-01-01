@@ -175,6 +175,10 @@ export type DoctorModel = {
     attentionSummary?: DoctorAttentionSummary;
     profileCompletion?: DoctorProfileCompletion;
     hasAgenda: boolean;
+    renewableSchedulesCount?: number;
+    hasRenewableSchedule?: boolean;
+    latestScheduleEndDate?: string | null;
+    hasExpiredSchedule?: boolean;
     bookableSpecialtyId: number | null;
     titles: DoctorTitleItem[];
     titlesCount: number;

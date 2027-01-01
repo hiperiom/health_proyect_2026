@@ -23,9 +23,13 @@ const props = withDefaults(
         selectedSlot: DoctorAvailableSlot | null;
         today: string;
         mode?: 'booking' | 'reschedule';
+        modalityLabel?: string | null;
+        branchOpeningTimeLabel?: string | null;
     }>(),
     {
         mode: 'booking',
+        modalityLabel: null,
+        branchOpeningTimeLabel: null,
     },
 );
 
@@ -213,6 +217,24 @@ const formattedSelectedDate = computed(() => {
     return formatted.charAt(0).toUpperCase() + formatted.slice(1);
 });
 
+function isLowAvailability(cell: CalendarCell): boolean {
+    return (
+        cell.isAvailable &&
+        cell.availableSpots > 0 &&
+        cell.availableSpots <= 2
+    );
+}
+
+function dayTitle(cell: CalendarCell): string {
+    if (!cell.isAvailable || !cell.date) {
+        return `${cell.date ?? ''} · Sin cupos disponibles`;
+    }
+
+    const base = `${cell.availableSpots} de ${cell.maxPatients} cupos disponibles`;
+
+    return cell.availableSpots <= 2 ? `${base} (últimos cupos)` : base;
+}
+
 function shiftMonth(delta: number): void {
     const { year, monthIndex } = currentMonthParts.value;
     const next = new Date(year, monthIndex + delta, 1);
@@ -234,7 +256,7 @@ function handleDayClick(cell: CalendarCell): void {
 <template>
     <div class="row g-3">
         <!-- Panel izquierdo: Calendario mensual solo con días que tienen cupos -->
-        <div class="col-12 col-lg-7">
+        <div :class="mode === 'reschedule' ? 'col-12 col-lg-7' : 'col-12'">
             <div class="clinic-glass-subtle rounded-4 p-3 h-100 d-flex flex-column gap-2">
                 <div class="d-flex align-items-center justify-content-between gap-2">
                     <button
@@ -311,9 +333,10 @@ function handleDayClick(cell: CalendarCell): void {
                             :disabled="!cell.isAvailable"
                             :aria-disabled="!cell.isAvailable"
                             :aria-pressed="cell.isSelected"
+                            :title="dayTitle(cell)"
                             :aria-label="
                                 cell.isAvailable
-                                    ? `${cell.date}: ${cell.availableSpots} de ${cell.maxPatients} cupos disponibles`
+                                    ? `${cell.date}: ${dayTitle(cell)}`
                                     : `${cell.date} sin cupos disponibles`
                             "
                             class="calendar-day-btn rounded-3 clinic-tabular"
@@ -324,12 +347,19 @@ function handleDayClick(cell: CalendarCell): void {
                             }"
                             @click="handleDayClick(cell)"
                         >
-                            <span class="clinic-text-sm fw-semibold lh-1">
+                            <span class="calendar-day-num clinic-text-sm fw-semibold lh-1">
                                 {{ cell.dayNumber }}
                             </span>
                             <span
-                                v-if="cell.isAvailable"
-                                class="calendar-spots-tag lh-1"
+                                v-if="cell.isAvailable && cell.availableSpots > 0"
+                                class="calendar-spots-badge clinic-tabular"
+                                :class="{
+                                    'is-low':
+                                        isLowAvailability(cell) &&
+                                        !cell.isSelected,
+                                    'is-selected': cell.isSelected,
+                                }"
+                                aria-hidden="true"
                             >
                                 {{ cell.availableSpots }}
                             </span>
@@ -342,8 +372,12 @@ function handleDayClick(cell: CalendarCell): void {
                     class="d-flex flex-wrap align-items-center gap-3 pt-2 border-top border-secondary-subtle clinic-text-xs text-body-secondary mt-auto"
                 >
                     <span class="d-inline-flex align-items-center gap-2">
-                        <span class="calendar-legend-dot is-available" aria-hidden="true" />
-                        <span>Día con cupos disponibles</span>
+                        <span class="calendar-legend-badge is-plenty clinic-tabular" aria-hidden="true">4</span>
+                        <span>Cupos disponibles</span>
+                    </span>
+                    <span class="d-inline-flex align-items-center gap-2">
+                        <span class="calendar-legend-badge is-low clinic-tabular" aria-hidden="true">2</span>
+                        <span>Últimos cupos (≤ 2)</span>
                     </span>
                     <span class="d-inline-flex align-items-center gap-2">
                         <span class="calendar-legend-dot is-unavailable" aria-hidden="true" />
@@ -353,8 +387,51 @@ function handleDayClick(cell: CalendarCell): void {
             </div>
         </div>
 
-        <!-- Panel derecho: Resumen de cupos y turno asignado del día -->
-        <div class="col-12 col-lg-5">
+        <!-- Franja horizontal inferior para nueva cita (booking) -->
+        <div v-if="mode !== 'reschedule'" class="col-12">
+            <div
+                v-if="!loading && availableDaysInMonthCount === 0"
+                class="rounded-3 border border-secondary-subtle bg-body-tertiary px-3 py-2 d-flex align-items-center justify-content-center gap-2 text-center clinic-text-sm text-body-secondary"
+            >
+                <CalendarDays
+                    :size="16"
+                    class="opacity-75 flex-shrink-0"
+                    aria-hidden="true"
+                />
+                <span>
+                    Este médico ya alcanzó su máximo de pacientes o no tiene
+                    cupos disponibles en {{ monthTitle }}. Prueba cambiar de
+                    mes.
+                </span>
+            </div>
+            <div
+                v-else
+                class="rounded-3 border border-primary-subtle bg-primary-subtle px-3 py-2 d-flex align-items-center justify-content-center text-center"
+            >
+                <span class="clinic-text-sm text-primary-emphasis">
+                    <template v-if="modalityLabel">
+                        Solo están habilitados los días con números disponibles
+                        para <strong>{{ modalityLabel }}</strong>. La atención
+                        es por orden de llegada a partir de la hora de apertura
+                        del ambulatorio<template v-if="branchOpeningTimeLabel">
+                            ({{ branchOpeningTimeLabel }})</template
+                        >.
+                    </template>
+                    <template v-else-if="branchOpeningTimeLabel">
+                        La atención es por orden de llegada a partir de la hora
+                        de apertura del ambulatorio ({{
+                            branchOpeningTimeLabel
+                        }}).
+                    </template>
+                    <template v-else>
+                        La atención es por orden de llegada el día de la cita.
+                    </template>
+                </span>
+            </div>
+        </div>
+
+        <!-- Panel derecho: Resumen de cupos y turno asignado del día (solo reprogramación) -->
+        <div v-if="mode === 'reschedule'" class="col-12 col-lg-5">
             <div class="clinic-glass-subtle rounded-4 p-3 h-100 d-flex flex-column gap-2">
                 <div class="d-flex align-items-start gap-2 pb-2 border-bottom border-secondary-subtle">
                     <CalendarCheck2
@@ -435,30 +512,17 @@ function handleDayClick(cell: CalendarCell): void {
                         </div>
                     </div>
 
-                    <!-- Cupo disponible (reprogramación) o turno asignado automáticamente (nueva cita) -->
+                    <!-- Cupo disponible (reprogramación) -->
                     <div class="rounded-3 border border-primary-subtle bg-primary-subtle p-3 d-flex flex-column gap-1">
-                        <template v-if="mode === 'reschedule'">
-                            <span class="clinic-text-xs fw-semibold text-primary-emphasis">
-                                Cupo disponible
-                            </span>
-                            <span class="clinic-text-base fw-bold text-primary-emphasis">
-                                {{ resolvedSlot.shift_label }}
-                            </span>
-                            <span class="clinic-text-sm text-primary-emphasis opacity-75">
-                                El número de turno se asigna en recepción al llegar.
-                            </span>
-                        </template>
-                        <template v-else>
-                            <span class="clinic-text-xs fw-semibold text-primary-emphasis">
-                                Turno asignado automáticamente
-                            </span>
-                            <span class="clinic-text-base fw-bold text-primary-emphasis clinic-tabular">
-                                Turno #{{ resolvedSlot.queue_number }} · Orden de llegada
-                            </span>
-                            <span class="clinic-text-sm text-primary-emphasis opacity-75">
-                                {{ resolvedSlot.shift_label }}
-                            </span>
-                        </template>
+                        <span class="clinic-text-xs fw-semibold text-primary-emphasis">
+                            Cupo disponible
+                        </span>
+                        <span class="clinic-text-base fw-bold text-primary-emphasis">
+                            {{ resolvedSlot.shift_label }}
+                        </span>
+                        <span class="clinic-text-sm text-primary-emphasis opacity-75">
+                            El número de turno se asigna en recepción al llegar.
+                        </span>
                         <span
                             v-if="resolvedSlot.consulting_room"
                             class="d-inline-flex align-items-center gap-1 clinic-text-xs text-primary-emphasis opacity-75 mt-1"
@@ -497,11 +561,8 @@ function handleDayClick(cell: CalendarCell): void {
                         aria-hidden="true"
                     />
                     <p class="clinic-text-sm mb-0">
-                        {{
-                            mode === 'reschedule'
-                                ? 'Elige un día habilitado en el calendario para ver los cupos disponibles.'
-                                : 'Elige un día habilitado en el calendario para confirmar tu cupo disponible por orden de llegada.'
-                        }}
+                        Elige un día habilitado en el calendario para ver los
+                        cupos disponibles.
                     </p>
                 </div>
             </div>
@@ -524,17 +585,16 @@ function handleDayClick(cell: CalendarCell): void {
 
 .calendar-day-skeleton,
 .calendar-day-spacer {
-    height: 2.75rem;
+    min-height: 2.875rem;
 }
 
 .calendar-day-btn {
-    height: 2.75rem;
-    padding: 0.25rem;
+    position: relative;
+    min-height: 2.875rem;
+    padding: 0.35rem 0.25rem;
     display: flex;
-    flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 0.15rem;
     border: 1px solid transparent;
     background-color: transparent;
     color: var(--bs-secondary-color);
@@ -574,11 +634,7 @@ function handleDayClick(cell: CalendarCell): void {
     cursor: pointer;
     background-color: var(--bs-primary);
     border-color: var(--bs-primary);
-    color: var(--bs-body-bg);
-}
-
-:global([data-bs-theme='light']) .calendar-day-btn.is-selected {
-    color: var(--bs-white);
+    color: var(--clinic-primary-fg, var(--bs-white));
 }
 
 .calendar-day-btn:focus-visible {
@@ -586,10 +642,67 @@ function handleDayClick(cell: CalendarCell): void {
     box-shadow: 0 0 0 var(--bs-focus-ring-width) var(--bs-focus-ring-color);
 }
 
-.calendar-spots-tag {
-    font-size: 0.6875rem;
-    font-weight: 600;
-    opacity: 0.85;
+.calendar-day-num {
+    display: inline-block;
+}
+
+.calendar-spots-badge {
+    position: absolute;
+    top: 0.18rem;
+    right: 0.18rem;
+    min-width: 1.15rem;
+    height: 1.15rem;
+    padding: 0 0.28rem;
+    border-radius: 9999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.65rem;
+    font-weight: 700;
+    line-height: 1;
+    pointer-events: none;
+    background-color: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
+    border: 1px solid var(--bs-primary-border-subtle);
+}
+
+.calendar-spots-badge.is-low {
+    background-color: var(--bs-warning-bg-subtle);
+    color: var(--bs-warning-text-emphasis);
+    border-color: var(--bs-warning-border-subtle);
+}
+
+.calendar-spots-badge.is-selected {
+    background-color: var(--clinic-primary-fg, var(--bs-white));
+    color: var(--bs-primary-text-emphasis);
+    border-color: transparent;
+}
+
+.calendar-legend-badge {
+    min-width: 1.15rem;
+    height: 1.15rem;
+    padding: 0 0.3rem;
+    border-radius: 9999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.65rem;
+    font-weight: 700;
+    line-height: 1;
+    border: 1px solid transparent;
+    flex-shrink: 0;
+}
+
+.calendar-legend-badge.is-plenty {
+    background-color: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
+    border-color: var(--bs-primary-border-subtle);
+}
+
+.calendar-legend-badge.is-low {
+    background-color: var(--bs-warning-bg-subtle);
+    color: var(--bs-warning-text-emphasis);
+    border-color: var(--bs-warning-border-subtle);
 }
 
 .calendar-legend-dot {
@@ -597,15 +710,23 @@ function handleDayClick(cell: CalendarCell): void {
     height: 0.5rem;
     border-radius: 9999px;
     display: inline-block;
-}
-
-.calendar-legend-dot.is-available {
-    background-color: var(--bs-primary);
+    flex-shrink: 0;
 }
 
 .calendar-legend-dot.is-unavailable {
     background-color: var(--bs-secondary-color);
     opacity: 0.4;
+}
+
+@media (max-width: 419.98px) {
+    .calendar-spots-badge {
+        top: 0.12rem;
+        right: 0.12rem;
+        min-width: 1rem;
+        height: 1rem;
+        padding: 0 0.2rem;
+        font-size: 0.6rem;
+    }
 }
 
 .calendar-capacity-progress {

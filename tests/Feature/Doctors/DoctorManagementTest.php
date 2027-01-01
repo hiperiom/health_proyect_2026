@@ -923,3 +923,77 @@ it('computes upcoming weekday attention summary and profile completion for docto
             ->where('items.data.0.profileCompletion.hasStamp', false)
         );
 });
+
+it('exposes schedule renewal metadata accurately for doctors without schedules, with active schedules, and with expired-only schedules', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2026-12-21 09:00:00', config('app.clinic_timezone', 'America/Caracas')));
+
+    $admin = createDoctorSuperuser();
+    [$center, $branch] = createTestFacility();
+    $specialty = MedicalSpecialty::factory()->create(['is_active' => true]);
+
+    $docNone = Doctor::factory()->create(['created_at' => now()->subMinutes(3)]);
+    $docActive = Doctor::factory()->create(['created_at' => now()->subMinutes(2)]);
+    $docExpired = Doctor::factory()->create(['created_at' => now()->subMinute()]);
+
+    AppointmentSchedule::query()->create([
+        'name' => 'Agenda Vigente',
+        'health_center_id' => $center->id,
+        'ambulatory_id' => $branch->id,
+        'medical_specialty_id' => $specialty->id,
+        'doctor_id' => $docActive->id,
+        'period_type' => SchedulePeriod::Weekly->value,
+        'start_date' => '2026-12-21',
+        'end_date' => '2026-12-27',
+        'shift_preset' => ScheduleShiftPreset::Morning->value,
+        'start_time' => '08:00',
+        'end_time' => '12:00',
+        'patients_per_hour' => 2,
+        'visibility' => SlotVisibility::Public->value,
+        'appointment_modality' => AppointmentModality::InPerson->value,
+        'work_days' => [1, 2, 3, 4, 5],
+        'is_active' => true,
+    ]);
+
+    AppointmentSchedule::query()->create([
+        'name' => 'Agenda Vencida',
+        'health_center_id' => $center->id,
+        'ambulatory_id' => $branch->id,
+        'medical_specialty_id' => $specialty->id,
+        'doctor_id' => $docExpired->id,
+        'period_type' => SchedulePeriod::Weekly->value,
+        'start_date' => '2026-11-02',
+        'end_date' => '2026-11-08',
+        'shift_preset' => ScheduleShiftPreset::Morning->value,
+        'start_time' => '08:00',
+        'end_time' => '12:00',
+        'patients_per_hour' => 2,
+        'visibility' => SlotVisibility::Public->value,
+        'appointment_modality' => AppointmentModality::InPerson->value,
+        'work_days' => [1, 2, 3, 4, 5],
+        'is_active' => true,
+    ]);
+
+    $this->actingAs($admin)
+        ->get('/dashboard/superusuario/doctors')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('doctors/Index')
+            ->has('items.data', 3)
+            // Order is desc by created_at: expired, active, none
+            ->where('items.data.0.id', $docExpired->id)
+            ->where('items.data.0.hasRenewableSchedule', true)
+            ->where('items.data.0.renewableSchedulesCount', 1)
+            ->where('items.data.0.latestScheduleEndDate', '2026-11-08')
+            ->where('items.data.0.hasExpiredSchedule', true)
+            ->where('items.data.1.id', $docActive->id)
+            ->where('items.data.1.hasRenewableSchedule', true)
+            ->where('items.data.1.renewableSchedulesCount', 1)
+            ->where('items.data.1.latestScheduleEndDate', '2026-12-27')
+            ->where('items.data.1.hasExpiredSchedule', false)
+            ->where('items.data.2.id', $docNone->id)
+            ->where('items.data.2.hasRenewableSchedule', false)
+            ->where('items.data.2.renewableSchedulesCount', 0)
+            ->where('items.data.2.latestScheduleEndDate', null)
+            ->where('items.data.2.hasExpiredSchedule', false)
+        );
+});

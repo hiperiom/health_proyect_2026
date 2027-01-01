@@ -50,6 +50,8 @@ interface PatientDashboardQueryServiceInterface
      *         appointmentTime: string|null,
      *         queueNumber: int|null,
      *         location: string|null,
+     *         branchOpeningTimeLabel: string|null,
+     *         branchClosingTimeLabel: string|null,
      *         address: string|null,
      *         googleMapsUrl: string|null,
      *         consultationReason: string|null,

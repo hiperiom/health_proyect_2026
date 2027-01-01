@@ -5,12 +5,14 @@ namespace App\Services\AppointmentOrganizer;
 use App\Contracts\AppointmentOrganizerServiceInterface;
 use App\Contracts\InfrastructureAvailabilityServiceInterface;
 use App\Contracts\NonWorkingDayServiceInterface;
+use App\Enums\AppointmentBookingStatus;
 use App\Enums\AppointmentModality;
 use App\Enums\SchedulePeriod;
 use App\Enums\ScheduleShiftPreset;
 use App\Enums\SlotStatus;
 use App\Enums\SlotType;
 use App\Models\Ambulatory;
+use App\Models\AppointmentBooking;
 use App\Models\AppointmentSchedule;
 use App\Models\AppointmentSlot;
 use App\Models\ConsultingRoom;
@@ -19,6 +21,7 @@ use App\Models\FacilitySpace;
 use App\Models\HealthCenter;
 use App\Models\MedicalSpecialty;
 use App\Models\NonWorkingDay;
+use App\Models\UsersProfile;
 use App\Services\Infrastructure\LegacySpaceBridgeService;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
@@ -122,13 +125,42 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
                     'healthCenter:id,name',
                     'ambulatory:id,name',
                     'medicalSpecialty:id,name',
+                    'doctor:id,user_id,professional_prefix',
                     'doctor.user:id,name',
+                    'doctor.user.usersProfile:id,user_id,first_name,last_name,gender,birth_date',
                     'schedule:id,name,patients_per_hour',
                 ])
                 ->orderBy('slot_date')
                 ->orderBy('start_time')
                 ->orderBy('id')
                 ->get();
+
+            $bookingsBySlotId = $slotModels->isNotEmpty()
+                ? AppointmentBooking::query()
+                    ->whereIn('appointment_slot_id', $slotModels->pluck('id')->all())
+                    ->whereNotIn('status', [
+                        AppointmentBookingStatus::Cancelled->value,
+                        AppointmentBookingStatus::Expired->value,
+                        AppointmentBookingStatus::NoShow->value,
+                    ])
+                    ->with([
+                        'patient:id,name',
+                        'patient.usersProfile:id,user_id,first_name,last_name,gender,birth_date',
+                    ])
+                    ->get([
+                        'id',
+                        'appointment_slot_id',
+                        'patient_user_id',
+                        'arrival_order',
+                        'checked_in_at',
+                        'status',
+                    ])
+                    ->sortByDesc(static fn (AppointmentBooking $b): array => [
+                        $b->checked_in_at !== null ? 1 : 0,
+                        $b->id,
+                    ])
+                    ->keyBy('appointment_slot_id')
+                : collect();
 
             foreach ($slotModels as $slot) {
                 $dateKey = $slot->slot_date->toDateString();
@@ -158,7 +190,11 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
                     }
                 }
 
-                $slots[] = $this->serializeSlot($slot);
+                $booking = $bookingsBySlotId->get($slot->id);
+                $slots[] = $this->serializeSlot(
+                    $slot,
+                    $booking instanceof AppointmentBooking ? $booking : null,
+                );
             }
         }
 
@@ -441,6 +477,8 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
         return [
             'id' => $doctor->id,
             'name' => $doctor->user?->name ?? "Doctor #{$doctor->id}",
+            'displayName' => $this->formatDoctorDisplayName($doctor),
+            'shortName' => $this->formatDoctorShortName($doctor),
             'email' => $doctor->user?->email,
             'licenseNumber' => $doctor->license_number,
             'photoUrl' => $profile?->photo_url,
@@ -859,128 +897,543 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
                 'created_by_user_id' => auth()->id(),
             ]);
 
-            $now = now();
-            $rowsToInsert = [];
-            $skippedNonWorkingDays = 0;
+            $slotRowsResult = $this->buildScheduleSlotRows(
+                scheduleId: $schedule->id,
+                startDate: $startDate,
+                endDate: $endDate,
+                workDays: $workDays,
+                startMin: $startMin,
+                endMin: $endMin,
+                breakStartMin: $breakStartMin,
+                breakEndMin: $breakEndMin,
+                stepMinutes: $stepMinutes,
+                healthCenterId: $healthCenterId,
+                ambulatoryId: $ambulatoryId,
+                specialtyId: $specialtyId,
+                doctorId: $doctorId,
+                consultingRoomId: $consultingRoomId,
+                facilitySpaceId: $facilitySpaceId,
+                consultingRoom: $consultingRoom,
+                visibility: $visibility,
+                baseModality: $baseModality,
+                modalityPreset: $modalityPreset,
+                secondaryModality: $secondaryModality,
+                slotModalities: $slotModalities,
+                nonWorkingDays: $nonWorkingDays,
+            );
 
-            foreach (CarbonPeriod::create($startDate, $endDate) as $day) {
-                $isoDay = (int) $day->dayOfWeekIso;
-                if (! in_array($isoDay, $workDays, true)) {
-                    continue;
-                }
-
-                if ($this->findBlockingNonWorkingDay($day, $specialtyId, $doctorId, $nonWorkingDays) !== null) {
-                    $skippedNonWorkingDays += 1;
-
-                    continue;
-                }
-
-                $dateStr = $day->toDateString();
-
-                // Generate break block first if configured inside working range.
-                // Breaks intentionally do NOT reserve the physical space so other doctors can use it during break windows.
-                if ($breakStartMin !== null && $breakEndMin !== null && $breakEndMin > $breakStartMin) {
-                    $rowsToInsert[] = [
-                        'appointment_schedule_id' => $schedule->id,
-                        'health_center_id' => $healthCenterId,
-                        'ambulatory_id' => $ambulatoryId,
-                        'medical_specialty_id' => $specialtyId,
-                        'doctor_id' => $doctorId,
-                        'consulting_room_id' => null,
-                        'facility_space_id' => null,
-                        'consulting_room' => null,
-                        'slot_date' => $dateStr,
-                        'start_time' => $this->fromMinutes($breakStartMin),
-                        'end_time' => $this->fromMinutes($breakEndMin),
-                        'slot_type' => SlotType::Break->value,
-                        'appointment_modality' => $baseModality,
-                        'queue_number' => null,
-                        'visibility' => 'private',
-                        'capacity' => 0,
-                        'status' => SlotStatus::Blocked->value,
-                        'patient_name' => null,
-                        'notes' => 'Descanso programado',
-                        'created_at' => $now,
-                        'updated_at' => $now,
-                    ];
-                }
-
-                // Collect day's attention slots first so we can number them (#1..#N) and resolve modality distribution
-                $dayAttentionWindows = [];
-                $cursor = $startMin;
-                while ($cursor + $stepMinutes <= $endMin) {
-                    $slotEnd = $cursor + $stepMinutes;
-
-                    // If this slot overlaps the break block, advance cursor to break end
-                    if (
-                        $breakStartMin !== null &&
-                        $breakEndMin !== null &&
-                        $cursor < $breakEndMin &&
-                        $slotEnd > $breakStartMin
-                    ) {
-                        $cursor = $breakEndMin;
-
-                        continue;
-                    }
-
-                    $dayAttentionWindows[] = [
-                        'start_min' => $cursor,
-                        'end_min' => $slotEnd,
-                    ];
-
-                    $cursor = $slotEnd;
-                }
-
-                $totalDailyTurns = count($dayAttentionWindows);
-
-                foreach ($dayAttentionWindows as $idx => $window) {
-                    $queueNumber = $idx + 1;
-                    $resolvedModality = $this->resolveSlotModality(
-                        queueNumber: $queueNumber,
-                        totalDailyTurns: $totalDailyTurns,
-                        startMin: $window['start_min'],
-                        baseModality: $baseModality,
-                        modalityPreset: $modalityPreset,
-                        secondaryModality: $secondaryModality,
-                        slotModalities: $slotModalities,
-                    );
-
-                    $slotOccupiesSpace = $resolvedModality !== AppointmentModality::Video->value;
-
-                    $rowsToInsert[] = [
-                        'appointment_schedule_id' => $schedule->id,
-                        'health_center_id' => $healthCenterId,
-                        'ambulatory_id' => $ambulatoryId,
-                        'medical_specialty_id' => $specialtyId,
-                        'doctor_id' => $doctorId,
-                        'consulting_room_id' => $slotOccupiesSpace ? $consultingRoomId : null,
-                        'facility_space_id' => $slotOccupiesSpace ? $facilitySpaceId : null,
-                        'consulting_room' => $slotOccupiesSpace ? $consultingRoom : null,
-                        'slot_date' => $dateStr,
-                        'start_time' => $this->fromMinutes($window['start_min']),
-                        'end_time' => $this->fromMinutes($window['end_min']),
-                        'slot_type' => SlotType::Attention->value,
-                        'appointment_modality' => $resolvedModality,
-                        'queue_number' => $queueNumber,
-                        'visibility' => $visibility,
-                        'capacity' => 1,
-                        'status' => SlotStatus::Available->value,
-                        'patient_name' => null,
-                        'notes' => null,
-                        'created_at' => $now,
-                        'updated_at' => $now,
-                    ];
-                }
-            }
-
-            foreach (array_chunk($rowsToInsert, 500) as $chunk) {
+            foreach (array_chunk($slotRowsResult['rows'], 500) as $chunk) {
                 DB::table('appointment_slots')->insert($chunk);
             }
 
             return [
                 'schedule' => $schedule->refresh(),
-                'createdSlots' => count($rowsToInsert),
+                'createdSlots' => count($slotRowsResult['rows']),
+                'skippedNonWorkingDays' => $slotRowsResult['skippedNonWorkingDays'],
+            ];
+        });
+    }
+
+    /**
+     * Return renewable schedules with calculated next period, slot estimates, and conflict diagnostics.
+     *
+     * @return list<array{
+     *     id: int,
+     *     name: string,
+     *     healthCenterId: int|null,
+     *     healthCenterName: string|null,
+     *     ambulatoryId: int|null,
+     *     ambulatoryName: string|null,
+     *     medicalSpecialtyId: int,
+     *     medicalSpecialtyName: string,
+     *     doctorId: int|null,
+     *     doctorName: string|null,
+     *     consultingRoomId: int|null,
+     *     facilitySpaceId: int|null,
+     *     consultingRoom: string|null,
+     *     periodType: string,
+     *     periodTypeLabel: string,
+     *     currentStartDate: string,
+     *     currentEndDate: string,
+     *     nextStartDate: string,
+     *     nextEndDate: string,
+     *     isExpired: bool,
+     *     daysUntilExpiry: int,
+     *     shiftPreset: string,
+     *     shiftPresetLabel: string,
+     *     startTime: string,
+     *     endTime: string,
+     *     breakStartTime: string|null,
+     *     breakEndTime: string|null,
+     *     patientsPerHour: int,
+     *     visibility: string,
+     *     visibilityLabel: string,
+     *     appointmentModality: string,
+     *     appointmentModalityLabel: string,
+     *     workDays: list<int>,
+     *     isActive: bool,
+     *     requiresPhysicalSpace: bool,
+     *     eligibleDaysCount: int,
+     *     estimatedAttentionSlots: int,
+     *     estimatedBreakBlocks: int,
+     *     skippedNonWorkingDays: int,
+     *     canRenew: bool,
+     *     blockingReason: string|null,
+     *     doctorConflict: string|null,
+     *     roomConflict: array{doctorName: string, specialtyName: string, scheduleName: string|null, sampleDate: string, startTime: string, endTime: string, conflictDaysCount: int}|null,
+     *     roomMissingOrInactive: bool,
+     *     availableAlternativeRooms: list<array<string, mixed>>,
+     * }>
+     */
+    public function getRenewableSchedules(?int $doctorId = null, ?int $specialtyId = null): array
+    {
+        $today = CarbonImmutable::now((string) config('app.clinic_timezone', 'America/Caracas'))->startOfDay();
+        $nonWorkingDays = $this->getNonWorkingDays();
+
+        $schedules = AppointmentSchedule::query()
+            ->with([
+                'healthCenter:id,name,is_active',
+                'ambulatory:id,name,health_center_id,is_active',
+                'medicalSpecialty:id,name,is_active',
+                'doctor.user:id,name',
+                'doctor.healthCenters' => fn ($q) => $q->where('health_centers.is_active', true)->select('health_centers.id'),
+                'doctor.ambulatories' => fn ($q) => $q->where('ambulatories.is_active', true)->select(['ambulatories.id', 'ambulatories.health_center_id']),
+                'doctor.specialties:id',
+                'doctor.branchSpecialtyAssignments:id,doctor_id,ambulatory_id,medical_specialty_id',
+                'facilitySpace:id,code,name,space_type,is_active,is_bookable,branch_floor_id',
+                'consultingRoom:id,code,name,is_active,branch_floor_id',
+            ])
+            ->when($doctorId !== null, fn ($q) => $q->where('doctor_id', $doctorId))
+            ->when($specialtyId !== null, fn ($q) => $q->where('medical_specialty_id', $specialtyId))
+            ->orderByDesc('end_date')
+            ->orderByDesc('id')
+            ->limit(50)
+            ->get();
+
+        $results = [];
+
+        foreach ($schedules as $schedule) {
+            $period = $this->calculateNextRenewalPeriod($schedule, $today);
+            $nextStart = $period['startDate'];
+            $nextEnd = $period['endDate'];
+            $workDays = $this->normalizeWorkDays($schedule->work_days);
+            $patientsPerHour = (int) $schedule->patients_per_hour;
+            $stepMinutes = $patientsPerHour === 2 ? 30 : 60;
+
+            $startMin = $this->toMinutes((string) $schedule->start_time);
+            $endMin = $this->toMinutes((string) $schedule->end_time);
+            $breakStartMin = ! empty($schedule->break_start_time) ? $this->toMinutes((string) $schedule->break_start_time) : null;
+            $breakEndMin = ! empty($schedule->break_end_time) ? $this->toMinutes((string) $schedule->break_end_time) : null;
+
+            $modalityConfig = $this->extractModalityConfig($schedule);
+
+            $eligibleDates = $this->resolveEligibleScheduleDates(
+                startDate: $nextStart,
+                endDate: $nextEnd,
+                workDays: $workDays,
+                specialtyId: $schedule->medical_specialty_id,
+                doctorId: $schedule->doctor_id,
+                nonWorkingDays: $nonWorkingDays,
+            );
+
+            $skippedNonWorkingDays = 0;
+            foreach (CarbonPeriod::create($nextStart, $nextEnd) as $day) {
+                if (! in_array((int) $day->dayOfWeekIso, $workDays, true)) {
+                    continue;
+                }
+                if ($this->findBlockingNonWorkingDay($day, $schedule->medical_specialty_id, $schedule->doctor_id, $nonWorkingDays) !== null) {
+                    $skippedNonWorkingDays += 1;
+                }
+            }
+
+            $dailyAttentionWindows = $this->collectDailyAttentionWindows($startMin, $endMin, $breakStartMin, $breakEndMin, $stepMinutes);
+            $hasBreakBlock = $breakStartMin !== null && $breakEndMin !== null && $breakEndMin > $breakStartMin;
+            $estimatedAttentionSlots = count($eligibleDates) * count($dailyAttentionWindows);
+            $estimatedBreakBlocks = $hasBreakBlock ? count($eligibleDates) : 0;
+
+            $blockingReason = $this->resolveRenewalBlockingReason($schedule);
+
+            if ($blockingReason === null && $eligibleDates === []) {
+                $blockingReason = 'Todos los días hábiles del próximo período son no laborables o no coinciden con los días configurados.';
+            }
+
+            $doctorConflict = null;
+            if ($blockingReason === null && $schedule->doctor_id !== null && $eligibleDates !== []) {
+                try {
+                    $this->ensureDoctorScheduleHasNoOverlap(
+                        doctorId: (int) $schedule->doctor_id,
+                        eligibleDates: $eligibleDates,
+                        startMin: $startMin,
+                        endMin: $endMin,
+                        breakStartMin: $breakStartMin,
+                        breakEndMin: $breakEndMin,
+                    );
+                } catch (ValidationException $e) {
+                    $doctorConflict = collect($e->errors())->flatten()->first();
+                }
+            }
+
+            $requiresPhysicalSpace = $this->scheduleHasPhysicalTurns(
+                startMin: $startMin,
+                endMin: $endMin,
+                breakStartMin: $breakStartMin,
+                breakEndMin: $breakEndMin,
+                stepMinutes: $stepMinutes,
+                baseModality: $modalityConfig['base_modality'],
+                modalityPreset: $modalityConfig['preset'],
+                secondaryModality: $modalityConfig['secondary_modality'],
+                slotModalities: $modalityConfig['slot_modalities'],
+            );
+
+            $roomConflict = null;
+            $roomMissingOrInactive = false;
+            $availableAlternativeRooms = [];
+
+            if ($requiresPhysicalSpace && $eligibleDates !== []) {
+                $activeWindows = $this->splitActiveTimeWindows(
+                    (string) $schedule->start_time,
+                    (string) $schedule->end_time,
+                    $schedule->break_start_time,
+                    $schedule->break_end_time,
+                );
+
+                $currentSpace = $schedule->facilitySpace;
+                $currentRoom = $schedule->consultingRoom;
+
+                if ($currentSpace !== null) {
+                    try {
+                        $this->availability->assertSpaceCanBeAssigned(
+                            spaceId: $currentSpace->id,
+                            expectedBranchId: $schedule->ambulatory_id,
+                            requireBookable: true,
+                            field: 'consulting_room_id',
+                        );
+                    } catch (ValidationException) {
+                        $roomMissingOrInactive = true;
+                    }
+                } elseif ($currentRoom !== null) {
+                    try {
+                        $this->availability->assertConsultingRoomCanBeAssigned(
+                            consultingRoomId: $currentRoom->id,
+                            expectedBranchId: $schedule->ambulatory_id,
+                            field: 'consulting_room_id',
+                        );
+                    } catch (ValidationException) {
+                        $roomMissingOrInactive = true;
+                    }
+                } else {
+                    $roomMissingOrInactive = true;
+                }
+
+                if (! $roomMissingOrInactive) {
+                    $conflicts = $this->findConsultingRoomConflicts($eligibleDates, $activeWindows);
+                    $roomConflict = ($schedule->facility_space_id !== null && isset($conflicts['bySpace'][$schedule->facility_space_id]))
+                        ? $conflicts['bySpace'][$schedule->facility_space_id]
+                        : (($schedule->consulting_room_id !== null && isset($conflicts['byRoom'][$schedule->consulting_room_id]))
+                            ? $conflicts['byRoom'][$schedule->consulting_room_id]
+                            : null);
+                }
+
+                if ($roomMissingOrInactive || $roomConflict !== null) {
+                    $roomResult = $this->getAvailableConsultingRooms([
+                        'health_center_id' => $schedule->health_center_id,
+                        'ambulatory_id' => $schedule->ambulatory_id,
+                        'start_date' => $nextStart->toDateString(),
+                        'period_type' => $schedule->period_type->value,
+                        'start_time' => $schedule->start_time,
+                        'end_time' => $schedule->end_time,
+                        'break_start_time' => $schedule->break_start_time,
+                        'break_end_time' => $schedule->break_end_time,
+                        'work_days' => $workDays,
+                        'medical_specialty_id' => $schedule->medical_specialty_id,
+                        'doctor_id' => $schedule->doctor_id,
+                    ]);
+                    $availableAlternativeRooms = $roomResult['rooms'];
+                }
+            }
+
+            $modality = $schedule->appointment_modality ?? AppointmentModality::InPerson;
+            $canRenew = $blockingReason === null && $doctorConflict === null && ! $roomMissingOrInactive && $roomConflict === null;
+
+            $results[] = [
+                'id' => $schedule->id,
+                'name' => $schedule->name,
+                'healthCenterId' => $schedule->health_center_id,
+                'healthCenterName' => $schedule->healthCenter?->name,
+                'ambulatoryId' => $schedule->ambulatory_id,
+                'ambulatoryName' => $schedule->ambulatory?->name,
+                'medicalSpecialtyId' => $schedule->medical_specialty_id,
+                'medicalSpecialtyName' => $schedule->medicalSpecialty?->name ?? '',
+                'doctorId' => $schedule->doctor_id,
+                'doctorName' => $schedule->doctor?->user?->name,
+                'consultingRoomId' => $schedule->consulting_room_id,
+                'facilitySpaceId' => $schedule->facility_space_id,
+                'consultingRoom' => $schedule->consulting_room ?? $schedule->facilitySpace?->name ?? $schedule->consultingRoom?->name,
+                'periodType' => $schedule->period_type->value,
+                'periodTypeLabel' => $schedule->period_type->label(),
+                'currentStartDate' => $schedule->start_date->toDateString(),
+                'currentEndDate' => $schedule->end_date->toDateString(),
+                'nextStartDate' => $nextStart->toDateString(),
+                'nextEndDate' => $nextEnd->toDateString(),
+                'isExpired' => $period['isExpired'],
+                'daysUntilExpiry' => $period['daysUntilExpiry'],
+                'shiftPreset' => $schedule->shift_preset->value,
+                'shiftPresetLabel' => $schedule->shift_preset->label(),
+                'startTime' => $schedule->start_time,
+                'endTime' => $schedule->end_time,
+                'breakStartTime' => $schedule->break_start_time,
+                'breakEndTime' => $schedule->break_end_time,
+                'patientsPerHour' => $patientsPerHour,
+                'visibility' => $schedule->visibility->value,
+                'visibilityLabel' => $schedule->visibility->label(),
+                'appointmentModality' => $modality->value,
+                'appointmentModalityLabel' => $modality->label(),
+                'workDays' => $workDays,
+                'isActive' => (bool) $schedule->is_active,
+                'requiresPhysicalSpace' => $requiresPhysicalSpace,
+                'eligibleDaysCount' => count($eligibleDates),
+                'estimatedAttentionSlots' => $estimatedAttentionSlots,
+                'estimatedBreakBlocks' => $estimatedBreakBlocks,
                 'skippedNonWorkingDays' => $skippedNonWorkingDays,
+                'canRenew' => $canRenew,
+                'blockingReason' => $blockingReason,
+                'doctorConflict' => $doctorConflict,
+                'roomConflict' => $roomConflict,
+                'roomMissingOrInactive' => $roomMissingOrInactive,
+                'availableAlternativeRooms' => $availableAlternativeRooms,
+            ];
+        }
+
+        return $results;
+    }
+
+    /**
+     * Extend an existing schedule to the next period and generate slots without removing historical data.
+     *
+     * @param  array<string, mixed>  $overrides
+     * @return array{schedule: AppointmentSchedule, createdSlots: int, skippedNonWorkingDays: int, nextStartDate: string, nextEndDate: string}
+     */
+    public function renewSchedule(AppointmentSchedule $schedule, array $overrides = []): array
+    {
+        return DB::transaction(function () use ($schedule, $overrides): array {
+            $lockedSchedule = AppointmentSchedule::query()
+                ->whereKey($schedule->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $lockedSchedule->load([
+                'healthCenter:id,name,is_active',
+                'ambulatory:id,name,health_center_id,is_active',
+                'medicalSpecialty:id,name,is_active',
+                'doctor.user:id,name',
+                'doctor.healthCenters' => fn ($q) => $q->where('health_centers.is_active', true)->select('health_centers.id'),
+                'doctor.ambulatories' => fn ($q) => $q->where('ambulatories.is_active', true)->select(['ambulatories.id', 'ambulatories.health_center_id']),
+                'doctor.specialties:id',
+                'doctor.branchSpecialtyAssignments:id,doctor_id,ambulatory_id,medical_specialty_id',
+            ]);
+
+            $blockingReason = $this->resolveRenewalBlockingReason($lockedSchedule);
+            if ($blockingReason !== null) {
+                throw ValidationException::withMessages([
+                    'schedule' => $blockingReason,
+                ]);
+            }
+
+            $healthCenterId = (int) $lockedSchedule->health_center_id;
+            $ambulatoryId = (int) $lockedSchedule->ambulatory_id;
+            $specialtyId = (int) $lockedSchedule->medical_specialty_id;
+            $doctorId = (int) $lockedSchedule->doctor_id;
+
+            $this->availability->assertCenterIsOperational($healthCenterId);
+            $this->availability->assertBranchIsOperational($ambulatoryId, $healthCenterId);
+
+            $period = $this->calculateNextRenewalPeriod($lockedSchedule);
+            $nextStartDate = $period['startDate'];
+            $nextEndDate = $period['endDate'];
+            $workDays = $this->normalizeWorkDays($lockedSchedule->work_days);
+            $patientsPerHour = (int) $lockedSchedule->patients_per_hour;
+            $stepMinutes = $patientsPerHour === 2 ? 30 : 60;
+
+            $startMin = $this->toMinutes((string) $lockedSchedule->start_time);
+            $endMin = $this->toMinutes((string) $lockedSchedule->end_time);
+            $breakStartMin = ! empty($lockedSchedule->break_start_time) ? $this->toMinutes((string) $lockedSchedule->break_start_time) : null;
+            $breakEndMin = ! empty($lockedSchedule->break_end_time) ? $this->toMinutes((string) $lockedSchedule->break_end_time) : null;
+
+            $modalityConfig = $this->extractModalityConfig($lockedSchedule);
+
+            $requiresPhysicalSpace = $this->scheduleHasPhysicalTurns(
+                startMin: $startMin,
+                endMin: $endMin,
+                breakStartMin: $breakStartMin,
+                breakEndMin: $breakEndMin,
+                stepMinutes: $stepMinutes,
+                baseModality: $modalityConfig['base_modality'],
+                modalityPreset: $modalityConfig['preset'],
+                secondaryModality: $modalityConfig['secondary_modality'],
+                slotModalities: $modalityConfig['slot_modalities'],
+            );
+
+            $nonWorkingDays = $this->getNonWorkingDays();
+            $eligibleDates = $this->resolveEligibleScheduleDates(
+                startDate: $nextStartDate,
+                endDate: $nextEndDate,
+                workDays: $workDays,
+                specialtyId: $specialtyId,
+                doctorId: $doctorId,
+                nonWorkingDays: $nonWorkingDays,
+            );
+
+            if ($eligibleDates === []) {
+                throw ValidationException::withMessages([
+                    'schedule' => 'Todos los días hábiles del próximo período son no laborables o no coinciden con los días configurados.',
+                ]);
+            }
+
+            $this->ensureDoctorScheduleHasNoOverlap(
+                doctorId: $doctorId,
+                eligibleDates: $eligibleDates,
+                startMin: $startMin,
+                endMin: $endMin,
+                breakStartMin: $breakStartMin,
+                breakEndMin: $breakEndMin,
+            );
+
+            $hasSpaceOverride = array_key_exists('facility_space_id', $overrides) && ! empty($overrides['facility_space_id']);
+            $hasRoomOverride = array_key_exists('consulting_room_id', $overrides) && ! empty($overrides['consulting_room_id']);
+
+            $facilitySpaceId = $hasSpaceOverride
+                ? (int) $overrides['facility_space_id']
+                : ($hasRoomOverride ? null : $lockedSchedule->facility_space_id);
+            $consultingRoomId = $hasRoomOverride
+                ? (int) $overrides['consulting_room_id']
+                : ($hasSpaceOverride ? null : $lockedSchedule->consulting_room_id);
+            $consultingRoom = ($hasSpaceOverride || $hasRoomOverride) ? null : $lockedSchedule->consulting_room;
+
+            if ($requiresPhysicalSpace && $facilitySpaceId === null && $consultingRoomId === null) {
+                throw ValidationException::withMessages([
+                    'consulting_room_id' => 'Debes seleccionar un consultorio, cubículo o laboratorio disponible para renovar esta agenda.',
+                ]);
+            }
+
+            $activeWindows = $this->splitActiveTimeWindows(
+                (string) $lockedSchedule->start_time,
+                (string) $lockedSchedule->end_time,
+                $lockedSchedule->break_start_time,
+                $lockedSchedule->break_end_time,
+            );
+
+            if ($requiresPhysicalSpace) {
+                if ($facilitySpaceId !== null) {
+                    $lockedSpace = FacilitySpace::query()
+                        ->whereKey($facilitySpaceId)
+                        ->lockForUpdate()
+                        ->first();
+
+                    if ($lockedSpace === null) {
+                        throw ValidationException::withMessages([
+                            'consulting_room_id' => 'El espacio operativo seleccionado no existe o fue eliminado.',
+                        ]);
+                    }
+
+                    $this->availability->assertSpaceCanBeAssigned(
+                        spaceId: $lockedSpace->id,
+                        expectedBranchId: $ambulatoryId,
+                        requireBookable: true,
+                        field: 'consulting_room_id',
+                    );
+
+                    $consultingRoomId = $this->legacyBridge->ensureConsultingRoomBridge($lockedSpace);
+                    $consultingRoom = $lockedSpace->name;
+                } elseif ($consultingRoomId !== null) {
+                    $lockedRoom = ConsultingRoom::query()
+                        ->whereKey($consultingRoomId)
+                        ->lockForUpdate()
+                        ->first();
+
+                    if ($lockedRoom === null) {
+                        throw ValidationException::withMessages([
+                            'consulting_room_id' => 'El consultorio seleccionado no está disponible o fue desactivado.',
+                        ]);
+                    }
+
+                    $this->availability->assertConsultingRoomCanBeAssigned(
+                        consultingRoomId: $lockedRoom->id,
+                        expectedBranchId: $ambulatoryId,
+                        field: 'consulting_room_id',
+                    );
+
+                    $linkedSpace = FacilitySpace::query()
+                        ->where('legacy_consulting_room_id', $lockedRoom->id)
+                        ->lockForUpdate()
+                        ->first();
+
+                    $facilitySpaceId = $linkedSpace?->id;
+                    $consultingRoom = $linkedSpace?->name ?? $lockedRoom->name;
+                }
+
+                $conflicts = $this->findConsultingRoomConflicts(
+                    eligibleDates: $eligibleDates,
+                    activeWindows: $activeWindows,
+                );
+
+                $conflict = ($facilitySpaceId !== null && isset($conflicts['bySpace'][$facilitySpaceId]))
+                    ? $conflicts['bySpace'][$facilitySpaceId]
+                    : (($consultingRoomId !== null && isset($conflicts['byRoom'][$consultingRoomId]))
+                        ? $conflicts['byRoom'][$consultingRoomId]
+                        : null);
+
+                if ($conflict !== null) {
+                    $label = $consultingRoom ?? 'El espacio seleccionado';
+                    throw ValidationException::withMessages([
+                        'consulting_room_id' => "{$label} ya está comprometido con {$conflict['doctorName']} ({$conflict['startTime']}–{$conflict['endTime']}) en los días del próximo período.",
+                    ]);
+                }
+            }
+
+            $lockedSchedule->update([
+                'start_date' => $nextStartDate->toDateString(),
+                'end_date' => $nextEndDate->toDateString(),
+                'is_active' => true,
+                'facility_space_id' => $requiresPhysicalSpace ? $facilitySpaceId : $lockedSchedule->facility_space_id,
+                'consulting_room_id' => $requiresPhysicalSpace ? $consultingRoomId : $lockedSchedule->consulting_room_id,
+                'consulting_room' => $requiresPhysicalSpace ? $consultingRoom : $lockedSchedule->consulting_room,
+            ]);
+
+            $slotRowsResult = $this->buildScheduleSlotRows(
+                scheduleId: $lockedSchedule->id,
+                startDate: $nextStartDate,
+                endDate: $nextEndDate,
+                workDays: $workDays,
+                startMin: $startMin,
+                endMin: $endMin,
+                breakStartMin: $breakStartMin,
+                breakEndMin: $breakEndMin,
+                stepMinutes: $stepMinutes,
+                healthCenterId: $healthCenterId,
+                ambulatoryId: $ambulatoryId,
+                specialtyId: $specialtyId,
+                doctorId: $doctorId,
+                consultingRoomId: $consultingRoomId,
+                facilitySpaceId: $facilitySpaceId,
+                consultingRoom: $consultingRoom,
+                visibility: $lockedSchedule->visibility->value,
+                baseModality: $modalityConfig['base_modality'],
+                modalityPreset: $modalityConfig['preset'],
+                secondaryModality: $modalityConfig['secondary_modality'],
+                slotModalities: $modalityConfig['slot_modalities'],
+                nonWorkingDays: $nonWorkingDays,
+            );
+
+            foreach (array_chunk($slotRowsResult['rows'], 500) as $chunk) {
+                DB::table('appointment_slots')->insert($chunk);
+            }
+
+            return [
+                'schedule' => $lockedSchedule->refresh(),
+                'createdSlots' => count($slotRowsResult['rows']),
+                'skippedNonWorkingDays' => $slotRowsResult['skippedNonWorkingDays'],
+                'nextStartDate' => $nextStartDate->toDateString(),
+                'nextEndDate' => $nextEndDate->toDateString(),
             ];
         });
     }
@@ -1745,11 +2198,290 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
     }
 
     /**
+     * Build slot rows (break blocks + attention turns) for a schedule across a given date range.
+     *
+     * @param  list<int>  $workDays
+     * @param  array<int|string, string>  $slotModalities
+     * @param  Collection<int, NonWorkingDay>  $nonWorkingDays
+     * @return array{rows: list<array<string, mixed>>, skippedNonWorkingDays: int}
+     */
+    protected function buildScheduleSlotRows(
+        int $scheduleId,
+        CarbonImmutable $startDate,
+        CarbonImmutable $endDate,
+        array $workDays,
+        int $startMin,
+        int $endMin,
+        ?int $breakStartMin,
+        ?int $breakEndMin,
+        int $stepMinutes,
+        int $healthCenterId,
+        int $ambulatoryId,
+        int $specialtyId,
+        int $doctorId,
+        ?int $consultingRoomId,
+        ?int $facilitySpaceId,
+        ?string $consultingRoom,
+        string $visibility,
+        string $baseModality,
+        string $modalityPreset,
+        string $secondaryModality,
+        array $slotModalities,
+        Collection $nonWorkingDays,
+    ): array {
+        $now = now();
+        $rowsToInsert = [];
+        $skippedNonWorkingDays = 0;
+        $dayAttentionWindows = $this->collectDailyAttentionWindows($startMin, $endMin, $breakStartMin, $breakEndMin, $stepMinutes);
+        $totalDailyTurns = count($dayAttentionWindows);
+
+        foreach (CarbonPeriod::create($startDate, $endDate) as $day) {
+            $isoDay = (int) $day->dayOfWeekIso;
+            if (! in_array($isoDay, $workDays, true)) {
+                continue;
+            }
+
+            if ($this->findBlockingNonWorkingDay($day, $specialtyId, $doctorId, $nonWorkingDays) !== null) {
+                $skippedNonWorkingDays += 1;
+
+                continue;
+            }
+
+            $dateStr = $day->toDateString();
+
+            // Generate break block first if configured inside working range.
+            // Breaks intentionally do NOT reserve the physical space so other doctors can use it during break windows.
+            if ($breakStartMin !== null && $breakEndMin !== null && $breakEndMin > $breakStartMin) {
+                $rowsToInsert[] = [
+                    'appointment_schedule_id' => $scheduleId,
+                    'health_center_id' => $healthCenterId,
+                    'ambulatory_id' => $ambulatoryId,
+                    'medical_specialty_id' => $specialtyId,
+                    'doctor_id' => $doctorId,
+                    'consulting_room_id' => null,
+                    'facility_space_id' => null,
+                    'consulting_room' => null,
+                    'slot_date' => $dateStr,
+                    'start_time' => $this->fromMinutes($breakStartMin),
+                    'end_time' => $this->fromMinutes($breakEndMin),
+                    'slot_type' => SlotType::Break->value,
+                    'appointment_modality' => $baseModality,
+                    'queue_number' => null,
+                    'visibility' => 'private',
+                    'capacity' => 0,
+                    'status' => SlotStatus::Blocked->value,
+                    'patient_name' => null,
+                    'notes' => 'Descanso programado',
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+            }
+
+            foreach ($dayAttentionWindows as $idx => $window) {
+                $queueNumber = $idx + 1;
+                $resolvedModality = $this->resolveSlotModality(
+                    queueNumber: $queueNumber,
+                    totalDailyTurns: $totalDailyTurns,
+                    startMin: $window['start_min'],
+                    baseModality: $baseModality,
+                    modalityPreset: $modalityPreset,
+                    secondaryModality: $secondaryModality,
+                    slotModalities: $slotModalities,
+                );
+
+                $slotOccupiesSpace = $resolvedModality !== AppointmentModality::Video->value;
+
+                $rowsToInsert[] = [
+                    'appointment_schedule_id' => $scheduleId,
+                    'health_center_id' => $healthCenterId,
+                    'ambulatory_id' => $ambulatoryId,
+                    'medical_specialty_id' => $specialtyId,
+                    'doctor_id' => $doctorId,
+                    'consulting_room_id' => $slotOccupiesSpace ? $consultingRoomId : null,
+                    'facility_space_id' => $slotOccupiesSpace ? $facilitySpaceId : null,
+                    'consulting_room' => $slotOccupiesSpace ? $consultingRoom : null,
+                    'slot_date' => $dateStr,
+                    'start_time' => $this->fromMinutes($window['start_min']),
+                    'end_time' => $this->fromMinutes($window['end_min']),
+                    'slot_type' => SlotType::Attention->value,
+                    'appointment_modality' => $resolvedModality,
+                    'queue_number' => $queueNumber,
+                    'visibility' => $visibility,
+                    'capacity' => 1,
+                    'status' => SlotStatus::Available->value,
+                    'patient_name' => null,
+                    'notes' => null,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+            }
+        }
+
+        return [
+            'rows' => $rowsToInsert,
+            'skippedNonWorkingDays' => $skippedNonWorkingDays,
+        ];
+    }
+
+    /**
+     * Collect daily attention slot windows skipping the configured break block.
+     *
+     * @return list<array{start_min: int, end_min: int}>
+     */
+    protected function collectDailyAttentionWindows(
+        int $startMin,
+        int $endMin,
+        ?int $breakStartMin,
+        ?int $breakEndMin,
+        int $stepMinutes,
+    ): array {
+        $windows = [];
+        $cursor = $startMin;
+
+        while ($cursor + $stepMinutes <= $endMin) {
+            $slotEnd = $cursor + $stepMinutes;
+
+            if (
+                $breakStartMin !== null
+                && $breakEndMin !== null
+                && $cursor < $breakEndMin
+                && $slotEnd > $breakStartMin
+            ) {
+                $cursor = $breakEndMin;
+
+                continue;
+            }
+
+            $windows[] = [
+                'start_min' => $cursor,
+                'end_min' => $slotEnd,
+            ];
+
+            $cursor = $slotEnd;
+        }
+
+        return $windows;
+    }
+
+    /**
+     * Compute the next renewal period using clinic timezone.
+     * Current schedules continue on (end_date + 1 day); expired schedules restart today.
+     *
+     * @return array{startDate: CarbonImmutable, endDate: CarbonImmutable, isExpired: bool, daysUntilExpiry: int}
+     */
+    protected function calculateNextRenewalPeriod(AppointmentSchedule $schedule, ?CarbonImmutable $today = null): array
+    {
+        $referenceToday = ($today ?? CarbonImmutable::now((string) config('app.clinic_timezone', 'America/Caracas')))->startOfDay();
+        $currentEnd = CarbonImmutable::parse($schedule->end_date->toDateString())->startOfDay();
+        $isExpired = $currentEnd->lt($referenceToday);
+        $nextStart = $isExpired ? $referenceToday : $currentEnd->addDay();
+        $nextEnd = CarbonImmutable::parse($schedule->period_type->calculateEndDate($nextStart)->toDateString())->startOfDay();
+
+        return [
+            'startDate' => $nextStart,
+            'endDate' => $nextEnd,
+            'isExpired' => $isExpired,
+            'daysUntilExpiry' => (int) $referenceToday->diffInDays($currentEnd, false),
+        ];
+    }
+
+    /**
+     * Extract modality distribution settings from a schedule with safe defaults.
+     *
+     * @return array{preset: string, base_modality: string, secondary_modality: string, slot_modalities: array<int|string, string>}
+     */
+    protected function extractModalityConfig(AppointmentSchedule $schedule): array
+    {
+        $distribution = is_array($schedule->modality_distribution) ? $schedule->modality_distribution : [];
+        $fallbackBase = $schedule->appointment_modality?->value ?? AppointmentModality::InPerson->value;
+        $baseModality = is_string($distribution['base_modality'] ?? null) && in_array($distribution['base_modality'], AppointmentModality::values(), true)
+            ? $distribution['base_modality']
+            : $fallbackBase;
+        $defaultSecondary = $baseModality === AppointmentModality::Video->value
+            ? AppointmentModality::InPerson->value
+            : AppointmentModality::Video->value;
+        $secondaryModality = is_string($distribution['secondary_modality'] ?? null) && in_array($distribution['secondary_modality'], AppointmentModality::values(), true)
+            ? $distribution['secondary_modality']
+            : $defaultSecondary;
+        $preset = is_string($distribution['preset'] ?? null) && $distribution['preset'] !== ''
+            ? $distribution['preset']
+            : '100_percent';
+        $slotModalities = is_array($distribution['slot_modalities'] ?? null)
+            ? $distribution['slot_modalities']
+            : [];
+
+        return [
+            'preset' => $preset,
+            'base_modality' => $baseModality,
+            'secondary_modality' => $secondaryModality,
+            'slot_modalities' => $slotModalities,
+        ];
+    }
+
+    /**
+     * @return list<int>
+     */
+    protected function normalizeWorkDays(mixed $rawWorkDays): array
+    {
+        if (! is_array($rawWorkDays) || $rawWorkDays === []) {
+            return [1, 2, 3, 4, 5];
+        }
+
+        return array_values(array_unique(array_filter(
+            array_map('intval', $rawWorkDays),
+            static fn (int $day): bool => $day >= 1 && $day <= 7,
+        )));
+    }
+
+    /**
+     * Validate whether the schedule's hierarchy (center, branch, specialty, doctor) allows renewal.
+     */
+    protected function resolveRenewalBlockingReason(AppointmentSchedule $schedule): ?string
+    {
+        if ($schedule->health_center_id === null || $schedule->healthCenter === null || ! $schedule->healthCenter->is_active) {
+            return 'El centro de salud asociado a esta agenda está inactivo o fue eliminado.';
+        }
+
+        if (
+            $schedule->ambulatory_id === null
+            || $schedule->ambulatory === null
+            || ! $schedule->ambulatory->is_active
+            || (int) $schedule->ambulatory->health_center_id !== (int) $schedule->health_center_id
+        ) {
+            return 'La sucursal asociada a esta agenda está inactiva o ya no pertenece al centro de salud.';
+        }
+
+        if ($schedule->medicalSpecialty === null || ! $schedule->medicalSpecialty->is_active) {
+            return 'La especialidad médica de esta agenda se encuentra inactiva.';
+        }
+
+        if ($schedule->doctor_id === null || $schedule->doctor === null || ! $schedule->doctor->is_active) {
+            return 'El médico asociado a esta agenda está inactivo o fue eliminado.';
+        }
+
+        if (! $schedule->doctor->hasOperationalFacility()) {
+            return 'El médico ya no cuenta con un centro de salud y sucursal activos asignados.';
+        }
+
+        if (! $schedule->doctor->isAssignedToFacility((int) $schedule->health_center_id, (int) $schedule->ambulatory_id)) {
+            return 'El médico ya no está asignado al centro de salud y sucursal de esta agenda.';
+        }
+
+        if (! $schedule->doctor->offersSpecialtyAtBranch((int) $schedule->ambulatory_id, (int) $schedule->medical_specialty_id)) {
+            return 'El médico ya no ofrece esta especialidad en la sucursal configurada.';
+        }
+
+        return null;
+    }
+
+    /**
      * @return array<string, mixed>
      */
-    protected function serializeSlot(AppointmentSlot $slot): array
+    protected function serializeSlot(AppointmentSlot $slot, ?AppointmentBooking $booking = null): array
     {
         $modality = $slot->appointment_modality ?? AppointmentModality::InPerson;
+        $patientProfile = $booking?->patient?->usersProfile->first();
+        $resolvedPatientName = $slot->patient_name ?: $booking?->patient?->name;
 
         return [
             'id' => $slot->id,
@@ -1763,6 +2495,7 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
             'medicalSpecialtyName' => $slot->medicalSpecialty?->name ?? '',
             'doctorId' => $slot->doctor_id,
             'doctorName' => $slot->doctor?->user?->name,
+            'doctorShortName' => $this->formatDoctorShortName($slot->doctor),
             'consultingRoomId' => $slot->consulting_room_id,
             'consultingRoom' => $slot->consulting_room,
             'slotDate' => $slot->slot_date->toDateString(),
@@ -1779,9 +2512,136 @@ class AppointmentOrganizerService implements AppointmentOrganizerServiceInterfac
             'capacity' => $slot->capacity,
             'status' => $slot->status->value,
             'statusLabel' => $slot->status->label(),
-            'patientName' => $slot->patient_name,
+            'patientName' => $resolvedPatientName,
+            'patientShortName' => $this->formatPatientShortName($patientProfile, $resolvedPatientName),
+            'patientSex' => $patientProfile?->gender?->value,
+            'patientAgeGroup' => $this->resolvePatientAgeGroup(
+                $patientProfile,
+                CarbonImmutable::parse($slot->slot_date),
+            ),
+            'arrivalTurn' => ($booking !== null && $booking->checked_in_at !== null && $booking->arrival_order !== null)
+                ? (int) $booking->arrival_order
+                : null,
             'notes' => $slot->notes,
         ];
+    }
+
+    protected function formatDoctorDisplayName(?Doctor $doctor): string
+    {
+        if (! $doctor instanceof Doctor) {
+            return '';
+        }
+
+        $rawName = trim((string) ($doctor->user?->name ?? "Doctor #{$doctor->id}"));
+        if ($rawName === '') {
+            return '';
+        }
+
+        if (preg_match('/^(?:Dr\.?|Dra\.?)\s+/i', $rawName) === 1) {
+            return $rawName;
+        }
+
+        $profile = $doctor->user?->relationLoaded('usersProfile')
+            ? $doctor->user->usersProfile->first()
+            : null;
+        $prefix = $doctor->resolvedPrefix($profile instanceof UsersProfile ? $profile : null);
+
+        return trim("{$prefix} {$rawName}");
+    }
+
+    protected function formatDoctorShortName(?Doctor $doctor): ?string
+    {
+        if (! $doctor instanceof Doctor) {
+            return null;
+        }
+
+        $profile = $doctor->user?->relationLoaded('usersProfile')
+            ? $doctor->user->usersProfile->first()
+            : null;
+        $prefix = $doctor->resolvedPrefix($profile instanceof UsersProfile ? $profile : null);
+
+        if ($profile instanceof UsersProfile) {
+            $firstToken = $this->firstNameToken($profile->first_name);
+            $lastToken = $this->firstNameToken($profile->last_name);
+            $short = trim("{$firstToken} {$lastToken}");
+
+            if ($short !== '') {
+                return trim("{$prefix} {$short}");
+            }
+        }
+
+        $rawName = trim((string) ($doctor->user?->name ?? ''));
+        if ($rawName === '') {
+            return null;
+        }
+
+        $cleaned = preg_replace('/^(?:Dr\.?|Dra\.?)\s+/i', '', $rawName) ?? $rawName;
+        $short = $this->extractFirstAndPrimarySurname($cleaned);
+
+        return $short !== null ? trim("{$prefix} {$short}") : null;
+    }
+
+    protected function formatPatientShortName(?UsersProfile $profile, ?string $fallbackName): ?string
+    {
+        if ($profile instanceof UsersProfile) {
+            $firstToken = $this->firstNameToken($profile->first_name);
+            $lastToken = $this->firstNameToken($profile->last_name);
+            $short = trim("{$firstToken} {$lastToken}");
+
+            if ($short !== '') {
+                return $short;
+            }
+        }
+
+        return $this->extractFirstAndPrimarySurname($fallbackName);
+    }
+
+    protected function resolvePatientAgeGroup(?UsersProfile $profile, CarbonImmutable $referenceDate): ?string
+    {
+        if (! $profile instanceof UsersProfile || $profile->birth_date === null) {
+            return null;
+        }
+
+        $age = CarbonImmutable::parse($profile->birth_date)->diffInYears($referenceDate);
+
+        return $age < 18 ? 'pediatric' : 'adult';
+    }
+
+    protected function firstNameToken(?string $value): string
+    {
+        $trimmed = trim((string) $value);
+        if ($trimmed === '') {
+            return '';
+        }
+
+        $parts = preg_split('/\s+/u', $trimmed) ?: [];
+
+        return $parts[0] ?? '';
+    }
+
+    protected function extractFirstAndPrimarySurname(?string $fullName): ?string
+    {
+        $trimmed = trim((string) $fullName);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        $tokens = array_values(array_filter(preg_split('/\s+/u', $trimmed) ?: []));
+        $count = count($tokens);
+
+        if ($count === 0) {
+            return null;
+        }
+
+        if ($count === 1) {
+            return $tokens[0];
+        }
+
+        if ($count === 2) {
+            return "{$tokens[0]} {$tokens[1]}";
+        }
+
+        return "{$tokens[0]} {$tokens[2]}";
     }
 
     /**

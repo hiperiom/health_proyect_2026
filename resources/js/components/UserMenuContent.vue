@@ -10,7 +10,6 @@ import {
     Palette,
     Settings,
     Shield,
-    User,
 } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import {
@@ -84,7 +83,6 @@ const page = usePage<{ auth?: MenuAuth }>();
 
 const activeFacility = computed(() => page.props.auth?.activeFacility ?? null);
 const hasFacilities = computed(() => Boolean(page.props.auth?.hasFacilities));
-const isSuperuser = computed(() => Boolean(page.props.auth?.isSuperuser));
 const availableFacilities = computed<AvailableFacilityCenter[]>(
     () => page.props.auth?.availableFacilities ?? [],
 );
@@ -98,7 +96,7 @@ const showRoleSection = computed(
     () => hasMultipleRoles.value || Boolean(activeRole.value?.name),
 );
 const showContextSection = computed(
-    () => hasFacilities.value || isSuperuser.value,
+    () => hasFacilities.value || canCustomizeTheme.value,
 );
 const isPatientDashboardContext = computed(
     () =>
@@ -146,7 +144,7 @@ const isSwitchingFacility = ref(false);
 const isRoleListOpen = ref(false);
 const isSwitchingRole = ref(false);
 
-const { activePrimaryHex, activeThemeName, openCustomizer } =
+const { activePrimaryHex, activeThemeName, canCustomizeTheme, openCustomizer } =
     useClinicalTheme();
 
 function toggleRoleList(): void {
@@ -309,16 +307,6 @@ const handleLogout = () => {
     </DropdownMenuGroup>
     <DropdownMenuSeparator v-if="showRoleSection" />
     <DropdownMenuGroup>
-        <DropdownMenuItem v-if="!isPatientDashboardContext" :as-child="true">
-            <Link
-                class="d-flex align-items-center w-100"
-                :href="edit()"
-                prefetch
-            >
-                <User :size="16" class="me-2" aria-hidden="true" />
-                Mi Perfil
-            </Link>
-        </DropdownMenuItem>
         <DropdownMenuItem :as-child="true">
             <Link
                 class="d-flex align-items-center w-100"
@@ -421,7 +409,7 @@ const handleLogout = () => {
         </div>
 
         <DropdownMenuItem
-            v-if="isSuperuser"
+            v-if="canCustomizeTheme"
             id="sidebar-theme-customizer-btn"
             class="d-flex align-items-center justify-content-between gap-2 w-100"
             :title="`Tema clínico: ${activeThemeName}`"

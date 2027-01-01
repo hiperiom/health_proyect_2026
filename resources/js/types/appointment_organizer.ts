@@ -77,6 +77,8 @@ export type OrganizerDoctorOption = {
 export type OrganizerFocusedDoctor = {
     id: number;
     name: string;
+    displayName?: string;
+    shortName?: string | null;
     email: string | null;
     licenseNumber: string | null;
     photoUrl: string | null;
@@ -133,6 +135,7 @@ export type AppointmentSlotModel = {
     medicalSpecialtyName: string;
     doctorId: number | null;
     doctorName: string | null;
+    doctorShortName?: string | null;
     consultingRoomId: number | null;
     consultingRoom: string | null;
     slotDate: string;
@@ -150,6 +153,10 @@ export type AppointmentSlotModel = {
     status: 'available' | 'booked' | 'blocked';
     statusLabel: string;
     patientName: string | null;
+    patientShortName?: string | null;
+    patientSex?: 'M' | 'F' | null;
+    patientAgeGroup?: 'adult' | 'pediatric' | null;
+    arrivalTurn?: number | null;
     notes: string | null;
 };
 
@@ -164,6 +171,7 @@ export type AppointmentScheduleModel = {
     medicalSpecialtyName: string;
     doctorId: number | null;
     doctorName: string | null;
+    doctorShortName?: string | null;
     consultingRoomId: number | null;
     consultingRoom: string | null;
     periodType: CalendarViewMode;
@@ -231,4 +239,53 @@ export type OrganizerCalendarPayload = {
     schedules: AppointmentScheduleModel[];
     nonWorkingDays: NonWorkingDayModel[];
     stats: OrganizerStats;
+};
+
+export type RenewableSchedulePreview = {
+    id: number;
+    name: string;
+    healthCenterId: number | null;
+    healthCenterName: string | null;
+    ambulatoryId: number | null;
+    ambulatoryName: string | null;
+    medicalSpecialtyId: number;
+    medicalSpecialtyName: string;
+    doctorId: number | null;
+    doctorName: string | null;
+    doctorShortName?: string | null;
+    consultingRoomId: number | null;
+    facilitySpaceId: number | null;
+    consultingRoom: string | null;
+    periodType: CalendarViewMode;
+    periodTypeLabel: string;
+    currentStartDate: string;
+    currentEndDate: string;
+    nextStartDate: string;
+    nextEndDate: string;
+    isExpired: boolean;
+    daysUntilExpiry: number;
+    shiftPreset: 'morning' | 'afternoon' | 'full_day';
+    shiftPresetLabel: string;
+    startTime: string;
+    endTime: string;
+    breakStartTime: string | null;
+    breakEndTime: string | null;
+    patientsPerHour: number;
+    visibility: 'public' | 'private';
+    visibilityLabel: string;
+    appointmentModality: AppointmentModalityValue;
+    appointmentModalityLabel: string;
+    workDays: number[];
+    isActive: boolean;
+    requiresPhysicalSpace: boolean;
+    eligibleDaysCount: number;
+    estimatedAttentionSlots: number;
+    estimatedBreakBlocks: number;
+    skippedNonWorkingDays: number;
+    canRenew: boolean;
+    blockingReason: string | null;
+    doctorConflict: string | null;
+    roomConflict: AvailableRoomConflict | null;
+    roomMissingOrInactive: boolean;
+    availableAlternativeRooms: AvailableConsultingRoomOption[];
 };

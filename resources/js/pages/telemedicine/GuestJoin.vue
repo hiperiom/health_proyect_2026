@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { Head } from '@inertiajs/vue3';
+import { Head, Link } from '@inertiajs/vue3';
 import {
     AlertTriangle,
+    ArrowLeft,
     CameraOff,
     Clock,
     MessageSquare,
@@ -45,6 +46,7 @@ const { appName } = useAppName();
 const props = defineProps<{
     session: TelemedicineGuestSessionDto;
     openviduConfigured: boolean;
+    returnUrl?: string | null;
 }>();
 
 const guestName = ref(props.session.default_guest_name || 'Paciente Invitado');
@@ -146,7 +148,12 @@ function attachVideoStream(
 
 watch([localVideoRef, localStream], ([el, stream]) => {
     attachVideoStream(el, stream);
-    peerBridge?.setOutboundStream(stream);
+
+    if (connectionMode.value === 'openvidu') {
+        void sessionHandle.syncOutboundStream(stream);
+    } else {
+        peerBridge?.setOutboundStream(stream);
+    }
 });
 
 watch([remoteVideoRef, remoteStream], ([el, stream]) => {
@@ -319,24 +326,63 @@ async function joinCall(withMedia: boolean): Promise<void> {
         });
 
         sessionStatus.value = response.session_status;
-        startPeerBridge();
-        peerBridge?.setOutboundStream(localStream.value);
 
-        sessionHandle.connect(response.connection, {
-            onStateChange: (state, detail) => {
-                connectionDetail.value = detail;
-                if (state === 'connected') {
-                    connectionMode.value = 'openvidu';
-                    isConnected.value = true;
-                } else if (state === 'local_preview') {
-                    connectionMode.value = 'local_preview';
-                    isConnected.value = true;
-                } else {
-                    connectionMode.value = 'idle';
-                    isConnected.value = false;
-                }
+        const usedOpenVidu = await sessionHandle.connect(
+            response.connection,
+            {
+                role: 'guest',
+                name: guestName.value.trim() || 'Paciente Invitado',
             },
-        });
+            {
+                onStateChange: (state, detail) => {
+                    connectionDetail.value = detail;
+
+                    if (state === 'connected') {
+                        connectionMode.value = 'openvidu';
+                        isConnected.value = true;
+                        peerBridge?.stop();
+                    } else if (state === 'local_preview') {
+                        connectionMode.value = 'local_preview';
+                        isConnected.value = true;
+                        startPeerBridge();
+                        peerBridge?.setOutboundStream(localStream.value);
+                    } else {
+                        connectionMode.value = 'idle';
+                        isConnected.value = false;
+                    }
+                },
+                onRemotePeerChange: (peer) => {
+                    remoteDoctor.value = peer;
+                },
+                onRemoteStream: (stream) => {
+                    remoteStream.value = stream;
+                },
+                onSessionStatus: (status) => {
+                    sessionStatus.value = status;
+
+                    if (status === 'completed') {
+                        leaveCall(false);
+                        connectionDetail.value =
+                            'El médico ha finalizado la teleconsulta.';
+                    } else if (status === 'active') {
+                        connectionDetail.value =
+                            'El médico reactivó la consulta. Puedes volver a unirte.';
+                    }
+                },
+                onChatMessage: (message) => {
+                    chatMessages.value.push(message);
+
+                    if (!chatOpen.value) {
+                        unreadChatCount.value += 1;
+                    }
+                },
+            },
+            localStream.value,
+        );
+
+        if (usedOpenVidu) {
+            void sessionHandle.syncOutboundStream(localStream.value);
+        }
 
         startCallTimer();
     } catch (error) {
@@ -360,6 +406,10 @@ function toggleMic(): void {
         track.enabled = !nextMuted;
     }
     isMicMuted.value = nextMuted;
+
+    if (connectionMode.value === 'openvidu') {
+        sessionHandle.setAudioEnabled(!nextMuted);
+    }
 }
 
 function toggleCamera(): void {
@@ -372,6 +422,10 @@ function toggleCamera(): void {
         track.enabled = !nextOff;
     }
     isCameraOff.value = nextOff;
+
+    if (connectionMode.value === 'openvidu') {
+        sessionHandle.setVideoEnabled(!nextOff);
+    }
 }
 
 function leaveCall(resetJoined = true): void {
@@ -393,9 +447,30 @@ function leaveCall(resetJoined = true): void {
 
 function sendChat(): void {
     const text = chatInput.value.trim();
-    if (!text || !peerBridge) {
+
+    if (!text) {
         return;
     }
+
+    if (connectionMode.value === 'openvidu') {
+        const msg = sessionHandle.sendChatMessage(
+            text,
+            guestName.value.trim() || 'Paciente Invitado',
+            'guest',
+        );
+
+        if (msg) {
+            chatMessages.value.push(msg);
+            chatInput.value = '';
+        }
+
+        return;
+    }
+
+    if (!peerBridge) {
+        return;
+    }
+
     const msg = peerBridge.sendChatMessage(text);
     chatMessages.value.push(msg);
     chatInput.value = '';
@@ -453,6 +528,18 @@ onBeforeUnmount(() => {
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2">
+                    <Button
+                        v-if="returnUrl"
+                        as-child
+                        variant="outline"
+                        size="sm"
+                        class="gap-1.5 text-xs"
+                    >
+                        <Link :href="returnUrl" @click="leaveCall(false)">
+                            <ArrowLeft class="size-3.5" />
+                            Volver al tablero
+                        </Link>
+                    </Button>
                     <Badge variant="outline" class="font-mono text-xs">
                         {{ session.code }}
                     </Badge>

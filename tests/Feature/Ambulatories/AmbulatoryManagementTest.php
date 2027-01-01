@@ -61,6 +61,8 @@ it('manages branches with automatic ground floor, image upload, toggle, and soft
             'name' => 'Sucursal Los Palos Grandes',
             'description' => 'Sede con consulta externa y laboratorio.',
             'google_maps_url' => '10.4981, -66.8425',
+            'opening_time' => '07:30',
+            'closing_time' => '17:00',
             'image' => $photo,
             'is_active' => true,
         ])
@@ -70,6 +72,8 @@ it('manages branches with automatic ground floor, image upload, toggle, and soft
 
     expect($ambulatory->health_center_id)->toBe($center->id)
         ->and($ambulatory->google_maps_url)->toBe('https://www.google.com/maps?q=10.4981,-66.8425')
+        ->and($ambulatory->opening_time)->toBe('07:30')
+        ->and($ambulatory->closing_time)->toBe('17:00')
         ->and($ambulatory->is_active)->toBeTrue()
         ->and($ambulatory->image)->not->toBeNull()
         ->and($ambulatory->floors()->where('code', 'PB')->where('floor_order', 0)->exists())->toBeTrue();
@@ -83,6 +87,8 @@ it('manages branches with automatic ground floor, image upload, toggle, and soft
             'name' => 'Sucursal Los Palos Grandes Sur',
             'description' => 'Descripción actualizada.',
             'google_maps_url' => 'https://maps.google.com/?q=10.4982,-66.8426',
+            'opening_time' => '08:00',
+            'closing_time' => '19:00',
             'remove_image' => true,
             'is_active' => true,
         ])
@@ -90,6 +96,8 @@ it('manages branches with automatic ground floor, image upload, toggle, and soft
 
     $ambulatory->refresh();
     expect($ambulatory->name)->toBe('Sucursal Los Palos Grandes Sur')
+        ->and($ambulatory->opening_time)->toBe('08:00')
+        ->and($ambulatory->closing_time)->toBe('19:00')
         ->and($ambulatory->image)->toBeNull();
 
     Storage::disk('public')->assertMissing($previousImage);

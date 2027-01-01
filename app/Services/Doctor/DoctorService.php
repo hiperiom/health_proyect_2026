@@ -7,6 +7,7 @@ use App\Contracts\GeoCatalogCacheInterface;
 use App\Enums\AppointmentBookingStatus;
 use App\Models\Ambulatory;
 use App\Models\AppointmentBooking;
+use App\Models\AppointmentSchedule;
 use App\Models\Doctor;
 use App\Models\DoctorBranchSpecialty;
 use App\Models\HealthCenter;
@@ -107,8 +108,48 @@ class DoctorService implements DoctorServiceInterface
             ->withQueryString();
 
         $this->attachUpcomingBookingCounts($paginator->getCollection(), $today);
+        $this->attachScheduleRenewalMeta($paginator->getCollection(), $today);
 
         return $paginator;
+    }
+
+    /**
+     * Attach total renewable schedules count and latest end date per doctor in a single query
+     * so /doctors can expose "Renovar agenda" and "Agenda vencida" accurately without N+1 queries.
+     *
+     * @param  Collection<int, Doctor>  $doctors
+     */
+    protected function attachScheduleRenewalMeta(Collection $doctors, string $today): void
+    {
+        $doctorIds = $doctors->pluck('id')
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->filter(static fn (int $id): bool => $id > 0)
+            ->values()
+            ->all();
+
+        if ($doctorIds === []) {
+            return;
+        }
+
+        $aggregates = AppointmentSchedule::query()
+            ->whereIn('doctor_id', $doctorIds)
+            ->selectRaw('doctor_id, COUNT(*) as total_count, MAX(end_date) as latest_end_date')
+            ->groupBy('doctor_id')
+            ->get()
+            ->keyBy(static fn (AppointmentSchedule $row): int => (int) $row->doctor_id);
+
+        foreach ($doctors as $doctor) {
+            $row = $aggregates->get((int) $doctor->id);
+            $totalCount = $row !== null ? (int) $row->getAttribute('total_count') : 0;
+            $rawLatestEnd = $row?->getAttribute('latest_end_date');
+            $latestEndDate = $rawLatestEnd !== null
+                ? CarbonImmutable::parse((string) $rawLatestEnd)->toDateString()
+                : null;
+
+            $doctor->setAttribute('renewable_schedules_count', $totalCount);
+            $doctor->setAttribute('latest_schedule_end_date', $latestEndDate);
+            $doctor->setAttribute('has_expired_schedule', $totalCount > 0 && $latestEndDate !== null && $latestEndDate < $today);
+        }
     }
 
     /**

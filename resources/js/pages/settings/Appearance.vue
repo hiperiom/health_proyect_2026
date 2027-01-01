@@ -1,20 +1,12 @@
 <script setup lang="ts">
-import { Head, usePage } from '@inertiajs/vue3';
+import { Head } from '@inertiajs/vue3';
 import { Palette } from '@lucide/vue';
-import { computed } from 'vue';
 import AppearanceTabs from '@/components/AppearanceTabs.vue';
 import Heading from '@/components/Heading.vue';
 import { useClinicalTheme } from '@/composables/useClinicalTheme';
 import { edit } from '@/routes/appearance';
 
-const page = usePage();
-const isSuperuser = computed<boolean>(() =>
-    Boolean(
-        (page.props.auth as { isSuperuser?: boolean } | undefined)?.isSuperuser,
-    ),
-);
-
-const { activePrimaryHex, activeThemeName, openCustomizer } =
+const { activePrimaryHex, activeThemeName, canCustomizeTheme, openCustomizer } =
     useClinicalTheme();
 
 defineOptions({
@@ -40,7 +32,7 @@ defineOptions({
         />
         <AppearanceTabs />
 
-        <div v-if="isSuperuser" class="card mt-4">
+        <div v-if="canCustomizeTheme" class="card mt-4">
             <div
                 class="card-body d-flex align-items-center justify-content-between flex-wrap gap-3"
             >

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
     Building2,
+    Clock,
     ExternalLink,
     MapPin,
     Pencil,
@@ -135,6 +136,24 @@ function formatDate(iso: string | null | undefined): string {
                         />
                         {{ ambulatory.is_active ? 'Activo' : 'Inactivo' }}
                     </span>
+                </div>
+
+                <!-- Horario de atención -->
+                <div class="space-y-1.5">
+                    <h4
+                        class="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase"
+                    >
+                        <Clock class="size-3.5 text-primary" />
+                        Horario de atención
+                    </h4>
+                    <div
+                        class="rounded-lg border border-border bg-muted/25 p-3 text-sm font-medium text-foreground"
+                    >
+                        {{
+                            ambulatory.operatingHoursLabel ??
+                            'Sin horario registrado'
+                        }}
+                    </div>
                 </div>
 
                 <!-- Descripción -->

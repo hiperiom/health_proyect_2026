@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { Head, usePage } from '@inertiajs/vue3';
+import { Head, Link, usePage } from '@inertiajs/vue3';
 import {
+    ArrowLeft,
     Camera,
     Check,
     CheckCircle2,
@@ -26,6 +27,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { RichTextEditor } from '@/components/ui/rich-text';
 import { isRichTextEmpty } from '@/lib/richText';
+import { useRoleRouting } from '@/composables/useRoleRouting';
 import {
     CONSULTATION_PATIENT,
     CONSULTATION_RESOURCES,
@@ -63,7 +65,51 @@ type AuthPageProps = {
     };
 };
 
+type ActiveBookingProp = {
+    id: number;
+    code: string;
+    patientName: string;
+    documentId: string;
+    ageLabel: string | null;
+    genderLabel: string | null;
+    specialtyName: string;
+    modality: string;
+    modalityLabel: string;
+    status: string;
+    statusLabel: string;
+    consultationReason: string | null;
+    formattedDate: string | null;
+    formattedTime: string;
+    roomLabel: string;
+};
+
+const props = withDefaults(
+    defineProps<{
+        activeBooking?: ActiveBookingProp | null;
+    }>(),
+    {
+        activeBooking: null,
+    },
+);
+
 const page = usePage<AuthPageProps>();
+const { homeUrl } = useRoleRouting();
+
+const headerPatientName = computed(
+    () => props.activeBooking?.patientName || CONSULTATION_PATIENT.name,
+);
+const headerRecordLabel = computed(
+    () => props.activeBooking?.code || CONSULTATION_PATIENT.recordNumber,
+);
+const headerAgeLabel = computed(
+    () =>
+        props.activeBooking?.ageLabel || `${CONSULTATION_PATIENT.age} años`,
+);
+const headerMetaExtra = computed(() =>
+    props.activeBooking
+        ? `${props.activeBooking.documentId} · ${props.activeBooking.specialtyName}`
+        : `Grupo ${CONSULTATION_PATIENT.bloodType}`,
+);
 
 const clinicianName = computed(() => page.props.auth?.user?.name || 'Dr. Admin');
 const clinicianInitials = computed(() => {
@@ -143,7 +189,7 @@ const vitals = reactive<ConsultationVitals>({
 });
 
 const form = reactive({
-    motivo: '',
+    motivo: props.activeBooking?.consultationReason ?? '',
     enfermedad: '',
     examen: '',
     plan: '',
@@ -370,24 +416,35 @@ function saveConsultation(): void {
                     <span>
                         Paciente:
                         <strong class="font-semibold text-foreground">
-                            {{ CONSULTATION_PATIENT.name }}
+                            {{ headerPatientName }}
                         </strong>
                     </span>
                     <span aria-hidden="true">·</span>
                     <span>
-                        Exp:
+                        {{ activeBooking ? 'Cita:' : 'Exp:' }}
                         <span class="font-mono font-semibold text-foreground">
-                            {{ CONSULTATION_PATIENT.recordNumber }}
+                            {{ headerRecordLabel }}
                         </span>
                     </span>
                     <span aria-hidden="true">·</span>
-                    <span>{{ CONSULTATION_PATIENT.age }} años</span>
+                    <span>{{ headerAgeLabel }}</span>
                     <span aria-hidden="true">·</span>
-                    <span>Grupo {{ CONSULTATION_PATIENT.bloodType }}</span>
+                    <span>{{ headerMetaExtra }}</span>
                 </p>
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
+                <Button
+                    v-if="activeBooking"
+                    variant="outline"
+                    class="h-9 gap-1.5"
+                    as-child
+                >
+                    <Link :href="homeUrl">
+                        <ArrowLeft class="h-4 w-4" />
+                        <span>Volver al panel</span>
+                    </Link>
+                </Button>
                 <Button
                     type="button"
                     :variant="splitMode ? 'default' : 'outline'"

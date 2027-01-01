@@ -5,6 +5,7 @@ use App\Http\Controllers\AdminDashboard\AdminDashboardController;
 use App\Http\Controllers\Api\V1\ScannerController;
 use App\Http\Controllers\AppointmentOrganizer\AppointmentOrganizerController;
 use App\Http\Controllers\AssistanceDashboard\AssistanceDashboardController;
+use App\Http\Controllers\AssistanceDirectory\AssistanceDirectoryController;
 use App\Http\Controllers\AssistanceStaff\AssistanceStaffController;
 use App\Http\Controllers\Attendance\StaffAttendancePageController;
 use App\Http\Controllers\AuditLogs\AuditLogController;
@@ -288,6 +289,17 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureRoleRou
             });
 
         Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
+            ->prefix('assistance-directory')
+            ->name('assistance-directory.')
+            ->group(function () {
+                Route::get('/', [AssistanceDirectoryController::class, 'index'])->name('index');
+                Route::get('/doctors/{doctor}/turns', [AssistanceDirectoryController::class, 'doctorTurns'])
+                    ->middleware('throttle:60,1')
+                    ->whereNumber('doctor')
+                    ->name('doctors.turns');
+            });
+
+        Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
             ->prefix('patient-tracking')
             ->name('patient-tracking.')
             ->group(function () {
@@ -365,6 +377,7 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureRoleRou
                 Route::delete('/relatives/{relative}', [PatientRelativesController::class, 'destroy'])->name('relatives.destroy');
                 Route::get('/family-tree', [PatientRelativesController::class, 'familyTree'])->name('family-tree');
                 Route::get('/appointments/{booking}/reschedule-options', [PatientDashboardController::class, 'rescheduleOptions'])->name('appointments.reschedule-options');
+                Route::get('/appointments/{booking}/video-room', [PatientDashboardController::class, 'joinVideoRoom'])->name('appointments.video-room');
                 Route::post('/appointments/{booking}/reschedule', [PatientDashboardController::class, 'reschedule'])->name('appointments.reschedule');
                 Route::post('/appointments/{booking}/cancel', [PatientDashboardController::class, 'cancel'])->name('appointments.cancel');
                 Route::get('/', [PatientDashboardController::class, 'index'])->name('index');
@@ -375,6 +388,13 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureRoleRou
             ->name('doctor-dashboard.')
             ->group(function () {
                 Route::get('/', [DoctorDashboardController::class, 'index'])->name('index');
+                Route::get('/bookings/{booking}/details', [DoctorDashboardController::class, 'showDetails'])->name('bookings.details');
+
+                Route::middleware('throttle:60,1')->group(function () {
+                    Route::post('/bookings/{booking}/status', [DoctorDashboardController::class, 'updateStatus'])->name('bookings.status');
+                    Route::post('/bookings/{booking}/open-video', [DoctorDashboardController::class, 'openVideoRoom'])->name('bookings.open-video');
+                    Route::post('/bookings/{booking}/open-consultation', [DoctorDashboardController::class, 'openConsultation'])->name('bookings.open-consultation');
+                });
             });
 
         Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
@@ -521,7 +541,9 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureRoleRou
             ->group(function () {
                 Route::get('/', [AppointmentOrganizerController::class, 'index'])->name('index');
                 Route::get('/available-consulting-rooms', [AppointmentOrganizerController::class, 'availableConsultingRooms'])->name('available-consulting-rooms');
+                Route::get('/schedules/renewable', [AppointmentOrganizerController::class, 'renewableSchedules'])->name('schedules.renewable');
                 Route::post('/schedules', [AppointmentOrganizerController::class, 'storeSchedule'])->name('schedules.store');
+                Route::patch('/schedules/{schedule}/renew', [AppointmentOrganizerController::class, 'renewSchedule'])->name('schedules.renew');
                 Route::delete('/schedules/{schedule}', [AppointmentOrganizerController::class, 'destroySchedule'])->name('schedules.destroy');
                 Route::post('/slots', [AppointmentOrganizerController::class, 'storeSlot'])->name('slots.store');
                 Route::patch('/slots/{slot}', [AppointmentOrganizerController::class, 'updateSlot'])->name('slots.update');
@@ -704,6 +726,7 @@ $legacyModulePrefixes = array_values(array_unique(array_merge([
     'nurses',
     'assistance-staff',
     'doctor-directory',
+    'assistance-directory',
     'patient-tracking',
     'preconsultation-triage',
     'patient-evolution',

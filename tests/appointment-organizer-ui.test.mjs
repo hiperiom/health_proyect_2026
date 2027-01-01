@@ -33,6 +33,7 @@ const ORGANIZER_VUE_FILES = [
     'resources/js/components/appointment_organizer/SlotDetailSheet.vue',
     'resources/js/components/appointment_organizer/SelectableCardCarousel.vue',
     'resources/js/components/appointment_organizer/ScheduleBuilderSheet.vue',
+    'resources/js/components/appointment_organizer/ScheduleRenewSheet.vue',
 ];
 
 const RESIDUAL_TAILWIND_REGEX =
@@ -89,61 +90,195 @@ test('all 8 appointment-organizer Vue files have zero residual Tailwind, zero sc
 function buildFixture(overrides = {}) {
     return {
         calendar: {
-            rangeStart: '2026-12-21',
-            rangeEnd: '2026-12-27',
+            rangeStart: '2026-12-28',
+            rangeEnd: '2027-01-03',
             slots: [
                 {
                     id: 101,
                     scheduleId: 1,
                     medicalSpecialtyId: 1,
-                    medicalSpecialtyName: 'Pediatría',
+                    medicalSpecialtyName: 'Neurología',
                     doctorId: 4,
-                    doctorName: 'Dra. Sofía Salazar',
+                    doctorName: 'Alejandro José Herrera Castillo',
+                    doctorShortName: 'Dr. Alejandro Herrera',
                     consultingRoomId: 1,
                     consultingRoom: 'C-101',
-                    slotDate: '2026-12-21',
+                    slotDate: '2026-12-28',
+                    startTime: '08:00',
+                    endTime: '08:30',
+                    slotType: 'attention',
+                    visibility: 'private',
+                    status: 'available',
+                    patientName: null,
+                    patientShortName: null,
+                    patientSex: null,
+                    patientAgeGroup: null,
+                    arrivalTurn: null,
+                    notes: null,
+                },
+                {
+                    id: 102,
+                    scheduleId: 1,
+                    medicalSpecialtyId: 1,
+                    medicalSpecialtyName: 'Traumatología y Ortopedia',
+                    doctorId: 4,
+                    doctorName: 'Alejandro José Herrera Castillo',
+                    doctorShortName: 'Dr. Alejandro Herrera',
+                    consultingRoomId: 1,
+                    consultingRoom: 'C-101',
+                    slotDate: '2026-12-29',
                     startTime: '08:00',
                     endTime: '08:30',
                     slotType: 'attention',
                     visibility: 'public',
                     status: 'available',
                     patientName: null,
+                    patientShortName: null,
+                    patientSex: null,
+                    patientAgeGroup: null,
+                    arrivalTurn: null,
+                    notes: null,
+                },
+                {
+                    id: 103,
+                    scheduleId: 1,
+                    medicalSpecialtyId: 1,
+                    medicalSpecialtyName: 'Traumatología y Ortopedia',
+                    doctorId: 4,
+                    doctorName: 'Alejandro José Herrera Castillo',
+                    doctorShortName: 'Dr. Alejandro Herrera',
+                    consultingRoomId: 1,
+                    consultingRoom: 'C-101',
+                    slotDate: '2026-12-30',
+                    startTime: '08:00',
+                    endTime: '08:30',
+                    slotType: 'attention',
+                    visibility: 'public',
+                    status: 'booked',
+                    patientName: 'Roberto Carlos Torres',
+                    patientShortName: 'Roberto Torres',
+                    patientSex: 'M',
+                    patientAgeGroup: 'adult',
+                    arrivalTurn: 1,
+                    notes: null,
+                },
+                {
+                    id: 104,
+                    scheduleId: 1,
+                    medicalSpecialtyId: 1,
+                    medicalSpecialtyName: 'Neurología',
+                    doctorId: 4,
+                    doctorName: 'Alejandro José Herrera Castillo',
+                    doctorShortName: 'Dr. Alejandro Herrera',
+                    consultingRoomId: 1,
+                    consultingRoom: 'C-101',
+                    slotDate: '2026-12-30',
+                    startTime: '08:30',
+                    endTime: '09:00',
+                    slotType: 'attention',
+                    visibility: 'private',
+                    status: 'booked',
+                    patientName: 'Carlos Mendoza',
+                    patientShortName: 'Carlos Mendoza',
+                    patientSex: 'M',
+                    patientAgeGroup: 'adult',
+                    arrivalTurn: 2,
+                    notes: null,
+                },
+                {
+                    id: 105,
+                    scheduleId: 1,
+                    medicalSpecialtyId: 1,
+                    medicalSpecialtyName: 'Neurología',
+                    doctorId: 4,
+                    doctorName: 'Alejandro José Herrera Castillo',
+                    doctorShortName: 'Dr. Alejandro Herrera',
+                    consultingRoomId: 1,
+                    consultingRoom: 'C-101',
+                    slotDate: '2026-12-30',
+                    startTime: '09:00',
+                    endTime: '09:30',
+                    slotType: 'attention',
+                    visibility: 'public',
+                    status: 'booked',
+                    patientName: 'Mateo Gómez',
+                    patientShortName: 'Mateo Gómez',
+                    patientSex: 'M',
+                    patientAgeGroup: 'pediatric',
+                    arrivalTurn: null,
+                    notes: null,
+                },
+                {
+                    id: 106,
+                    scheduleId: 1,
+                    medicalSpecialtyId: 1,
+                    medicalSpecialtyName: 'Neurología',
+                    doctorId: 4,
+                    doctorName: 'Alejandro José Herrera Castillo',
+                    doctorShortName: 'Dr. Alejandro Herrera',
+                    consultingRoomId: 1,
+                    consultingRoom: 'C-101',
+                    slotDate: '2026-12-30',
+                    startTime: '10:00',
+                    endTime: '10:30',
+                    slotType: 'break',
+                    visibility: 'public',
+                    status: 'available',
+                    patientName: null,
+                    patientShortName: null,
+                    patientSex: null,
+                    patientAgeGroup: null,
+                    arrivalTurn: null,
                     notes: null,
                 },
             ],
             schedules: [
                 {
                     id: 1,
-                    name: 'Agenda Pediatría L-V',
-                    medicalSpecialtyName: 'Pediatría',
-                    doctorName: 'Dra. Sofía Salazar',
-                    healthCenterName: 'Centro Principal',
-                    ambulatoryName: 'Sucursal Norte',
+                    name: 'Agenda Neurología L-V',
+                    medicalSpecialtyName: 'Neurología',
+                    doctorName: 'Dr. Alejandro Herrera',
+                    healthCenterName: 'Centro Médico Metropolitano',
+                    ambulatoryName: 'Sede Central Chacao',
                     consultingRoom: 'C-101',
                     periodTypeLabel: 'Semanal',
-                    startDate: '2026-12-21',
-                    endDate: '2026-12-27',
+                    startDate: '2026-12-28',
+                    endDate: '2027-01-03',
                     startTime: '08:00',
                     endTime: '12:00',
                     patientsPerHour: 2,
                     visibility: 'public',
                     visibilityLabel: 'Público',
-                    attentionSlotsCount: 8,
-                    breakSlotsCount: 1,
+                    attentionSlotsCount: 21,
+                    breakSlotsCount: 3,
                 },
             ],
-            nonWorkingDays: [],
+            nonWorkingDays: [
+                {
+                    id: 1,
+                    date: '2026-12-31',
+                    title: 'Fin de Año',
+                    type: 'holiday',
+                    typeLabel: 'Feriado',
+                    medicalSpecialtyId: null,
+                    medicalSpecialtyName: null,
+                    doctorId: null,
+                    doctorName: null,
+                    isRecurring: true,
+                    notes: null,
+                },
+            ],
             dailySummary: {},
             stats: {
-                totalAttention: 8,
-                publicSlots: 6,
+                totalAttention: 21,
+                publicSlots: 19,
                 privateSlots: 2,
-                breakBlocks: 1,
+                breakBlocks: 3,
             },
         },
         filters: {
             view: 'weekly',
-            date: '2026-12-21',
+            date: '2026-12-28',
             medical_specialty_id: '1',
             doctor_id: '4',
             visibility: 'public',
@@ -151,34 +286,36 @@ function buildFixture(overrides = {}) {
         },
         focusedDoctor: {
             id: 4,
-            name: 'Dra. Sofía Salazar',
+            name: 'Alejandro José Herrera Castillo',
+            displayName: 'Dr. Alejandro José Herrera Castillo',
+            shortName: 'Dr. Alejandro Herrera',
             photoUrl: null,
-            licenseNumber: 'MPPS-44221',
+            licenseNumber: '493760',
             isActive: true,
             hasOperationalFacility: true,
             specialtyIds: [1],
-            specialtyNames: ['Pediatría'],
-            healthCenters: [{ id: 1, name: 'Centro Principal' }],
-            branches: [{ id: 1, name: 'Sucursal Norte' }],
+            specialtyNames: ['Traumatología y Ortopedia', 'Neurología'],
+            healthCenters: [{ id: 1, name: 'Centro Médico Metropolitano' }],
+            branches: [{ id: 1, name: 'Sede Central Chacao' }],
         },
-        availableSpecialties: [{ id: 1, name: 'Pediatría', description: null, imageUrl: null }],
+        availableSpecialties: [{ id: 1, name: 'Neurología', description: null, imageUrl: null }],
         availableDoctors: [
             {
                 id: 4,
-                name: 'Dra. Sofía Salazar',
+                name: 'Dr. Alejandro José Herrera Castillo',
                 specialtyIds: [1],
-                specialtyNames: ['Pediatría'],
+                specialtyNames: ['Traumatología y Ortopedia', 'Neurología'],
                 healthCenterIds: [1],
                 ambulatoryIds: [1],
                 photoUrl: null,
-                licenseNumber: 'MPPS-44221',
+                licenseNumber: '493760',
             },
         ],
         ...overrides,
     };
 }
 
-test('personal mode (?doctor_id=4&personal=1) renders unified header, simplified toolbar, grouped filters, overflow menu, and footer legend', async () => {
+test('personal mode renders hero header, KPI pills, persistent legend, hourless 7-column grid, and strict card rules', async () => {
     const result = await createInertiaApp({
         page: {
             component: 'appointment_organizer/Index',
@@ -200,34 +337,106 @@ test('personal mode (?doctor_id=4&personal=1) renders unified header, simplified
     });
 
     const html = result.body;
-    // Unified personal header: single h1 with doctor name, no duplicated "Organizador Personal ·"
+    // Unified personal header: single h1 with display name + watermark + badges
     const h1Matches = html.match(/<h1[^>]*>[\s\S]*?<\/h1>/g) ?? [];
     assert.equal(h1Matches.length, 1, 'Personal mode must render exactly one <h1>');
-    assert.match(h1Matches[0], /Dra\. Sofía Salazar/);
-    assert.doesNotMatch(html, /Organizador Personal ·/);
+    assert.match(h1Matches[0], /Dr\. Alejandro José Herrera Castillo/);
+    assert.match(html, /organizer-hero-watermark/);
+    assert.match(html, /Activo/);
+    assert.doesNotMatch(html, /organizer-license-badge/);
+    assert.doesNotMatch(html, /MPPS-493760/);
 
-    // Compact back link & inline stats
+    // Compact back link & 4 KPI pills
     assert.match(html, /organizer-back-link[\s\S]*?Doctores/);
-    assert.match(html, /organizer-stats-inline/);
+    assert.match(html, /Cupos totales/);
+    assert.match(html, /Públicos/);
+    assert.match(html, /Privados/);
+    assert.match(html, /Descansos/);
 
-    // Simplified toolbar: only Día, Semana, Mes + Filtros + Nueva Agenda + overflow ⋮
-    assert.match(html, /id="organizer-filters-btn"/);
+    // Simplified toolbar: Filtros -> Leyenda popover button -> Agenda dropdown -> overflow ⋮
+    const filtersBtnPos = html.indexOf('id="organizer-filters-btn"');
+    const legendBtnPos = html.indexOf('id="organizer-legend-btn"');
+    const agendaBtnPos = html.indexOf('id="organizer-agenda-btn"');
+    assert.ok(filtersBtnPos >= 0, 'Filters button must render');
+    assert.ok(
+        legendBtnPos > filtersBtnPos && legendBtnPos < agendaBtnPos,
+        'Leyenda popover button must render between Filtros and Agenda',
+    );
     assert.match(html, /aria-label="Filtros \(2 activos\)"/);
+    assert.match(html, /aria-label="Ver leyenda de la agenda"/);
+    assert.match(html, /aria-label="Opciones de agenda"/);
     assert.match(html, /id="organizer-more-btn"/);
     assert.match(html, /aria-label="Más opciones"/);
-    assert.match(html, /Nueva Agenda/);
 
-    // Secondary buttons must NOT appear inline in the toolbar
-    assert.doesNotMatch(html, /Agendas \(\d+\)/);
-    assert.doesNotMatch(html, /No laborables \(\d+\)/);
+    // Fixed legend bar must NOT be rendered inline anymore
+    assert.doesNotMatch(html, /organizer-legend-bar/);
 
-    // Legend sits in <footer> after the calendar stage
-    const calendarPos = html.indexOf('organizer-calendar-stage');
-    const legendPos = html.indexOf('organizer-footer-legend');
-    assert.ok(
-        calendarPos >= 0 && legendPos > calendarPos,
-        'Footer legend must render after the calendar stage',
+    // Verify popover content exists in Index.vue
+    const indexSrc = fs.readFileSync(
+        path.resolve('resources/js/pages/appointment_organizer/Index.vue'),
+        'utf8',
     );
+    assert.match(indexSrc, /organizer-legend-popover/);
+    assert.match(indexSrc, /Leyenda de la agenda/);
+    assert.match(indexSrc, /Libre \(Disponible\)/);
+    assert.match(indexSrc, /Cita Pública/);
+    assert.match(indexSrc, /Cita Privada/);
+    assert.match(indexSrc, /Adulto \/ Pediátrico/);
+    assert.match(indexSrc, /Turno de llegada/);
+    assert.match(indexSrc, /Público \/ Privado/);
+    assert.match(indexSrc, /El turno se asigna en recepción al hacer check-in presencial\./);
+
+    const calendarPos = html.indexOf('organizer-calendar-stage');
+    assert.ok(calendarPos >= 0, 'Calendar stage must render');
+
+    // Hourless grid: zero hour axis labels or clock times in the grid
+    const gridHtml = html.slice(calendarPos);
+    assert.doesNotMatch(gridHtml, /timeline-axis-col/);
+    assert.doesNotMatch(gridHtml, /\b(?:7:00|8:00|9:00)\s*(?:AM|PM)\b/);
+
+    // Holiday column carries aria-disabled="true" and high-contrast holiday badge
+    assert.match(gridHtml, /aria-disabled="true"/);
+    assert.match(gridHtml, /Feriado: Fin de Año/);
+
+    // Available cards show Disponible + lock icon visibility button (no Público/Privado visible text, no # turn number)
+    const availPrivateStart = gridHtml.indexOf('slot-card--available-private');
+    const availPublicStart = gridHtml.indexOf('slot-card--available-public');
+    const availPrivateCard = gridHtml.slice(availPrivateStart, availPublicStart);
+    assert.match(availPrivateCard, /Disponible/);
+    assert.match(
+        availPrivateCard,
+        /<button[^>]*class="(?=[^"]*\bslot-visibility-btn\b)(?=[^"]*\bis-private\b)[^"]*"[^>]*data-bs-title="Cupo Privado \(clic para cambiar a Público\)"[^>]*>(?:<!--[\s\S]*?-->|\s)*<svg[^>]*lucide-lock(?:-icon)?[^>]*>[\s\S]*?<\/svg>(?:<!--[\s\S]*?-->|\s)*<\/button>/,
+    );
+    assert.doesNotMatch(availPrivateCard, /slot-turn-pill/);
+
+    const bookedPublicStart = gridHtml.indexOf('slot-card--booked-public');
+    const availPublicCard = gridHtml.slice(availPublicStart, bookedPublicStart);
+    assert.match(availPublicCard, /Disponible/);
+    assert.match(
+        availPublicCard,
+        /<button[^>]*class="(?=[^"]*\bslot-visibility-btn\b)(?=[^"]*\bis-public\b)[^"]*"[^>]*data-bs-title="Cupo Público \(clic para cambiar a Privado\)"[^>]*>(?:<!--[\s\S]*?-->|\s)*<svg[^>]*lucide-lock-open[^>]*>[\s\S]*?<\/svg>(?:<!--[\s\S]*?-->|\s)*<\/button>/,
+    );
+    assert.doesNotMatch(availPublicCard, /slot-turn-pill/);
+
+    // Booked cards hide Público/Privado tag, show conditional #N pill with tooltip, and show demographic chips
+    const bookedPrivateStart = gridHtml.indexOf('slot-card--booked-private');
+    const robertoCard = gridHtml.slice(bookedPublicStart, bookedPrivateStart);
+    assert.match(robertoCard, /Roberto Torres/);
+    assert.match(robertoCard, /data-bs-title="Turno de llegada"/);
+    assert.match(robertoCard, /class="[^"]*slot-turn-pill[^"]*"[^>]*>#1<\/span>/);
+    assert.match(robertoCard, /♂/);
+    assert.match(robertoCard, /Adulto/);
+    assert.doesNotMatch(robertoCard, /slot-visibility-btn/);
+
+    // Future booked card (arrivalTurn: null) renders NO turn pill
+    const mateoStart = gridHtml.indexOf('Mateo Gómez');
+    const breakStart = gridHtml.indexOf('slot-card--break');
+    const mateoCard = gridHtml.slice(mateoStart, breakStart);
+    assert.doesNotMatch(mateoCard, /slot-turn-pill/);
+    assert.match(mateoCard, /Pediátrico/);
+
+    // Break card renders Descanso + Pausa médica
+    assert.match(gridHtml, /slot-card--break[\s\S]*?Descanso[\s\S]*?Pausa médica/);
 });
 
 test('global mode renders Organizador de Citas heading and counts doctor + extended-period filters', async () => {
@@ -265,4 +474,6 @@ test('global mode renders Organizador de Citas heading and counts doctor + exten
     assert.match(html, /Organizador de Citas/);
     assert.match(html, /aria-label="Filtros \(4 activos\)"/);
     assert.match(html, /organizer-extended-pill[^>]*>Trimestral</);
+    assert.match(html, /id="organizer-legend-btn"/);
+    assert.doesNotMatch(html, /organizer-legend-bar/);
 });

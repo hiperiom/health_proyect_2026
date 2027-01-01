@@ -46,9 +46,17 @@ interface AppointmentLifecycleServiceInterface
     ): AppointmentBooking;
 
     /**
-     * Return available future dates/slots for rescheduling the booking (excluding its current date).
+     * Return available future dates/slots for rescheduling the booking (excluding today and its current date).
      *
      * @return array{
+     *     today: string,
+     *     availability: array{
+     *         month: string,
+     *         first_available_date: string|null,
+     *         available_months: list<string>,
+     *         days: array<string, list<array<string, mixed>>>,
+     *         day_summaries: array<string, array<string, mixed>>
+     *     },
      *     days: list<array{
      *         dateIso: string,
      *         dayShort: string,
@@ -63,7 +71,7 @@ interface AppointmentLifecycleServiceInterface
      *     }>
      * }
      */
-    public function getRescheduleOptions(AppointmentBooking $booking): array;
+    public function getRescheduleOptions(AppointmentBooking $booking, ?string $month = null): array;
 
     public function rescheduleBooking(
         AppointmentBooking $booking,
@@ -74,4 +82,11 @@ interface AppointmentLifecycleServiceInterface
     ): AppointmentBooking;
 
     public function expireUnconfirmedBookings(): int;
+
+    /**
+     * Expire past-date bookings in any active (non-finalized) status.
+     *
+     * @param  list<int>|null  $patientUserIds
+     */
+    public function expireUnprogressedPastBookings(?array $patientUserIds = null, string $source = 'system_scheduler'): int;
 }

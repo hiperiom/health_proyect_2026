@@ -23,6 +23,9 @@ after(() => server.close());
 const { default: AsistencialDashboard } = await server.ssrLoadModule(
     '/resources/js/pages/asistencial/Dashboard.vue',
 );
+const { default: DoctorDashboard } = await server.ssrLoadModule(
+    '/resources/js/pages/doctor/Dashboard.vue',
+);
 const { default: GenericDashboard } = await server.ssrLoadModule(
     '/resources/js/pages/Dashboard.vue',
 );
@@ -38,12 +41,15 @@ const DASHBOARD_PATHS = [
 const LAYERED_COMPONENT_PATHS = [
     path.resolve('resources/js/components/assistance_dashboard/AssistanceLayeredPatientCard.vue'),
     path.resolve('resources/js/components/assistance_dashboard/ConfirmArrivalTurnModal.vue'),
+    path.resolve('resources/js/components/doctor_dashboard/DoctorLayeredPatientCard.vue'),
+    path.resolve('resources/js/components/doctor_dashboard/DoctorLayeredWorkspace.vue'),
 ];
 
 const ROLE_WRAPPER_PATHS = [
     path.resolve('resources/js/pages/superusuario/Dashboard.vue'),
     path.resolve('resources/js/pages/administrador/Dashboard.vue'),
     path.resolve('resources/js/pages/doctor/Dashboard.vue'),
+    path.resolve('resources/js/pages/doctor_dashboard/Index.vue'),
     path.resolve('resources/js/pages/enfermeria/Dashboard.vue'),
     path.resolve('resources/js/pages/paciente/Dashboard.vue'),
 ];
@@ -452,6 +458,141 @@ test('Dashboard.vue renders admin, clinical, and patient modes cleanly with wate
     assert.match(patientHtml, /Sofía Díaz/);
     assert.doesNotMatch(patientHtml, /bg-emerald-100/);
     assert.doesNotMatch(patientHtml, TAILWIND_RESIDUAL_HTML_PATTERN);
+});
+
+test('doctor/Dashboard renders layered KPIs, 3 tabs, and in-person/video cards with zero Tailwind residuals', async () => {
+    const html = await renderPage(
+        DoctorDashboard,
+        'doctor/Dashboard',
+        {
+            clinicToday: '2027-01-01',
+            selectedDate: '2027-01-01',
+            selectedDateFormatted: '01/01/2027',
+            selectedDateWeekdayFormatted: 'Vie. 01/01/2027',
+            facilityContext: {
+                healthCenterName: 'Centro Médico Metropolitano',
+                branchName: 'Sede Central',
+                doctorName: 'Dra. Elena Rivas',
+                hasDoctorProfile: true,
+            },
+            kpis: {
+                todayTotal: 3,
+                inPersonToday: 2,
+                videoToday: 1,
+                inConsultationCount: 1,
+                readyForConsultationCount: 1,
+                consultationTabCount: 2,
+                pendingManagementCount: 1,
+                pendingConfirmationCount: 1,
+                preconsultationCount: 0,
+                completedToday: 0,
+            },
+            consultationBookings: [
+                {
+                    id: 1,
+                    code: 'CIT-001',
+                    appointmentDate: '2027-01-01',
+                    appointmentDateFormatted: '01/01/2027',
+                    isToday: true,
+                    isFuture: false,
+                    appointmentTime: '08:00',
+                    formattedTime: '08:00 AM',
+                    shiftLabel: 'Mañana',
+                    status: 'in_consultation',
+                    statusLabel: 'En consulta',
+                    statusBadge: { label: 'En consulta', tone: 'success', category: 'in_consultation' },
+                    modality: 'in_person',
+                    modalityLabel: 'Presencial',
+                    isVideo: false,
+                    patientUserId: 10,
+                    patientName: 'Carlos Díaz',
+                    patientFullName: 'Carlos Díaz',
+                    patientPhotoUrl: null,
+                    patientGender: 'M',
+                    patientGenderLabel: 'Masculino',
+                    patientAgeLabel: '42 años',
+                    documentId: 'V-14500123',
+                    specialtyName: 'Medicina Interna',
+                    doctorId: 5,
+                    doctorName: 'Dra. Elena Rivas',
+                    roomLabel: 'Consultorio 04',
+                    healthCenterName: 'Centro Médico Metropolitano',
+                    branchName: 'Sede Central',
+                    consultationReason: 'Control general',
+                    arrivalOrder: 1,
+                    queueNumber: 1,
+                    isCheckedIn: true,
+                    telemedicineSessionId: null,
+                    telemedicineStatus: null,
+                    canOpenVideoRoom: false,
+                    canOpenConsultation: true,
+                    canAssignConfirmed: true,
+                    canAssignPreconsultation: true,
+                    canAssignInConsultation: false,
+                    canComplete: true,
+                },
+                {
+                    id: 2,
+                    code: 'CIT-002',
+                    appointmentDate: '2027-01-01',
+                    appointmentDateFormatted: '01/01/2027',
+                    isToday: true,
+                    isFuture: false,
+                    appointmentTime: '09:00',
+                    formattedTime: '09:00 AM',
+                    shiftLabel: 'Mañana',
+                    status: 'confirmed',
+                    statusLabel: 'Confirmada',
+                    statusBadge: { label: 'Confirmada', tone: 'neutral', category: 'confirmed' },
+                    modality: 'video',
+                    modalityLabel: 'Videollamada',
+                    isVideo: true,
+                    patientUserId: 11,
+                    patientName: 'Ana Torres',
+                    patientFullName: 'Ana Torres',
+                    patientPhotoUrl: null,
+                    patientGender: 'F',
+                    patientGenderLabel: 'Femenino',
+                    patientAgeLabel: '30 años',
+                    documentId: 'V-21300456',
+                    specialtyName: 'Medicina Interna',
+                    doctorId: 5,
+                    doctorName: 'Dra. Elena Rivas',
+                    roomLabel: 'Sala Telemedicina',
+                    healthCenterName: 'Centro Médico Metropolitano',
+                    branchName: 'Sede Central',
+                    consultationReason: 'Revisión de resultados',
+                    arrivalOrder: null,
+                    queueNumber: 2,
+                    isCheckedIn: false,
+                    telemedicineSessionId: 9,
+                    telemedicineStatus: 'scheduled',
+                    canOpenVideoRoom: true,
+                    canOpenConsultation: false,
+                    canAssignConfirmed: false,
+                    canAssignPreconsultation: true,
+                    canAssignInConsultation: true,
+                    canComplete: false,
+                },
+            ],
+            managementBookings: [],
+            historyBookings: [],
+        },
+        {
+            activeRole: { slug: 'doctor', name: 'Doctor' },
+            accessibleModules: ['doctor-dashboard', 'telemedicine', 'medical-consultation'],
+        },
+    );
+
+    assert.match(html, /Consultorio Médico/);
+    assert.match(html, /En Consulta y Listos/);
+    assert.match(html, /Gestión de Citas/);
+    assert.match(html, /Finalizadas e Historial/);
+    assert.match(html, /Carlos Díaz/);
+    assert.match(html, /Continuar Consulta/);
+    assert.match(html, /Ana Torres/);
+    assert.match(html, /Abrir Videollamada/);
+    assert.doesNotMatch(html, TAILWIND_RESIDUAL_HTML_PATTERN);
 });
 
 test('all dashboard SFCs have zero Tailwind residuals, zero hex literals, zero transition:all, and cover 6 states + reduced motion/transparency', async () => {

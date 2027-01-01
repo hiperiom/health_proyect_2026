@@ -22,7 +22,7 @@ class OpenViduService implements OpenViduServiceInterface
                 'session_id' => $sessionId,
                 'mode' => 'local_preview',
                 'server_configured' => false,
-                'warning' => 'OPENVIDU_URL / OPENVIDU_SECRET no configurados. Operando en modo vista previa WebRTC local.',
+                'warning' => 'Sala en modo de prueba local (servidor de videollamada no configurado).',
             ];
         }
 

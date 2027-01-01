@@ -55,7 +55,17 @@ it('renders admin dashboard mode for superuser and administrator', function (): 
         );
 });
 
-it('renders clinical dashboard mode for clinical staff roles', function (): void {
+it('renders clinical dashboard mode for nursing staff and doctor layered dashboard for doctors', function (): void {
+    $nurseRole = Role::query()->firstOrCreate(
+        ['slug' => 'enfermeria'],
+        ['name' => 'Enfermería']
+    );
+    $nurseModule = Module::query()->firstOrCreate(
+        ['name' => 'nurse-dashboard'],
+        ['display_name' => 'Dashboard Enfermería']
+    );
+    $nurseRole->modules()->syncWithoutDetaching([$nurseModule->id]);
+
     $doctorRole = Role::query()->firstOrCreate(
         ['slug' => 'doctor'],
         ['name' => 'Doctor']
@@ -70,20 +80,59 @@ it('renders clinical dashboard mode for clinical staff roles', function (): void
         ['name' => 'Paciente']
     );
 
-    $doctor = User::factory()->create(['active_role_id' => $doctorRole->id]);
-    $doctor->roles()->sync([$doctorRole->id]);
+    $nurse = User::factory()->create(['active_role_id' => $nurseRole->id]);
+    $nurse->roles()->sync([$nurseRole->id]);
+
+    $center = HealthCenter::factory()->create(['is_active' => true]);
+    $branch = Ambulatory::factory()->create(['health_center_id' => $center->id, 'is_active' => true]);
+
+    $doctorUser = User::factory()->create([
+        'active_role_id' => $doctorRole->id,
+        'active_health_center_id' => $center->id,
+        'active_ambulatory_id' => $branch->id,
+    ]);
+    $doctorUser->roles()->sync([$doctorRole->id]);
+    $doctorProfile = Doctor::factory()->create(['user_id' => $doctorUser->id, 'is_active' => true]);
+    $doctorProfile->healthCenters()->sync([$center->id]);
+    $doctorProfile->ambulatories()->sync([$branch->id]);
 
     $patient = User::factory()->create(['active_role_id' => $patientRole->id]);
     $patient->roles()->sync([$patientRole->id]);
 
-    $this->actingAs($doctor)
+    $this->actingAs($nurse)
+        ->get('/dashboard/enfermeria')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('enfermeria/Dashboard')
+            ->where('clinicalMetrics.totalPatients', 1)
+            ->has('recentPatients', 1)
+            ->missing('recentUsers')
+        );
+
+    $clinicTimezone = (string) config('app.clinic_timezone', 'America/Caracas');
+    $today = CarbonImmutable::now($clinicTimezone)->toDateString();
+
+    AppointmentBooking::factory()->create([
+        'patient_user_id' => $patient->id,
+        'doctor_id' => $doctorProfile->id,
+        'health_center_id' => $center->id,
+        'ambulatory_id' => $branch->id,
+        'appointment_date' => $today,
+        'appointment_time' => '09:00',
+        'status' => AppointmentBookingStatus::InConsultation->value,
+    ]);
+
+    $this->actingAs($doctorUser)
         ->get('/dashboard/doctor')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('doctor/Dashboard')
-            ->where('clinicalMetrics.totalPatients', 1)
-            ->has('recentPatients', 1)
-            ->missing('recentUsers')
+            ->where('kpis.todayTotal', 1)
+            ->where('kpis.inConsultationCount', 1)
+            ->where('facilityContext.hasDoctorProfile', true)
+            ->has('consultationBookings', 1)
+            ->has('managementBookings', 0)
+            ->has('historyBookings', 0)
         );
 });
 

@@ -59,6 +59,12 @@ class BranchInfrastructureService implements BranchInfrastructureServiceInterfac
                     is_string($data['description'] ?? null) ? $data['description'] : null,
                 ),
                 'google_maps_url' => $data['google_maps_url'] ?? null,
+                'opening_time' => array_key_exists('opening_time', $data) && $data['opening_time'] !== null && trim((string) $data['opening_time']) !== ''
+                    ? substr(trim((string) $data['opening_time']), 0, 5)
+                    : ($branch->opening_time ?: '07:00'),
+                'closing_time' => array_key_exists('closing_time', $data) && $data['closing_time'] !== null && trim((string) $data['closing_time']) !== ''
+                    ? substr(trim((string) $data['closing_time']), 0, 5)
+                    : ($branch->closing_time ?: '18:00'),
                 'is_active' => array_key_exists('is_active', $data)
                     ? (bool) $data['is_active']
                     : $branch->is_active,

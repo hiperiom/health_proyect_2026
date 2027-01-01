@@ -177,14 +177,25 @@ function attachVideoStream(
 
 watch([localVideoRef, localStream], ([el, stream]) => {
     attachVideoStream(el, stream);
+
     if (!isScreenSharing.value) {
-        peerBridge?.setOutboundStream(stream);
+        if (connectionMode.value === 'openvidu') {
+            void sessionHandle.syncOutboundStream(stream);
+        } else {
+            peerBridge?.setOutboundStream(stream);
+        }
     }
 });
 
 watch([screenVideoRef, screenStream], ([el, stream]) => {
     attachVideoStream(el, stream);
-    peerBridge?.setOutboundStream(stream ?? localStream.value);
+    const activeStream = stream ?? localStream.value;
+
+    if (connectionMode.value === 'openvidu') {
+        void sessionHandle.syncOutboundStream(activeStream);
+    } else {
+        peerBridge?.setOutboundStream(activeStream);
+    }
 });
 
 watch([remoteVideoRef, remoteStream], ([el, stream]) => {
@@ -314,21 +325,59 @@ async function joinOpenViduRoom(mediaOptions = { video: true, audio: true }): Pr
             session_status: string;
         }>(telemedicineTokenRoute.url({ telemedicineSession: props.session.id }), 'POST');
 
-        sessionHandle.connect(response.connection, {
-            onStateChange: (state, detail) => {
-                connectionDetail.value = detail;
-                if (state === 'connected') {
-                    connectionMode.value = 'openvidu';
-                    isConnected.value = true;
-                } else if (state === 'local_preview') {
-                    connectionMode.value = 'local_preview';
-                    isConnected.value = true;
-                } else {
-                    connectionMode.value = 'idle';
-                    isConnected.value = false;
-                }
+        const usedOpenVidu = await sessionHandle.connect(
+            response.connection,
+            {
+                role: 'doctor',
+                name: props.session.doctor.name,
             },
-        });
+            {
+                onStateChange: (state, detail) => {
+                    connectionDetail.value = detail;
+
+                    if (state === 'connected') {
+                        connectionMode.value = 'openvidu';
+                        isConnected.value = true;
+                        peerBridge?.stop();
+                    } else if (state === 'local_preview') {
+                        connectionMode.value = 'local_preview';
+                        isConnected.value = true;
+                        startPeerBridge();
+                    } else {
+                        connectionMode.value = 'idle';
+                        isConnected.value = false;
+                    }
+                },
+                onRemotePeerChange: (peer) => {
+                    const wasAbsent = !remotePeer.value;
+                    remotePeer.value = peer;
+
+                    if (peer && wasAbsent) {
+                        emit('notify', {
+                            title: 'Participante conectado',
+                            message: `${peer.name} ingresó a la sala de videollamada.`,
+                        });
+                    }
+                },
+                onRemoteStream: (stream) => {
+                    remoteStream.value = stream;
+                },
+                onChatMessage: (message) => {
+                    chatMessages.value.push(message);
+
+                    if (!chatOpen.value) {
+                        unreadChatCount.value += 1;
+                    }
+                },
+            },
+            screenStream.value ?? localStream.value,
+        );
+
+        if (usedOpenVidu) {
+            void sessionHandle.syncOutboundStream(
+                screenStream.value ?? localStream.value,
+            );
+        }
 
         startCallTimer();
     } catch (error) {
@@ -368,6 +417,10 @@ function toggleMic(): void {
         track.enabled = !nextMuted;
     }
     isMicMuted.value = nextMuted;
+
+    if (connectionMode.value === 'openvidu') {
+        sessionHandle.setAudioEnabled(!nextMuted);
+    }
 }
 
 function toggleCamera(): void {
@@ -381,6 +434,10 @@ function toggleCamera(): void {
         track.enabled = !nextOff;
     }
     isCameraOff.value = nextOff;
+
+    if (connectionMode.value === 'openvidu' && !isScreenSharing.value) {
+        sessionHandle.setVideoEnabled(!nextOff);
+    }
 }
 
 function stopScreenShare(): void {
@@ -452,7 +509,12 @@ async function confirmEndConsultation(): Promise<void> {
         }
 
         endConfirmOpen.value = false;
-        peerBridge?.broadcastSessionStatus('completed');
+
+        if (connectionMode.value === 'openvidu') {
+            sessionHandle.broadcastSessionStatus('completed');
+        } else {
+            peerBridge?.broadcastSessionStatus('completed');
+        }
         emit('notify', {
             title: 'Consulta finalizada',
             message: `La sesión ${props.session.code} se cerró correctamente.`,
@@ -508,9 +570,30 @@ async function copyInviteLink(): Promise<void> {
 
 function sendRoomChat(): void {
     const text = chatInput.value.trim();
-    if (!text || !peerBridge) {
+
+    if (!text) {
         return;
     }
+
+    if (connectionMode.value === 'openvidu') {
+        const msg = sessionHandle.sendChatMessage(
+            text,
+            props.session.doctor.name,
+            'doctor',
+        );
+
+        if (msg) {
+            chatMessages.value.push(msg);
+            chatInput.value = '';
+        }
+
+        return;
+    }
+
+    if (!peerBridge) {
+        return;
+    }
+
     const msg = peerBridge.sendChatMessage(text);
     chatMessages.value.push(msg);
     chatInput.value = '';
@@ -579,7 +662,12 @@ async function recallConsultation(): Promise<void> {
         connectionMode.value = 'idle';
 
         await joinOpenViduRoom({ video: true, audio: true });
-        peerBridge?.broadcastSessionStatus('active');
+
+        if (connectionMode.value === 'openvidu') {
+            sessionHandle.broadcastSessionStatus('active');
+        } else {
+            peerBridge?.broadcastSessionStatus('active');
+        }
 
         emit('notify', {
             title: 'Consulta reactivada',

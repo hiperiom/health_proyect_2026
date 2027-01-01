@@ -30,6 +30,9 @@ services:
       ICD11_DRIVER: ${ICD11_DRIVER:-auto}
       ICD11_DOCKER_URL: ${ICD11_DOCKER_URL:-http://icd11-api}
       ICD11_RELEASE: ${ICD11_RELEASE:-2025-01}
+      OPENVIDU_URL: ${OPENVIDU_URL:-}
+      OPENVIDU_SECRET: ${OPENVIDU_SECRET:-}
+      OPENVIDU_VERIFY_SSL: ${OPENVIDU_VERIFY_SSL:-false}
     depends_on:
       postgres:
         condition: service_healthy
@@ -70,6 +73,9 @@ services:
       ICD11_DRIVER: ${ICD11_DRIVER:-auto}
       ICD11_DOCKER_URL: ${ICD11_DOCKER_URL:-http://icd11-api}
       ICD11_RELEASE: ${ICD11_RELEASE:-2025-01}
+      OPENVIDU_URL: ${OPENVIDU_URL:-}
+      OPENVIDU_SECRET: ${OPENVIDU_SECRET:-}
+      OPENVIDU_VERIFY_SSL: ${OPENVIDU_VERIFY_SSL:-false}
     depends_on:
       postgres:
         condition: service_healthy
@@ -218,6 +224,26 @@ services:
       include: ${ICD11_INCLUDE:-2025-01_es}
       acceptLicense: "true"
       saveAnalytics: "false"
+    networks:
+      - medicalapp_net
+
+  openvidu:
+    image: openvidu/openvidu-dev:2.30.0
+    container_name: medicalapp_openvidu
+    profiles:
+      - openvidu
+    restart: unless-stopped
+    ports:
+      - "${OPENVIDU_PORT:-4443}:4443"
+      - "${OPENVIDU_WEBRTC_MIN_PORT:-40000}-${OPENVIDU_WEBRTC_MAX_PORT:-40020}:40000-40020/udp"
+      - "${OPENVIDU_WEBRTC_MIN_PORT:-40000}-${OPENVIDU_WEBRTC_MAX_PORT:-40020}:40000-40020/tcp"
+    environment:
+      OPENVIDU_SECRET: ${OPENVIDU_SECRET:-medicalapp_openvidu_dev_secret}
+      DOMAIN_OR_PUBLIC_IP: ${OPENVIDU_DOMAIN_OR_PUBLIC_IP:-192.168.101.11}
+      KMS_MIN_PORT: ${OPENVIDU_WEBRTC_MIN_PORT:-40000}
+      KMS_MAX_PORT: ${OPENVIDU_WEBRTC_MAX_PORT:-40020}
+      OPENVIDU_CDR: "false"
+      OPENVIDU_RECORDING: "false"
     networks:
       - medicalapp_net
 

@@ -264,6 +264,10 @@ class DoctorResource extends JsonResource
                 'missingLabels' => $missingLabels,
             ],
             'hasAgenda' => (bool) ($this->is_active && ($this->has_bookable_agenda ?? false)),
+            'renewableSchedulesCount' => (int) ($this->getAttribute('renewable_schedules_count') ?? 0),
+            'hasRenewableSchedule' => ((int) ($this->getAttribute('renewable_schedules_count') ?? 0)) > 0,
+            'latestScheduleEndDate' => $this->getAttribute('latest_schedule_end_date') ? (string) $this->getAttribute('latest_schedule_end_date') : null,
+            'hasExpiredSchedule' => (bool) ($this->getAttribute('has_expired_schedule') ?? false),
             'bookableSpecialtyId' => isset($this->bookable_specialty_id)
                 ? (int) $this->bookable_specialty_id
                 : null,

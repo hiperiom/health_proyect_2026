@@ -35,6 +35,15 @@ class UpdateBranchRequest extends FormRequest
             $this->merge(['code' => null]);
         }
 
+        foreach (['opening_time', 'closing_time'] as $timeField) {
+            if ($this->has($timeField)) {
+                $rawTime = trim((string) $this->input($timeField, ''));
+                $this->merge([
+                    $timeField => $rawTime === '' ? null : substr($rawTime, 0, 5),
+                ]);
+            }
+        }
+
         if ($this->has('is_active')) {
             $this->merge([
                 'is_active' => filter_var($this->input('is_active'), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? true,
@@ -86,6 +95,8 @@ class UpdateBranchRequest extends FormRequest
                     }
                 },
             ],
+            'opening_time' => ['required', 'date_format:H:i'],
+            'closing_time' => ['required', 'date_format:H:i', 'after:opening_time'],
             'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'remove_image' => ['nullable', 'boolean'],
             'is_active' => ['nullable', 'boolean'],
@@ -101,6 +112,11 @@ class UpdateBranchRequest extends FormRequest
             'name.required' => 'El nombre de la sucursal es obligatorio.',
             'name.unique' => 'Ya existe una sucursal registrada con este nombre.',
             'google_maps_url.url' => 'Ingresa un enlace válido de Google Maps o coordenadas latitud, longitud.',
+            'opening_time.required' => 'La hora de apertura es obligatoria.',
+            'opening_time.date_format' => 'La hora de apertura debe tener el formato HH:MM.',
+            'closing_time.required' => 'La hora de cierre es obligatoria.',
+            'closing_time.date_format' => 'La hora de cierre debe tener el formato HH:MM.',
+            'closing_time.after' => 'La hora de cierre debe ser posterior a la hora de apertura.',
             'image.image' => 'El archivo seleccionado debe ser una fotografía válida.',
             'image.mimes' => 'La fotografía debe estar en formato JPG, PNG o WebP.',
             'image.max' => 'La fotografía no debe superar los 2 MB.',

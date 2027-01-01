@@ -75,6 +75,9 @@ export type PatientDashboardAppointment = {
     parentBookingId?: number | null;
     canCancelOrReschedule?: boolean;
     modifyBlockedReason?: string | null;
+    canJoinVideoRoom?: boolean;
+    videoJoinBlockedReason?: string | null;
+    videoRoomUrl?: string | null;
     cancelUrl?: string;
     rescheduleOptionsUrl?: string;
     rescheduleUrl?: string;
@@ -88,6 +91,8 @@ export type PatientDashboardAppointment = {
     appointmentTime?: string | null;
     queueNumber?: number | null;
     location?: string | null;
+    branchOpeningTimeLabel?: string | null;
+    branchClosingTimeLabel?: string | null;
     address?: string | null;
     googleMapsUrl?: string | null;
     consultationReason?: string | null;

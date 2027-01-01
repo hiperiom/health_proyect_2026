@@ -61,7 +61,7 @@ it('forbids users whose active role lacks doctor-directory module access', funct
     $user->roles()->sync([$customRole->id]);
 
     $this->actingAs($user)
-        ->get('/doctor-directory')
+        ->get('/dashboard/invitado-sin-directorio/doctor-directory')
         ->assertForbidden();
 });
 
@@ -106,9 +106,14 @@ it('allows the patient role to browse doctor-directory while keeping management 
 
     $this->actingAs($patient)
         ->get('/doctor-directory')
+        ->assertRedirect('/dashboard/paciente/doctor-directory');
+
+    $this->actingAs($patient)
+        ->get('/dashboard/paciente/doctor-directory')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('directoryLevel', 'branches')
+            ->where('isPatientView', true)
             ->where('selectedHealthCenter.id', $center->id)
             ->where('filters.health_center_id', $center->id)
             ->where('autoSkippedLevels.centers', true)
@@ -117,11 +122,11 @@ it('allows the patient role to browse doctor-directory while keeping management 
         );
 
     $this->actingAs($patient)
-        ->get('/doctors')
+        ->get('/dashboard/paciente/doctors')
         ->assertForbidden();
 
     $this->actingAs($patient)
-        ->post('/doctor-directory', [])
+        ->post('/dashboard/paciente/doctor-directory', [])
         ->assertStatus(405);
 });
 
@@ -276,16 +281,17 @@ it('drills down through centers, branches, specialties, and doctors with filters
 
     // Level 1: Centers (with search)
     $this->actingAs($admin)
-        ->get('/doctor-directory')
+        ->get('/dashboard/superusuario/doctor-directory')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('directoryLevel', 'centers')
+            ->where('isPatientView', false)
             ->has('healthCenters', 2)
             ->where('items', null)
         );
 
     $this->actingAs($admin)
-        ->get('/doctor-directory?search=Norte')
+        ->get('/dashboard/superusuario/doctor-directory?search=Norte')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('directoryLevel', 'centers')
@@ -297,7 +303,7 @@ it('drills down through centers, branches, specialties, and doctors with filters
 
     // Level 2: Branches (search must not 404 parent)
     $this->actingAs($admin)
-        ->get("/doctor-directory?health_center_id={$healthCenter->id}&search=NRT-01")
+        ->get("/dashboard/superusuario/doctor-directory?health_center_id={$healthCenter->id}&search=NRT-01")
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('directoryLevel', 'branches')
@@ -311,7 +317,7 @@ it('drills down through centers, branches, specialties, and doctors with filters
     // Level 3: Specialties (search must not 404 parents)
     $branchQuery = "health_center_id={$healthCenter->id}&ambulatory_id={$branch->id}";
     $this->actingAs($admin)
-        ->get("/doctor-directory?{$branchQuery}")
+        ->get("/dashboard/superusuario/doctor-directory?{$branchQuery}")
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('directoryLevel', 'specialties')
@@ -327,7 +333,7 @@ it('drills down through centers, branches, specialties, and doctors with filters
         );
 
     $this->actingAs($admin)
-        ->get("/doctor-directory?{$branchQuery}&search=Cardio")
+        ->get("/dashboard/superusuario/doctor-directory?{$branchQuery}&search=Cardio")
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('directoryLevel', 'specialties')
@@ -338,7 +344,7 @@ it('drills down through centers, branches, specialties, and doctors with filters
     // Level 4: Doctors in Cardiology
     $specQuery = "{$branchQuery}&medical_specialty_id={$cardiology->id}";
     $this->actingAs($admin)
-        ->get("/doctor-directory?{$specQuery}")
+        ->get("/dashboard/superusuario/doctor-directory?{$specQuery}")
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('directoryLevel', 'doctors')
@@ -361,7 +367,7 @@ it('drills down through centers, branches, specialties, and doctors with filters
 
     // Filters: availability, shift, modality, min_rating, search
     $this->actingAs($admin)
-        ->get("/doctor-directory?{$specQuery}&availability=available")
+        ->get("/dashboard/superusuario/doctor-directory?{$specQuery}&availability=available")
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->has('items.data', 1)
@@ -369,7 +375,7 @@ it('drills down through centers, branches, specialties, and doctors with filters
         );
 
     $this->actingAs($admin)
-        ->get("/doctor-directory?{$specQuery}&availability=unavailable")
+        ->get("/dashboard/superusuario/doctor-directory?{$specQuery}&availability=unavailable")
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->has('items.data', 1)
@@ -377,7 +383,7 @@ it('drills down through centers, branches, specialties, and doctors with filters
         );
 
     $this->actingAs($admin)
-        ->get("/doctor-directory?{$specQuery}&shift=afternoon")
+        ->get("/dashboard/superusuario/doctor-directory?{$specQuery}&shift=afternoon")
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->has('items.data', 1)
@@ -385,7 +391,7 @@ it('drills down through centers, branches, specialties, and doctors with filters
         );
 
     $this->actingAs($admin)
-        ->get("/doctor-directory?{$specQuery}&modality=video")
+        ->get("/dashboard/superusuario/doctor-directory?{$specQuery}&modality=video")
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->has('items.data', 1)
@@ -393,7 +399,7 @@ it('drills down through centers, branches, specialties, and doctors with filters
         );
 
     $this->actingAs($admin)
-        ->get("/doctor-directory?{$specQuery}&min_rating=4.5")
+        ->get("/dashboard/superusuario/doctor-directory?{$specQuery}&min_rating=4.5")
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->has('items.data', 1)
@@ -401,7 +407,7 @@ it('drills down through centers, branches, specialties, and doctors with filters
         );
 
     $this->actingAs($admin)
-        ->get("/doctor-directory?{$specQuery}&search=Ruiz&per_page=12")
+        ->get("/dashboard/superusuario/doctor-directory?{$specQuery}&search=Ruiz&per_page=12")
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('items.per_page', 12)
@@ -411,7 +417,7 @@ it('drills down through centers, branches, specialties, and doctors with filters
 
     // Override respected: $doctor does not appear in Pediatrics at $branch
     $this->actingAs($admin)
-        ->get("/doctor-directory?{$branchQuery}&medical_specialty_id={$pediatrics->id}")
+        ->get("/dashboard/superusuario/doctor-directory?{$branchQuery}&medical_specialty_id={$pediatrics->id}")
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('directoryLevel', 'doctors')
@@ -420,19 +426,19 @@ it('drills down through centers, branches, specialties, and doctors with filters
 
     // Invalid hierarchy returns 404
     $this->actingAs($admin)
-        ->get("/doctor-directory?health_center_id={$healthCenter->id}&ambulatory_id={$otherBranch->id}")
+        ->get("/dashboard/superusuario/doctor-directory?health_center_id={$healthCenter->id}&ambulatory_id={$otherBranch->id}")
         ->assertNotFound();
 
     $this->actingAs($admin)
-        ->get("/doctor-directory?{$branchQuery}&medical_specialty_id={$otherSpecialty->id}")
+        ->get("/dashboard/superusuario/doctor-directory?{$branchQuery}&medical_specialty_id={$otherSpecialty->id}")
         ->assertNotFound();
 
     $this->actingAs($admin)
-        ->get("/doctor-directory?ambulatory_id={$branch->id}")
+        ->get("/dashboard/superusuario/doctor-directory?ambulatory_id={$branch->id}")
         ->assertNotFound();
 
     $this->actingAs($admin)
-        ->get("/doctor-directory?medical_specialty_id={$cardiology->id}")
+        ->get("/dashboard/superusuario/doctor-directory?medical_specialty_id={$cardiology->id}")
         ->assertNotFound();
 });
 
@@ -462,33 +468,114 @@ it('auto-cascades single-option levels for patient role and preserves manual bro
     $doctor->specialties()->sync([$cardiology->id]);
     $doctor->ambulatories()->sync([$branch->id]);
 
-    // 1 center, 1 branch, 1 specialty -> patient jumps straight to doctors
+    // 1 center, 1 branch, 1 specialty, 1 doctor without available slots -> patient jumps straight to doctors with empty list
     $this->actingAs($patient)
-        ->get('/doctor-directory')
+        ->get('/dashboard/paciente/doctor-directory')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('directoryLevel', 'doctors')
+            ->where('isPatientView', true)
             ->where('selectedHealthCenter.id', $center->id)
             ->where('selectedBranch.id', $branch->id)
             ->where('selectedSpecialty.id', $cardiology->id)
             ->where('filters.health_center_id', $center->id)
             ->where('filters.ambulatory_id', $branch->id)
             ->where('filters.medical_specialty_id', $cardiology->id)
+            ->where('filters.availability', 'all')
+            ->where('autoSkippedLevels', [
+                'centers' => true,
+                'branches' => true,
+                'specialties' => true,
+            ])
+            ->has('items.data', 0)
+        );
+
+    // Add a second doctor with an available public slot -> patient sees only that available doctor
+    $availableDoctorUser = User::factory()->create(['name' => 'Marco Silva']);
+    UsersProfile::factory()->create([
+        'user_id' => $availableDoctorUser->id,
+        'first_name' => 'Marco',
+        'last_name' => 'Silva',
+        'gender' => Gender::Male->value,
+    ]);
+    $availableDoctor = Doctor::factory()->create([
+        'user_id' => $availableDoctorUser->id,
+        'is_active' => true,
+    ]);
+    $availableDoctor->specialties()->sync([$cardiology->id]);
+    $availableDoctor->ambulatories()->sync([$branch->id]);
+
+    $slotDate = now()->addDays(2)->toDateString();
+    $schedule = AppointmentSchedule::query()->create([
+        'name' => 'Agenda disponible paciente',
+        'health_center_id' => $center->id,
+        'ambulatory_id' => $branch->id,
+        'medical_specialty_id' => $cardiology->id,
+        'doctor_id' => $availableDoctor->id,
+        'consulting_room' => 'Consultorio 1',
+        'period_type' => SchedulePeriod::Daily,
+        'start_date' => $slotDate,
+        'end_date' => now()->addWeeks(2)->toDateString(),
+        'shift_preset' => ScheduleShiftPreset::Morning,
+        'start_time' => '08:00',
+        'end_time' => '12:00',
+        'patients_per_hour' => 2,
+        'visibility' => SlotVisibility::Public,
+        'appointment_modality' => AppointmentModality::InPerson,
+        'work_days' => [1, 2, 3, 4, 5, 6, 7],
+        'is_active' => true,
+    ]);
+    AppointmentSlot::query()->create([
+        'appointment_schedule_id' => $schedule->id,
+        'health_center_id' => $center->id,
+        'ambulatory_id' => $branch->id,
+        'medical_specialty_id' => $cardiology->id,
+        'doctor_id' => $availableDoctor->id,
+        'consulting_room' => 'Consultorio 1',
+        'slot_date' => $slotDate,
+        'start_time' => '09:00',
+        'end_time' => '09:30',
+        'slot_type' => SlotType::Attention,
+        'appointment_modality' => AppointmentModality::InPerson,
+        'visibility' => SlotVisibility::Public,
+        'capacity' => 1,
+        'status' => SlotStatus::Available,
+    ]);
+
+    $this->actingAs($patient)
+        ->get('/dashboard/paciente/doctor-directory?availability=unavailable')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('directoryLevel', 'doctors')
+            ->where('isPatientView', true)
+            ->where('filters.availability', 'all')
+            ->has('items.data', 1)
+            ->where('items.data.0.id', $availableDoctor->id)
+        );
+
+    // Superuser previewing patient route also gets auto-cascade and available-only doctors
+    $this->actingAs($admin)
+        ->get('/dashboard/paciente/doctor-directory')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('directoryLevel', 'doctors')
+            ->where('isPatientView', true)
             ->where('autoSkippedLevels', [
                 'centers' => true,
                 'branches' => true,
                 'specialties' => true,
             ])
             ->has('items.data', 1)
-            ->where('items.data.0.id', $doctor->id)
+            ->where('items.data.0.id', $availableDoctor->id)
         );
 
-    // Non-patient with the exact same 1-1-1 structure stays on centers
+    // Non-patient on superuser route with the exact same 1-1-1 structure stays on centers and sees both doctors inside
     $this->actingAs($admin)
-        ->get('/doctor-directory')
+        ->get('/dashboard/superusuario/doctor-directory')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('directoryLevel', 'centers')
+            ->where('isPatientView', false)
             ->where('autoSkippedLevels', [
                 'centers' => false,
                 'branches' => false,
@@ -497,12 +584,21 @@ it('auto-cascades single-option levels for patient role and preserves manual bro
             ->where('items', null)
         );
 
+    $this->actingAs($admin)
+        ->get("/dashboard/superusuario/doctor-directory?health_center_id={$center->id}&ambulatory_id={$branch->id}&medical_specialty_id={$cardiology->id}")
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('directoryLevel', 'doctors')
+            ->where('isPatientView', false)
+            ->has('items.data', 2)
+        );
+
     // Adding a second specialty -> patient stops at specialties
     $pediatrics = MedicalSpecialty::factory()->create(['name' => 'Pediatría']);
     $branch->medicalSpecialties()->sync([$cardiology->id, $pediatrics->id]);
 
     $this->actingAs($patient)
-        ->get('/doctor-directory')
+        ->get('/dashboard/paciente/doctor-directory')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('directoryLevel', 'specialties')
@@ -521,7 +617,7 @@ it('auto-cascades single-option levels for patient role and preserves manual bro
     ]);
 
     $this->actingAs($patient)
-        ->get('/doctor-directory')
+        ->get('/dashboard/paciente/doctor-directory')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('directoryLevel', 'branches')
@@ -535,7 +631,7 @@ it('auto-cascades single-option levels for patient role and preserves manual bro
 
     // Searching inside branches when only 1 matches must NOT auto-jump to specialties
     $this->actingAs($patient)
-        ->get("/doctor-directory?health_center_id={$center->id}&search=Principal")
+        ->get("/dashboard/paciente/doctor-directory?health_center_id={$center->id}&search=Principal")
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('directoryLevel', 'branches')
@@ -553,7 +649,7 @@ it('auto-cascades single-option levels for patient role and preserves manual bro
     $singleBranch->medicalSpecialties()->sync([$dermatology->id]);
 
     $this->actingAs($patient)
-        ->get('/doctor-directory')
+        ->get('/dashboard/paciente/doctor-directory')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('directoryLevel', 'centers')
@@ -566,7 +662,7 @@ it('auto-cascades single-option levels for patient role and preserves manual bro
         );
 
     $this->actingAs($patient)
-        ->get("/doctor-directory?health_center_id={$secondCenter->id}")
+        ->get("/dashboard/paciente/doctor-directory?health_center_id={$secondCenter->id}")
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('directoryLevel', 'doctors')
@@ -578,5 +674,6 @@ it('auto-cascades single-option levels for patient role and preserves manual bro
                 'branches' => true,
                 'specialties' => true,
             ])
+            ->has('items.data', 0)
         );
 });

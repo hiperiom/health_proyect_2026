@@ -17,13 +17,13 @@ class ExpireUnconfirmedAppointmentsCommand extends Command
     /**
      * @var string
      */
-    protected $description = 'Expira automáticamente citas en estado Por confirmar cuya fecha de consulta ya venció.';
+    protected $description = 'Expira automáticamente citas vencidas en cualquier estado activo que no llegaron a Finalizada.';
 
     public function handle(AppointmentLifecycleServiceInterface $lifecycleService): int
     {
         $expired = $lifecycleService->expireUnconfirmedBookings();
 
-        $this->info("Se expiraron {$expired} cita(s) sin confirmación previa.");
+        $this->info("Se expiraron {$expired} cita(s) vencidas sin finalizar.");
 
         return self::SUCCESS;
     }

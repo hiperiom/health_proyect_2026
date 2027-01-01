@@ -24,6 +24,8 @@ class AmbulatoryFactory extends Factory
             'name' => 'Ambulatorio '.$this->faker->unique()->city(),
             'description' => $this->faker->sentence(12),
             'google_maps_url' => "https://www.google.com/maps?q={$lat},{$lng}",
+            'opening_time' => '07:00',
+            'closing_time' => '18:00',
             'image' => null,
             'is_active' => true,
         ];

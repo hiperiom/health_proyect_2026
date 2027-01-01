@@ -11,6 +11,7 @@ import {
 import { driver } from 'driver.js';
 import 'driver.js/dist/driver.css';
 import { computed, onUnmounted, ref, watch } from 'vue';
+import ScheduleRenewSheet from '@/components/appointment_organizer/ScheduleRenewSheet.vue';
 import DoctorDetailSheet from '@/components/doctors/DoctorDetailSheet.vue';
 import DoctorFormSheet from '@/components/doctors/DoctorFormSheet.vue';
 import DoctorTable from '@/components/doctors/DoctorTable.vue';
@@ -117,6 +118,8 @@ const open = ref(Boolean(props.item));
 const editingItem = ref<DoctorModel | null>(props.item ?? null);
 const detailOpen = ref(false);
 const viewingItem = ref<DoctorModel | null>(null);
+const renewSheetOpen = ref(false);
+const renewingDoctor = ref<DoctorModel | null>(null);
 const deleteDialogOpen = ref(false);
 const itemToDelete = ref<DoctorModel | null>(null);
 const isNavigating = ref(false);
@@ -285,6 +288,27 @@ const canManageAgenda = computed<boolean>(() => {
     );
 });
 
+const canRenewAgenda = computed<boolean>(() => {
+    const auth = (
+        page.props as {
+            auth?: {
+                isSuperuser?: boolean;
+                accessibleModules?: string[];
+                user?: { permissions?: string[] } | null;
+            };
+        }
+    ).auth;
+
+    if (auth?.isSuperuser) {
+        return true;
+    }
+
+    return Boolean(
+        auth?.accessibleModules?.includes('appointment-organizer') &&
+            auth?.user?.permissions?.includes('appointment-organizer.update'),
+    );
+});
+
 function openDoctorAgenda(item: DoctorModel): void {
     detailOpen.value = false;
     router.get(organizerIndexRoute().url, {
@@ -292,6 +316,18 @@ function openDoctorAgenda(item: DoctorModel): void {
         personal: '1',
     });
 }
+
+function openRenewAgenda(item: DoctorModel): void {
+    detailOpen.value = false;
+    renewingDoctor.value = item;
+    renewSheetOpen.value = true;
+}
+
+watch(renewSheetOpen, (isOpen) => {
+    if (!isOpen) {
+        renewingDoctor.value = null;
+    }
+});
 
 function openCreateSheet(): void {
     editingItem.value = null;
@@ -661,13 +697,22 @@ const startTour = (): void => {
             :items="items"
             :loading="isNavigating"
             :can-manage-agenda="canManageAgenda"
+            :can-renew-agenda="canRenewAgenda"
             v-model:per-page="perPage"
             @navigate="navigateToPage"
             @view="openDetailSheet"
             @edit="openEditSheet"
             @manage-agenda="openDoctorAgenda"
+            @renew-agenda="openRenewAgenda"
             @toggle-active="toggleDoctorStatus"
             @delete="confirmDelete"
+        />
+
+        <ScheduleRenewSheet
+            v-model:open="renewSheetOpen"
+            :doctor-id="renewingDoctor?.id ?? null"
+            :doctor-name="renewingDoctor?.name ?? null"
+            @success="renewSheetOpen = false"
         />
     </div>
 </template>

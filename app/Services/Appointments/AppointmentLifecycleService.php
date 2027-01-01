@@ -27,6 +27,23 @@ use Illuminate\Validation\ValidationException;
 
 class AppointmentLifecycleService implements AppointmentLifecycleServiceInterface
 {
+    /**
+     * Statuses eligible for automatic expiration once their consultation date has passed.
+     *
+     * @var list<string>
+     */
+    private const EXPIREABLE_PAST_STATUSES = [
+        AppointmentBookingStatus::PendingConfirmation->value,
+        'pending',
+        AppointmentBookingStatus::Confirmed->value,
+        'scheduled',
+        AppointmentBookingStatus::WaitingAttention->value,
+        'waiting',
+        AppointmentBookingStatus::Preconsultation->value,
+        AppointmentBookingStatus::ReadyForConsultation->value,
+        AppointmentBookingStatus::InConsultation->value,
+    ];
+
     public function __construct(
         protected SystemParameterServiceInterface $systemParameters,
         protected AppointmentNotificationServiceInterface $appointmentNotifications,
@@ -340,78 +357,159 @@ class AppointmentLifecycleService implements AppointmentLifecycleServiceInterfac
         });
     }
 
-    public function getRescheduleOptions(AppointmentBooking $booking): array
+    public function getRescheduleOptions(AppointmentBooking $booking, ?string $month = null): array
     {
+        $normalizedMonth = ($month !== null && preg_match('/^\d{4}-\d{2}$/', $month) === 1)
+            ? $month
+            : null;
+        $todayStr = CarbonImmutable::today()->toDateString();
+
         if ($booking->doctor_id === null) {
-            return ['days' => []];
+            return [
+                'today' => $todayStr,
+                'availability' => [
+                    'month' => $normalizedMonth ?? CarbonImmutable::today()->format('Y-m'),
+                    'first_available_date' => null,
+                    'available_months' => [],
+                    'days' => [],
+                    'day_summaries' => [],
+                ],
+                'days' => [],
+            ];
         }
 
         $registrationService = app(AppointmentBookingRegistrationServiceInterface::class);
         $modalityValue = ($booking->appointment_modality ?? AppointmentModality::InPerson)->value;
-
-        $currentMonth = CarbonImmutable::today()->format('Y-m');
-        $nextMonth = CarbonImmutable::today()->addMonth()->format('Y-m');
-
-        $monthsData = [
-            $registrationService->getDoctorAvailability(
-                doctorId: (int) $booking->doctor_id,
-                specialtyId: $booking->medical_specialty_id !== null ? (int) $booking->medical_specialty_id : null,
-                month: $currentMonth,
-                modality: $modalityValue,
-            ),
-            $registrationService->getDoctorAvailability(
-                doctorId: (int) $booking->doctor_id,
-                specialtyId: $booking->medical_specialty_id !== null ? (int) $booking->medical_specialty_id : null,
-                month: $nextMonth,
-                modality: $modalityValue,
-            ),
-        ];
-
-        $currentBookingDate = $booking->appointment_date?->toDateString();
         $tomorrowStr = CarbonImmutable::tomorrow()->toDateString();
-        $daysMap = [];
+        $currentBookingDate = $booking->appointment_date?->toDateString();
 
-        foreach ($monthsData as $availability) {
-            $days = $availability['days'];
-            $summaries = $availability['day_summaries'];
+        $filterAvailability = function (array $rawAvailability) use ($tomorrowStr, $currentBookingDate): array {
+            $filteredDays = [];
+            $filteredSummaries = [];
+            $rawDays = $rawAvailability['days'] ?? [];
+            $rawSummaries = $rawAvailability['day_summaries'] ?? [];
 
-            foreach ($days as $dateIso => $slots) {
-                if ($slots === []) {
+            foreach ($rawDays as $dateIso => $slots) {
+                if (! is_array($slots) || $slots === []) {
                     continue;
                 }
 
-                // Enforce at least tomorrow so rescheduled date respects future booking window and differs when appropriate
+                // Enforce at least tomorrow so rescheduled date respects future booking window and differs from current booking date
                 if ($dateIso < $tomorrowStr || $dateIso === $currentBookingDate) {
                     continue;
                 }
 
-                if (isset($daysMap[$dateIso])) {
-                    continue;
+                $filteredDays[$dateIso] = $slots;
+
+                if (isset($rawSummaries[$dateIso]) && is_array($rawSummaries[$dateIso])) {
+                    $filteredSummaries[$dateIso] = $rawSummaries[$dateIso];
                 }
-
-                /** @var CarbonImmutable $parsed */
-                $parsed = CarbonImmutable::parse($dateIso)->locale('es');
-                $summary = $summaries[$dateIso] ?? null;
-                $firstSlot = $slots[0];
-
-                $daysMap[$dateIso] = [
-                    'dateIso' => $dateIso,
-                    'dayShort' => ucfirst(mb_substr($parsed->isoFormat('ddd'), 0, 3)),
-                    'dayNumber' => (int) $parsed->day,
-                    'monthShort' => ucfirst(str_replace('.', '', $parsed->isoFormat('MMM'))),
-                    'fullLabel' => ucfirst($parsed->isoFormat('dddd D [de] MMMM')),
-                    'availableTurns' => (int) ($summary['available_spots'] ?? count($slots)),
-                    'nextQueueNumber' => $firstSlot['queue_number'],
-                    'shiftLabel' => $firstSlot['shift_label'],
-                    'defaultSlotId' => (int) $firstSlot['slot_id'],
-                    'slots' => $slots,
-                ];
             }
+
+            ksort($filteredDays);
+            ksort($filteredSummaries);
+
+            return [
+                'days' => $filteredDays,
+                'day_summaries' => $filteredSummaries,
+            ];
+        };
+
+        $rawAvailability = $registrationService->getDoctorAvailability(
+            doctorId: (int) $booking->doctor_id,
+            specialtyId: $booking->medical_specialty_id !== null ? (int) $booking->medical_specialty_id : null,
+            month: $normalizedMonth,
+            modality: $modalityValue,
+        );
+
+        $activeMonth = (string) ($rawAvailability['month'] ?? ($normalizedMonth ?? CarbonImmutable::today()->format('Y-m')));
+        $filtered = $filterAvailability($rawAvailability);
+
+        if ($normalizedMonth === null && $filtered['days'] === []) {
+            $availableMonths = array_values(array_filter(
+                $rawAvailability['available_months'] ?? [],
+                static fn (mixed $candidate): bool => is_string($candidate) && $candidate > $activeMonth,
+            ));
+            sort($availableMonths);
+
+            $nextMonthKey = CarbonImmutable::today()->addMonth()->format('Y-m');
+            if ($nextMonthKey > $activeMonth && ! in_array($nextMonthKey, $availableMonths, true)) {
+                $availableMonths[] = $nextMonthKey;
+                sort($availableMonths);
+            }
+
+            foreach ($availableMonths as $candidateMonth) {
+                $candidateAvailability = $registrationService->getDoctorAvailability(
+                    doctorId: (int) $booking->doctor_id,
+                    specialtyId: $booking->medical_specialty_id !== null ? (int) $booking->medical_specialty_id : null,
+                    month: $candidateMonth,
+                    modality: $modalityValue,
+                );
+                $candidateFiltered = $filterAvailability($candidateAvailability);
+
+                if ($candidateFiltered['days'] !== []) {
+                    $rawAvailability = $candidateAvailability;
+                    $activeMonth = (string) ($candidateAvailability['month'] ?? $candidateMonth);
+                    $filtered = $candidateFiltered;
+                    break;
+                }
+            }
+        }
+
+        $filteredDays = $filtered['days'];
+        $filteredSummaries = $filtered['day_summaries'];
+        $rawFirstAvailableDate = is_string($rawAvailability['first_available_date'] ?? null)
+            ? $rawAvailability['first_available_date']
+            : null;
+
+        if (
+            $filteredDays !== [] &&
+            (
+                $rawFirstAvailableDate === null ||
+                $rawFirstAvailableDate < $tomorrowStr ||
+                $rawFirstAvailableDate === $currentBookingDate
+            )
+        ) {
+            $firstAvailableDate = (string) array_key_first($filteredDays);
+        } elseif ($rawFirstAvailableDate !== null && $rawFirstAvailableDate >= $tomorrowStr && $rawFirstAvailableDate !== $currentBookingDate) {
+            $firstAvailableDate = $rawFirstAvailableDate;
+        } else {
+            $firstAvailableDate = $filteredDays !== [] ? (string) array_key_first($filteredDays) : null;
+        }
+
+        $daysMap = [];
+
+        foreach ($filteredDays as $dateIso => $slots) {
+            /** @var CarbonImmutable $parsed */
+            $parsed = CarbonImmutable::parse($dateIso)->locale('es');
+            $summary = $filteredSummaries[$dateIso] ?? null;
+            $firstSlot = $slots[0];
+
+            $daysMap[$dateIso] = [
+                'dateIso' => $dateIso,
+                'dayShort' => ucfirst(mb_substr($parsed->isoFormat('ddd'), 0, 3)),
+                'dayNumber' => (int) $parsed->day,
+                'monthShort' => ucfirst(str_replace('.', '', $parsed->isoFormat('MMM'))),
+                'fullLabel' => ucfirst($parsed->isoFormat('dddd D [de] MMMM')),
+                'availableTurns' => (int) ($summary['available_spots'] ?? count($slots)),
+                'nextQueueNumber' => $firstSlot['queue_number'] ?? null,
+                'shiftLabel' => (string) ($firstSlot['shift_label'] ?? ''),
+                'defaultSlotId' => isset($firstSlot['slot_id']) ? (int) $firstSlot['slot_id'] : null,
+                'slots' => $slots,
+            ];
         }
 
         ksort($daysMap);
 
         return [
+            'today' => $todayStr,
+            'availability' => [
+                'month' => $activeMonth,
+                'first_available_date' => $firstAvailableDate,
+                'available_months' => array_values($rawAvailability['available_months'] ?? []),
+                'days' => $filteredDays,
+                'day_summaries' => $filteredSummaries,
+            ],
             'days' => array_values($daysMap),
         ];
     }
@@ -619,26 +717,56 @@ class AppointmentLifecycleService implements AppointmentLifecycleServiceInterfac
 
     public function expireUnconfirmedBookings(): int
     {
-        $todayStr = CarbonImmutable::today()->toDateString();
+        return $this->expireUnprogressedPastBookings(null, 'system_scheduler');
+    }
+
+    /**
+     * @param  list<int>|null  $patientUserIds
+     */
+    public function expireUnprogressedPastBookings(?array $patientUserIds = null, string $source = 'system_scheduler'): int
+    {
+        if ($patientUserIds !== null && $patientUserIds === []) {
+            return 0;
+        }
+
+        $clinicTimezone = (string) config('app.clinic_timezone', 'America/Caracas');
+        $todayStr = CarbonImmutable::now($clinicTimezone)->toDateString();
         $expiredCount = 0;
 
-        $candidates = AppointmentBooking::query()
+        $candidatesQuery = AppointmentBooking::query()
             ->with('appointmentSlot.schedule', 'doctor')
-            ->where('status', AppointmentBookingStatus::PendingConfirmation->value)
-            ->whereDate('appointment_date', '<', $todayStr)
-            ->get();
+            ->whereIn('status', self::EXPIREABLE_PAST_STATUSES)
+            ->whereDate('appointment_date', '<', $todayStr);
+
+        if ($patientUserIds !== null) {
+            $candidatesQuery->whereIn('patient_user_id', $patientUserIds);
+        }
+
+        $candidates = $candidatesQuery->get();
 
         foreach ($candidates as $booking) {
-            DB::transaction(function () use ($booking, &$expiredCount): void {
+            DB::transaction(function () use ($booking, $todayStr, $source, &$expiredCount): void {
                 /** @var AppointmentBooking|null $locked */
                 $locked = AppointmentBooking::query()
                     ->with('appointmentSlot.schedule', 'doctor')
                     ->lockForUpdate()
                     ->find($booking->id);
 
-                if ($locked === null || $locked->status !== AppointmentBookingStatus::PendingConfirmation->value) {
+                if (
+                    $locked === null
+                    || $locked->appointment_date === null
+                    || $locked->appointment_date->toDateString() >= $todayStr
+                    || ! in_array(strtolower(trim((string) $locked->status)), self::EXPIREABLE_PAST_STATUSES, true)
+                ) {
                     return;
                 }
+
+                $previousStatus = $locked->statusEnum();
+                $notes = match ($previousStatus) {
+                    AppointmentBookingStatus::PendingConfirmation => 'Cita expirada automáticamente por falta de confirmación previa a la fecha pautada.',
+                    AppointmentBookingStatus::Confirmed => 'Cita expirada automáticamente al vencer la fecha pautada sin avanzar en el flujo de atención.',
+                    default => "Cita expirada automáticamente al vencer la fecha pautada sin finalizar (último estado: {$previousStatus->label()}).",
+                };
 
                 $this->bookingAudit->withoutObserverAudit($locked->id, fn () => $locked->update([
                     'status' => AppointmentBookingStatus::Expired->value,
@@ -651,12 +779,12 @@ class AppointmentLifecycleService implements AppointmentLifecycleServiceInterfac
                     booking: $locked,
                     eventType: 'expired',
                     actor: null,
-                    fromStatus: AppointmentBookingStatus::PendingConfirmation->value,
+                    fromStatus: $previousStatus->value,
                     toStatus: AppointmentBookingStatus::Expired->value,
-                    notes: 'Cita expirada automáticamente por falta de confirmación previa a la fecha pautada.',
-                    oldValues: ['status' => AppointmentBookingStatus::PendingConfirmation->value],
+                    notes: $notes,
+                    oldValues: ['status' => $previousStatus->value],
                     newValues: ['status' => AppointmentBookingStatus::Expired->value],
-                    source: 'system_scheduler',
+                    source: $source,
                 );
 
                 $expiredCount += 1;

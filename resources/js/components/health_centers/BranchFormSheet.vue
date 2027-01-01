@@ -33,6 +33,8 @@ const form = useForm<{
     code: string;
     description: string;
     google_maps_url: string;
+    opening_time: string;
+    closing_time: string;
     image: File | null;
     remove_image: boolean;
     is_active: boolean;
@@ -41,6 +43,8 @@ const form = useForm<{
     code: '',
     description: '',
     google_maps_url: '',
+    opening_time: '07:00',
+    closing_time: '18:00',
     image: null,
     remove_image: false,
     is_active: true,
@@ -79,11 +83,15 @@ watch(
             form.code = props.editing.code ?? '';
             form.description = props.editing.description ?? '';
             form.google_maps_url = props.editing.google_maps_url ?? '';
+            form.opening_time = props.editing.opening_time ?? '07:00';
+            form.closing_time = props.editing.closing_time ?? '18:00';
             form.image = null;
             form.remove_image = false;
             form.is_active = Boolean(props.editing.is_active);
         } else {
             form.reset();
+            form.opening_time = '07:00';
+            form.closing_time = '18:00';
             form.is_active = true;
         }
     },
@@ -124,6 +132,8 @@ function submit(): void {
         code: data.code || null,
         description: data.description || null,
         google_maps_url: data.google_maps_url,
+        opening_time: data.opening_time,
+        closing_time: data.closing_time,
         image: data.image,
         remove_image: data.remove_image ? '1' : '0',
         is_active: data.is_active ? '1' : '0',
@@ -198,6 +208,40 @@ function submit(): void {
                             placeholder="SUC-01"
                         />
                         <InputError :message="form.errors.code" />
+                    </div>
+
+                    <div class="col-12 col-sm-6">
+                        <label
+                            for="br-opening-time"
+                            class="form-label fw-medium"
+                        >
+                            Hora de apertura *
+                        </label>
+                        <input
+                            id="br-opening-time"
+                            v-model="form.opening_time"
+                            type="time"
+                            class="form-control clinic-tabular"
+                            required
+                        />
+                        <InputError :message="form.errors.opening_time" />
+                    </div>
+
+                    <div class="col-12 col-sm-6">
+                        <label
+                            for="br-closing-time"
+                            class="form-label fw-medium"
+                        >
+                            Hora de cierre *
+                        </label>
+                        <input
+                            id="br-closing-time"
+                            v-model="form.closing_time"
+                            type="time"
+                            class="form-control clinic-tabular"
+                            required
+                        />
+                        <InputError :message="form.errors.closing_time" />
                     </div>
 
                     <div class="col-12">

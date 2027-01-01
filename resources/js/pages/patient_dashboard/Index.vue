@@ -18,6 +18,7 @@ import {
     HelpCircle,
     History,
     Mic,
+    RefreshCw,
     Shield,
     ShieldAlert,
     ShieldCheck,
@@ -34,6 +35,7 @@ import type { Driver } from 'driver.js';
 import 'driver.js/dist/driver.css';
 import type { Component } from 'vue';
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
+import DoctorAvailabilityCalendar from '@/components/new_appointment/DoctorAvailabilityCalendar.vue';
 import PatientAppointmentCard from '@/components/patient_dashboard/PatientAppointmentCard.vue';
 import PatientPromotionCard from '@/components/patient_dashboard/PatientPromotionCard.vue';
 import { Button } from '@/components/ui/button';
@@ -71,6 +73,10 @@ import { index as patientHomeCareIndex } from '@/routes/patient-dashboard/home-c
 import { index as patientRelativesIndex } from '@/routes/patient-dashboard/relatives';
 import { edit as editProfile } from '@/routes/profile';
 import { edit as editSecurity } from '@/routes/security';
+import type {
+    DoctorAvailabilityResponse,
+    DoctorAvailableSlot,
+} from '@/types/new_appointment';
 import type {
     BookingPenaltyStatus,
     PatientAppointmentDetailMode,
@@ -135,7 +141,7 @@ const RATING_LABELS: Record<number, string> = {
 };
 
 function canRateAppointment(appt: ActiveAppointment): boolean {
-    return appt.status === 'completed';
+    return appt.status === 'completed' && appt.rawStatus !== 'expired';
 }
 
 const page = usePage<PatientPageProps>();
@@ -409,114 +415,235 @@ function submitBooking(): void {
     showToast(`Cita registrada: ${newItem.title}`);
 }
 
-/* ---- Interactive Sheet: Reschedule (solo selección de día con cupos disponibles) ---- */
-type RescheduleDayOption = {
-    dateIso: string;
-    dayShort: string;
-    dayNumber: number;
-    monthShort: string;
-    fullLabel: string;
-    availableTurns: number;
-    nextQueueNumber: number | null;
-    shiftLabel: string;
-};
+/* ---- Interactive Sheet: Reschedule (calendario estándar por mes) ---- */
+function getLocalTodayIso(): string {
+    const now = new Date();
+    const yyyy = String(now.getFullYear());
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
 
-const rescheduleSheetOpen = ref(false);
-const selectedForReschedule = ref<ActiveAppointment | null>(null);
-const selectedRescheduleDate = ref<string>('');
-const remoteRescheduleDays = ref<RescheduleDayOption[] | null>(null);
-const rescheduleOptionsLoading = ref(false);
-const rescheduleSubmitting = ref(false);
+    return `${yyyy}-${mm}-${dd}`;
+}
 
-const RESCHEDULE_WEEKDAYS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sá'];
-const RESCHEDULE_MONTHS = [
-    'Ene',
-    'Feb',
-    'Mar',
-    'Abr',
-    'May',
-    'Jun',
-    'Jul',
-    'Ago',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dic',
-];
+function formatRescheduleDateLabel(dateIso: string): string {
+    const parsed = new Date(`${dateIso}T00:00:00`);
 
-const rescheduleDays = computed<RescheduleDayOption[]>(() => {
-    if (remoteRescheduleDays.value !== null) {
-        return remoteRescheduleDays.value;
+    if (Number.isNaN(parsed.getTime())) {
+        return dateIso;
     }
 
-    const appt = selectedForReschedule.value;
+    const raw = parsed.toLocaleDateString('es-ES', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+    });
 
-    if (!appt) {
-        return [];
-    }
+    return raw.charAt(0).toUpperCase() + raw.slice(1);
+}
 
-    // Fallback local únicamente para pruebas SSR sin backend URL
+function buildFallbackRescheduleAvailability(
+    appt: ActiveAppointment,
+    targetMonth?: string,
+): DoctorAvailabilityResponse {
+    const todayIso = rescheduleToday.value;
+    const activeMonthKey = targetMonth ?? todayIso.slice(0, 7);
+    const [yearStr, monthStr] = activeMonthKey.split('-');
+    const year = Number(yearStr);
+    const monthIndex = Number(monthStr) - 1;
+    const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
     const modalityCapacityPattern: Record<AppointmentModality, number[]> = {
         video: [3, 0, 5, 2, 0, 4, 6, 0, 1, 4],
         presencial: [4, 2, 0, 6, 3, 0, 5, 2, 0, 3],
         laboratorio: [6, 0, 4, 0, 5, 2, 0, 7, 3, 0],
     };
     const pattern = modalityCapacityPattern[appt.modality];
-    const baseDate = new Date();
-    const days: RescheduleDayOption[] = [];
+    const modalityValue =
+        appt.modality === 'video'
+            ? 'video'
+            : appt.modality === 'laboratorio'
+              ? 'laboratory'
+              : 'in_person';
+    const days: Record<string, DoctorAvailableSlot[]> = {};
+    const daySummaries: NonNullable<DoctorAvailabilityResponse['day_summaries']> =
+        {};
+    let firstAvailableDate: string | null = null;
 
-    for (let offset = 1; offset <= 10; offset += 1) {
-        const candidate = new Date(
-            baseDate.getFullYear(),
-            baseDate.getMonth(),
-            baseDate.getDate() + offset,
+    for (let day = 1; day <= daysInMonth; day += 1) {
+        const dd = String(day).padStart(2, '0');
+        const dateIso = `${activeMonthKey}-${dd}`;
+
+        if (dateIso <= todayIso || dateIso === appt.appointmentDate) {
+            continue;
+        }
+
+        const candidate = new Date(year, monthIndex, day);
+
+        if (candidate.getDay() === 0) {
+            continue;
+        }
+
+        const availableSpots = pattern[(day - 1) % pattern.length];
+
+        if (availableSpots <= 0) {
+            continue;
+        }
+
+        const shiftLabel =
+            appt.modality === 'laboratorio'
+                ? 'Turno Mañana'
+                : day % 3 === 0
+                  ? 'Turno Tarde'
+                  : 'Turno Mañana';
+        const slots: DoctorAvailableSlot[] = Array.from(
+            { length: availableSpots },
+            (_, idx) => ({
+                slot_id: day * 10 + idx + 1,
+                queue_number: idx + 1,
+                value: '08:00',
+                label: `Turno #${idx + 1}`,
+                end_time: '08:30',
+                shift_label: shiftLabel,
+                shift_window: '08:00 - 12:00',
+                appointment_modality: modalityValue,
+                appointment_modality_label: appt.badgeLabel,
+                consulting_room: null,
+                remaining_capacity: 1,
+            }),
         );
-        const dayOfWeek = candidate.getDay();
-        const isSunday = dayOfWeek === 0;
-        const availableTurns = isSunday ? 0 : pattern[(offset - 1) % pattern.length];
-        const totalDailyTurns = appt.modality === 'laboratorio' ? 8 : 6;
-        const nextQueueNumber =
-            availableTurns > 0
-                ? Math.max(1, totalDailyTurns - availableTurns + 1)
-                : null;
 
-        const yyyy = candidate.getFullYear();
-        const mm = String(candidate.getMonth() + 1).padStart(2, '0');
-        const dd = String(candidate.getDate()).padStart(2, '0');
-        const rawFull = candidate.toLocaleDateString('es-ES', {
-            weekday: 'long',
-            day: 'numeric',
-            month: 'short',
-        });
+        days[dateIso] = slots;
+        daySummaries[dateIso] = {
+            date: dateIso,
+            max_patients: availableSpots,
+            booked_count: 0,
+            available_spots: availableSpots,
+            next_queue_number: 1,
+            shift_label: shiftLabel,
+            consulting_room: null,
+        };
 
-        days.push({
-            dateIso: `${yyyy}-${mm}-${dd}`,
-            dayShort: RESCHEDULE_WEEKDAYS[dayOfWeek],
-            dayNumber: candidate.getDate(),
-            monthShort: RESCHEDULE_MONTHS[candidate.getMonth()],
-            fullLabel: rawFull.charAt(0).toUpperCase() + rawFull.slice(1),
-            availableTurns,
-            nextQueueNumber,
-            shiftLabel:
-                appt.modality === 'laboratorio'
-                    ? 'Turno Mañana'
-                    : offset % 3 === 0
-                      ? 'Turno Tarde'
-                      : 'Turno Mañana',
-        });
+        if (!firstAvailableDate) {
+            firstAvailableDate = dateIso;
+        }
     }
 
-    return days;
+    return {
+        month: activeMonthKey,
+        first_available_date: firstAvailableDate,
+        available_months: [activeMonthKey],
+        days,
+        day_summaries: daySummaries,
+    };
+}
+
+const rescheduleSheetOpen = ref(false);
+const selectedForReschedule = ref<ActiveAppointment | null>(null);
+const rescheduleToday = ref<string>(getLocalTodayIso());
+const rescheduleActiveMonth = ref<string>(rescheduleToday.value.slice(0, 7));
+const rescheduleAvailability = ref<DoctorAvailabilityResponse | null>(null);
+const selectedRescheduleDate = ref<string>('');
+const rescheduleOptionsLoading = ref(false);
+const rescheduleSubmitting = ref(false);
+let rescheduleFetchSeq = 0;
+
+const selectedRescheduleSlot = computed<DoctorAvailableSlot | null>(() => {
+    if (!selectedRescheduleDate.value || !rescheduleAvailability.value) {
+        return null;
+    }
+
+    return rescheduleAvailability.value.days[selectedRescheduleDate.value]?.[0] ?? null;
 });
 
-const selectedRescheduleDay = computed<RescheduleDayOption | null>(
-    () =>
-        rescheduleDays.value.find(
-            (day) =>
-                day.dateIso === selectedRescheduleDate.value &&
-                day.availableTurns > 0,
-        ) ?? null,
-);
+async function fetchRescheduleAvailability(
+    url: string,
+    month?: string,
+    autoSelectFirst = false,
+): Promise<void> {
+    rescheduleFetchSeq += 1;
+    const seq = rescheduleFetchSeq;
+    rescheduleOptionsLoading.value = true;
+
+    const requestUrl = month
+        ? `${url}${url.includes('?') ? '&' : '?'}month=${encodeURIComponent(month)}`
+        : url;
+
+    try {
+        const response = await fetch(requestUrl, {
+            headers: { Accept: 'application/json' },
+            credentials: 'same-origin',
+        });
+
+        if (seq !== rescheduleFetchSeq) {
+            return;
+        }
+
+        if (response.ok) {
+            const payload = (await response.json()) as {
+                today?: string;
+                availability?: DoctorAvailabilityResponse;
+            };
+
+            if (payload.today) {
+                rescheduleToday.value = payload.today;
+            }
+
+            if (payload.availability) {
+                rescheduleAvailability.value = payload.availability;
+                rescheduleActiveMonth.value = payload.availability.month;
+
+                const dayKeys = Object.keys(payload.availability.days ?? {}).sort();
+
+                if (autoSelectFirst) {
+                    const first = payload.availability.first_available_date;
+                    selectedRescheduleDate.value =
+                        first && payload.availability.days[first]?.length
+                            ? first
+                            : (dayKeys[0] ?? '');
+                } else if (
+                    selectedRescheduleDate.value &&
+                    !payload.availability.days[selectedRescheduleDate.value]?.length
+                ) {
+                    selectedRescheduleDate.value = '';
+                }
+            } else {
+                rescheduleAvailability.value = {
+                    month: month ?? rescheduleActiveMonth.value,
+                    first_available_date: null,
+                    available_months: [],
+                    days: {},
+                    day_summaries: {},
+                };
+                selectedRescheduleDate.value = '';
+            }
+        } else {
+            rescheduleAvailability.value = {
+                month: month ?? rescheduleActiveMonth.value,
+                first_available_date: null,
+                available_months: [],
+                days: {},
+                day_summaries: {},
+            };
+            selectedRescheduleDate.value = '';
+        }
+    } catch {
+        if (seq !== rescheduleFetchSeq) {
+            return;
+        }
+
+        rescheduleAvailability.value = {
+            month: month ?? rescheduleActiveMonth.value,
+            first_available_date: null,
+            available_months: [],
+            days: {},
+            day_summaries: {},
+        };
+        selectedRescheduleDate.value = '';
+    } finally {
+        if (seq === rescheduleFetchSeq) {
+            rescheduleOptionsLoading.value = false;
+        }
+    }
+}
 
 async function openRescheduleSheet(appt: ActiveAppointment): Promise<void> {
     if (appt.canCancelOrReschedule === false) {
@@ -530,68 +657,77 @@ async function openRescheduleSheet(appt: ActiveAppointment): Promise<void> {
 
     selectedForReschedule.value = appt;
     selectedRescheduleDate.value = '';
-    remoteRescheduleDays.value = null;
+    rescheduleAvailability.value = null;
+    rescheduleToday.value = getLocalTodayIso();
+    rescheduleActiveMonth.value = rescheduleToday.value.slice(0, 7);
     rescheduleSheetOpen.value = true;
 
     if (!appt.rescheduleOptionsUrl) {
-        const firstAvailable = rescheduleDays.value.find(
-            (day) => day.availableTurns > 0,
-        );
-        selectedRescheduleDate.value = firstAvailable?.dateIso ?? '';
+        const fallback = buildFallbackRescheduleAvailability(appt);
+        rescheduleAvailability.value = fallback;
+        rescheduleActiveMonth.value = fallback.month;
+        selectedRescheduleDate.value = fallback.first_available_date ?? '';
 
         return;
     }
 
-    rescheduleOptionsLoading.value = true;
+    await fetchRescheduleAvailability(appt.rescheduleOptionsUrl, undefined, true);
+}
 
-    try {
-        const response = await fetch(appt.rescheduleOptionsUrl, {
-            headers: { Accept: 'application/json' },
-            credentials: 'same-origin',
-        });
+function handleRescheduleMonthChange(month: string): void {
+    rescheduleActiveMonth.value = month;
 
-        if (response.ok) {
-            const payload = (await response.json()) as {
-                days?: RescheduleDayOption[];
-            };
-            remoteRescheduleDays.value = Array.isArray(payload.days)
-                ? payload.days
-                : [];
-            selectedRescheduleDate.value =
-                remoteRescheduleDays.value.find((d) => d.availableTurns > 0)
-                    ?.dateIso ?? '';
-        } else {
-            remoteRescheduleDays.value = [];
-        }
-    } catch {
-        remoteRescheduleDays.value = [];
-    } finally {
-        rescheduleOptionsLoading.value = false;
+    const appt = selectedForReschedule.value;
+
+    if (!appt) {
+        return;
     }
+
+    if (!appt.rescheduleOptionsUrl) {
+        const fallback = buildFallbackRescheduleAvailability(appt, month);
+        rescheduleAvailability.value = fallback;
+
+        if (
+            selectedRescheduleDate.value &&
+            !fallback.days[selectedRescheduleDate.value]?.length
+        ) {
+            selectedRescheduleDate.value = '';
+        }
+
+        return;
+    }
+
+    void fetchRescheduleAvailability(appt.rescheduleOptionsUrl, month, false);
+}
+
+function handleRescheduleDateSelect(date: string): void {
+    selectedRescheduleDate.value = date;
 }
 
 function confirmReschedule(): void {
-    const day = selectedRescheduleDay.value;
+    const appt = selectedForReschedule.value;
+    const dateIso = selectedRescheduleDate.value;
+    const slot = selectedRescheduleSlot.value;
 
-    if (
-        !selectedForReschedule.value ||
-        !day ||
-        day.availableTurns <= 0 ||
-        rescheduleSubmitting.value
-    ) {
+    if (!appt || !dateIso || !slot || rescheduleSubmitting.value) {
         return;
     }
 
-    if (selectedForReschedule.value.rescheduleUrl) {
+    const formattedLabel = formatRescheduleDateLabel(dateIso);
+
+    if (appt.rescheduleUrl) {
         rescheduleSubmitting.value = true;
         router.post(
-            selectedForReschedule.value.rescheduleUrl,
-            { appointment_date: day.dateIso },
+            appt.rescheduleUrl,
+            {
+                appointment_date: dateIso,
+                appointment_slot_id: slot.slot_id,
+            },
             {
                 preserveScroll: true,
                 onSuccess: () => {
                     rescheduleSheetOpen.value = false;
-                    showToast(`Cita reprogramada para el ${day.fullLabel}`);
+                    showToast(`Cita reprogramada para el ${formattedLabel}`);
                 },
                 onError: (errors) => {
                     const msg =
@@ -608,27 +744,185 @@ function confirmReschedule(): void {
         return;
     }
 
-    const target = appointments.value.find(
-        (a) => a.id === selectedForReschedule.value?.id,
-    );
+    const target = appointments.value.find((a) => a.id === appt.id);
 
     if (target) {
-        const turnSuffix = day.nextQueueNumber
-            ? ` · Turno #${day.nextQueueNumber} (Orden de llegada)`
-            : '';
-        target.dateTime = `${day.fullLabel}${turnSuffix}`;
-        showToast(
-            `Cita reprogramada para el ${day.fullLabel}${turnSuffix}`,
-        );
+        target.dateTime = formattedLabel;
+        showToast(`Cita reprogramada para el ${formattedLabel}`);
     }
 
     rescheduleSheetOpen.value = false;
 }
 
 /* ---- Interactive Sheet: Details / Join Video ---- */
+type MediaDeviceCheckState =
+    | 'checking'
+    | 'detected'
+    | 'ready'
+    | 'missing'
+    | 'denied'
+    | 'unsupported';
+
 const detailSheetOpen = ref(false);
 const detailMode = ref<PatientAppointmentDetailMode>('video');
 const selectedForDetail = ref<ActiveAppointment | null>(null);
+const cameraStatus = ref<MediaDeviceCheckState>('checking');
+const micStatus = ref<MediaDeviceCheckState>('checking');
+const mediaCheckBusy = ref(false);
+const mediaCheckNote = ref<string | null>(null);
+const enteringVideoRoom = ref(false);
+
+function mediaBadgeLabel(state: MediaDeviceCheckState): string {
+    switch (state) {
+        case 'checking':
+            return 'Verificando...';
+        case 'ready':
+            return 'Lista';
+        case 'detected':
+            return 'Detectado';
+        case 'missing':
+            return 'No detectado';
+        case 'denied':
+            return 'Sin permiso';
+        case 'unsupported':
+            return 'No disponible';
+    }
+}
+
+function mediaBadgeClass(state: MediaDeviceCheckState): string {
+    switch (state) {
+        case 'ready':
+            return 'bg-success-subtle text-success-emphasis';
+        case 'detected':
+            return 'bg-info-subtle text-info-emphasis';
+        case 'missing':
+        case 'denied':
+            return 'bg-warning-subtle text-warning-emphasis';
+        case 'checking':
+        case 'unsupported':
+            return 'bg-secondary-subtle text-secondary-emphasis';
+    }
+}
+
+async function inspectVideoDevices(): Promise<void> {
+    mediaCheckNote.value = null;
+
+    if (
+        typeof navigator === 'undefined' ||
+        !navigator.mediaDevices?.enumerateDevices
+    ) {
+        cameraStatus.value = 'unsupported';
+        micStatus.value = 'unsupported';
+        mediaCheckNote.value =
+            'Este navegador no permite verificar dispositivos desde aquí. Igual podrás entrar a la sala y configurar tu audio o video allí.';
+
+        return;
+    }
+
+    cameraStatus.value = 'checking';
+    micStatus.value = 'checking';
+
+    try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const hasCamera = devices.some((d) => d.kind === 'videoinput');
+        const hasMic = devices.some((d) => d.kind === 'audioinput');
+
+        cameraStatus.value = hasCamera ? 'detected' : 'missing';
+        micStatus.value = hasMic ? 'detected' : 'missing';
+    } catch {
+        cameraStatus.value = 'unsupported';
+        micStatus.value = 'unsupported';
+    }
+}
+
+async function testVideoDevices(): Promise<void> {
+    if (mediaCheckBusy.value) {
+        return;
+    }
+
+    if (
+        typeof navigator === 'undefined' ||
+        !navigator.mediaDevices?.getUserMedia
+    ) {
+        cameraStatus.value = 'unsupported';
+        micStatus.value = 'unsupported';
+        mediaCheckNote.value =
+            'La prueba de cámara y micrófono requiere un contexto seguro (HTTPS) o un navegador compatible.';
+
+        return;
+    }
+
+    mediaCheckBusy.value = true;
+    mediaCheckNote.value = null;
+    let previewStream: MediaStream | null = null;
+
+    try {
+        previewStream = await navigator.mediaDevices.getUserMedia({
+            video: true,
+            audio: true,
+        });
+        cameraStatus.value =
+            previewStream.getVideoTracks().length > 0 ? 'ready' : 'missing';
+        micStatus.value =
+            previewStream.getAudioTracks().length > 0 ? 'ready' : 'missing';
+        mediaCheckNote.value =
+            'Cámara y micrófono verificados correctamente.';
+    } catch (error) {
+        const errName =
+            error instanceof DOMException ? error.name : 'Unknown';
+
+        if (
+            errName === 'NotAllowedError' ||
+            errName === 'PermissionDeniedError'
+        ) {
+            cameraStatus.value = 'denied';
+            micStatus.value = 'denied';
+            mediaCheckNote.value =
+                'Permiso denegado. Puedes habilitarlo en tu navegador o entrar sin cámara desde la sala.';
+        } else if (
+            errName === 'NotFoundError' ||
+            errName === 'DevicesNotFoundError'
+        ) {
+            await inspectVideoDevices();
+            mediaCheckNote.value =
+                'No se encontró cámara o micrófono completo. Igual puedes ingresar a la sala sin cámara.';
+        } else {
+            cameraStatus.value = 'denied';
+            micStatus.value = 'denied';
+            mediaCheckNote.value =
+                'No se pudo acceder a los dispositivos en este momento. Verifica que no estén en uso por otra aplicación.';
+        }
+    } finally {
+        if (previewStream) {
+            for (const track of previewStream.getTracks()) {
+                track.stop();
+            }
+        }
+
+        mediaCheckBusy.value = false;
+    }
+}
+
+function enterVideoRoom(): void {
+    const appt = selectedForDetail.value;
+
+    if (
+        !appt ||
+        appt.canJoinVideoRoom === false ||
+        !appt.videoRoomUrl ||
+        enteringVideoRoom.value
+    ) {
+        return;
+    }
+
+    enteringVideoRoom.value = true;
+    detailSheetOpen.value = false;
+    router.visit(appt.videoRoomUrl, {
+        onFinish: () => {
+            enteringVideoRoom.value = false;
+        },
+    });
+}
 
 function openDetailSheet(
     appt: ActiveAppointment,
@@ -636,7 +930,12 @@ function openDetailSheet(
 ): void {
     selectedForDetail.value = appt;
     detailMode.value = mode;
+    enteringVideoRoom.value = false;
     detailSheetOpen.value = true;
+
+    if (mode === 'video') {
+        void inspectVideoDevices();
+    }
 }
 
 async function copyAddress(text: string): Promise<void> {
@@ -1140,14 +1439,14 @@ function showToast(message: string): void {
                         >
                             {{
                                 appointmentsView === 'completed'
-                                    ? 'Consultas Finalizadas'
+                                    ? 'Historial de Consultas'
                                     : 'Tus Citas Activas'
                             }}
                         </h2>
                         <p class="clinic-text-sm text-body-secondary mb-0">
                             {{
                                 appointmentsView === 'completed'
-                                    ? 'Revisa tus consultas completadas y califica la atención recibida'
+                                    ? 'Revisa tus consultas finalizadas, citas expiradas sin avance y califica las atenciones completadas'
                                     : 'Gestiona y asiste a tus próximas citas programadas'
                             }}
                         </p>
@@ -1181,12 +1480,12 @@ function showToast(message: string): void {
                             :aria-label="
                                 appointmentsView === 'completed'
                                     ? 'Volver a tus citas activas'
-                                    : 'Ver mis consultas finalizadas'
+                                    : 'Ver historial de consultas'
                             "
                             @click="toggleCompletedView"
                         >
                             <History :size="15" aria-hidden="true" />
-                            <span>Finalizadas</span>
+                            <span>Historial</span>
                             <span
                                 class="badge rounded-pill clinic-tabular patient-toolbar-count"
                                 :class="
@@ -1530,125 +1829,27 @@ function showToast(message: string): void {
                         </div>
 
                         <div>
-                            <div
-                                class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2"
-                            >
-                                <span class="clinic-text-sm fw-semibold">
-                                    Elige un nuevo día con cupos disponibles
-                                </span>
-                                <span
-                                    class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle"
-                                >
-                                    Orden de llegada
-                                </span>
+                            <div class="clinic-text-sm fw-semibold mb-2">
+                                Elige un nuevo día con cupos disponibles
                             </div>
 
-                            <p class="clinic-text-xs text-body-secondary mb-3">
-                                Solo están habilitados los días con números
-                                disponibles para
-                                <strong class="text-body">{{
-                                    selectedForReschedule?.badgeLabel
-                                }}</strong
-                                >. El turno se asigna automáticamente por orden
-                                de llegada.
-                            </p>
-
-                            <div
-                                v-if="rescheduleOptionsLoading"
-                                class="rounded-3 clinic-glass-subtle p-4 text-center clinic-text-sm text-body-secondary"
-                            >
-                                Consultando fechas reales con cupos disponibles...
-                            </div>
-
-                            <div
-                                v-else-if="rescheduleDays.length === 0"
-                                class="rounded-3 clinic-glass-subtle clinic-border-dashed p-4 text-center clinic-text-sm text-body-secondary"
-                            >
-                                No hay otros días disponibles próximamente en la agenda de este médico.
-                            </div>
-
-                            <div v-else class="row g-2">
-                                <div
-                                    v-for="day in rescheduleDays"
-                                    :key="day.dateIso"
-                                    class="col-6"
-                                >
-                                    <button
-                                        type="button"
-                                        :disabled="day.availableTurns === 0"
-                                        :aria-pressed="
-                                            selectedRescheduleDate ===
-                                            day.dateIso
-                                        "
-                                        class="patient-reschedule-day-btn w-100 text-start p-3 rounded-3 clinic-tabular"
-                                        :class="{
-                                            'is-selected':
-                                                selectedRescheduleDate ===
-                                                    day.dateIso &&
-                                                day.availableTurns > 0,
-                                            'is-full': day.availableTurns === 0,
-                                        }"
-                                        @click="
-                                            day.availableTurns > 0 &&
-                                            (selectedRescheduleDate =
-                                                day.dateIso)
-                                        "
-                                    >
-                                        <div
-                                            class="d-flex align-items-center justify-content-between gap-1 mb-1"
-                                        >
-                                            <span
-                                                class="clinic-text-sm fw-semibold"
-                                            >
-                                                {{ day.dayShort }}
-                                                {{ day.dayNumber }}
-                                                {{ day.monthShort }}
-                                            </span>
-                                            <Calendar
-                                                :size="14"
-                                                class="opacity-75 flex-shrink-0"
-                                                aria-hidden="true"
-                                            />
-                                        </div>
-                                        <div class="clinic-text-xs">
-                                            <span
-                                                v-if="day.availableTurns > 0"
-                                                class="fw-medium"
-                                            >
-                                                {{ day.availableTurns }}
-                                                {{
-                                                    day.availableTurns === 1
-                                                        ? 'cupo libre'
-                                                        : 'cupos libres'
-                                                }}
-                                            </span>
-                                            <span v-else class="opacity-75">
-                                                Sin cupos disponibles
-                                            </span>
-                                        </div>
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Resumen del nuevo día y número asignado -->
-                        <div
-                            v-if="selectedRescheduleDay"
-                            class="rounded-3 border border-primary-subtle bg-primary-subtle p-3 clinic-text-sm"
-                        >
-                            <div
-                                class="clinic-text-xs fw-semibold text-primary-emphasis mb-1"
-                            >
-                                Nuevo turno asignado (por orden de llegada)
-                            </div>
-                            <div
-                                class="fw-semibold text-primary-emphasis clinic-tabular"
-                            >
-                                {{ selectedRescheduleDay.fullLabel }} · Turno #{{
-                                    selectedRescheduleDay.nextQueueNumber
-                                }}
-                                ({{ selectedRescheduleDay.shiftLabel }})
-                            </div>
+                            <DoctorAvailabilityCalendar
+                                :availability="rescheduleAvailability"
+                                :loading="rescheduleOptionsLoading"
+                                :active-month="rescheduleActiveMonth"
+                                :selected-date="selectedRescheduleDate"
+                                :selected-slot="selectedRescheduleSlot"
+                                :today="rescheduleToday"
+                                :modality-label="
+                                    selectedForReschedule?.badgeLabel ?? null
+                                "
+                                :branch-opening-time-label="
+                                    selectedForReschedule?.branchOpeningTimeLabel ??
+                                    null
+                                "
+                                @change-month="handleRescheduleMonthChange"
+                                @select-date="handleRescheduleDateSelect"
+                            />
                         </div>
                     </div>
 
@@ -1663,7 +1864,9 @@ function showToast(message: string): void {
                         <Button
                             type="button"
                             :disabled="
-                                !selectedRescheduleDay || rescheduleSubmitting
+                                !selectedRescheduleDate ||
+                                !selectedRescheduleSlot ||
+                                rescheduleSubmitting
                             "
                             @click="confirmReschedule"
                         >
@@ -1720,7 +1923,10 @@ function showToast(message: string): void {
                                 {{ selectedForDetail?.dateTime }}
                             </div>
                             <div
-                                v-if="selectedForDetail?.location"
+                                v-if="
+                                    detailMode !== 'video' &&
+                                    selectedForDetail?.location
+                                "
                                 class="text-body-secondary"
                             >
                                 {{ selectedForDetail.location }}
@@ -1759,6 +1965,25 @@ function showToast(message: string): void {
 
                         <template v-if="detailMode === 'video'">
                             <div
+                                v-if="
+                                    selectedForDetail?.canJoinVideoRoom ===
+                                    false
+                                "
+                                class="alert bg-warning-subtle text-warning-emphasis border-warning-subtle d-flex align-items-start gap-2 mb-0 clinic-text-sm"
+                                role="status"
+                            >
+                                <AlertTriangle
+                                    :size="16"
+                                    class="flex-shrink-0 mt-1"
+                                    aria-hidden="true"
+                                />
+                                <span>{{
+                                    selectedForDetail.videoJoinBlockedReason ||
+                                    'Tu videoconsulta aún no está confirmada. Podrás entrar a la sala cuando sea confirmada.'
+                                }}</span>
+                            </div>
+
+                            <div
                                 class="rounded-3 border border-secondary-subtle p-3 d-flex flex-column gap-2 clinic-text-sm"
                             >
                                 <div
@@ -1775,9 +2000,10 @@ function showToast(message: string): void {
                                         Cámara web
                                     </span>
                                     <span
-                                        class="badge rounded-pill bg-success-subtle text-success-emphasis"
+                                        class="badge rounded-pill"
+                                        :class="mediaBadgeClass(cameraStatus)"
                                     >
-                                        Lista
+                                        {{ mediaBadgeLabel(cameraStatus) }}
                                     </span>
                                 </div>
                                 <div
@@ -1794,10 +2020,39 @@ function showToast(message: string): void {
                                         Micrófono
                                     </span>
                                     <span
-                                        class="badge rounded-pill bg-success-subtle text-success-emphasis"
+                                        class="badge rounded-pill"
+                                        :class="mediaBadgeClass(micStatus)"
                                     >
-                                        Listo
+                                        {{ mediaBadgeLabel(micStatus) }}
                                     </span>
+                                </div>
+
+                                <div
+                                    class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-2 border-top border-secondary-subtle"
+                                >
+                                    <span
+                                        v-if="mediaCheckNote"
+                                        class="clinic-text-xs text-body-secondary flex-grow-1"
+                                    >
+                                        {{ mediaCheckNote }}
+                                    </span>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        :disabled="mediaCheckBusy"
+                                        @click="testVideoDevices"
+                                    >
+                                        <RefreshCw
+                                            :size="14"
+                                            aria-hidden="true"
+                                        />
+                                        {{
+                                            mediaCheckBusy
+                                                ? 'Probando...'
+                                                : 'Probar cámara y micrófono'
+                                        }}
+                                    </Button>
                                 </div>
                             </div>
                         </template>
@@ -1847,15 +2102,19 @@ function showToast(message: string): void {
                         <Button
                             v-if="detailMode === 'video'"
                             type="button"
-                            @click="
-                                detailSheetOpen = false;
-                                showToast(
-                                    `Conectando con ${selectedForDetail?.provider}...`,
-                                );
+                            :disabled="
+                                selectedForDetail?.canJoinVideoRoom === false ||
+                                !selectedForDetail?.videoRoomUrl ||
+                                enteringVideoRoom
                             "
+                            @click="enterVideoRoom"
                         >
                             <Video :size="16" aria-hidden="true" />
-                            Entrar a la sala
+                            {{
+                                enteringVideoRoom
+                                    ? 'Entrando...'
+                                    : 'Entrar a la sala'
+                            }}
                         </Button>
                         <Button
                             v-else-if="
@@ -2777,45 +3036,6 @@ function showToast(message: string): void {
 }
 
 .patient-star-btn:focus-visible {
-    outline: 0;
-    box-shadow: 0 0 0 var(--bs-focus-ring-width) var(--bs-focus-ring-color);
-}
-
-.patient-reschedule-day-btn {
-    border: 1px solid var(--clinic-glass-surface-border);
-    background-color: var(--clinic-surface);
-    color: var(--bs-body-color);
-    cursor: pointer;
-    transition:
-        color var(--clinic-duration-fast) var(--clinic-ease-out),
-        background-color var(--clinic-duration-fast) var(--clinic-ease-out),
-        border-color var(--clinic-duration-fast) var(--clinic-ease-out),
-        box-shadow var(--clinic-duration-fast) var(--clinic-ease-out);
-}
-
-.patient-reschedule-day-btn:hover:not(:disabled) {
-    border-color: rgba(var(--bs-primary-rgb), 0.45);
-    background-color: var(--bs-primary-bg-subtle);
-    color: var(--bs-primary-text-emphasis);
-}
-
-.patient-reschedule-day-btn.is-selected {
-    border-color: var(--bs-primary);
-    background-color: var(--bs-primary);
-    color: var(--clinic-primary-fg);
-}
-
-.patient-reschedule-day-btn.is-full,
-.patient-reschedule-day-btn:disabled {
-    cursor: not-allowed;
-    background-color: var(--bs-secondary-bg);
-    border-color: var(--bs-border-color);
-    color: var(--bs-secondary-color);
-    text-decoration: line-through;
-    opacity: 0.72;
-}
-
-.patient-reschedule-day-btn:focus-visible {
     outline: 0;
     box-shadow: 0 0 0 var(--bs-focus-ring-width) var(--bs-focus-ring-color);
 }

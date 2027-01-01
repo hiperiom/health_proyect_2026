@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
 
 #[Fillable([
+    'appointment_booking_id',
     'code',
     'openvidu_session_id',
     'invite_token',
@@ -47,6 +48,7 @@ class TelemedicineSession extends Model
     protected function casts(): array
     {
         return [
+            'appointment_booking_id' => 'integer',
             'invite_token_expires_at' => 'datetime',
             'scheduled_at' => 'datetime',
             'started_at' => 'datetime',
@@ -57,6 +59,14 @@ class TelemedicineSession extends Model
             'lab_orders' => 'array',
             'certificates' => 'array',
         ];
+    }
+
+    /**
+     * @return BelongsTo<AppointmentBooking, $this>
+     */
+    public function appointmentBooking(): BelongsTo
+    {
+        return $this->belongsTo(AppointmentBooking::class, 'appointment_booking_id');
     }
 
     /**

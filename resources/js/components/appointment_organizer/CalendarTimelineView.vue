@@ -1,6 +1,13 @@
 <script setup lang="ts">
-import { CalendarOff, Coffee, Globe, GripHorizontal, Lock } from '@lucide/vue';
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { Baby, Coffee, Lock, LockOpen, User } from '@lucide/vue';
+import {
+    computed,
+    nextTick,
+    onBeforeUnmount,
+    onMounted,
+    ref,
+    watch,
+} from 'vue';
 import type {
     AppointmentSlotModel,
     NonWorkingDayModel,
@@ -17,57 +24,22 @@ const props = defineProps<{
 
 const emit = defineEmits<{
     selectSlot: [slot: AppointmentSlotModel];
-    createSlotAt: [payload: { date: string; startTime: string }];
-    moveSlot: [
-        payload: {
-            slot: AppointmentSlotModel;
-            slotDate: string;
-            startTime: string;
-            endTime: string;
-        },
-    ];
-    resizeSlot: [
-        payload: {
-            slot: AppointmentSlotModel;
-            endTime: string;
-        },
-    ];
+    moveSlotToDate: [payload: { slot: AppointmentSlotModel; slotDate: string }];
     toggleVisibility: [slot: AppointmentSlotModel];
 }>();
 
-const START_HOUR = 7;
-const END_HOUR = 20;
-const HALF_HOUR_PX = 34;
-const TOTAL_HALF_HOURS = (END_HOUR - START_HOUR) * 2;
-const DAY_NAMES_SHORT = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+const DAY_NAMES_UPPER = ['DOM', 'LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB'];
 
-const timeRows = computed<
-    Array<{
-        time: string;
-        label: string;
-        isHour: boolean;
-        isStandardWorkHour: boolean;
-    }>
->(() => {
-    const rows = [];
-    for (let h = START_HOUR; h < END_HOUR; h++) {
-        for (const m of [0, 30]) {
-            const hh = String(h).padStart(2, '0');
-            const mm = String(m).padStart(2, '0');
-            const time = `${hh}:${mm}`;
-            const ampm = h >= 12 ? 'PM' : 'AM';
-            const displayH = h % 12 === 0 ? 12 : h % 12;
-            rows.push({
-                time,
-                label: m === 0 ? `${displayH}:00 ${ampm}` : '',
-                isHour: m === 0,
-                isStandardWorkHour: h >= 8 && h < 16,
-            });
-        }
-    }
-
-    return rows;
-});
+type CalendarDayColumn = {
+    iso: string;
+    dayName: string;
+    dayNum: number;
+    isToday: boolean;
+    isWeekend: boolean;
+    nonWorking: NonWorkingDayModel | null;
+    nonWorkingLabel: string | null;
+    isDisabled: boolean;
+};
 
 function parseIsoDate(iso: string): Date {
     const [y, m, d] = iso.split('-').map(Number);
@@ -83,44 +55,108 @@ function toIsoDate(date: Date): string {
     return `${y}-${m}-${d}`;
 }
 
-function toMinutes(time: string): number {
-    const [h, m] = time.split(':').map(Number);
+function extractFirstAndPrimarySurname(fullName: string): string {
+    const tokens = fullName.trim().split(/\s+/).filter(Boolean);
 
-    return h * 60 + m;
+    if (tokens.length === 0) {
+        return '';
+    }
+
+    if (tokens.length === 1) {
+        return tokens[0];
+    }
+
+    if (tokens.length === 2) {
+        return `${tokens[0]} ${tokens[1]}`;
+    }
+
+    return `${tokens[0]} ${tokens[2]}`;
 }
 
-function fromMinutes(minutes: number): string {
-    const clamped = Math.max(START_HOUR * 60, Math.min(END_HOUR * 60, minutes));
-    const h = Math.floor(clamped / 60);
-    const m = clamped % 60;
+function resolveDoctorShortName(slot: AppointmentSlotModel): string {
+    if (slot.doctorShortName && slot.doctorShortName.trim() !== '') {
+        return slot.doctorShortName.trim();
+    }
 
-    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    const raw = (slot.doctorName ?? '').trim();
+
+    if (raw === '') {
+        return 'Médico asignado';
+    }
+
+    const prefixMatch = raw.match(/^(Dr\.?|Dra\.?)\s+/i);
+    const prefix = prefixMatch ? prefixMatch[1] : 'Dr.';
+    const withoutPrefix = prefixMatch
+        ? raw.slice(prefixMatch[0].length).trim()
+        : raw;
+    const short = extractFirstAndPrimarySurname(withoutPrefix);
+
+    return short !== '' ? `${prefix} ${short}` : raw;
 }
 
-function format12h(time: string): string {
-    const [hStr, mStr] = time.split(':');
-    const h = Number(hStr);
-    const ampm = h >= 12 ? 'PM' : 'AM';
-    const displayH = h % 12 === 0 ? 12 : h % 12;
+function resolvePatientShortName(slot: AppointmentSlotModel): string {
+    if (slot.patientShortName && slot.patientShortName.trim() !== '') {
+        return slot.patientShortName.trim();
+    }
 
-    return `${displayH}:${mStr} ${ampm}`;
+    const raw = (slot.patientName ?? '').trim();
+
+    if (raw === '') {
+        return 'Paciente asignado';
+    }
+
+    return extractFirstAndPrimarySurname(raw) || raw;
+}
+
+function formatNonWorkingLabel(nwd: NonWorkingDayModel): string {
+    const title = nwd.title.trim();
+
+    if (nwd.type === 'holiday' && !/^feriado\b/i.test(title)) {
+        return `Feriado: ${title}`;
+    }
+
+    return title;
 }
 
 const todayIso = toIsoDate(new Date());
 
-const days = computed<
-    Array<{
-        iso: string;
-        dayName: string;
-        dayNum: number;
-        isToday: boolean;
-        isWeekend: boolean;
-        nonWorking: NonWorkingDayModel | null;
-    }>
->(() => {
+const slotsByDate = computed<Record<string, AppointmentSlotModel[]>>(() => {
+    const map: Record<string, AppointmentSlotModel[]> = {};
+
+    for (const slot of props.slots) {
+        if (!map[slot.slotDate]) {
+            map[slot.slotDate] = [];
+        }
+
+        map[slot.slotDate].push(slot);
+    }
+
+    for (const dateKey of Object.keys(map)) {
+        map[dateKey].sort((a, b) => {
+            const timeCmp = a.startTime.localeCompare(b.startTime);
+
+            if (timeCmp !== 0) {
+                return timeCmp;
+            }
+
+            const qA = a.queueNumber ?? 9999;
+            const qB = b.queueNumber ?? 9999;
+
+            if (qA !== qB) {
+                return qA - qB;
+            }
+
+            return a.id - b.id;
+        });
+    }
+
+    return map;
+});
+
+const days = computed<CalendarDayColumn[]>(() => {
     const start = parseIsoDate(props.rangeStart);
     const end = parseIsoDate(props.rangeEnd);
-    const list = [];
+    const list: CalendarDayColumn[] = [];
     const cursor = new Date(start);
 
     while (cursor <= end) {
@@ -132,9 +168,11 @@ const days = computed<
                 const matchesDate =
                     nwd.date === iso ||
                     (nwd.isRecurring && nwd.date.slice(5) === mmdd);
+
                 if (!matchesDate) {
                     return false;
                 }
+
                 const matchesSpec =
                     nwd.medicalSpecialtyId === null ||
                     (props.selectedSpecialtyId !== null &&
@@ -147,13 +185,22 @@ const days = computed<
                 return matchesSpec && matchesDoc;
             }) ?? null;
 
+        const isWeekend = dow === 0 || dow === 6;
+        const daySlots = slotsByDate.value[iso] ?? [];
+        const isDisabled =
+            Boolean(nonWorking) || (isWeekend && daySlots.length === 0);
+
         list.push({
             iso,
-            dayName: DAY_NAMES_SHORT[dow],
+            dayName: DAY_NAMES_UPPER[dow],
             dayNum: cursor.getDate(),
             isToday: iso === todayIso,
-            isWeekend: dow === 0 || dow === 6,
+            isWeekend,
             nonWorking,
+            nonWorkingLabel: nonWorking
+                ? formatNonWorkingLabel(nonWorking)
+                : null,
+            isDisabled,
         });
 
         cursor.setDate(cursor.getDate() + 1);
@@ -162,24 +209,91 @@ const days = computed<
     return list;
 });
 
-const slotsByDate = computed<Record<string, AppointmentSlotModel[]>>(() => {
-    const map: Record<string, AppointmentSlotModel[]> = {};
-    for (const slot of props.slots) {
-        if (!map[slot.slotDate]) {
-            map[slot.slotDate] = [];
-        }
-        map[slot.slotDate].push(slot);
+const gridVariantClass = computed<string>(() => {
+    if (days.value.length === 1) {
+        return 'weekly-grid--single';
     }
 
-    return map;
+    if (days.value.length === 7) {
+        return 'weekly-grid--week';
+    }
+
+    return 'weekly-grid--multi';
 });
 
-// Drag-and-drop move state
+function hasArrivalTurn(slot: AppointmentSlotModel): boolean {
+    return slot.arrivalTurn !== null && slot.arrivalTurn !== undefined;
+}
+
+function slotCardClass(slot: AppointmentSlotModel): string {
+    if (slot.slotType === 'break') {
+        return 'slot-card--break';
+    }
+
+    if (slot.status === 'booked') {
+        return slot.visibility === 'private'
+            ? 'slot-card--booked-private'
+            : 'slot-card--booked-public';
+    }
+
+    if (slot.status === 'blocked') {
+        return 'slot-card--blocked';
+    }
+
+    return slot.visibility === 'private'
+        ? 'slot-card--available-private'
+        : 'slot-card--available-public';
+}
+
+function buildCardAriaLabel(
+    slot: AppointmentSlotModel,
+    day: CalendarDayColumn,
+): string {
+    const dayText = `${day.dayName} ${day.dayNum}`;
+
+    if (slot.slotType === 'break') {
+        return `Descanso, pausa médica, ${dayText}`;
+    }
+
+    const doctorShort = resolveDoctorShortName(slot);
+    const specialty = slot.medicalSpecialtyName || 'Especialidad general';
+    const modalityText = slot.visibility === 'private' ? 'Privada' : 'Pública';
+
+    if (slot.status === 'booked') {
+        const patientShort = resolvePatientShortName(slot);
+        const turnText = hasArrivalTurn(slot)
+            ? `, turno de llegada ${slot.arrivalTurn}`
+            : '';
+        const sexText =
+            slot.patientSex === 'F'
+                ? ', femenino'
+                : slot.patientSex === 'M'
+                  ? ', masculino'
+                  : '';
+        const ageText =
+            slot.patientAgeGroup === 'pediatric'
+                ? ', pediátrico'
+                : slot.patientAgeGroup === 'adult'
+                  ? ', adulto'
+                  : '';
+
+        return `Cita ${modalityText} ocupada por ${patientShort}${turnText}${sexText}${ageText}, ${doctorShort}, ${specialty}, ${dayText}`;
+    }
+
+    if (slot.status === 'blocked') {
+        return `Cupo bloqueado, ${doctorShort}, ${specialty}, ${dayText}`;
+    }
+
+    return `Cupo disponible ${modalityText}, ${doctorShort}, ${specialty}, ${dayText}`;
+}
+
+// Drag-and-drop between working day columns
 const draggingSlot = ref<AppointmentSlotModel | null>(null);
-const dragOverKey = ref<string | null>(null);
+const dragOverDate = ref<string | null>(null);
 
 function onDragStart(event: DragEvent, slot: AppointmentSlotModel): void {
     draggingSlot.value = slot;
+
     if (event.dataTransfer) {
         event.dataTransfer.effectAllowed = 'move';
         event.dataTransfer.setData('text/plain', String(slot.id));
@@ -188,750 +302,752 @@ function onDragStart(event: DragEvent, slot: AppointmentSlotModel): void {
 
 function onDragEnd(): void {
     draggingSlot.value = null;
-    dragOverKey.value = null;
+    dragOverDate.value = null;
 }
 
-function onCellDragOver(
-    event: DragEvent,
-    dayIso: string,
-    time: string,
-    isBlocked: boolean,
-): void {
-    if (isBlocked || !draggingSlot.value) {
+function onColumnDragOver(event: DragEvent, day: CalendarDayColumn): void {
+    if (day.isDisabled || !draggingSlot.value) {
         return;
     }
 
     event.preventDefault();
-    dragOverKey.value = `${dayIso}|${time}`;
+    dragOverDate.value = day.iso;
 }
 
-function onCellDrop(
-    event: DragEvent,
-    dayIso: string,
-    time: string,
-    isBlocked: boolean,
-): void {
+function onColumnDragLeave(dayIso: string): void {
+    if (dragOverDate.value === dayIso) {
+        dragOverDate.value = null;
+    }
+}
+
+function onColumnDrop(event: DragEvent, day: CalendarDayColumn): void {
     event.preventDefault();
-    dragOverKey.value = null;
+    dragOverDate.value = null;
 
     const slot = draggingSlot.value;
     draggingSlot.value = null;
 
-    if (isBlocked || !slot) {
+    if (day.isDisabled || !slot || day.iso === slot.slotDate) {
         return;
     }
 
-    const duration = Math.max(
-        30,
-        toMinutes(slot.endTime) - toMinutes(slot.startTime),
-    );
-    const newStartMin = toMinutes(time);
-    const newEndMin = Math.min(END_HOUR * 60, newStartMin + duration);
-    const newStartTime = fromMinutes(newStartMin);
-    const newEndTime = fromMinutes(newEndMin);
-
-    if (
-        dayIso === slot.slotDate &&
-        newStartTime === slot.startTime &&
-        newEndTime === slot.endTime
-    ) {
-        return;
-    }
-
-    emit('moveSlot', {
+    emit('moveSlotToDate', {
         slot,
-        slotDate: dayIso,
-        startTime: newStartTime,
-        endTime: newEndTime,
+        slotDate: day.iso,
     });
 }
 
-// Dynamic vertical resize state (30-min steps)
-const resizingSlot = ref<AppointmentSlotModel | null>(null);
-const resizeStartY = ref(0);
-const resizeOriginalEndMin = ref(0);
-const resizePreviewEndMin = ref<number | null>(null);
+// Bootstrap 5 Tooltip lifecycle (SSR-safe)
+const gridRootRef = ref<HTMLElement | null>(null);
+let tooltipInstances: Array<{ dispose: () => void }> = [];
 
-function startResize(event: PointerEvent, slot: AppointmentSlotModel): void {
-    event.stopPropagation();
-    event.preventDefault();
+function disposeTooltips(): void {
+    for (const instance of tooltipInstances) {
+        instance.dispose();
+    }
 
-    resizingSlot.value = slot;
-    resizeStartY.value = event.clientY;
-    resizeOriginalEndMin.value = toMinutes(slot.endTime);
-    resizePreviewEndMin.value = resizeOriginalEndMin.value;
-
-    window.addEventListener('pointermove', onResizeMove);
-    window.addEventListener('pointerup', onResizeEnd);
+    tooltipInstances = [];
 }
 
-function onResizeMove(event: PointerEvent): void {
-    if (!resizingSlot.value) {
+async function syncBootstrapTooltips(): Promise<void> {
+    if (typeof window === 'undefined') {
         return;
     }
 
-    const deltaY = event.clientY - resizeStartY.value;
-    const steps = Math.round(deltaY / HALF_HOUR_PX);
-    const startMin = toMinutes(resizingSlot.value.startTime);
-    const candidate = resizeOriginalEndMin.value + steps * 30;
-    resizePreviewEndMin.value = Math.max(
-        startMin + 30,
-        Math.min(END_HOUR * 60, candidate),
-    );
-}
+    await nextTick();
+    disposeTooltips();
 
-function onResizeEnd(): void {
-    window.removeEventListener('pointermove', onResizeMove);
-    window.removeEventListener('pointerup', onResizeEnd);
+    const root = gridRootRef.value;
 
-    const slot = resizingSlot.value;
-    const finalEndMin = resizePreviewEndMin.value;
-
-    resizingSlot.value = null;
-    resizePreviewEndMin.value = null;
-
-    if (!slot || finalEndMin === null) {
+    if (!root) {
         return;
     }
 
-    const newEndTime = fromMinutes(finalEndMin);
-    if (newEndTime === slot.endTime) {
+    const targets = root.querySelectorAll('[data-bs-toggle="tooltip"]');
+
+    if (targets.length === 0) {
         return;
     }
 
-    emit('resizeSlot', {
-        slot,
-        endTime: newEndTime,
-    });
+    const { default: Tooltip } = await import('bootstrap/js/dist/tooltip');
+
+    for (const el of Array.from(targets)) {
+        const title = el.getAttribute('data-bs-title') ?? '';
+
+        const instance = new Tooltip(el, {
+            trigger: 'hover focus',
+            placement: 'top',
+            title,
+            customClass: 'organizer-arrival-tooltip',
+        });
+        tooltipInstances.push(instance);
+    }
 }
 
-onBeforeUnmount(() => {
-    window.removeEventListener('pointermove', onResizeMove);
-    window.removeEventListener('pointerup', onResizeEnd);
+onMounted(() => {
+    void syncBootstrapTooltips();
 });
 
-function slotStyle(slot: AppointmentSlotModel): Record<string, string> {
-    const startMin = toMinutes(slot.startTime);
-    const endMin =
-        resizingSlot.value?.id === slot.id && resizePreviewEndMin.value !== null
-            ? resizePreviewEndMin.value
-            : toMinutes(slot.endTime);
-
-    const topPx = ((startMin - START_HOUR * 60) / 30) * HALF_HOUR_PX + 2;
-    const heightPx = Math.max(
-        HALF_HOUR_PX - 4,
-        ((endMin - startMin) / 30) * HALF_HOUR_PX - 4,
-    );
-
-    return {
-        top: `${topPx}px`,
-        height: `${heightPx}px`,
-    };
-}
-
-function slotDisplayEnd(slot: AppointmentSlotModel): string {
-    if (
-        resizingSlot.value?.id === slot.id &&
-        resizePreviewEndMin.value !== null
-    ) {
-        return fromMinutes(resizePreviewEndMin.value);
-    }
-
-    return slot.endTime;
-}
-
-function slotVariantClass(slot: AppointmentSlotModel): string {
-    if (slot.slotType === 'break') {
-        return 'timeline-slot--break';
-    }
-
-    if (slot.status === 'booked') {
-        return 'timeline-slot--booked';
-    }
-
-    if (slot.visibility === 'private') {
-        return 'timeline-slot--private';
-    }
-
-    return 'timeline-slot--public';
-}
-
-const columnMinWidthClass = computed(() =>
-    days.value.length > 7
-        ? 'timeline-col--compact'
-        : days.value.length === 1
-          ? 'timeline-col--single'
-          : 'timeline-col--standard',
+watch(
+    () => [props.slots, props.rangeStart, props.rangeEnd],
+    () => {
+        void syncBootstrapTooltips();
+    },
+    { deep: false },
 );
+
+onBeforeUnmount(() => {
+    disposeTooltips();
+});
 </script>
 
 <template>
-    <div class="card clinic-glass-surface timeline-card">
-        <div class="timeline-scroll">
-            <div class="timeline-grid-inner">
-                <!-- Encabezado de días sticky -->
-                <div class="timeline-header">
-                    <div class="timeline-axis-head">Hora</div>
-                    <div
-                        v-for="day in days"
-                        :key="day.iso"
-                        class="timeline-day-head"
-                        :class="[
-                            columnMinWidthClass,
-                            {
-                                'is-nonworking': Boolean(day.nonWorking),
-                                'is-weekend': !day.nonWorking && day.isWeekend,
-                            },
-                        ]"
+    <div ref="gridRootRef" class="weekly-grid-card">
+        <div class="weekly-grid-scroll">
+            <div
+                class="weekly-grid"
+                :class="gridVariantClass"
+                :style="{ '--weekly-cols': String(days.length) }"
+                role="region"
+                aria-label="Agenda médica por orden de llegada"
+            >
+                <section
+                    v-for="day in days"
+                    :key="day.iso"
+                    class="weekly-day-column"
+                    :class="{
+                        'is-disabled-col': day.isDisabled,
+                        'is-today-col': day.isToday,
+                        'is-drag-over':
+                            dragOverDate === day.iso && !day.isDisabled,
+                    }"
+                    :aria-disabled="day.isDisabled ? 'true' : undefined"
+                    :aria-label="`${day.dayName} ${day.dayNum}${day.isToday ? ', Hoy' : ''}${day.nonWorkingLabel ? `, ${day.nonWorkingLabel}` : ''}`"
+                    @dragover="onColumnDragOver($event, day)"
+                    @dragleave="onColumnDragLeave(day.iso)"
+                    @drop="onColumnDrop($event, day)"
+                >
+                    <!-- Cabecera del día -->
+                    <header
+                        class="weekly-day-head"
+                        :class="{ 'is-today': day.isToday }"
                     >
-                        <p class="timeline-day-name mb-0">
+                        <p class="weekly-day-name mb-0">
                             {{ day.dayName }}
                         </p>
-                        <div class="d-flex justify-content-center mt-1">
+
+                        <div class="weekly-day-num-row">
                             <span
-                                class="timeline-day-num clinic-tabular"
+                                class="weekly-day-num clinic-tabular"
                                 :class="{ 'is-today': day.isToday }"
                             >
                                 {{ day.dayNum }}
                             </span>
-                        </div>
-                        <p
-                            v-if="day.nonWorking"
-                            class="timeline-nwd-pill mb-0"
-                            :title="day.nonWorking.title"
-                        >
-                            <CalendarOff :size="11" class="flex-shrink-0" aria-hidden="true" />
-                            <span class="text-truncate">
-                                {{ day.nonWorking.title }}
+                            <span v-if="day.isToday" class="weekly-today-label">
+                                HOY
                             </span>
-                        </p>
-                    </div>
-                </div>
-
-                <!-- Cuerpo de línea de tiempo -->
-                <div class="d-flex">
-                    <!-- Columna de horas -->
-                    <div class="timeline-axis-col">
-                        <div
-                            v-for="row in timeRows"
-                            :key="row.time"
-                            class="timeline-axis-cell clinic-tabular"
-                            :class="row.isHour ? 'is-hour' : 'is-half'"
-                            :style="{ height: `${HALF_HOUR_PX}px` }"
-                        >
-                            <span v-if="row.label">{{ row.label }}</span>
                         </div>
-                    </div>
 
-                    <!-- Columnas por día -->
-                    <div
-                        v-for="day in days"
-                        :key="day.iso"
-                        class="timeline-day-col"
-                        :class="[
-                            columnMinWidthClass,
-                            {
-                                'is-nonworking': Boolean(day.nonWorking),
-                                'is-weekend': !day.nonWorking && day.isWeekend,
-                            },
-                        ]"
-                        :style="{
-                            height: `${TOTAL_HALF_HOURS * HALF_HOUR_PX}px`,
-                        }"
-                    >
-                        <!-- Celdas clicables / drop zones de 30 min -->
-                        <div
-                            v-for="row in timeRows"
-                            :key="row.time"
-                            class="timeline-cell"
-                            :class="{
-                                'is-hour': row.isHour,
-                                'is-half': !row.isHour,
-                                'is-off-hour':
-                                    !row.isStandardWorkHour && !day.nonWorking,
-                                'is-blocked': Boolean(day.nonWorking),
-                                'is-drag-over':
-                                    dragOverKey === `${day.iso}|${row.time}`,
-                            }"
-                            :style="{ height: `${HALF_HOUR_PX}px` }"
-                            @dragover="
-                                onCellDragOver(
-                                    $event,
-                                    day.iso,
-                                    row.time,
-                                    Boolean(day.nonWorking),
-                                )
-                            "
-                            @dragleave="dragOverKey = null"
-                            @drop="
-                                onCellDrop(
-                                    $event,
-                                    day.iso,
-                                    row.time,
-                                    Boolean(day.nonWorking),
-                                )
-                            "
-                            @click="
-                                !day.nonWorking &&
-                                    emit('createSlotAt', {
-                                        date: day.iso,
-                                        startTime: row.time,
-                                    })
-                            "
-                        />
+                        <p
+                            v-if="day.nonWorkingLabel"
+                            class="weekly-holiday-badge mb-0"
+                            :title="day.nonWorkingLabel"
+                        >
+                            {{ day.nonWorkingLabel }}
+                        </p>
+                    </header>
 
-                        <!-- Bloques de atención y descansos -->
+                    <!-- Bloques apilados verticalmente (sin horas) -->
+                    <div class="weekly-day-body">
                         <div
                             v-for="slot in slotsByDate[day.iso] ?? []"
                             :key="slot.id"
                             draggable="true"
                             tabindex="0"
                             role="button"
-                            class="timeline-slot"
-                            :class="slotVariantClass(slot)"
-                            :style="slotStyle(slot)"
-                            :aria-label="
-                                slot.slotType === 'break'
-                                    ? `Descanso ${format12h(slot.startTime)} a ${format12h(slotDisplayEnd(slot))}`
-                                    : `${slot.patientName || slot.medicalSpecialtyName}, ${format12h(slot.startTime)} a ${format12h(slotDisplayEnd(slot))}, ${slot.visibility === 'public' ? 'Público' : 'Privado'}`
-                            "
+                            class="slot-card"
+                            :class="slotCardClass(slot)"
+                            :aria-label="buildCardAriaLabel(slot, day)"
                             @dragstart="onDragStart($event, slot)"
                             @dragend="onDragEnd"
-                            @click.stop="emit('selectSlot', slot)"
+                            @click="emit('selectSlot', slot)"
                             @keydown.enter.prevent="emit('selectSlot', slot)"
                             @keydown.space.prevent="emit('selectSlot', slot)"
                         >
-                            <div class="timeline-slot-inner">
-                                <div class="d-flex align-items-center justify-content-between gap-1">
-                                    <span class="timeline-slot-title">
-                                        <Coffee
-                                            v-if="slot.slotType === 'break'"
+                            <!-- C. Bloque de Descanso -->
+                            <template v-if="slot.slotType === 'break'">
+                                <div class="d-flex align-items-center gap-2">
+                                    <Coffee
+                                        :size="15"
+                                        class="slot-break-icon flex-shrink-0"
+                                        aria-hidden="true"
+                                    />
+                                    <span class="slot-break-title">
+                                        Descanso
+                                    </span>
+                                </div>
+                                <p class="slot-break-subtitle mb-0">
+                                    Pausa médica
+                                </p>
+                            </template>
+
+                            <!-- B. Bloque Ocupado (Con paciente asignado) -->
+                            <template v-else-if="slot.status === 'booked'">
+                                <div class="d-flex justify-content-between align-items-start gap-2">
+                                    <span class="slot-patient-name">
+                                        {{ resolvePatientShortName(slot) }}
+                                    </span>
+
+                                    <span
+                                        v-if="hasArrivalTurn(slot)"
+                                        class="slot-turn-pill clinic-tabular flex-shrink-0"
+                                        :class="
+                                            slot.visibility === 'private'
+                                                ? 'is-private'
+                                                : 'is-public'
+                                        "
+                                        data-bs-toggle="tooltip"
+                                        data-bs-placement="top"
+                                        data-bs-title="Turno de llegada"
+                                        data-bs-custom-class="organizer-arrival-tooltip"
+                                        tabindex="0"
+                                        :aria-label="`Turno de llegada ${slot.arrivalTurn}`"
+                                        @click.stop
+                                        @keydown.enter.stop
+                                        @keydown.space.stop
+                                    >#{{ slot.arrivalTurn }}</span>
+                                </div>
+
+                                <div
+                                    v-if="
+                                        slot.patientSex || slot.patientAgeGroup
+                                    "
+                                    class="d-flex flex-wrap align-items-center gap-1"
+                                >
+                                    <span
+                                        v-if="slot.patientSex === 'M'"
+                                        class="slot-demo-chip is-male"
+                                    >
+                                        <span aria-hidden="true">♂</span>
+                                        <span>M</span>
+                                    </span>
+                                    <span
+                                        v-else-if="slot.patientSex === 'F'"
+                                        class="slot-demo-chip is-female"
+                                    >
+                                        <span aria-hidden="true">♀</span>
+                                        <span>F</span>
+                                    </span>
+
+                                    <span
+                                        v-if="
+                                            slot.patientAgeGroup === 'adult'
+                                        "
+                                        class="slot-demo-chip slot-demo-chip--stage"
+                                        :class="
+                                            slot.visibility === 'private'
+                                                ? 'is-private'
+                                                : 'is-public'
+                                        "
+                                    >
+                                        <User
                                             :size="12"
-                                            class="flex-shrink-0 timeline-slot-icon-muted"
                                             aria-hidden="true"
                                         />
-                                        <Lock
-                                            v-else-if="
-                                                slot.visibility === 'private'
-                                            "
+                                        <span>Adulto</span>
+                                    </span>
+                                    <span
+                                        v-else-if="
+                                            slot.patientAgeGroup === 'pediatric'
+                                        "
+                                        class="slot-demo-chip slot-demo-chip--stage"
+                                        :class="
+                                            slot.visibility === 'private'
+                                                ? 'is-private'
+                                                : 'is-public'
+                                        "
+                                    >
+                                        <Baby
                                             :size="12"
-                                            class="flex-shrink-0 timeline-slot-icon-private"
                                             aria-hidden="true"
                                         />
-                                        <Globe
-                                            v-else
-                                            :size="12"
-                                            class="flex-shrink-0 timeline-slot-icon-public"
-                                            aria-hidden="true"
-                                        />
-                                        <span class="text-truncate">
-                                            {{
-                                                slot.slotType === 'break'
-                                                    ? 'Descanso'
-                                                    : slot.patientName ||
-                                                      slot.medicalSpecialtyName
-                                            }}
-                                        </span>
+                                        <span>Pediátrico</span>
+                                    </span>
+                                </div>
+
+                                <p class="slot-doctor-name mb-0">
+                                    {{ resolveDoctorShortName(slot) }}
+                                </p>
+                                <p class="slot-specialty-name mb-0">
+                                    {{ slot.medicalSpecialtyName }}
+                                </p>
+                            </template>
+
+                            <!-- D. Bloque Bloqueado -->
+                            <template v-else-if="slot.status === 'blocked'">
+                                <div class="d-flex justify-content-between align-items-center gap-2">
+                                    <span class="slot-state-badge is-blocked">
+                                        Bloqueado
+                                    </span>
+                                </div>
+                                <p class="slot-doctor-name mb-0">
+                                    {{ resolveDoctorShortName(slot) }}
+                                </p>
+                                <p class="slot-specialty-name mb-0">
+                                    {{ slot.medicalSpecialtyName }}
+                                </p>
+                            </template>
+
+                            <!-- A. Bloque Disponible (Sin paciente asignado) -->
+                            <template v-else>
+                                <div class="d-flex justify-content-between align-items-center gap-2">
+                                    <span class="slot-state-badge is-available">
+                                        Disponible
                                     </span>
 
                                     <button
-                                        v-if="slot.slotType === 'attention'"
                                         type="button"
-                                        class="timeline-vis-btn flex-shrink-0"
+                                        class="slot-visibility-btn flex-shrink-0"
                                         :class="
-                                            slot.visibility === 'public'
-                                                ? 'is-public'
-                                                : 'is-private'
+                                            slot.visibility === 'private'
+                                                ? 'is-private'
+                                                : 'is-public'
                                         "
-                                        :aria-label="`Cambiar visibilidad de bloque ${slot.startTime}`"
-                                        title="Clic para alternar Público / Privado"
+                                        data-bs-toggle="tooltip"
+                                        data-bs-placement="top"
+                                        :data-bs-title="
+                                            slot.visibility === 'private'
+                                                ? 'Cupo Privado (clic para cambiar a Público)'
+                                                : 'Cupo Público (clic para cambiar a Privado)'
+                                        "
+                                        data-bs-custom-class="organizer-arrival-tooltip"
+                                        :aria-label="`Cambiar visibilidad de cupo ${slot.visibility === 'private' ? 'Privado' : 'Público'} del ${day.dayName} ${day.dayNum}`"
                                         @click.stop="
                                             emit('toggleVisibility', slot)
                                         "
                                     >
-                                        {{
-                                            slot.visibility === 'public'
-                                                ? 'Público'
-                                                : 'Privado'
-                                        }}
+                                        <Lock
+                                            v-if="slot.visibility === 'private'"
+                                            :size="14"
+                                            aria-hidden="true"
+                                        />
+                                        <LockOpen
+                                            v-else
+                                            :size="14"
+                                            aria-hidden="true"
+                                        />
                                     </button>
                                 </div>
 
-                                <p class="timeline-slot-meta text-truncate clinic-tabular mb-0">
-                                    {{ format12h(slot.startTime) }} –
-                                    {{ format12h(slotDisplayEnd(slot)) }}
-                                    <template
-                                        v-if="
-                                            slot.slotType === 'attention' &&
-                                            slot.doctorName
-                                        "
-                                    >
-                                        · {{ slot.doctorName }}
-                                    </template>
+                                <p class="slot-doctor-name mb-0">
+                                    {{ resolveDoctorShortName(slot) }}
                                 </p>
-                            </div>
-
-                            <!-- Tirador de redimensionado (pasos de 30 min) -->
-                            <div
-                                class="timeline-resize-handle"
-                                title="Arrastra para redimensionar en pasos de 30 min"
-                                aria-hidden="true"
-                                @pointerdown="startResize($event, slot)"
-                            >
-                                <GripHorizontal :size="12" />
-                            </div>
+                                <p class="slot-specialty-name mb-0">
+                                    {{ slot.medicalSpecialtyName }}
+                                </p>
+                            </template>
                         </div>
                     </div>
-                </div>
+                </section>
             </div>
         </div>
     </div>
 </template>
 
 <style scoped>
-.timeline-card {
+.weekly-grid-card {
+    border: 1px solid var(--organizer-border);
+    border-radius: 0.75rem;
+    background-color: var(--organizer-surface);
+    overflow: hidden;
+}
+
+.weekly-grid-scroll {
+    overflow-x: auto;
+}
+
+.weekly-grid {
+    display: grid;
+    width: 100%;
+    min-width: 0;
+}
+
+.weekly-grid--single {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.weekly-grid--week {
+    grid-template-columns: repeat(7, minmax(11.75rem, 1fr));
+}
+
+.weekly-grid--multi {
+    grid-template-columns: repeat(var(--weekly-cols, 7), minmax(11.75rem, 1fr));
+}
+
+@media (min-width: 1200px) {
+    .weekly-grid--week {
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+    }
+}
+
+.weekly-day-column {
     display: flex;
     flex-direction: column;
-    min-height: 0;
-    overflow: hidden;
-    border: 1px solid var(--bs-border-color);
-    border-radius: var(--bs-border-radius-xl, 0.75rem);
+    min-width: 0;
+    min-height: 22rem;
+    border-right: 1px solid var(--organizer-border);
+    background-color: var(--organizer-surface);
+    transition: background-color 150ms var(--clinic-ease-out, ease-out);
 }
 
-.timeline-scroll {
-    overflow-x: auto;
-    overflow-y: auto;
-    max-height: 68vh;
-}
-
-.timeline-grid-inner {
-    min-width: max-content;
-}
-
-.timeline-header {
-    position: sticky;
-    top: 0;
-    z-index: 20;
-    display: flex;
-    border-bottom: 1px solid var(--bs-border-color);
-    background-color: var(--clinic-glass-overlay-bg, var(--bs-tertiary-bg));
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-}
-
-.timeline-axis-head {
-    width: 5rem;
-    flex-shrink: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0.65rem 0.5rem;
-    border-right: 1px solid var(--bs-border-color);
-    font-size: 0.7rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--bs-secondary-color);
-}
-
-.timeline-day-head {
-    flex: 1 1 0;
-    padding: 0.5rem;
-    text-align: center;
-    border-right: 1px solid var(--bs-border-color);
-}
-
-.timeline-day-head:last-child {
+.weekly-day-column:last-child {
     border-right: 0;
 }
 
-.timeline-day-head.is-nonworking {
-    background-color: rgba(var(--bs-danger-rgb), 0.1);
+.weekly-day-column.is-disabled-col {
+    background-color: var(--organizer-hatch-a);
 }
 
-.timeline-day-head.is-weekend {
-    background-color: rgba(var(--bs-secondary-rgb), 0.08);
+.weekly-day-column.is-disabled-col .weekly-day-body {
+    background-image: repeating-linear-gradient(
+        -45deg,
+        var(--organizer-hatch-a),
+        var(--organizer-hatch-a) 8px,
+        var(--organizer-hatch-b) 8px,
+        var(--organizer-hatch-b) 16px
+    );
 }
 
-.timeline-col--compact {
-    min-width: 8.75rem;
-}
-
-.timeline-col--standard {
-    min-width: 9.5rem;
-}
-
-.timeline-col--single {
-    min-width: 20rem;
-}
-
-.timeline-day-name {
-    font-size: 0.7rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--bs-secondary-color);
-}
-
-.timeline-day-num {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 1.85rem;
-    height: 1.85rem;
-    border-radius: 9999px;
-    font-size: var(--clinic-text-sm);
-    font-weight: 700;
-    color: var(--bs-body-color);
-}
-
-.timeline-day-num.is-today {
-    background-color: var(--bs-primary);
-    color: var(--clinic-primary-fg, var(--bs-white));
-}
-
-.timeline-nwd-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-    max-width: 100%;
-    margin-top: 0.25rem;
-    padding: 0.1rem 0.45rem;
-    border-radius: 9999px;
-    background-color: var(--bs-danger-bg-subtle);
-    color: var(--bs-danger-text-emphasis);
-    border: 1px solid var(--bs-danger-border-subtle);
-    font-size: 0.68rem;
-    font-weight: 600;
-}
-
-.timeline-axis-col {
-    width: 5rem;
-    flex-shrink: 0;
-    border-right: 1px solid var(--bs-border-color);
-    background-color: rgba(var(--bs-secondary-rgb), 0.04);
-}
-
-.timeline-axis-cell {
-    display: flex;
-    align-items: flex-start;
-    justify-content: flex-end;
-    padding: 0.2rem 0.5rem 0;
-    font-size: 0.7rem;
-    color: var(--bs-secondary-color);
-    border-bottom: 1px solid var(--bs-border-color);
-}
-
-.timeline-axis-cell.is-hour {
-    border-bottom-color: rgba(var(--bs-secondary-rgb), 0.22);
-}
-
-.timeline-day-col {
-    position: relative;
-    flex: 1 1 0;
-    border-right: 1px solid var(--bs-border-color);
-}
-
-.timeline-day-col:last-child {
-    border-right: 0;
-}
-
-.timeline-day-col.is-nonworking {
-    background-color: rgba(var(--bs-danger-rgb), 0.04);
-}
-
-.timeline-day-col.is-weekend {
-    background-color: rgba(var(--bs-secondary-rgb), 0.05);
-}
-
-.timeline-cell {
-    border-bottom: 1px solid var(--bs-border-color);
-    cursor: pointer;
-    transition: background-color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out);
-}
-
-.timeline-cell.is-hour {
-    border-bottom-color: rgba(var(--bs-secondary-rgb), 0.18);
-}
-
-.timeline-cell.is-off-hour {
-    background-color: rgba(var(--bs-secondary-rgb), 0.04);
-}
-
-.timeline-cell:not(.is-blocked):hover {
-    background-color: rgba(var(--bs-primary-rgb), 0.06);
-}
-
-.timeline-cell.is-blocked {
-    cursor: not-allowed;
-}
-
-.timeline-cell.is-drag-over {
-    background-color: rgba(var(--bs-primary-rgb), 0.15);
-    outline: 2px dashed var(--bs-primary);
+.weekly-day-column.is-drag-over {
+    background-color: rgba(var(--bs-primary-rgb), 0.08);
+    outline: 2px dashed var(--organizer-focus-ring);
     outline-offset: -2px;
 }
 
-.timeline-slot {
-    position: absolute;
-    left: 0.25rem;
-    right: 0.25rem;
-    z-index: 10;
+.weekly-day-head {
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
-    overflow: hidden;
-    padding: 0.25rem 0.45rem;
-    border-radius: var(--bs-border-radius);
-    border: 1px solid var(--bs-border-color);
-    text-align: left;
-    cursor: grab;
-    user-select: none;
-    transition:
-        background-color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
-        border-color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
-        box-shadow var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out);
-}
-
-.timeline-slot:active {
-    cursor: grabbing;
-}
-
-.timeline-slot:focus-visible {
-    outline: 0;
-    box-shadow: 0 0 0 var(--bs-focus-ring-width, 3px) var(--bs-focus-ring-color);
-    z-index: 15;
-}
-
-.timeline-slot--public {
-    border-color: var(--bs-primary-border-subtle);
-    background-color: rgba(var(--bs-primary-rgb), 0.12);
-    color: var(--bs-body-color);
-}
-
-.timeline-slot--public:hover {
-    background-color: rgba(var(--bs-primary-rgb), 0.2);
-}
-
-.timeline-slot--private {
-    border-color: var(--bs-warning-border-subtle);
-    background-color: rgba(var(--bs-warning-rgb), 0.16);
-    color: var(--bs-body-color);
-}
-
-.timeline-slot--private:hover {
-    background-color: rgba(var(--bs-warning-rgb), 0.24);
-}
-
-.timeline-slot--booked {
-    border-color: var(--bs-success-border-subtle);
-    background-color: rgba(var(--bs-success-rgb), 0.16);
-    color: var(--bs-body-color);
-}
-
-.timeline-slot--booked:hover {
-    background-color: rgba(var(--bs-success-rgb), 0.24);
-}
-
-.timeline-slot--break {
-    border-color: var(--bs-border-color);
-    background-color: var(--bs-tertiary-bg);
-    color: var(--bs-body-color);
-}
-
-.timeline-slot--break:hover {
-    background-color: var(--bs-secondary-bg);
-}
-
-.timeline-slot-inner {
-    min-width: 0;
-}
-
-.timeline-slot-title {
-    display: flex;
     align-items: center;
-    gap: 0.25rem;
-    min-width: 0;
-    font-size: 0.72rem;
-    font-weight: 600;
-    color: var(--bs-body-color);
+    gap: 0.3rem;
+    min-height: 5.5rem;
+    padding: 0.8rem 0.5rem 0.7rem;
+    border-bottom: 1px solid var(--organizer-border);
+    background-color: var(--organizer-surface);
+    text-align: center;
 }
 
-.timeline-slot-icon-public {
-    color: var(--bs-primary-text-emphasis);
+.weekly-day-head.is-today {
+    background-color: var(--organizer-header-bg);
 }
 
-.timeline-slot-icon-private {
-    color: var(--bs-warning-text-emphasis);
+.weekly-day-name {
+    font-size: var(--clinic-text-xs);
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--organizer-text-secondary);
 }
 
-.timeline-slot-icon-muted {
-    color: var(--bs-secondary-color);
-}
-
-.timeline-slot-meta {
-    font-size: 0.67rem;
-    color: var(--bs-secondary-color);
-}
-
-.timeline-vis-btn {
-    padding: 0.05rem 0.35rem;
-    border: 0;
-    border-radius: 0.25rem;
-    font-size: 0.62rem;
-    font-weight: 600;
-    cursor: pointer;
-    opacity: 0.92;
-    transition:
-        opacity var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
-        background-color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out);
-}
-
-.timeline-vis-btn:hover {
-    opacity: 1;
-}
-
-.timeline-vis-btn:focus-visible {
-    outline: 0;
-    box-shadow: 0 0 0 2px var(--bs-focus-ring-color);
-}
-
-.timeline-vis-btn.is-public {
-    background-color: rgba(var(--bs-primary-rgb), 0.18);
-    color: var(--bs-primary-text-emphasis);
-}
-
-.timeline-vis-btn.is-private {
-    background-color: rgba(var(--bs-warning-rgb), 0.24);
-    color: var(--bs-warning-text-emphasis);
-}
-
-.timeline-resize-handle {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    height: 0.65rem;
-    display: flex;
+.weekly-day-num-row {
+    display: inline-flex;
     align-items: center;
     justify-content: center;
-    cursor: ns-resize;
-    color: var(--bs-secondary-color);
-    opacity: 0;
-    transition: opacity var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out);
+    gap: 0.35rem;
 }
 
-.timeline-slot:hover .timeline-resize-handle,
-.timeline-slot:focus-within .timeline-resize-handle {
-    opacity: 1;
+.weekly-day-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2rem;
+    height: 2rem;
+    padding: 0 0.35rem;
+    border-radius: 9999px;
+    font-size: var(--clinic-text-title);
+    font-weight: 700;
+    color: var(--organizer-text-primary);
+    line-height: 1;
+}
+
+.weekly-day-num.is-today {
+    background-color: var(--organizer-accent);
+    color: var(--organizer-accent-fg);
+    font-size: var(--clinic-text-sm);
+}
+
+.weekly-today-label {
+    font-size: var(--clinic-text-xs);
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    color: var(--organizer-accent);
+}
+
+.weekly-holiday-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    max-width: 100%;
+    padding: 0.15rem 0.55rem;
+    border-radius: 9999px;
+    background-color: var(--organizer-holiday-bg);
+    color: var(--organizer-holiday-text);
+    border: 1px solid var(--organizer-holiday-border);
+    font-size: 0.72rem;
+    font-weight: 700;
+    line-height: 1.25;
+}
+
+.weekly-day-body {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    padding: 0.75rem 0.55rem;
+}
+
+.slot-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    padding: 0.65rem 0.7rem;
+    border-radius: 0.6rem;
+    text-align: left;
+    cursor: pointer;
+    user-select: none;
+    transition:
+        transform 140ms var(--clinic-ease-out, ease-out),
+        border-color 140ms var(--clinic-ease-out, ease-out),
+        background-color 140ms var(--clinic-ease-out, ease-out);
+}
+
+.slot-card:hover {
+    transform: translate3d(0, -1px, 0);
+}
+
+.slot-card:active {
+    transform: scale(0.985);
+}
+
+.slot-card:focus-visible {
+    outline: 3px solid var(--organizer-focus-ring);
+    outline-offset: 2px;
+}
+
+/* A. Bloques Disponibles */
+.slot-card--available-public {
+    background-color: var(--organizer-avail-public-bg);
+    border: 1.5px dashed var(--organizer-avail-public-border);
+    color: var(--organizer-text-primary);
+}
+
+.slot-card--available-private {
+    background-color: var(--organizer-avail-private-bg);
+    border: 1.5px dashed var(--organizer-avail-private-border);
+    color: var(--organizer-text-primary);
+}
+
+/* B. Bloques Ocupados */
+.slot-card--booked-public {
+    background-color: var(--organizer-booked-public-bg);
+    border: 1px solid var(--organizer-booked-public-chip-bg);
+    border-left: 5px solid var(--organizer-booked-public-accent);
+    color: var(--organizer-text-primary);
+}
+
+.slot-card--booked-private {
+    background-color: var(--organizer-booked-private-bg);
+    border: 1px solid var(--organizer-booked-private-chip-bg);
+    border-left: 5px solid var(--organizer-booked-private-accent);
+    color: var(--organizer-text-primary);
+}
+
+/* C. Bloque de Descanso */
+.slot-card--break {
+    background-image: repeating-linear-gradient(
+        -45deg,
+        var(--organizer-hatch-a),
+        var(--organizer-hatch-a) 8px,
+        var(--organizer-hatch-b) 8px,
+        var(--organizer-hatch-b) 16px
+    );
+    border: 1px solid var(--organizer-break-card-border);
+    color: var(--organizer-text-secondary);
+}
+
+/* D. Bloque Bloqueado */
+.slot-card--blocked {
+    background-color: var(--organizer-kpi-break-bg);
+    border: 1.5px dashed var(--organizer-kpi-break-border);
+    color: var(--organizer-text-secondary);
+}
+
+.slot-state-badge {
+    font-size: var(--clinic-text-xs);
+    font-weight: 700;
+    line-height: 1.25;
+}
+
+.slot-state-badge.is-available {
+    color: var(--organizer-text-primary);
+}
+
+.slot-state-badge.is-blocked {
+    color: var(--organizer-text-secondary);
+}
+
+.slot-visibility-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    padding: 0;
+    border-radius: 9999px;
+    border: 1px solid transparent;
+    line-height: 1;
+    cursor: pointer;
+    transition:
+        background-color 140ms var(--clinic-ease-out, ease-out),
+        border-color 140ms var(--clinic-ease-out, ease-out),
+        transform 120ms var(--clinic-ease-out, ease-out);
+}
+
+.slot-visibility-btn:hover {
+    transform: scale(1.06);
+}
+
+.slot-visibility-btn:active {
+    transform: scale(0.95);
+}
+
+.slot-visibility-btn.is-public {
+    background-color: var(--organizer-kpi-public-bg);
+    border-color: var(--organizer-kpi-public-border);
+    color: var(--organizer-kpi-public-text);
+}
+
+.slot-visibility-btn.is-private {
+    background-color: var(--organizer-kpi-private-bg);
+    border-color: var(--organizer-kpi-private-border);
+    color: var(--organizer-kpi-private-text);
+}
+
+.slot-visibility-btn:focus-visible {
+    outline: 3px solid var(--organizer-focus-ring);
+    outline-offset: 2px;
+}
+
+.slot-patient-name {
+    font-size: var(--clinic-text-sm);
+    font-weight: 700;
+    color: var(--organizer-text-primary);
+    line-height: 1.25;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.slot-turn-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.12rem 0.5rem;
+    border-radius: 9999px;
+    color: var(--organizer-accent-fg);
+    font-size: 0.75rem;
+    font-weight: 700;
+    line-height: 1.25;
+    cursor: help;
+}
+
+.slot-turn-pill.is-public {
+    background-color: var(--organizer-booked-public-accent);
+}
+
+.slot-turn-pill.is-private {
+    background-color: var(--organizer-booked-private-accent);
+}
+
+.slot-turn-pill:focus-visible {
+    outline: 3px solid var(--organizer-focus-ring);
+    outline-offset: 2px;
+}
+
+.slot-demo-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.1rem 0.45rem;
+    border-radius: 9999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    line-height: 1.25;
+}
+
+.slot-demo-chip.is-male {
+    background-color: var(--organizer-sex-m-bg);
+    color: var(--organizer-sex-m-text);
+}
+
+.slot-demo-chip.is-female {
+    background-color: var(--organizer-sex-f-bg);
+    color: var(--organizer-sex-f-text);
+}
+
+.slot-demo-chip--stage.is-public {
+    background-color: var(--organizer-booked-public-chip-bg);
+    color: var(--organizer-booked-public-chip-text);
+}
+
+.slot-demo-chip--stage.is-private {
+    background-color: var(--organizer-booked-private-chip-bg);
+    color: var(--organizer-booked-private-chip-text);
+}
+
+.slot-doctor-name {
+    font-size: var(--clinic-text-xs);
+    font-weight: 700;
+    color: var(--organizer-text-primary);
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+
+.slot-specialty-name {
+    font-size: var(--clinic-text-xs);
+    font-weight: 400;
+    color: var(--organizer-text-secondary);
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+
+.slot-break-icon {
+    color: var(--organizer-text-secondary);
+}
+
+.slot-break-title {
+    font-size: var(--clinic-text-sm);
+    font-weight: 700;
+    color: var(--organizer-text-primary);
+    line-height: 1.25;
+}
+
+.slot-break-subtitle {
+    font-size: var(--clinic-text-xs);
+    font-weight: 400;
+    color: var(--organizer-text-secondary);
+    line-height: 1.25;
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .timeline-cell,
-    .timeline-slot,
-    .timeline-vis-btn,
-    .timeline-resize-handle {
+    .weekly-day-column,
+    .slot-card,
+    .slot-visibility-btn {
         transition: none;
+    }
+
+    .slot-card:hover,
+    .slot-card:active,
+    .slot-visibility-btn:hover,
+    .slot-visibility-btn:active {
+        transform: none;
     }
 }
 </style>

@@ -54,6 +54,7 @@ type FilterOption = {
 
 type Props = {
     directoryLevel: DirectoryLevel;
+    isPatientView?: boolean;
     healthCenters: DoctorDirectoryCenterOption[];
     branches: DoctorDirectoryBranchOption[];
     specialties: DoctorDirectorySpecialtyOption[];
@@ -94,6 +95,7 @@ type Props = {
 };
 
 const props = withDefaults(defineProps<Props>(), {
+    isPatientView: false,
     autoSkippedLevels: () => ({
         centers: false,
         branches: false,
@@ -281,7 +283,9 @@ const sectionSubtitle = computed<string>(() => {
         case 'specialties':
             return 'Selecciona la especialidad que necesitas para consultar a los médicos.';
         default:
-            return 'Consulta la disponibilidad, revisa el perfil del especialista y agenda tu cita.';
+            return doctors.value.length === 0 && !hasActiveFilters.value
+                ? 'Actualmente no hay horarios con cupos disponibles en esta especialidad.'
+                : 'Consulta la disponibilidad, revisa el perfil del especialista y agenda tu cita.';
     }
 });
 
@@ -292,7 +296,7 @@ const hasActiveFilters = computed<boolean>(() => {
 
     if (props.directoryLevel === 'doctors') {
         return (
-            availability.value !== 'all' ||
+            (!props.isPatientView && availability.value !== 'all') ||
             shift.value !== 'all' ||
             modality.value !== 'all' ||
             minRating.value !== '0'
@@ -302,13 +306,30 @@ const hasActiveFilters = computed<boolean>(() => {
     return false;
 });
 
+const showFilterBar = computed<boolean>(() => {
+    if (isNavigating.value || hasActiveFilters.value) {
+        return true;
+    }
+
+    switch (props.directoryLevel) {
+        case 'centers':
+            return props.healthCenters.length > 0;
+        case 'branches':
+            return props.branches.length > 0;
+        case 'specialties':
+            return props.specialties.length > 0;
+        default:
+            return doctors.value.length > 0;
+    }
+});
+
 const activeDropdownFiltersCount = computed<number>(() => {
     if (props.directoryLevel !== 'doctors') {
         return 0;
     }
 
     return (
-        (availability.value !== 'all' ? 1 : 0) +
+        (!props.isPatientView && availability.value !== 'all' ? 1 : 0) +
         (shift.value !== 'all' ? 1 : 0) +
         (modality.value !== 'all' ? 1 : 0) +
         (Number(minRating.value) > 0 ? 1 : 0)
@@ -377,34 +398,42 @@ function buildCurrentQuery(page = 1): DirectoryQuery {
     if (props.filters.health_center_id !== null) {
         query.health_center_id = props.filters.health_center_id;
     }
+
     if (props.filters.ambulatory_id !== null) {
         query.ambulatory_id = props.filters.ambulatory_id;
     }
+
     if (props.filters.medical_specialty_id !== null) {
         query.medical_specialty_id = props.filters.medical_specialty_id;
     }
 
     const trimmedSearch = search.value.trim();
+
     if (trimmedSearch !== '') {
         query.search = trimmedSearch;
     }
 
     if (props.directoryLevel === 'doctors') {
-        if (availability.value !== 'all') {
+        if (!props.isPatientView && availability.value !== 'all') {
             query.availability = availability.value;
         }
+
         if (shift.value !== 'all') {
             query.shift = shift.value;
         }
+
         if (modality.value !== 'all') {
             query.modality = modality.value;
         }
+
         if (Number(minRating.value) > 0) {
             query.min_rating = minRating.value;
         }
+
         if (perPage.value !== '9') {
             query.per_page = perPage.value;
         }
+
         if (page > 1) {
             query.page = page;
         }
@@ -565,6 +594,7 @@ onMounted(() => {
         const match = doctors.value.find(
             (doctor) => doctor.id === props.filters.doctor_id,
         );
+
         if (match) {
             openDoctorProfile(match);
         }
@@ -676,6 +706,7 @@ onBeforeUnmount(() => {
 
             <!-- Barra de búsqueda y filtros -->
             <section
+                v-if="showFilterBar"
                 class="dir-filter-bar clinic-glass-surface"
                 aria-label="Filtros del directorio médico"
             >
@@ -754,7 +785,10 @@ onBeforeUnmount(() => {
                                         </button>
                                     </div>
 
-                                    <div class="d-flex flex-column gap-1">
+                                    <div
+                                        v-if="!isPatientView"
+                                        class="d-flex flex-column gap-1"
+                                    >
                                         <label
                                             for="doctor-directory-availability-filter"
                                             class="clinic-text-xs fw-medium text-body"
@@ -910,7 +944,7 @@ onBeforeUnmount(() => {
                     aria-label="Filtros activos"
                 >
                     <button
-                        v-if="activeAvailabilityLabel"
+                        v-if="!isPatientView && activeAvailabilityLabel"
                         type="button"
                         class="dir-active-chip clinic-text-xs"
                         :aria-label="`Quitar filtro de disponibilidad: ${activeAvailabilityLabel}`"
@@ -1028,14 +1062,16 @@ onBeforeUnmount(() => {
                         {{
                             hasActiveFilters
                                 ? 'No encontramos centros con esa búsqueda'
-                                : 'No hay centros de salud activos'
+                                : isPatientView
+                                  ? 'No existen centros de salud disponibles de momento'
+                                  : 'No hay centros de salud activos'
                         }}
                     </h3>
                     <p class="clinic-text-sm text-body-secondary mb-3">
                         {{
                             hasActiveFilters
                                 ? 'Prueba con otro término o limpia la búsqueda para ver todos los centros.'
-                                : 'Aún no se han publicado centros de salud en la red.'
+                                : 'Aún no se han publicado centros de salud disponibles en la red.'
                         }}
                     </p>
                     <button
@@ -1088,14 +1124,18 @@ onBeforeUnmount(() => {
                         {{
                             hasActiveFilters
                                 ? 'No encontramos sucursales con esa búsqueda'
-                                : 'Este centro aún no tiene sucursales activas'
+                                : isPatientView
+                                  ? 'No existen sucursales disponibles de momento'
+                                  : 'Este centro aún no tiene sucursales activas'
                         }}
                     </h3>
                     <p class="clinic-text-sm text-body-secondary mb-3">
                         {{
                             hasActiveFilters
                                 ? 'Intenta con otro término o limpia el filtro.'
-                                : 'Vuelve a los centros de salud para elegir otra sede.'
+                                : backHref
+                                  ? 'Vuelve a los centros de salud para elegir otra sede.'
+                                  : 'Vuelve a intentarlo más tarde cuando se habiliten nuevas sucursales.'
                         }}
                     </p>
                     <button
@@ -1155,14 +1195,18 @@ onBeforeUnmount(() => {
                         {{
                             hasActiveFilters
                                 ? 'No encontramos especialidades con esa búsqueda'
-                                : 'Esta sucursal aún no tiene especialidades activas'
+                                : isPatientView
+                                  ? 'No existen especialidades disponibles de momento'
+                                  : 'Esta sucursal aún no tiene especialidades activas'
                         }}
                     </h3>
                     <p class="clinic-text-sm text-body-secondary mb-3">
                         {{
                             hasActiveFilters
                                 ? 'Intenta con otro término o limpia el filtro.'
-                                : 'Vuelve a las sucursales para seleccionar otra sede.'
+                                : backHref
+                                  ? 'Vuelve a las sucursales para seleccionar otra sede.'
+                                  : 'Vuelve a intentarlo más tarde cuando se habiliten nuevas especialidades.'
                         }}
                     </p>
                     <button
@@ -1210,14 +1254,18 @@ onBeforeUnmount(() => {
                         {{
                             hasActiveFilters
                                 ? 'No encontramos médicos con esos filtros'
-                                : 'No hay médicos activos en esta especialidad'
+                                : isPatientView
+                                  ? 'No existen médicos disponibles de momento'
+                                  : 'No hay médicos activos en esta especialidad'
                         }}
                     </h3>
                     <p class="clinic-text-sm text-body-secondary mb-3">
                         {{
                             hasActiveFilters
                                 ? 'Ajusta o limpia los filtros de búsqueda, turno, modalidad o valoración.'
-                                : 'Puedes volver a las especialidades para elegir otra área médica.'
+                                : backHref
+                                  ? 'Puedes volver para consultar otra especialidad o sede disponible.'
+                                  : 'Vuelve a intentarlo más tarde cuando se habiliten nuevos horarios de atención.'
                         }}
                     </p>
                     <button

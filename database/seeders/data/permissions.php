@@ -233,4 +233,7 @@ return [
     ['name' => 'Create', 'slug' => 'emergency-care.create', 'module' => 'emergency-care', 'description' => 'Register new emergency care events and first aid interventions'],
     ['name' => 'Update', 'slug' => 'emergency-care.update', 'module' => 'emergency-care', 'description' => 'Update emergency care status, clinical notes, team, and link unidentified patients'],
     ['name' => 'Delete', 'slug' => 'emergency-care.delete', 'module' => 'emergency-care', 'description' => 'Soft-delete emergency care event records'],
+
+    // Directorio Asistencial
+    ['name' => 'View',   'slug' => 'assistance-directory.read', 'module' => 'assistance-directory', 'description' => 'View branch specialties, doctors, booked patients, and remaining daily turns in read-only mode'],
 ];

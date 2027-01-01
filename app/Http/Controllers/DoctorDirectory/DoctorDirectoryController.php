@@ -49,9 +49,10 @@ class DoctorDirectoryController extends Controller
         abort_if($doctorId !== null && $medicalSpecialtyId === null, 404);
 
         $user = $request->user();
-        $user?->loadMissing('activeRole');
+        $user?->loadMissing('roles');
         $activeRole = $user !== null ? ($user->activeRole ?? $user->primaryRole()) : null;
-        $isPatientRole = $activeRole?->slug === 'paciente';
+        $routeRoleSlug = strtolower(trim((string) $request->attributes->get('route_role_slug', '')));
+        $isPatientRole = $activeRole?->slug === 'paciente' || $routeRoleSlug === 'paciente';
 
         // Always resolve parent breadcrumbs without the active search term so
         // searching inside sublevels never triggers a false 404 on parent nodes.
@@ -122,7 +123,7 @@ class DoctorDirectoryController extends Controller
                 'ambulatory_id' => $ambulatoryId,
                 'medical_specialty_id' => $medicalSpecialtyId,
                 'search' => $search,
-                'availability' => $availability,
+                'availability' => $isPatientRole ? 'available' : $availability,
                 'shift' => $shift,
                 'modality' => $modality,
                 'min_rating' => $minRating,
@@ -130,6 +131,7 @@ class DoctorDirectoryController extends Controller
 
         return Inertia::render('doctor_directory/Index', [
             'directoryLevel' => $directoryLevel,
+            'isPatientView' => $isPatientRole,
             'items' => $items,
             'healthCenters' => $healthCenters,
             'branches' => $branches,
@@ -148,7 +150,7 @@ class DoctorDirectoryController extends Controller
                 'medical_specialty_id' => $medicalSpecialtyId,
                 'doctor_id' => $doctorId,
                 'search' => $search,
-                'availability' => $availability,
+                'availability' => $isPatientRole ? 'all' : $availability,
                 'shift' => $shift,
                 'modality' => $modality,
                 'min_rating' => $minRating,

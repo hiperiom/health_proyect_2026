@@ -5,6 +5,9 @@ namespace App\Http\Controllers\PatientDashboard;
 use App\Contracts\AppointmentLifecycleServiceInterface;
 use App\Contracts\PatientDashboardQueryServiceInterface;
 use App\Contracts\PatientRelativeServiceInterface;
+use App\Contracts\TelemedicineServiceInterface;
+use App\Enums\AppointmentBookingStatus;
+use App\Enums\AppointmentModality;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\PatientDashboard\CancelAppointmentRequest;
 use App\Http\Requests\PatientDashboard\RescheduleAppointmentRequest;
@@ -23,6 +26,7 @@ class PatientDashboardController extends Controller
         private readonly PatientDashboardQueryServiceInterface $dashboardQueryService,
         private readonly PatientRelativeServiceInterface $relativeService,
         private readonly AppointmentLifecycleServiceInterface $lifecycleService,
+        private readonly TelemedicineServiceInterface $telemedicineService,
     ) {}
 
     public function index(Request $request): Response
@@ -77,8 +81,13 @@ class PatientDashboardController extends Controller
             403,
         );
 
+        $rawMonth = $request->query('month');
+        $normalizedMonth = (is_string($rawMonth) && preg_match('/^\d{4}-\d{2}$/', $rawMonth) === 1)
+            ? $rawMonth
+            : null;
+
         return response()->json(
-            $this->lifecycleService->getRescheduleOptions($booking),
+            $this->lifecycleService->getRescheduleOptions($booking, $normalizedMonth),
         );
     }
 
@@ -104,13 +113,54 @@ class PatientDashboardController extends Controller
             enforce24HourWindow: true,
         );
 
+        $dateLabel = $updated->appointment_date?->translatedFormat('d M Y');
+        $message = $updated->appointment_modality === AppointmentModality::Video
+            ? "La cita {$updated->code} se movió al {$dateLabel}. Tu sala de videoconsulta fue actualizada al nuevo horario."
+            : "La cita {$updated->code} se movió al {$dateLabel}. La atención es por orden de llegada el día de la cita.";
+
         Inertia::flash('toast', [
             'type' => 'success',
             'title' => 'Cita reprogramada',
-            'message' => "La cita {$updated->code} se movió al {$updated->appointment_date?->translatedFormat('d M Y')} (Turno #{$updated->queue_number}).",
+            'message' => $message,
         ]);
 
         return back();
+    }
+
+    public function joinVideoRoom(Request $request, AppointmentBooking $booking): RedirectResponse
+    {
+        Gate::authorize('viewPatientDashboard');
+
+        /** @var User $user */
+        $user = $request->user();
+
+        abort_unless(
+            $this->relativeService->canManageBeneficiary($user, (int) $booking->patient_user_id),
+            403,
+        );
+
+        abort_unless($booking->appointment_modality === AppointmentModality::Video, 404);
+
+        if (! $booking->isVideoRoomJoinable()) {
+            $statusEnum = $booking->statusEnum();
+            $message = $statusEnum === AppointmentBookingStatus::PendingConfirmation
+                ? 'Tu videoconsulta aún está pendiente de confirmación. Podrás entrar a la sala en cuanto sea confirmada.'
+                : 'Esta videoconsulta no se encuentra disponible para ingresar a la sala.';
+
+            Inertia::flash('toast', [
+                'type' => 'warning',
+                'title' => 'Sala aún no disponible',
+                'message' => $message,
+            ]);
+
+            return to_route('patient-dashboard.index');
+        }
+
+        $session = $this->telemedicineService->ensureJoinableSessionForBooking($booking);
+
+        return redirect()->to(route('telemedicine.guest.join', [
+            'inviteToken' => $session->ensureInviteToken(),
+        ], false));
     }
 
     public function cancel(CancelAppointmentRequest $request, AppointmentBooking $booking): RedirectResponse

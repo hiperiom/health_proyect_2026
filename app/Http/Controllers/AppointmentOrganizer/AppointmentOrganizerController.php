@@ -10,11 +10,13 @@ use App\Enums\ScheduleShiftPreset;
 use App\Enums\SlotStatus;
 use App\Enums\SlotVisibility;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\AppointmentOrganizer\RenewScheduleRequest;
 use App\Http\Requests\AppointmentOrganizer\StoreScheduleRequest;
 use App\Http\Requests\AppointmentOrganizer\StoreSlotRequest;
 use App\Http\Requests\AppointmentOrganizer\UpdateSlotRequest;
 use App\Models\AppointmentSchedule;
 use App\Models\AppointmentSlot;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -117,6 +119,41 @@ class AppointmentOrganizerController extends Controller
         Inertia::flash('toast', [
             'type' => 'success',
             'message' => __("Agenda creada con {$result['createdSlots']} bloques generados{$skippedNote}."),
+        ]);
+
+        return back(fallback: route('appointment-organizer.index'));
+    }
+
+    public function renewableSchedules(Request $request): JsonResponse
+    {
+        Gate::authorize('update', AppointmentSchedule::class);
+
+        $doctorId = $request->query('doctor_id');
+        $specialtyId = $request->query('medical_specialty_id');
+
+        $schedules = $this->service->getRenewableSchedules(
+            doctorId: is_numeric($doctorId) ? (int) $doctorId : null,
+            specialtyId: is_numeric($specialtyId) ? (int) $specialtyId : null,
+        );
+
+        return response()->json([
+            'schedules' => $schedules,
+        ]);
+    }
+
+    public function renewSchedule(RenewScheduleRequest $request, AppointmentSchedule $schedule): RedirectResponse
+    {
+        $result = $this->service->renewSchedule($schedule, $request->validated());
+
+        $startFormatted = CarbonImmutable::parse($result['nextStartDate'])->format('d/m/Y');
+        $endFormatted = CarbonImmutable::parse($result['nextEndDate'])->format('d/m/Y');
+        $skippedNote = $result['skippedNonWorkingDays'] > 0
+            ? " ({$result['skippedNonWorkingDays']} día(s) no laborable(s) omitido(s))"
+            : '';
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => __("Agenda renovada del {$startFormatted} al {$endFormatted} con {$result['createdSlots']} bloques generados{$skippedNote}."),
         ]);
 
         return back(fallback: route('appointment-organizer.index'));

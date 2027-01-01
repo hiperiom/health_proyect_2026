@@ -52,6 +52,12 @@ class CreateBranchWithGroundFloorAction
                         is_string($data['description'] ?? null) ? $data['description'] : null,
                     ),
                     'google_maps_url' => $data['google_maps_url'] ?? null,
+                    'opening_time' => isset($data['opening_time']) && trim((string) $data['opening_time']) !== ''
+                        ? substr(trim((string) $data['opening_time']), 0, 5)
+                        : '07:00',
+                    'closing_time' => isset($data['closing_time']) && trim((string) $data['closing_time']) !== ''
+                        ? substr(trim((string) $data['closing_time']), 0, 5)
+                        : '18:00',
                     'is_active' => array_key_exists('is_active', $data) ? (bool) $data['is_active'] : true,
                     'image' => $storedImagePath,
                 ]);

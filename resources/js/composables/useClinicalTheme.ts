@@ -1,5 +1,6 @@
 import { router, usePage } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
+import { useSidebarRolePreview } from '@/composables/useSidebarRolePreview';
 import {
     buildCustomThemeCssVars,
     CLINICAL_THEMES,
@@ -14,6 +15,22 @@ import type {
     ClinicalThemeSettings,
 } from '@/lib/clinicalThemes';
 import { update as updateTheme } from '@/routes/theme';
+
+type ClinicalThemeAuth = {
+    isSuperuser?: boolean;
+    activeRole?: {
+        slug?: string | null;
+    } | null;
+    isPreviewingRoleRoute?: boolean;
+};
+
+function isStrictSuperuserAuth(auth?: ClinicalThemeAuth): boolean {
+    return (
+        auth?.isSuperuser === true &&
+        auth?.activeRole?.slug === 'superusuario' &&
+        !auth?.isPreviewingRoleRoute
+    );
+}
 
 const CLINICAL_THEME_COOKIE = 'clinical_theme';
 const CLINICAL_THEME_STORAGE_KEY = 'clinical_theme_settings';
@@ -126,23 +143,24 @@ export function applyClinicalTheme(
 export function bootstrapClinicalThemeFromInertia(): void {
     const page = usePage<{
         themeSettings?: unknown;
-        auth?: { isSuperuser?: boolean };
+        auth?: ClinicalThemeAuth;
     }>();
+    const { isPreviewingRole } = useSidebarRolePreview();
     const initial = normalizeThemeSettings(page.props.themeSettings);
 
     savedTheme.value = initial;
     applyClinicalTheme(initial);
 
     watch(
-        () => Boolean(page.props.auth?.isSuperuser),
-        (allowed) => {
-            canCustomizeClinicalTheme.value = allowed;
+        [() => isStrictSuperuserAuth(page.props.auth), isPreviewingRole],
+        ([allowed, previewing]) => {
+            canCustomizeClinicalTheme.value = allowed && !previewing;
 
-            if (!allowed && isCustomizerOpen.value) {
+            if (!canCustomizeClinicalTheme.value && isCustomizerOpen.value) {
                 closeCustomizer();
             }
         },
-        { immediate: true },
+        { immediate: true, flush: 'sync' },
     );
 
     watch(
@@ -198,14 +216,6 @@ function cancelPreview(): void {
     applyClinicalTheme(savedTheme.value, { persistLocal: false });
 }
 
-function openCustomizer(): void {
-    if (!canCustomizeClinicalTheme.value) {
-        return;
-    }
-
-    isCustomizerOpen.value = true;
-}
-
 function closeCustomizer(): void {
     if (isPreviewing.value && !isSaving.value) {
         cancelPreview();
@@ -215,6 +225,10 @@ function closeCustomizer(): void {
 }
 
 function saveTheme(settings: ClinicalThemeSettings): void {
+    if (!canCustomizeClinicalTheme.value) {
+        return;
+    }
+
     const normalized = normalizeThemeSettings(settings);
 
     const payload =
@@ -247,6 +261,33 @@ function saveTheme(settings: ClinicalThemeSettings): void {
 }
 
 export function useClinicalTheme() {
+    const page = usePage<{
+        auth?: ClinicalThemeAuth;
+    }>();
+    const { isPreviewingRole } = useSidebarRolePreview();
+
+    const canCustomizeTheme = computed<boolean>(
+        () => isStrictSuperuserAuth(page.props.auth) && !isPreviewingRole.value,
+    );
+
+    function openCustomizerForCurrentContext(): void {
+        if (!canCustomizeTheme.value) {
+            return;
+        }
+
+        canCustomizeClinicalTheme.value = true;
+        isCustomizerOpen.value = true;
+    }
+
+    function saveThemeForCurrentContext(settings: ClinicalThemeSettings): void {
+        if (!canCustomizeTheme.value) {
+            return;
+        }
+
+        canCustomizeClinicalTheme.value = true;
+        saveTheme(settings);
+    }
+
     return {
         themes: CLINICAL_THEMES,
         defaultCustomColors: DEFAULT_CUSTOM_COLORS,
@@ -255,13 +296,14 @@ export function useClinicalTheme() {
         isSaving,
         isCustomizerOpen,
         isPreviewing,
+        canCustomizeTheme,
         activePresetDefinition,
         activePrimaryHex,
         activeThemeName,
         previewTheme,
         cancelPreview,
-        openCustomizer,
+        openCustomizer: openCustomizerForCurrentContext,
         closeCustomizer,
-        saveTheme,
+        saveTheme: saveThemeForCurrentContext,
     };
 }

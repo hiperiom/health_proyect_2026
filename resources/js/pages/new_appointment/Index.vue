@@ -1555,54 +1555,38 @@ function confirmAppointment(): void {
                 aria-label="Tipo de cita seleccionado"
                 class="card clinic-glass-surface p-3"
             >
-                <div
-                    class="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-3"
-                >
-                    <div class="d-flex align-items-start gap-3 min-w-0">
-                        <div
-                            class="modality-summary-icon d-inline-flex align-items-center justify-content-center rounded-3 border flex-shrink-0"
-                            :class="selectedModalityIconTone"
-                        >
-                            <Video
-                                v-if="selectedModality === 'video'"
-                                :size="20"
-                                aria-hidden="true"
-                            />
-                            <FlaskConical
-                                v-else-if="selectedModality === 'laboratory'"
-                                :size="20"
-                                aria-hidden="true"
-                            />
-                            <CalendarDays
-                                v-else
-                                :size="20"
-                                aria-hidden="true"
-                            />
-                        </div>
-                        <div class="min-w-0">
-                            <div
-                                class="clinic-text-xs text-body-secondary fw-semibold text-uppercase mb-1"
-                            >
-                                Tipo de cita seleccionado
-                            </div>
-                            <h2
-                                class="clinic-text-title fw-semibold text-body mb-1"
-                            >
-                                {{ selectedModalityOption.label }}
-                            </h2>
-                            <p class="clinic-text-sm text-body-secondary mb-0">
-                                {{ selectedModalityOption.description }}
-                            </p>
-                        </div>
-                    </div>
+                <div class="d-flex align-items-center gap-3 min-w-0">
                     <div
-                        class="flex-shrink-0 align-self-start align-self-sm-center"
+                        class="modality-summary-icon d-inline-flex align-items-center justify-content-center rounded-3 border flex-shrink-0"
+                        :class="selectedModalityIconTone"
                     >
-                        <span
-                            class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle"
+                        <Video
+                            v-if="selectedModality === 'video'"
+                            :size="20"
+                            aria-hidden="true"
+                        />
+                        <FlaskConical
+                            v-else-if="selectedModality === 'laboratory'"
+                            :size="20"
+                            aria-hidden="true"
+                        />
+                        <CalendarDays
+                            v-else
+                            :size="20"
+                            aria-hidden="true"
+                        />
+                    </div>
+                    <div class="min-w-0">
+                        <div
+                            class="clinic-text-xs text-body-secondary fw-semibold text-uppercase mb-1"
                         >
-                            Orden de llegada
-                        </span>
+                            Tipo de cita seleccionado
+                        </div>
+                        <h2
+                            class="clinic-text-title fw-semibold text-body mb-0"
+                        >
+                            {{ selectedModalityOption.label }}
+                        </h2>
                     </div>
                 </div>
 
@@ -1728,11 +1712,6 @@ function confirmAppointment(): void {
                                 aria-hidden="true"
                             />
                             <span>Datos preestablecidos de tu atención</span>
-                        </span>
-                        <span
-                            class="badge rounded-pill bg-success-subtle text-success-emphasis border border-success-subtle clinic-text-xs"
-                        >
-                            Asignación automática
                         </span>
                     </div>
 
@@ -1897,14 +1876,6 @@ function confirmAppointment(): void {
                             </div>
                         </div>
                     </div>
-
-                    <p class="clinic-text-xs text-body-secondary mb-0 mt-2">
-                        {{
-                            isSingleOptionFlow
-                                ? 'Estos datos se establecieron automáticamente al ser la única opción disponible. Solo elige tu fecha y motivo de consulta.'
-                                : 'Estos datos se asignaron automáticamente al ser la única opción disponible para tu cita.'
-                        }}
-                    </p>
                 </div>
 
                 <!-- Invitación compacta a leer normas generales cuando es Consulta Presencial -->
@@ -2922,6 +2893,10 @@ function confirmAppointment(): void {
                         :selected-date="selectedDate"
                         :selected-slot="selectedSlot"
                         :today="today"
+                        :modality-label="selectedModalityOption.shortLabel"
+                        :branch-opening-time-label="
+                            selectedBranch?.opening_time_label ?? null
+                        "
                         @change-month="handleMonthChange"
                         @select-date="handleDateSelect"
                     />

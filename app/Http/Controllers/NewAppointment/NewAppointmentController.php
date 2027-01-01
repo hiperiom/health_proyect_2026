@@ -197,14 +197,21 @@ class NewAppointmentController extends Controller
             $documentFiles,
         );
 
-        $turnText = $booking->queue_number !== null
-            ? " · Turno #{$booking->queue_number} (orden de llegada)"
-            : '';
+        $isInPerson = $booking->appointment_modality === AppointmentModality::InPerson;
+
+        if ($isInPerson) {
+            $message = "Tu cita {$booking->code} fue agendada exitosamente. La atención es por orden de llegada el día de la cita.";
+        } else {
+            $turnText = $booking->queue_number !== null
+                ? " · Turno #{$booking->queue_number} (orden de llegada)"
+                : '';
+            $message = "Tu cita {$booking->code}{$turnText} fue agendada exitosamente.";
+        }
 
         Inertia::flash('toast', [
             'type' => 'success',
             'title' => '¡Cita confirmada!',
-            'message' => "Tu cita {$booking->code}{$turnText} fue agendada exitosamente.",
+            'message' => $message,
         ]);
 
         return $this->roleRedirect->redirectAfterProcess(

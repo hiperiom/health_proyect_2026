@@ -12,6 +12,7 @@ import {
     CalendarDays,
     CalendarOff,
     CalendarPlus,
+    CalendarSearch,
     ClipboardCheck,
     ClipboardList,
     ClipboardPlus,
@@ -240,6 +241,7 @@ const MODULE_ICONS: Record<string, Component> = {
     nurses: Activity,
     'assistance-staff': ClipboardList,
     'doctor-directory': Stethoscope,
+    'assistance-directory': CalendarSearch,
     'patient-tracking': Activity,
     'preconsultation-triage': ClipboardPlus,
     'patient-evolution': FileText,
@@ -289,6 +291,8 @@ const MODULE_DESCRIPTIONS: Record<string, string> = {
         'Personal asistencial, admisiones, logística, puesto y turnos',
     'doctor-directory':
         'Directorio de centros de salud, sucursales y médicos de la red',
+    'assistance-directory':
+        'Consulta por sucursal de especialidades, médicos, pacientes citados y cupos diarios',
     'patient-tracking':
         'Monitoreo y seguimiento clínico de pacientes en tiempo real',
     'preconsultation-triage':

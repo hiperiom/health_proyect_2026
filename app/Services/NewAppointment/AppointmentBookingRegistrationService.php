@@ -1135,6 +1135,10 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
                     ? Str::limit($plainBranchDesc, 44)
                     : ($branch->healthCenter?->name ?? 'Sucursal operativa'),
                 'image' => $branch->image_url,
+                'opening_time' => $branch->opening_time,
+                'closing_time' => $branch->closing_time,
+                'opening_time_label' => $branch->formattedOpeningTime(),
+                'closing_time_label' => $branch->formattedClosingTime(),
                 'specialty_ids' => $branch->medicalSpecialties
                     ->pluck('id')
                     ->map(fn ($id): int => (int) $id)

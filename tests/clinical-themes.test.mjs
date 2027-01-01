@@ -5,6 +5,7 @@ import { after, test } from 'node:test';
 import { createInertiaApp } from '@inertiajs/vue3';
 import vue from '@vitejs/plugin-vue';
 import { renderToString } from '@vue/server-renderer';
+import { DropdownMenuContent as RekaDropdownMenuContent } from 'reka-ui';
 import { createServer } from 'vite';
 import { createSSRApp, h } from 'vue';
 
@@ -32,6 +33,12 @@ const {
 const { default: AppSidebar } = await server.ssrLoadModule(
     '/resources/js/components/AppSidebar.vue',
 );
+const { default: UserMenuContent } = await server.ssrLoadModule(
+    '/resources/js/components/UserMenuContent.vue',
+);
+const { default: DropdownMenu } = await server.ssrLoadModule(
+    '/resources/js/components/ui/dropdown-menu/DropdownMenu.vue',
+);
 const { default: RoleSwitcher } = await server.ssrLoadModule(
     '/resources/js/components/RoleSwitcher.vue',
 );
@@ -41,6 +48,12 @@ const { default: AppearancePage } = await server.ssrLoadModule(
 const { SidebarProvider } = await server.ssrLoadModule(
     '/resources/js/components/ui/sidebar/index.ts',
 );
+const { clearSidebarRolePreviewStorage, useSidebarRolePreview } =
+    await server.ssrLoadModule(
+        '/resources/js/composables/useSidebarRolePreview.ts',
+    );
+const { bootstrapClinicalThemeFromInertia, useClinicalTheme } =
+    await server.ssrLoadModule('/resources/js/composables/useClinicalTheme.ts');
 
 test('CLINICAL_THEMES defines 5 palettes and preserves default system colors', () => {
     assert.equal(CLINICAL_THEMES.length, 5);
@@ -135,6 +148,8 @@ test('buildCustomThemeCssVars emits required global and Bootstrap CSS variables'
 });
 
 async function renderSidebarForRole(isSuperuser) {
+    clearSidebarRolePreviewStorage();
+
     const result = await createInertiaApp({
         page: {
             component: 'TestAppSidebar',
@@ -184,17 +199,169 @@ async function renderSidebarForRole(isSuperuser) {
     return result.body;
 }
 
-test('AppSidebar SSR renders clinical theme trigger only for superuser', async () => {
-    const superHtml = await renderSidebarForRole(true);
+async function renderUserMenuForContext({
+    isSuperuser,
+    activeRoleSlug,
+    activeRoleName,
+    isPreviewingRoleRoute = false,
+    routeRoleSlug = null,
+    url = '/dashboard',
+    sidebarRolePreviews = [],
+}) {
+    clearSidebarRolePreviewStorage();
+
+    const result = await createInertiaApp({
+        page: {
+            component: 'TestUserMenuContent',
+            props: {
+                auth: {
+                    user: {
+                        id: 1,
+                        name: activeRoleName,
+                        email: `${activeRoleSlug}@test.com`,
+                        role: activeRoleSlug,
+                        roleName: activeRoleName,
+                        permissions: [],
+                    },
+                    roles: [],
+                    activeRole: {
+                        id: 1,
+                        name: activeRoleName,
+                        slug: activeRoleSlug,
+                    },
+                    activeFacility: null,
+                    hasFacilities: false,
+                    hasMultipleRoles: false,
+                    isSuperuser,
+                    routeRoleSlug,
+                    isPreviewingRoleRoute,
+                },
+                sidebarRolePreviews,
+            },
+            url,
+            version: null,
+        },
+        resolve: () => ({
+            render: () =>
+                h(
+                    DropdownMenu,
+                    { open: true },
+                    {
+                        default: () =>
+                            h(
+                                RekaDropdownMenuContent,
+                                { forceMount: true },
+                                {
+                                    default: () =>
+                                        h(UserMenuContent, {
+                                            user: {
+                                                id: 1,
+                                                name: activeRoleName,
+                                                email: `${activeRoleSlug}@test.com`,
+                                                email_verified_at: null,
+                                                created_at: '',
+                                                updated_at: '',
+                                            },
+                                        }),
+                                },
+                            ),
+                    },
+                ),
+        }),
+        render: async (app) => {
+            const ssrContext = {};
+            const body = await renderToString(app, ssrContext);
+            const teleports = Object.values(ssrContext.teleports ?? {}).join(
+                '',
+            );
+
+            return `${body}${teleports}`;
+        },
+        setup: ({ App, props, plugin }) =>
+            createSSRApp({ render: () => h(App, props) }).use(plugin),
+    });
+
+    return result.body;
+}
+
+test('UserMenuContent SSR renders clinical theme trigger only for active superuser outside role preview', async () => {
+    const superHtml = await renderUserMenuForContext({
+        isSuperuser: true,
+        activeRoleSlug: 'superusuario',
+        activeRoleName: 'Superusuario',
+        url: '/dashboard/superusuario',
+    });
     assert.match(superHtml, /id="sidebar-theme-customizer-btn"/);
     assert.match(superHtml, /Tema clínico/);
 
-    const doctorHtml = await renderSidebarForRole(false);
-    assert.doesNotMatch(doctorHtml, /id="sidebar-theme-customizer-btn"/);
-    assert.doesNotMatch(doctorHtml, /Tema clínico/);
+    const previewHtml = await renderUserMenuForContext({
+        isSuperuser: true,
+        activeRoleSlug: 'superusuario',
+        activeRoleName: 'Superusuario',
+        isPreviewingRoleRoute: true,
+        routeRoleSlug: 'doctor',
+        url: '/dashboard/doctor',
+        sidebarRolePreviews: [
+            {
+                id: 2,
+                name: 'Doctor',
+                slug: 'doctor',
+                homeUrl: '/dashboard/doctor',
+                accessibleModules: ['doctor-dashboard'],
+            },
+        ],
+    });
+    assert.doesNotMatch(previewHtml, /id="sidebar-theme-customizer-btn"/);
+    assert.doesNotMatch(previewHtml, /Tema clínico/);
+
+    const inconsistentHtml = await renderUserMenuForContext({
+        isSuperuser: true,
+        activeRoleSlug: 'doctor',
+        activeRoleName: 'Doctor',
+        url: '/dashboard/doctor',
+    });
+    assert.doesNotMatch(inconsistentHtml, /id="sidebar-theme-customizer-btn"/);
+    assert.doesNotMatch(inconsistentHtml, /Tema clínico/);
+
+    const nonSuperRoles = [
+        ['administrador', 'Administrador'],
+        ['doctor', 'Doctor'],
+        ['enfermeria', 'Enfermería'],
+        ['asistencial', 'Asistencial'],
+        ['paciente', 'Paciente'],
+    ];
+
+    for (const [slug, name] of nonSuperRoles) {
+        const html = await renderUserMenuForContext({
+            isSuperuser: false,
+            activeRoleSlug: slug,
+            activeRoleName: name,
+            url: `/dashboard/${slug}`,
+        });
+        assert.doesNotMatch(
+            html,
+            /id="sidebar-theme-customizer-btn"/,
+            `Role ${slug} must not see clinical theme button`,
+        );
+        assert.doesNotMatch(
+            html,
+            /Tema clínico/,
+            `Role ${slug} must not see Tema clínico label`,
+        );
+    }
 });
 
-async function renderAppearanceForRole(isSuperuser) {
+async function renderAppearanceForRole({
+    isSuperuser,
+    activeRoleSlug = isSuperuser ? 'superusuario' : 'doctor',
+    activeRoleName = isSuperuser ? 'Superusuario' : 'Doctor',
+    isPreviewingRoleRoute = false,
+    routeRoleSlug = null,
+    url = '/settings/appearance',
+    sidebarRolePreviews = [],
+}) {
+    clearSidebarRolePreviewStorage();
+
     const result = await createInertiaApp({
         page: {
             component: 'settings/Appearance',
@@ -202,24 +369,25 @@ async function renderAppearanceForRole(isSuperuser) {
                 auth: {
                     user: {
                         id: 1,
-                        name: isSuperuser ? 'Superusuario' : 'Doctor',
-                        email: isSuperuser
-                            ? 'superusuario@test.com'
-                            : 'doctor@test.com',
-                        role: isSuperuser ? 'superusuario' : 'doctor',
-                        roleName: isSuperuser ? 'Superusuario' : 'Doctor',
+                        name: activeRoleName,
+                        email: `${activeRoleSlug}@test.com`,
+                        role: activeRoleSlug,
+                        roleName: activeRoleName,
                         permissions: [],
                     },
                     roles: [],
                     activeRole: {
                         id: 1,
-                        name: isSuperuser ? 'Superusuario' : 'Doctor',
-                        slug: isSuperuser ? 'superusuario' : 'doctor',
+                        name: activeRoleName,
+                        slug: activeRoleSlug,
                     },
                     isSuperuser,
+                    routeRoleSlug,
+                    isPreviewingRoleRoute,
                 },
+                sidebarRolePreviews,
             },
-            url: '/settings/appearance',
+            url,
             version: null,
         },
         resolve: () => ({
@@ -233,14 +401,119 @@ async function renderAppearanceForRole(isSuperuser) {
     return result.body;
 }
 
-test('Appearance page SSR renders clinical theme customizer card only for superuser', async () => {
-    const superHtml = await renderAppearanceForRole(true);
+test('Appearance page SSR renders clinical theme customizer card only for active superuser outside preview', async () => {
+    const superHtml = await renderAppearanceForRole({ isSuperuser: true });
     assert.match(superHtml, /Tema clínico activo/);
     assert.match(superHtml, /Personalizar tema clínico/);
 
-    const doctorHtml = await renderAppearanceForRole(false);
+    const doctorHtml = await renderAppearanceForRole({ isSuperuser: false });
     assert.doesNotMatch(doctorHtml, /Tema clínico activo/);
     assert.doesNotMatch(doctorHtml, /Personalizar tema clínico/);
+
+    const inconsistentHtml = await renderAppearanceForRole({
+        isSuperuser: true,
+        activeRoleSlug: 'doctor',
+        activeRoleName: 'Doctor',
+    });
+    assert.doesNotMatch(inconsistentHtml, /Tema clínico activo/);
+    assert.doesNotMatch(inconsistentHtml, /Personalizar tema clínico/);
+
+    const previewHtml = await renderAppearanceForRole({
+        isSuperuser: true,
+        activeRoleSlug: 'superusuario',
+        activeRoleName: 'Superusuario',
+        isPreviewingRoleRoute: true,
+        routeRoleSlug: 'doctor',
+        url: '/dashboard/doctor',
+        sidebarRolePreviews: [
+            {
+                id: 2,
+                name: 'Doctor',
+                slug: 'doctor',
+                homeUrl: '/dashboard/doctor',
+                accessibleModules: ['doctor-dashboard'],
+            },
+        ],
+    });
+    assert.doesNotMatch(previewHtml, /Tema clínico activo/);
+    assert.doesNotMatch(previewHtml, /Personalizar tema clínico/);
+});
+
+test('useClinicalTheme closes customizer and blocks openCustomizer when entering role preview', async () => {
+    clearSidebarRolePreviewStorage();
+
+    let assertionsRan = false;
+
+    await createInertiaApp({
+        page: {
+            component: 'TestThemePreviewGuard',
+            props: {
+                auth: {
+                    user: {
+                        id: 99,
+                        name: 'Superusuario',
+                        email: 'superusuario@test.com',
+                        role: 'superusuario',
+                        roleName: 'Superusuario',
+                        permissions: [],
+                    },
+                    activeRole: {
+                        id: 1,
+                        name: 'Superusuario',
+                        slug: 'superusuario',
+                    },
+                    isSuperuser: true,
+                    routeRoleSlug: 'superusuario',
+                    isPreviewingRoleRoute: false,
+                },
+                sidebarRolePreviews: [
+                    {
+                        id: 2,
+                        name: 'Doctor',
+                        slug: 'doctor',
+                        homeUrl: '/dashboard/doctor',
+                        accessibleModules: ['doctor-dashboard'],
+                    },
+                ],
+                themeSettings: {
+                    preset: 'default',
+                    custom: null,
+                },
+            },
+            url: '/dashboard/superusuario',
+            version: null,
+        },
+        resolve: () => ({
+            setup() {
+                bootstrapClinicalThemeFromInertia();
+                const previewApi = useSidebarRolePreview();
+                const themeApi = useClinicalTheme();
+
+                assert.equal(themeApi.canCustomizeTheme.value, true);
+                themeApi.openCustomizer();
+                assert.equal(themeApi.isCustomizerOpen.value, true);
+
+                previewApi.selectPreviewRole('doctor');
+
+                assert.equal(themeApi.canCustomizeTheme.value, false);
+                assert.equal(themeApi.isCustomizerOpen.value, false);
+
+                themeApi.openCustomizer();
+                assert.equal(themeApi.isCustomizerOpen.value, false);
+
+                assertionsRan = true;
+
+                return () => h('div');
+            },
+        }),
+        render: renderToString,
+        setup: ({ App, props, plugin }) =>
+            createSSRApp({ render: () => h(App, props) }).use(plugin),
+    });
+
+    assert.equal(assertionsRan, true);
+
+    clearSidebarRolePreviewStorage();
 });
 
 test('Sidebar footer menus reset Bootstrap list indentation and align RoleSwitcher left', async () => {

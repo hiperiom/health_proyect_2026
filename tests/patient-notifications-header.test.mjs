@@ -164,7 +164,7 @@ test('Header renders bell without unread badge when patient has zero unread noti
     assert.doesNotMatch(html, /Dra\. Elena Rostova/);
 });
 
-test('UserMenuContent hides Mi Perfil and Notificaciones for patient role and keeps Configuración and Cerrar sesión', async () => {
+test('UserMenuContent omits Mi Perfil for all roles, hides Notificaciones for patient role, and keeps Configuración and Cerrar sesión', async () => {
     const Wrapper = defineComponent({
         setup() {
             return () =>
@@ -198,7 +198,7 @@ test('UserMenuContent hides Mi Perfil and Notificaciones for patient role and ke
     assert.match(patientSource, /isPatientDashboardContext/);
     assert.match(patientSource, /Cambiar rol/);
     assert.match(patientSource, /Rol:\s*\{\{\s*activeRole\.name\s*\}\}/);
-    assert.match(patientSource, /v-if="!isPatientDashboardContext"[\s\S]*?Mi Perfil/);
+    assert.doesNotMatch(patientSource, /Mi Perfil/);
     assert.match(patientSource, /v-if="!isPatientDashboardContext"[\s\S]*?Notificaciones/);
     assert.match(patientSource, /Configuración/);
     assert.match(patientSource, /Cerrar sesión/);

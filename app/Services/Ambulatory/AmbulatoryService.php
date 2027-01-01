@@ -75,6 +75,12 @@ class AmbulatoryService implements AmbulatoryServiceInterface
                 'name' => $data['name'],
                 'description' => RichTextSanitizer::sanitize(is_string($data['description'] ?? null) ? $data['description'] : null),
                 'google_maps_url' => $data['google_maps_url'] ?? null,
+                'opening_time' => isset($data['opening_time']) && trim((string) $data['opening_time']) !== ''
+                    ? substr(trim((string) $data['opening_time']), 0, 5)
+                    : '07:00',
+                'closing_time' => isset($data['closing_time']) && trim((string) $data['closing_time']) !== ''
+                    ? substr(trim((string) $data['closing_time']), 0, 5)
+                    : '18:00',
                 'is_active' => (bool) ($data['is_active'] ?? true),
                 'image' => $image !== null
                     ? $image->store(self::IMAGE_DIRECTORY, 'public')
@@ -110,6 +116,12 @@ class AmbulatoryService implements AmbulatoryServiceInterface
                 'name' => $data['name'],
                 'description' => RichTextSanitizer::sanitize(is_string($data['description'] ?? null) ? $data['description'] : null),
                 'google_maps_url' => $data['google_maps_url'] ?? null,
+                'opening_time' => array_key_exists('opening_time', $data) && $data['opening_time'] !== null && trim((string) $data['opening_time']) !== ''
+                    ? substr(trim((string) $data['opening_time']), 0, 5)
+                    : ($item->opening_time ?: '07:00'),
+                'closing_time' => array_key_exists('closing_time', $data) && $data['closing_time'] !== null && trim((string) $data['closing_time']) !== ''
+                    ? substr(trim((string) $data['closing_time']), 0, 5)
+                    : ($item->closing_time ?: '18:00'),
                 'is_active' => (bool) ($data['is_active'] ?? $item->is_active),
                 'image' => $nextImage,
             ]);

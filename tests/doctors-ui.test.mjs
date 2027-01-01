@@ -177,4 +177,129 @@ test('doctors index renders search + grouped filters dropdown and attention/prof
     assert.match(html, /class="(?=[^"]*\bdoctors-day-pill\b)(?=[^"]*\bis-off\b)[^"]*"/);
     assert.match(html, /82%/);
     assert.match(html, /\+1/);
+
+    // Gestionar agenda renders outside the dropdown as icon-only button
+    assert.match(
+        html,
+        /<button[^>]*doctors-agenda-btn[^>]*aria-label="Gestionar agenda de Dra\. Sofía Salazar"[^>]*>(?:<!--[\s\S]*?-->|\s)*<svg[\s\S]*?<\/svg>(?:<!--[\s\S]*?-->|\s)*<\/button>/,
+    );
+    assert.doesNotMatch(html, /doctors-renew-btn/);
+
+    const tableSrc = fs.readFileSync(
+        path.resolve('resources/js/components/doctors/DoctorTable.vue'),
+        'utf8',
+    );
+    const dropdownBlocks =
+        tableSrc.match(/<DropdownMenuContent[\s\S]*?<\/DropdownMenuContent>/g) ?? [];
+
+    assert.equal(dropdownBlocks.length, 2, 'Expected mobile and desktop DropdownMenuContent blocks');
+
+    for (const block of dropdownBlocks) {
+        assert.doesNotMatch(block, /Gestionar agenda/);
+        assert.doesNotMatch(block, /Renovar agenda/);
+    }
+
+    assert.match(tableSrc, /Renovar agenda/);
+    assert.match(tableSrc, /Agenda vencida/);
+});
+
+test('doctors index renders Agenda vencida pill when doctor has only expired schedules', async () => {
+    const expiredFixture = {
+        data: [
+            {
+                id: 2,
+                userId: 11,
+                name: 'Dr. Marcos Rivas',
+                email: 'marcos@clinica.test',
+                status: 'active',
+                statusLabel: 'Activo',
+                statusColorClass: null,
+                licenseNumber: 'MPPS-99999',
+                hireDate: '2022-01-10',
+                bio: null,
+                signatureUrl: null,
+                stampUrl: null,
+                isActive: true,
+                usersProfileId: 11,
+                photoUrl: null,
+                firstName: 'Marcos',
+                lastName: 'Rivas',
+                nacionality: 'V',
+                dni: '87654321',
+                birthDate: '1985-03-10',
+                gender: 'M',
+                phoneMobile: '04141112233',
+                phoneLandline: null,
+                stateId: 1,
+                stateName: 'Miranda',
+                municipalityId: 1,
+                municipalityName: 'Chacao',
+                parishId: 1,
+                parishName: 'Chacao',
+                address: 'Av. Este',
+                specialtyIds: [],
+                specialties: [],
+                practiceLocations: [],
+                attentionDays: [],
+                attentionSummary: {
+                    hasActiveSchedule: false,
+                    totalUpcomingBookings: 0,
+                    days: [],
+                },
+                profileCompletion: {
+                    percentage: 50,
+                    completed: 5,
+                    total: 10,
+                    hasSignature: false,
+                    hasStamp: false,
+                    missingLabels: [],
+                },
+                hasAgenda: false,
+                hasRenewableSchedule: true,
+                renewableSchedulesCount: 1,
+                latestScheduleEndDate: '2026-11-08',
+                hasExpiredSchedule: true,
+                bookableSpecialtyId: null,
+                titles: [],
+                titlesCount: 0,
+                verifiedTitlesCount: 0,
+                createdAt: null,
+                updatedAt: null,
+            },
+        ],
+        current_page: 1,
+        last_page: 1,
+        per_page: 10,
+        total: 1,
+        from: 1,
+        to: 1,
+    };
+
+    const result = await createInertiaApp({
+        page: {
+            component: 'doctors/Index',
+            props: {
+                auth: {
+                    user: { id: 1, name: 'Admin', email: 'admin@test.com', permissions: ['appointment-organizer.read', 'appointment-organizer.update'] },
+                    isSuperuser: true,
+                    accessibleModules: ['doctors', 'appointment-organizer'],
+                },
+                items: expiredFixture,
+                filters: {},
+                availableSpecialties: [],
+            },
+            url: '/doctors',
+            version: null,
+        },
+        resolve: () => DoctorsIndex,
+        render: renderToString,
+        setup: ({ App, props, plugin }) =>
+            createSSRApp({ render: () => h(App, props) }).use(plugin),
+    });
+
+    assert.match(result.body, /Agenda vencida/);
+    assert.match(
+        result.body,
+        /<button[^>]*doctors-renew-btn[^>]*is-expired[^>]*aria-label="Renovar agenda de Dr\. Marcos Rivas"[^>]*>(?:<!--[\s\S]*?-->|\s)*<svg[\s\S]*?<\/svg>(?:<!--[\s\S]*?-->|\s)*<\/button>/,
+    );
 });

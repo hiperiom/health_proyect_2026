@@ -38,6 +38,9 @@ const {
 const { buildNewAppointmentTourSteps } = await server.ssrLoadModule(
     '/resources/js/lib/newAppointmentTour.ts',
 );
+const { default: DoctorAvailabilityCalendar } = await server.ssrLoadModule(
+    '/resources/js/components/new_appointment/DoctorAvailabilityCalendar.vue',
+);
 
 async function renderNewAppointment(appointmentModality, overrides = {}) {
     const result = await createInertiaApp({
@@ -75,12 +78,23 @@ async function renderNewAppointment(appointmentModality, overrides = {}) {
 
 test('new appointment displays selected video modality card without selector buttons', async () => {
     const html = await renderNewAppointment('video');
+    const cardMatch = html.match(/<section[^>]*id="tour-modality-card"[\s\S]*?<\/section>/);
+    const cardHtml = cardMatch ? cardMatch[0] : '';
 
-    assert.match(html, /Tipo de cita seleccionado/);
-    assert.match(html, /Videollamada/);
-    assert.match(
-        html,
+    assert.match(cardHtml, /Tipo de cita seleccionado/);
+    assert.match(cardHtml, /Videollamada/);
+    assert.doesNotMatch(cardHtml, /Orden de llegada/);
+    assert.doesNotMatch(
+        cardHtml,
         /Consulta médica virtual por videollamada según orden de turno\./,
+    );
+    assert.doesNotMatch(
+        cardHtml,
+        /Atención presencial en consultorio por orden de llegada\./,
+    );
+    assert.doesNotMatch(
+        cardHtml,
+        /Toma de muestras o entrega de resultados de laboratorio\./,
     );
     assert.match(html, /Antes de solicitar tu videoconsulta/);
     assert.doesNotMatch(html, /Antes de solicitar tu consulta presencial/);
@@ -90,24 +104,27 @@ test('new appointment displays selected video modality card without selector but
     assert.match(html, /5\. Fecha de la Cita/);
     assert.doesNotMatch(html, /Fecha y Hora de la Cita/);
     assert.doesNotMatch(html, /aria-pressed/);
-    assert.doesNotMatch(
-        html,
-        /Atención presencial en consultorio por orden de llegada\./,
-    );
-    assert.doesNotMatch(
-        html,
-        /Toma de muestras o entrega de resultados de laboratorio\./,
-    );
 });
 
 test('new appointment displays selected laboratory modality card without selector buttons', async () => {
     const html = await renderNewAppointment('laboratory');
+    const cardMatch = html.match(/<section[^>]*id="tour-modality-card"[\s\S]*?<\/section>/);
+    const cardHtml = cardMatch ? cardMatch[0] : '';
 
-    assert.match(html, /Tipo de cita seleccionado/);
-    assert.match(html, /Entrega de Laboratorio/);
-    assert.match(
-        html,
+    assert.match(cardHtml, /Tipo de cita seleccionado/);
+    assert.match(cardHtml, /Entrega de Laboratorio/);
+    assert.doesNotMatch(cardHtml, /Orden de llegada/);
+    assert.doesNotMatch(
+        cardHtml,
         /Toma de muestras o entrega de resultados de laboratorio\./,
+    );
+    assert.doesNotMatch(
+        cardHtml,
+        /Atención presencial en consultorio por orden de llegada\./,
+    );
+    assert.doesNotMatch(
+        cardHtml,
+        /Consulta médica virtual por videollamada según orden de turno\./,
     );
     assert.doesNotMatch(html, /Antes de solicitar tu videoconsulta/);
     assert.doesNotMatch(html, /Antes de solicitar tu consulta presencial/);
@@ -118,14 +135,6 @@ test('new appointment displays selected laboratory modality card without selecto
         /No aplica para urgencias ni pruebas de emergencia/,
     );
     assert.doesNotMatch(html, /aria-pressed/);
-    assert.doesNotMatch(
-        html,
-        /Atención presencial en consultorio por orden de llegada\./,
-    );
-    assert.doesNotMatch(
-        html,
-        /Consulta médica virtual por videollamada según orden de turno\./,
-    );
 });
 
 test('new appointment renders consultation reasons specific to the selected specialty', async () => {
@@ -953,7 +962,8 @@ test('new appointment shows only date and consultation reason with preassigned s
 
     assert.match(renderedHtml, /id="tour-preassigned-summary"/);
     assert.match(renderedHtml, /Datos preestablecidos de tu atención/);
-    assert.match(renderedHtml, /Asignación automática/);
+    assert.doesNotMatch(renderedHtml, /Asignación automática/);
+    assert.doesNotMatch(renderedHtml, /Estos datos se establecieron automáticamente/);
     assert.match(renderedHtml, /Clínica Única Central/);
     assert.match(renderedHtml, /Sede Principal/);
     assert.match(renderedHtml, /Cardiología/);
@@ -1029,4 +1039,86 @@ test('new appointment renders dynamic max file size limit from system parameters
     const docsStep = steps.find((step) => step.element === '#step-documentos');
     assert.ok(docsStep);
     assert.match(docsStep.popover?.description ?? '', /máximo 12 MB cada uno/);
+});
+
+test('DoctorAvailabilityCalendar renders top-right availability badge with teal/amber semaphore only when spots > 0', async () => {
+    const makeSlot = (date, queueNumber) => ({
+        slot_id: queueNumber,
+        date,
+        start_time: '08:00',
+        end_time: '08:30',
+        queue_number: queueNumber,
+        shift_label: 'Turno mañana',
+        consulting_room: 'Consultorio 1',
+    });
+
+    const app = createSSRApp({
+        render: () =>
+            h(DoctorAvailabilityCalendar, {
+                activeMonth: '2027-01',
+                selectedDate: '',
+                selectedSlot: null,
+                today: '2027-01-01',
+                loading: false,
+                availability: {
+                    days: {
+                        '2027-01-05': [makeSlot('2027-01-05', 1)],
+                        '2027-01-06': [makeSlot('2027-01-06', 2)],
+                    },
+                    day_summaries: {
+                        '2027-01-05': {
+                            date: '2027-01-05',
+                            max_patients: 6,
+                            booked_count: 2,
+                            available_spots: 4,
+                            next_queue_number: 1,
+                            shift_label: 'Turno mañana',
+                            consulting_room: 'Consultorio 1',
+                        },
+                        '2027-01-06': {
+                            date: '2027-01-06',
+                            max_patients: 6,
+                            booked_count: 4,
+                            available_spots: 2,
+                            next_queue_number: 2,
+                            shift_label: 'Turno mañana',
+                            consulting_room: 'Consultorio 1',
+                        },
+                        '2027-01-07': {
+                            date: '2027-01-07',
+                            max_patients: 6,
+                            booked_count: 6,
+                            available_spots: 0,
+                            next_queue_number: null,
+                            shift_label: 'Turno mañana',
+                            consulting_room: 'Consultorio 1',
+                        },
+                    },
+                },
+            }),
+    });
+
+    const html = await renderToString(app);
+
+    // Day 5: 4 spots (plenty — teal, no is-low)
+    const day5Match = html.match(/<button[^>]*title="4 de 6 cupos disponibles"[^>]*>[\s\S]*?<\/button>/);
+    assert.ok(day5Match, 'Day 5 button should have descriptive title');
+    assert.match(day5Match[0], /calendar-spots-badge/);
+    assert.doesNotMatch(day5Match[0], /\bis-low\b/);
+    assert.match(day5Match[0], />4<\/span>/);
+
+    // Day 6: 2 spots (low — amber, has is-low)
+    const day6Match = html.match(/<button[^>]*title="2 de 6 cupos disponibles \(últimos cupos\)"[^>]*>[\s\S]*?<\/button>/);
+    assert.ok(day6Match, 'Day 6 button should indicate low spots in title');
+    assert.match(day6Match[0], /class="[^"]*\bcalendar-spots-badge\b[^"]*\bis-low\b[^"]*"|class="[^"]*\bis-low\b[^"]*\bcalendar-spots-badge\b[^"]*"/);
+    assert.match(day6Match[0], />2<\/span>/);
+
+    // Day 7: 0 spots (no badge rendered)
+    const day7Match = html.match(/<button[^>]*title="2027-01-07 · Sin cupos disponibles"[^>]*>[\s\S]*?<\/button>/);
+    assert.ok(day7Match, 'Day 7 button should indicate unavailable');
+    assert.doesNotMatch(day7Match[0], /calendar-spots-badge/);
+
+    // Explicit legend labels
+    assert.match(html, /Cupos disponibles/);
+    assert.match(html, /Últimos cupos \(≤ 2\)/);
 });

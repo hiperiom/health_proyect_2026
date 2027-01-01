@@ -40,6 +40,8 @@ it('creates a branch with automatic Planta Baja (PB / order 0) and writes atomic
             'code' => 'suc-chacao',
             'description' => 'Sede con planta baja automática.',
             'google_maps_url' => '10.4959, -66.8537',
+            'opening_time' => '07:00',
+            'closing_time' => '18:00',
             'is_active' => true,
         ])
         ->assertRedirect();
@@ -47,6 +49,8 @@ it('creates a branch with automatic Planta Baja (PB / order 0) and writes atomic
     $branch = Ambulatory::query()->where('name', 'Sucursal Chacao PB Test')->firstOrFail();
     expect($branch->health_center_id)->toBe($center->id)
         ->and($branch->code)->toBe('SUC-CHACAO')
+        ->and($branch->opening_time)->toBe('07:00')
+        ->and($branch->closing_time)->toBe('18:00')
         ->and(Str::isUuid($branch->uuid))->toBeTrue();
 
     $groundFloor = BranchFloor::query()
@@ -97,12 +101,52 @@ it('rolls back branch, floor, and audit log completely if ground floor creation 
         ->and(AuditLog::query()->count())->toBe($auditCountBefore);
 });
 
+it('requires opening_time and closing_time with closing_time after opening_time when creating a branch', function (): void {
+    $admin = createHierarchySuperuser();
+    $center = HealthCenter::factory()->create(['is_active' => true]);
+    $storeUrl = route('health-centers.branches.store', [
+        'role' => Role::SUPERUSER_SLUG,
+        'healthCenter' => $center->id,
+    ]);
+
+    $this->actingAs($admin)
+        ->post($storeUrl, [
+            'name' => 'Sucursal Sin Horario',
+            'is_active' => true,
+        ])
+        ->assertSessionHasErrors(['opening_time', 'closing_time']);
+
+    $this->actingAs($admin)
+        ->post($storeUrl, [
+            'name' => 'Sucursal Horario Inválido',
+            'opening_time' => '18:00',
+            'closing_time' => '08:00',
+            'is_active' => true,
+        ])
+        ->assertSessionHasErrors(['closing_time']);
+
+    $this->actingAs($admin)
+        ->post($storeUrl, [
+            'name' => 'Sucursal Horario Válido',
+            'opening_time' => '07:30',
+            'closing_time' => '17:30',
+            'is_active' => true,
+        ])
+        ->assertRedirect();
+
+    $branch = Ambulatory::query()->where('name', 'Sucursal Horario Válido')->firstOrFail();
+    expect($branch->opening_time)->toBe('07:30')
+        ->and($branch->closing_time)->toBe('17:30');
+});
+
 it('supports CRUD of floors, enforces uniqueness per branch, and protects Planta Baja from deletion', function (): void {
     $admin = createHierarchySuperuser();
     $center = HealthCenter::factory()->create(['is_active' => true]);
 
     $this->actingAs($admin)->post("/health-centers/{$center->id}/branches", [
         'name' => 'Sucursal Pisos CRUD',
+        'opening_time' => '07:00',
+        'closing_time' => '18:00',
         'is_active' => true,
     ])->assertRedirect();
 

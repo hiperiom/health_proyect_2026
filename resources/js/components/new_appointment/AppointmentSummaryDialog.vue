@@ -23,6 +23,10 @@ const emit = defineEmits<{
     confirm: [];
 }>();
 
+const isInPerson = computed(
+    () => props.summary.appointmentModality === 'in_person',
+);
+
 const formattedDate = computed(() => {
     if (!props.summary.appointmentDate) {
         return '--';
@@ -155,22 +159,43 @@ const formattedDate = computed(() => {
                         class="summary-row d-flex flex-column flex-sm-row justify-content-between gap-1 py-2 border-bottom border-secondary-subtle"
                     >
                         <dt class="fw-medium text-body-secondary">
-                            Turno (Orden de llegada)
+                            {{
+                                isInPerson
+                                    ? 'Jornada'
+                                    : 'Turno (Orden de llegada)'
+                            }}
                         </dt>
                         <dd
-                            class="fw-semibold text-primary clinic-tabular text-sm-end mb-0"
+                            class="fw-semibold text-primary text-sm-end mb-0"
+                            :class="{ 'clinic-tabular': !isInPerson }"
                         >
-                            {{
-                                summary.slot
-                                    ? `Turno #${summary.slot.queue_number} · ${summary.slot.shift_label}`
-                                    : '--'
-                            }}
-                            <span
-                                v-if="summary.slot"
-                                class="d-block clinic-text-xs fw-normal text-body-secondary"
-                            >
-                                Atención por orden de llegada
-                            </span>
+                            <template v-if="isInPerson">
+                                {{
+                                    summary.slot
+                                        ? summary.slot.shift_label
+                                        : '--'
+                                }}
+                                <span
+                                    v-if="summary.slot"
+                                    class="d-block clinic-text-xs fw-normal text-body-secondary"
+                                >
+                                    La atención es por orden de llegada el día
+                                    de la cita.
+                                </span>
+                            </template>
+                            <template v-else>
+                                {{
+                                    summary.slot
+                                        ? `Turno #${summary.slot.queue_number} · ${summary.slot.shift_label}`
+                                        : '--'
+                                }}
+                                <span
+                                    v-if="summary.slot"
+                                    class="d-block clinic-text-xs fw-normal text-body-secondary"
+                                >
+                                    Atención por orden de llegada
+                                </span>
+                            </template>
                             <span
                                 v-if="summary.slot?.consulting_room"
                                 class="d-block clinic-text-xs fw-normal text-body-secondary"

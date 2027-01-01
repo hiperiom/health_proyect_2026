@@ -2,6 +2,7 @@
 
 namespace App\Contracts;
 
+use App\Models\AppointmentBooking;
 use App\Models\TelemedicineSession;
 use App\Models\User;
 use Illuminate\Support\Collection;
@@ -59,4 +60,14 @@ interface TelemedicineServiceInterface
      * Reopen a finished consultation so the doctor can call the patient again.
      */
     public function reopenConsultation(TelemedicineSession $session): TelemedicineSession;
+
+    /**
+     * Create, update, or cancel the telemedicine session linked to an appointment booking.
+     */
+    public function syncForBooking(AppointmentBooking $booking): ?TelemedicineSession;
+
+    /**
+     * Ensure an active, non-expired telemedicine session exists for a joinable video booking.
+     */
+    public function ensureJoinableSessionForBooking(AppointmentBooking $booking): TelemedicineSession;
 }

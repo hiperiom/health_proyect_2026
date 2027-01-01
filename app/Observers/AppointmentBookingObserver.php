@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Observers;
 
 use App\Contracts\AppointmentBookingAuditServiceInterface;
+use App\Contracts\TelemedicineServiceInterface;
 use App\Enums\AppointmentBookingStatus;
+use App\Enums\AppointmentModality;
 use App\Events\DigitalQueueUpdated;
 use App\Models\AppointmentBooking;
 use Illuminate\Support\Facades\DB;
@@ -39,13 +41,30 @@ class AppointmentBookingObserver
         'deleted_at',
     ];
 
+    /**
+     * @var list<string>
+     */
+    private const TELEMEDICINE_RELEVANT_ATTRIBUTES = [
+        'appointment_modality',
+        'status',
+        'doctor_id',
+        'patient_user_id',
+        'appointment_date',
+        'appointment_time',
+        'specialty_name',
+        'consultation_reason',
+        'deleted_at',
+    ];
+
     public function __construct(
         protected AppointmentBookingAuditServiceInterface $auditService,
+        protected TelemedicineServiceInterface $telemedicineService,
     ) {}
 
     public function created(AppointmentBooking $booking): void
     {
         $this->dispatchDigitalQueueEventIfRelevant($booking, 'created');
+        $this->syncTelemedicineSessionIfRelevant($booking, 'created');
 
         if (
             $this->auditService->isCreationObserverSuppressed()
@@ -75,6 +94,7 @@ class AppointmentBookingObserver
     {
         $dirty = $booking->getChanges();
         $this->dispatchDigitalQueueEventIfRelevant($booking, 'updated', array_keys($dirty));
+        $this->syncTelemedicineSessionIfRelevant($booking, 'updated', array_keys($dirty));
 
         if ($this->auditService->isObserverSuppressed($booking->id)) {
             return;
@@ -112,6 +132,7 @@ class AppointmentBookingObserver
     public function deleted(AppointmentBooking $booking): void
     {
         $this->dispatchDigitalQueueEventIfRelevant($booking, 'deleted');
+        $this->syncTelemedicineSessionIfRelevant($booking, 'deleted');
 
         if ($this->auditService->isObserverSuppressed($booking->id)) {
             return;
@@ -129,6 +150,7 @@ class AppointmentBookingObserver
     public function restored(AppointmentBooking $booking): void
     {
         $this->dispatchDigitalQueueEventIfRelevant($booking, 'restored');
+        $this->syncTelemedicineSessionIfRelevant($booking, 'restored');
 
         if ($this->auditService->isObserverSuppressed($booking->id)) {
             return;
@@ -198,5 +220,34 @@ class AppointmentBookingObserver
                 $occurredAt,
             );
         });
+    }
+
+    /**
+     * Keep the linked TelemedicineSession synchronized whenever a video booking
+     * is created, updated, deleted, or restored.
+     *
+     * @param  list<string>  $changedAttributes
+     */
+    private function syncTelemedicineSessionIfRelevant(
+        AppointmentBooking $booking,
+        string $trigger,
+        array $changedAttributes = [],
+    ): void {
+        $isVideo = $booking->appointment_modality === AppointmentModality::Video;
+        $rawOriginalModality = $booking->getOriginal('appointment_modality');
+        $originalModalityValue = $rawOriginalModality instanceof AppointmentModality
+            ? $rawOriginalModality->value
+            : (string) $rawOriginalModality;
+        $wasVideo = $originalModalityValue === AppointmentModality::Video->value;
+
+        if (! $isVideo && ! $wasVideo) {
+            return;
+        }
+
+        if ($trigger === 'updated' && array_intersect($changedAttributes, self::TELEMEDICINE_RELEVANT_ATTRIBUTES) === []) {
+            return;
+        }
+
+        $this->telemedicineService->syncForBooking($booking);
     }
 }

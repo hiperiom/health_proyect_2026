@@ -60,4 +60,5 @@ return [
     ['name' => 'staff-attendance', 'display_name' => 'Control de Asistencia', 'type' => 'crud', 'description' => 'Control criptográfico de acceso y asistencia laboral PWA con enrolamiento de dispositivos, tótem QR efímero, PIN, bitácora inmutable y alertas clínicas.'],
     ['name' => 'patient-registration', 'display_name' => 'Registro de Pacientes', 'type' => 'registro', 'description' => 'Registro interno de nuevos pacientes con datos clínicos completos y envío automático de enlace para establecer contraseña.'],
     ['name' => 'emergency-care', 'display_name' => 'Atención de Emergencia', 'type' => 'crud', 'description' => 'Registro y gestión de atenciones de emergencia y primeros auxilios con equipo médico y de enfermería, soporte a pacientes no identificados (NN) y vínculo automático con historia clínica.'],
+    ['name' => 'assistance-directory', 'display_name' => 'Directorio Asistencial', 'type' => 'consulta', 'description' => 'Consulta por sucursal de especialidades, médicos, pacientes citados y cupos disponibles por día.'],
 ];

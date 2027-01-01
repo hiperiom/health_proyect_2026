@@ -4,6 +4,7 @@ import {
     Building2,
     Calendar,
     CheckCircle2,
+    Clock,
     FileText,
     FlaskConical,
     Info,
@@ -39,13 +40,23 @@ const emit = defineEmits<{
 
 const hoveredStar = ref(0);
 
+const isExpired = computed(() => props.appointment.rawStatus === 'expired');
+
 const isCompleted = computed(() => props.appointment.status === 'completed');
+
+const isAttendedCompleted = computed(
+    () => isCompleted.value && !isExpired.value,
+);
 
 const isLaboratory = computed(
     () => props.appointment.modality === 'laboratorio',
 );
 
-const canRate = computed(() => props.appointment.status === 'completed');
+const canJoinVideo = computed(
+    () => props.appointment.canJoinVideoRoom !== false,
+);
+
+const canRate = computed(() => isAttendedCompleted.value);
 
 const activeStarCount = computed(
     () => hoveredStar.value || props.appointment.rating || 0,
@@ -109,12 +120,29 @@ const liveStatusBadgeClass = computed(() => {
             </span>
 
             <span
-                v-if="isCompleted"
+                v-if="isAttendedCompleted"
                 class="badge rounded-pill bg-success-subtle text-success-emphasis border border-success-subtle d-inline-flex align-items-center gap-1"
             >
                 <CheckCircle2 :size="12" aria-hidden="true" />
                 <span>Finalizada</span>
             </span>
+            <div
+                v-else-if="isExpired"
+                class="d-inline-flex flex-wrap align-items-center justify-content-end gap-1"
+            >
+                <span
+                    class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle d-inline-flex align-items-center gap-1 clinic-text-xs"
+                >
+                    <Clock :size="12" aria-hidden="true" />
+                    <span>{{ props.appointment.statusLabel || 'Expirada' }}</span>
+                </span>
+                <span
+                    v-if="props.appointment.code"
+                    class="badge rounded-pill bg-secondary-subtle text-body-secondary border border-secondary-subtle clinic-tabular"
+                >
+                    {{ props.appointment.code }}
+                </span>
+            </div>
             <div
                 v-else
                 class="d-inline-flex flex-wrap align-items-center justify-content-end gap-1"
@@ -357,9 +385,18 @@ const liveStatusBadgeClass = computed(() => {
             </p>
         </div>
 
+        <!-- Acciones: Tarjeta Expirada -->
+        <div
+            v-if="isExpired"
+            class="d-flex align-items-center gap-2 pt-3 border-top border-secondary-subtle mt-auto clinic-text-xs text-body-secondary"
+        >
+            <Info :size="14" class="flex-shrink-0" aria-hidden="true" />
+            <span>Esta cita venció sin avanzar en la atención</span>
+        </div>
+
         <!-- Acciones: Tarjeta Finalizada -->
         <div
-            v-if="isCompleted"
+            v-else-if="isAttendedCompleted"
             class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-3 border-top border-secondary-subtle mt-auto"
         >
             <span class="clinic-text-xs text-body-secondary">
@@ -390,11 +427,20 @@ const liveStatusBadgeClass = computed(() => {
         >
             <button
                 type="button"
-                class="btn patient-video-join-btn w-100 d-inline-flex align-items-center justify-content-center gap-2 fw-semibold py-2"
+                class="btn w-100 d-inline-flex align-items-center justify-content-center gap-2 fw-semibold py-2"
+                :class="
+                    canJoinVideo
+                        ? 'patient-video-join-btn'
+                        : 'btn-outline-secondary'
+                "
                 @click="emit('openDetail', props.appointment, 'video')"
             >
                 <Video :size="16" aria-hidden="true" />
-                <span>Unirse a videollamada</span>
+                <span>{{
+                    canJoinVideo
+                        ? 'Unirse a videollamada'
+                        : 'Ver sala de videollamada'
+                }}</span>
             </button>
 
             <div class="d-flex align-items-center justify-content-around pt-1">

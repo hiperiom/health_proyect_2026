@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Contracts\AssistanceDashboardServiceInterface;
+use App\Contracts\DoctorDashboardServiceInterface;
 use App\Contracts\GeoCatalogCacheInterface;
 use App\Contracts\PatientDashboardQueryServiceInterface;
 use App\Enums\UserStatus;
@@ -23,6 +24,7 @@ class DashboardController extends Controller
     public function __construct(
         protected GeoCatalogCacheInterface $geoCache,
         protected AssistanceDashboardServiceInterface $assistanceDashboardService,
+        protected DoctorDashboardServiceInterface $doctorDashboardService,
         protected PatientDashboardQueryServiceInterface $patientDashboardQueryService,
     ) {}
 
@@ -85,7 +87,12 @@ class DashboardController extends Controller
         }
 
         if ($roleSlug === 'doctor') {
-            return Inertia::render('doctor/Dashboard', $this->buildClinicalPayload($user));
+            $user->loadMissing(['activeHealthCenter:id,name', 'activeAmbulatory:id,name']);
+
+            return Inertia::render(
+                'doctor/Dashboard',
+                $this->doctorDashboardService->getDashboardPayload($user),
+            );
         }
 
         if ($roleSlug === 'enfermeria') {

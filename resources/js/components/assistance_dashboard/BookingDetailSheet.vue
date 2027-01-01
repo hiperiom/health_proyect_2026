@@ -40,10 +40,12 @@ const props = withDefaults(
         booking: AssistanceBookingItem | null;
         initialTab?: 'details' | 'audit';
         canViewAudit?: boolean;
+        detailsUrlResolver?: (bookingId: number) => string;
     }>(),
     {
         initialTab: 'details',
         canViewAudit: false,
+        detailsUrlResolver: undefined,
     },
 );
 
@@ -151,15 +153,16 @@ async function fetchDetails(bookingId: number): Promise<void> {
     doctorImgFailed.value = false;
 
     try {
-        const response = await fetch(
-            bookingDetailsRoute.url({ booking: bookingId }),
-            {
-                headers: {
-                    Accept: 'application/json',
-                    'X-Requested-With': 'XMLHttpRequest',
-                },
+        const targetUrl = props.detailsUrlResolver
+            ? props.detailsUrlResolver(bookingId)
+            : bookingDetailsRoute.url({ booking: bookingId });
+
+        const response = await fetch(targetUrl, {
+            headers: {
+                Accept: 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
             },
-        );
+        });
 
         if (!response.ok) {
             throw new Error(

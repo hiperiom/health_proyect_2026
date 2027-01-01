@@ -1,3 +1,12 @@
+import {
+    OpenVidu,
+    type ConnectionEvent,
+    type Publisher,
+    type Session,
+    type SignalEvent,
+    type StreamEvent,
+    type Subscriber,
+} from 'openvidu-browser';
 import { getCurrentAppName } from '@/composables/useAppName';
 import type {
     MediaPermissionError,
@@ -201,103 +210,480 @@ export async function requestScreenShareStream(): Promise<MediaStream> {
 }
 
 /**
- * Lightweight OpenVidu WebSocket signaling session handle.
- * When a live OpenVidu token (`wss://...`) is issued by Laravel's OpenViduService,
- * establishes the signaling channel cleanly without requiring external CDN bundles.
+ * Rewrites an OpenVidu v2 connection token URL to target the current page origin
+ * (`wss://host` or `ws://host`) so traffic flows through the Nginx `/openvidu`
+ * WebSocket proxy without mixed-content or self-signed certificate errors.
+ */
+export function normalizeOpenViduTokenForBrowser(rawToken: string): string {
+    if (typeof window === 'undefined') {
+        return rawToken;
+    }
+
+    try {
+        const parsed = new URL(rawToken);
+        const wsProtocol =
+            window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+
+        return `${wsProtocol}//${window.location.host}${parsed.search}`;
+    } catch {
+        return rawToken;
+    }
+}
+
+function parseOpenViduConnectionData(
+    connectionId: string,
+    rawData: string | undefined,
+): RemotePeerPresence {
+    let name = 'Participante';
+    let role: 'doctor' | 'guest' = 'guest';
+
+    if (rawData) {
+        const fragments = rawData.split('%/%');
+
+        for (const fragment of fragments) {
+            const trimmed = fragment.trim();
+
+            if (!trimmed) {
+                continue;
+            }
+
+            try {
+                const parsed = JSON.parse(trimmed) as {
+                    name?: unknown;
+                    role?: unknown;
+                };
+
+                if (typeof parsed.name === 'string' && parsed.name.trim()) {
+                    name = parsed.name.trim();
+                }
+
+                if (parsed.role === 'doctor') {
+                    role = 'doctor';
+                } else if (
+                    parsed.role === 'guest' ||
+                    parsed.role === 'patient'
+                ) {
+                    role = 'guest';
+                }
+            } catch {
+                // ignore malformed metadata fragment
+            }
+        }
+    }
+
+    return {
+        peerId: connectionId,
+        role,
+        name,
+        hasVideo: false,
+        hasAudio: false,
+        isScreenSharing: false,
+    };
+}
+
+/**
+ * Real OpenVidu v2 browser SDK handle (`openvidu-browser`).
+ * Manages WebRTC signaling, publisher/subscriber streams, presence,
+ * chat signals, and session-status events over the Nginx `/openvidu` proxy.
  */
 export class OpenViduSessionHandle {
-    private socket: WebSocket | null = null;
-    private heartbeat: ReturnType<typeof setInterval> | null = null;
+    private ov: OpenVidu | null = null;
+    private session: Session | null = null;
+    private publisher: Publisher | null = null;
+    private subscribers = new Map<string, Subscriber>();
+    private remotePeers = new Map<string, RemotePeerPresence>();
+    private activeVideoTrackId: string | null = null;
+    private activeAudioTrackId: string | null = null;
+    private publisherHasVideo = false;
+    private publisherHasAudio = false;
+    private pendingStream: MediaStream | null = null;
+    private connected = false;
+    private syncInFlight: Promise<void> = Promise.resolve();
+    private selfParticipant: { role: 'doctor' | 'guest'; name: string } = {
+        role: 'guest',
+        name: 'Participante',
+    };
 
-    connect(
+    isConnected(): boolean {
+        return this.connected && this.session !== null;
+    }
+
+    async connect(
         connection: OpenViduConnectionPayload,
+        participant: { role: 'doctor' | 'guest'; name: string },
         callbacks: {
             onStateChange: (
                 state: 'connected' | 'local_preview' | 'disconnected',
                 detail: string,
             ) => void;
+            onRemotePeerChange?: (peer: RemotePeerPresence | null) => void;
+            onRemoteStream?: (stream: MediaStream | null) => void;
+            onChatMessage?: (message: RoomChatMessage) => void;
+            onSessionStatus?: (status: 'active' | 'completed') => void;
         },
-    ): void {
+        initialStream: MediaStream | null = null,
+    ): Promise<boolean> {
         this.disconnect();
+        this.selfParticipant = participant;
+        this.pendingStream = initialStream;
 
         if (connection.mode !== 'openvidu' || !connection.token) {
             callbacks.onStateChange(
                 'local_preview',
                 connection.warning ||
-                    'Vista previa WebRTC local lista (configura OPENVIDU_URL y OPENVIDU_SECRET para enlazar OpenVidu Server).',
+                    'Sala en modo de prueba local (servidor de videollamada no configurado).',
             );
-            return;
+
+            return false;
         }
 
-        try {
-            const wsUrl = connection.token.replace(/^https?:\/\//i, (m) =>
-                m.toLowerCase().startsWith('https') ? 'wss://' : 'ws://',
+        const ov = new OpenVidu();
+        ov.enableProdMode();
+        const session = ov.initSession();
+
+        this.ov = ov;
+        this.session = session;
+
+        const emitPrimaryRemotePeer = (): void => {
+            const first = this.remotePeers.values().next().value ?? null;
+            callbacks.onRemotePeerChange?.(first);
+        };
+
+        session.on('connectionCreated', (event: ConnectionEvent) => {
+            const cid = event.connection.connectionId;
+
+            if (cid === session.connection?.connectionId) {
+                return;
+            }
+
+            const peer = parseOpenViduConnectionData(
+                cid,
+                event.connection.data,
             );
-            this.socket = new WebSocket(wsUrl);
+            this.remotePeers.set(cid, peer);
+            emitPrimaryRemotePeer();
+        });
 
-            this.socket.onopen = () => {
-                this.socket?.send(
-                    JSON.stringify({
-                        jsonrpc: '2.0',
-                        id: 1,
-                        method: 'joinRoom',
-                        params: {
-                            token: connection.token,
-                            session: connection.session_id,
-                            platform: `${getCurrentAppName()} Web`,
-                            metadata: JSON.stringify({ role: connection.role }),
-                            secret: '',
-                            recorder: false,
-                        },
-                    }),
+        session.on('connectionDestroyed', (event: ConnectionEvent) => {
+            const cid = event.connection.connectionId;
+
+            if (!this.remotePeers.has(cid)) {
+                return;
+            }
+
+            this.remotePeers.delete(cid);
+            this.subscribers.delete(cid);
+
+            if (this.subscribers.size === 0) {
+                callbacks.onRemoteStream?.(null);
+            }
+
+            emitPrimaryRemotePeer();
+        });
+
+        session.on('streamCreated', (event: StreamEvent) => {
+            const cid = event.stream.connection.connectionId;
+
+            if (cid === session.connection?.connectionId) {
+                return;
+            }
+
+            const subscriber = session.subscribe(event.stream, undefined);
+            this.subscribers.set(cid, subscriber);
+
+            const peer =
+                this.remotePeers.get(cid) ??
+                parseOpenViduConnectionData(cid, event.stream.connection.data);
+            peer.hasVideo = event.stream.hasVideo;
+            peer.hasAudio = event.stream.hasAudio;
+            this.remotePeers.set(cid, peer);
+            emitPrimaryRemotePeer();
+
+            subscriber.on('streamPlaying', () => {
+                callbacks.onRemoteStream?.(
+                    subscriber.stream.getMediaStream(),
                 );
+            });
 
-                callbacks.onStateChange(
-                    'connected',
-                    `Conectado a OpenVidu (${connection.session_id})`,
-                );
+            // Immediately surface stream if media tracks are already populated.
+            try {
+                const mediaStream = subscriber.stream.getMediaStream();
 
-                this.heartbeat = setInterval(() => {
-                    if (this.socket?.readyState === WebSocket.OPEN) {
-                        this.socket.send(
-                            JSON.stringify({
-                                jsonrpc: '2.0',
-                                id: Date.now(),
-                                method: 'ping',
-                                params: { interval: 5000 },
-                            }),
-                        );
-                    }
-                }, 5000);
-            };
+                if (mediaStream && mediaStream.getTracks().length > 0) {
+                    callbacks.onRemoteStream?.(mediaStream);
+                }
+            } catch {
+                // streamPlaying will fire once media arrives
+            }
+        });
 
-            this.socket.onerror = () => {
-                callbacks.onStateChange(
-                    'local_preview',
-                    'OpenVidu Server no respondió por WebSocket. Continuando en vista previa local.',
-                );
-            };
+        session.on('streamDestroyed', (event: StreamEvent) => {
+            const cid = event.stream.connection.connectionId;
+            this.subscribers.delete(cid);
+
+            const peer = this.remotePeers.get(cid);
+
+            if (peer) {
+                peer.hasVideo = false;
+                peer.hasAudio = false;
+                this.remotePeers.set(cid, peer);
+                emitPrimaryRemotePeer();
+            }
+
+            if (this.subscribers.size === 0) {
+                callbacks.onRemoteStream?.(null);
+            }
+        });
+
+        session.on('signal:chat', (event: SignalEvent) => {
+            if (event.from?.connectionId === session.connection?.connectionId) {
+                return;
+            }
+
+            if (!event.data) {
+                return;
+            }
+
+            try {
+                const message = JSON.parse(event.data) as RoomChatMessage;
+
+                if (message && typeof message.text === 'string') {
+                    callbacks.onChatMessage?.(message);
+                }
+            } catch {
+                // ignore malformed chat payload
+            }
+        });
+
+        session.on('signal:session-status', (event: SignalEvent) => {
+            if (event.from?.connectionId === session.connection?.connectionId) {
+                return;
+            }
+
+            if (event.data === 'active' || event.data === 'completed') {
+                callbacks.onSessionStatus?.(event.data);
+            }
+        });
+
+        session.on('sessionDisconnected', () => {
+            this.connected = false;
+        });
+
+        try {
+            const browserToken = normalizeOpenViduTokenForBrowser(
+                connection.token,
+            );
+            await session.connect(
+                browserToken,
+                JSON.stringify({
+                    name: participant.name,
+                    role: participant.role,
+                }),
+            );
+
+            this.connected = true;
+            callbacks.onStateChange(
+                'connected',
+                `Conectado a OpenVidu (${connection.session_id})`,
+            );
+
+            if (this.pendingStream) {
+                await this.syncOutboundStream(this.pendingStream);
+            }
+
+            return true;
         } catch {
+            this.disconnect();
             callbacks.onStateChange(
                 'local_preview',
-                'No se pudo abrir canal WebSocket con OpenVidu. Continuando en vista previa local.',
+                'No se pudo establecer enlace WebRTC con OpenVidu. Continuando en vista previa local.',
             );
+
+            return false;
         }
     }
 
-    disconnect(): void {
-        if (this.heartbeat) {
-            clearInterval(this.heartbeat);
-            this.heartbeat = null;
+    async syncOutboundStream(stream: MediaStream | null): Promise<void> {
+        this.pendingStream = stream;
+
+        this.syncInFlight = this.syncInFlight
+            .then(async () => {
+                if (!this.isConnected() || !this.session || !this.ov) {
+                    return;
+                }
+
+                const targetStream = this.pendingStream;
+                const videoTrack =
+                    targetStream
+                        ?.getVideoTracks()
+                        .find((t) => t.readyState === 'live') ?? null;
+                const audioTrack =
+                    targetStream
+                        ?.getAudioTracks()
+                        .find((t) => t.readyState === 'live') ?? null;
+
+                const wantVideo = videoTrack !== null;
+                const wantAudio = audioTrack !== null;
+
+                if (!wantVideo && !wantAudio) {
+                    if (this.publisher) {
+                        try {
+                            await this.session.unpublish(this.publisher);
+                        } catch {
+                            // ignore
+                        }
+                        this.publisher = null;
+                        this.activeVideoTrackId = null;
+                        this.activeAudioTrackId = null;
+                        this.publisherHasVideo = false;
+                        this.publisherHasAudio = false;
+                    }
+
+                    return;
+                }
+
+                if (
+                    this.publisher &&
+                    this.publisherHasVideo === wantVideo &&
+                    this.publisherHasAudio === wantAudio
+                ) {
+                    if (
+                        videoTrack &&
+                        videoTrack.id !== this.activeVideoTrackId
+                    ) {
+                        await this.publisher.replaceTrack(videoTrack);
+                        this.activeVideoTrackId = videoTrack.id;
+                    }
+
+                    if (
+                        audioTrack &&
+                        audioTrack.id !== this.activeAudioTrackId
+                    ) {
+                        await this.publisher.replaceTrack(audioTrack);
+                        this.activeAudioTrackId = audioTrack.id;
+                    }
+
+                    if (videoTrack) {
+                        void this.publisher.publishVideo(videoTrack.enabled);
+                    }
+
+                    if (audioTrack) {
+                        this.publisher.publishAudio(audioTrack.enabled);
+                    }
+
+                    return;
+                }
+
+                if (this.publisher) {
+                    try {
+                        await this.session.unpublish(this.publisher);
+                    } catch {
+                        // ignore
+                    }
+                    this.publisher = null;
+                }
+
+                const publisher = await this.ov.initPublisherAsync(undefined, {
+                    videoSource: videoTrack ?? false,
+                    audioSource: audioTrack ?? false,
+                    publishAudio: Boolean(audioTrack?.enabled),
+                    publishVideo: Boolean(videoTrack?.enabled),
+                    mirror: false,
+                });
+
+                await this.session.publish(publisher);
+                this.publisher = publisher;
+                this.activeVideoTrackId = videoTrack?.id ?? null;
+                this.activeAudioTrackId = audioTrack?.id ?? null;
+                this.publisherHasVideo = wantVideo;
+                this.publisherHasAudio = wantAudio;
+            })
+            .catch(() => {
+                // Keep session alive even if track replacement fails transiently
+            });
+
+        await this.syncInFlight;
+    }
+
+    setAudioEnabled(enabled: boolean): void {
+        if (this.publisher && this.publisherHasAudio) {
+            this.publisher.publishAudio(enabled);
         }
-        if (this.socket) {
+    }
+
+    setVideoEnabled(enabled: boolean): void {
+        if (this.publisher && this.publisherHasVideo) {
+            void this.publisher.publishVideo(enabled);
+        }
+    }
+
+    sendChatMessage(
+        text: string,
+        senderName?: string,
+        senderRole?: 'doctor' | 'guest',
+    ): RoomChatMessage | null {
+        if (!this.isConnected() || !this.session) {
+            return null;
+        }
+
+        const msg: RoomChatMessage = {
+            id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            senderName: senderName ?? this.selfParticipant.name,
+            senderRole: senderRole ?? this.selfParticipant.role,
+            text,
+            sentAt: new Date().toLocaleTimeString('es-VE', {
+                hour: '2-digit',
+                minute: '2-digit',
+            }),
+        };
+
+        void this.session
+            .signal({
+                type: 'chat',
+                data: JSON.stringify(msg),
+            })
+            .catch(() => {
+                // ignore signal send failures
+            });
+
+        return msg;
+    }
+
+    broadcastSessionStatus(status: 'active' | 'completed'): void {
+        if (!this.isConnected() || !this.session) {
+            return;
+        }
+
+        void this.session
+            .signal({
+                type: 'session-status',
+                data: status,
+            })
+            .catch(() => {
+                // ignore signal send failures
+            });
+    }
+
+    disconnect(): void {
+        this.connected = false;
+        this.publisher = null;
+        this.activeVideoTrackId = null;
+        this.activeAudioTrackId = null;
+        this.publisherHasVideo = false;
+        this.publisherHasAudio = false;
+        this.subscribers.clear();
+        this.remotePeers.clear();
+
+        if (this.session) {
             try {
-                this.socket.close();
+                this.session.disconnect();
             } catch {
                 // ignore
             }
-            this.socket = null;
+            this.session = null;
         }
+
+        this.ov = null;
     }
 }
 

@@ -4,13 +4,19 @@ namespace App\Services\Telemedicine;
 
 use App\Contracts\OpenViduServiceInterface;
 use App\Contracts\TelemedicineServiceInterface;
+use App\Enums\AppointmentBookingStatus;
+use App\Enums\AppointmentModality;
+use App\Models\AppointmentBooking;
 use App\Models\Role;
 use App\Models\TelemedicineSession;
 use App\Models\User;
 use App\Support\RichTextSanitizer;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class TelemedicineService implements TelemedicineServiceInterface
 {
@@ -192,5 +198,186 @@ class TelemedicineService implements TelemedicineServiceInterface
         $session->save();
 
         return $session->refresh();
+    }
+
+    public function syncForBooking(AppointmentBooking $booking): ?TelemedicineSession
+    {
+        if (
+            ! Schema::hasTable('telemedicine_sessions')
+            || ! Schema::hasColumn('telemedicine_sessions', 'appointment_booking_id')
+        ) {
+            return null;
+        }
+
+        $existing = TelemedicineSession::withTrashed()
+            ->where('appointment_booking_id', $booking->id)
+            ->first();
+
+        if ($booking->appointment_modality !== AppointmentModality::Video) {
+            if ($existing !== null && ! in_array($existing->status, ['completed', 'cancelled'], true)) {
+                $existing->status = 'cancelled';
+                $existing->save();
+            }
+
+            return null;
+        }
+
+        $booking->loadMissing(['doctor:id,user_id', 'patient:id,name']);
+
+        $doctorUserId = $booking->doctor?->user_id;
+
+        if ($doctorUserId === null || $booking->patient_user_id === null) {
+            return null;
+        }
+
+        $scheduledAt = $this->resolveBookingScheduledAt($booking);
+        $targetStatus = $this->resolveSessionStatusForBooking($booking, $existing);
+        $expiresAt = $this->resolveInviteExpiry($scheduledAt);
+
+        $specialtyName = Str::limit(trim((string) ($booking->specialty_name ?: 'Medicina General')), 120, '');
+        $reason = Str::limit(trim((string) ($booking->consultation_reason ?: 'Videoconsulta médica')), 255, '');
+
+        if ($existing === null) {
+            if (in_array($targetStatus, ['cancelled', 'completed'], true)) {
+                return null;
+            }
+
+            $baseCode = 'TLM-'.trim((string) ($booking->code ?: $booking->id));
+            $candidateCode = Str::limit($baseCode, 40, '');
+
+            if (TelemedicineSession::withTrashed()->where('code', $candidateCode)->exists()) {
+                $suffix = '-'.$booking->id;
+                $candidateCode = Str::limit($baseCode, 40 - strlen($suffix), '').$suffix;
+            }
+
+            $openViduSessionId = Str::limit(
+                'med-tlm-'.Str::slug((string) ($booking->code ?: 'cita')).'-'.$booking->id,
+                120,
+                '',
+            );
+
+            return TelemedicineSession::query()->create([
+                'appointment_booking_id' => $booking->id,
+                'code' => $candidateCode,
+                'openvidu_session_id' => $openViduSessionId,
+                'doctor_user_id' => (int) $doctorUserId,
+                'patient_user_id' => (int) $booking->patient_user_id,
+                'specialty_name' => $specialtyName,
+                'reason' => $reason,
+                'status' => $targetStatus,
+                'scheduled_at' => $scheduledAt,
+                'invite_token_expires_at' => $expiresAt,
+            ]);
+        }
+
+        if ($existing->trashed() && $targetStatus !== 'cancelled') {
+            $existing->restore();
+        }
+
+        $scheduleChanged = $existing->scheduled_at?->toIso8601String() !== $scheduledAt->toIso8601String();
+
+        $existing->fill([
+            'doctor_user_id' => (int) $doctorUserId,
+            'patient_user_id' => (int) $booking->patient_user_id,
+            'specialty_name' => $specialtyName,
+            'reason' => $reason,
+            'scheduled_at' => $scheduledAt,
+            'status' => $targetStatus,
+        ]);
+
+        if ($targetStatus === 'completed' && $existing->ended_at === null) {
+            $existing->ended_at = now();
+        } elseif (in_array($targetStatus, ['scheduled', 'active'], true)) {
+            $existing->ended_at = null;
+        }
+
+        if ($scheduleChanged || $existing->invite_token_expires_at === null) {
+            $existing->invite_token_expires_at = $expiresAt;
+        }
+
+        if ($existing->isDirty()) {
+            $existing->save();
+        }
+
+        return $existing;
+    }
+
+    public function ensureJoinableSessionForBooking(AppointmentBooking $booking): TelemedicineSession
+    {
+        $session = $this->syncForBooking($booking);
+
+        if ($session === null) {
+            throw ValidationException::withMessages([
+                'booking' => 'No se pudo preparar la sala de videoconsulta para esta cita.',
+            ]);
+        }
+
+        if (in_array($session->status, ['completed', 'cancelled'], true)) {
+            throw ValidationException::withMessages([
+                'booking' => 'Esta videoconsulta ya no se encuentra activa.',
+            ]);
+        }
+
+        $session->ensureInviteToken();
+
+        if ($session->invite_token_expires_at === null || $session->invite_token_expires_at->lt(now()->addHours(2))) {
+            $fromScheduled = $session->scheduled_at?->copy()->addHours(12);
+            $fromNow = now()->addHours(12);
+            $session->invite_token_expires_at = ($fromScheduled !== null && $fromScheduled->gt($fromNow))
+                ? $fromScheduled
+                : $fromNow;
+            $session->save();
+        }
+
+        return $session;
+    }
+
+    private function resolveBookingScheduledAt(AppointmentBooking $booking): Carbon
+    {
+        $dateStr = $booking->appointment_date?->toDateString();
+
+        if ($dateStr === null) {
+            return now();
+        }
+
+        $clinicTimezone = (string) config('app.clinic_timezone', 'America/Caracas');
+        $rawTime = trim((string) ($booking->appointment_time ?? ''));
+        $timeStr = preg_match('/^\d{1,2}:\d{2}/', $rawTime, $matches) === 1
+            ? $matches[0]
+            : '08:00';
+
+        return Carbon::parse("{$dateStr} {$timeStr}", $clinicTimezone)
+            ->setTimezone((string) config('app.timezone', 'UTC'));
+    }
+
+    private function resolveSessionStatusForBooking(
+        AppointmentBooking $booking,
+        ?TelemedicineSession $existing,
+    ): string {
+        if ($booking->trashed()) {
+            return 'cancelled';
+        }
+
+        return match ($booking->statusEnum()) {
+            AppointmentBookingStatus::Cancelled,
+            AppointmentBookingStatus::NoShow,
+            AppointmentBookingStatus::Expired => 'cancelled',
+            AppointmentBookingStatus::Completed => 'completed',
+            AppointmentBookingStatus::InConsultation => 'active',
+            default => $existing?->status === 'active' ? 'active' : 'scheduled',
+        };
+    }
+
+    private function resolveInviteExpiry(Carbon $scheduledAt): Carbon
+    {
+        $minExpiry = now()->addHours(12);
+
+        if ($scheduledAt->isFuture()) {
+            $fromScheduled = $scheduledAt->copy()->addHours(12);
+
+            return $fromScheduled->gt($minExpiry) ? $fromScheduled : $minExpiry;
+        }
+
+        return $minExpiry;
     }
 }

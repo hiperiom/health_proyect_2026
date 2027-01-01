@@ -1,12 +1,17 @@
 <?php
 
+use App\Enums\AppointmentBookingStatus;
 use App\Enums\AppointmentModality;
+use App\Enums\DoctorPrefix;
+use App\Enums\Gender;
 use App\Enums\NonWorkingDayType;
 use App\Enums\SchedulePeriod;
 use App\Enums\ScheduleShiftPreset;
+use App\Enums\SlotStatus;
 use App\Enums\SlotType;
 use App\Enums\SlotVisibility;
 use App\Models\Ambulatory;
+use App\Models\AppointmentBooking;
 use App\Models\AppointmentSchedule;
 use App\Models\AppointmentSlot;
 use App\Models\BranchFloor;
@@ -18,8 +23,12 @@ use App\Models\HealthCenter;
 use App\Models\MedicalSpecialty;
 use App\Models\Module;
 use App\Models\NonWorkingDay;
+use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use App\Models\UsersProfile;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 
 function createOrganizerSuperuser(): User
@@ -821,5 +830,410 @@ it('falls back gracefully when personal organizer mode references a non-existent
             ->component('appointment_organizer/Index')
             ->where('filters.personal', false)
             ->where('focusedDoctor', null)
+        );
+});
+
+it('renews an active schedule in place for the next period preserving historical slots and skipping non-working days', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2026-12-21 09:00:00', config('app.clinic_timezone', 'America/Caracas')));
+
+    $admin = createOrganizerSuperuser();
+    $hierarchy = createScheduleHierarchy('Cardiología');
+
+    $this->actingAs($admin)
+        ->post('/dashboard/superusuario/appointment-organizer/schedules', [
+            'name' => 'Cardiología Semanal',
+            'health_center_id' => $hierarchy['healthCenter']->id,
+            'ambulatory_id' => $hierarchy['branch']->id,
+            'medical_specialty_id' => $hierarchy['specialty']->id,
+            'doctor_id' => $hierarchy['doctor']->id,
+            'facility_space_id' => $hierarchy['space']->id,
+            'period_type' => SchedulePeriod::Weekly->value,
+            'start_date' => '2026-12-21',
+            'shift_preset' => ScheduleShiftPreset::Morning->value,
+            'start_time' => '08:00',
+            'end_time' => '10:00',
+            'patients_per_hour' => 1,
+            'visibility' => SlotVisibility::Public->value,
+            'work_days' => [1, 3, 5],
+        ])
+        ->assertRedirect();
+
+    $schedule = AppointmentSchedule::query()->firstOrFail();
+    $originalId = $schedule->id;
+    $originalSlotsCount = AppointmentSlot::query()->where('appointment_schedule_id', $originalId)->count();
+    $sampleSlot = AppointmentSlot::query()->where('appointment_schedule_id', $originalId)->firstOrFail();
+    $sampleSlot->update(['status' => 'booked', 'patient_name' => 'Paciente Histórico']);
+
+    // Next weekly period is 2026-12-28..2027-01-03 (Mon 28, Wed 30, Fri Jan 1). Block Jan 1 as non-working.
+    NonWorkingDay::query()->create([
+        'date' => '2027-01-01',
+        'title' => 'Año Nuevo',
+        'type' => NonWorkingDayType::Holiday->value,
+        'is_recurring' => true,
+    ]);
+
+    $this->actingAs($admin)
+        ->getJson("/dashboard/superusuario/appointment-organizer/schedules/renewable?doctor_id={$hierarchy['doctor']->id}")
+        ->assertOk()
+        ->assertJsonPath('schedules.0.id', $originalId)
+        ->assertJsonPath('schedules.0.isExpired', false)
+        ->assertJsonPath('schedules.0.nextStartDate', '2026-12-28')
+        ->assertJsonPath('schedules.0.nextEndDate', '2027-01-03')
+        ->assertJsonPath('schedules.0.skippedNonWorkingDays', 1)
+        ->assertJsonPath('schedules.0.estimatedAttentionSlots', 4)
+        ->assertJsonPath('schedules.0.canRenew', true);
+
+    $this->actingAs($admin)
+        ->patch("/dashboard/superusuario/appointment-organizer/schedules/{$originalId}/renew")
+        ->assertRedirect();
+
+    $schedule->refresh();
+    expect($schedule->id)->toBe($originalId)
+        ->and($schedule->start_date->toDateString())->toBe('2026-12-28')
+        ->and($schedule->end_date->toDateString())->toBe('2027-01-03')
+        ->and($schedule->is_active)->toBeTrue();
+
+    // Historical slot and booking remain untouched
+    $sampleSlot->refresh();
+    expect($sampleSlot->status->value)->toBe('booked')
+        ->and($sampleSlot->patient_name)->toBe('Paciente Histórico');
+
+    // Original slots (6) + new slots (4; Fri Jan 1 skipped) = 10
+    expect(AppointmentSlot::query()->where('appointment_schedule_id', $originalId)->count())
+        ->toBe($originalSlotsCount + 4);
+    expect(AppointmentSlot::query()->where('appointment_schedule_id', $originalId)->whereDate('slot_date', '2027-01-01')->count())
+        ->toBe(0);
+});
+
+it('restarts an expired schedule from today instead of generating slots in the past', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2026-12-21 09:00:00', config('app.clinic_timezone', 'America/Caracas')));
+
+    $admin = createOrganizerSuperuser();
+    $hierarchy = createScheduleHierarchy('Pediatría');
+
+    $this->actingAs($admin)
+        ->post('/dashboard/superusuario/appointment-organizer/schedules', [
+            'name' => 'Pediatría Vencida',
+            'health_center_id' => $hierarchy['healthCenter']->id,
+            'ambulatory_id' => $hierarchy['branch']->id,
+            'medical_specialty_id' => $hierarchy['specialty']->id,
+            'doctor_id' => $hierarchy['doctor']->id,
+            'facility_space_id' => $hierarchy['space']->id,
+            'period_type' => SchedulePeriod::Weekly->value,
+            'start_date' => '2026-11-02',
+            'shift_preset' => ScheduleShiftPreset::Morning->value,
+            'start_time' => '08:00',
+            'end_time' => '09:00',
+            'patients_per_hour' => 1,
+            'visibility' => SlotVisibility::Public->value,
+            'work_days' => [1, 2, 3, 4, 5],
+        ])
+        ->assertRedirect();
+
+    $schedule = AppointmentSchedule::query()->firstOrFail();
+    $schedule->update(['is_active' => false]);
+
+    $this->actingAs($admin)
+        ->getJson("/dashboard/superusuario/appointment-organizer/schedules/renewable?doctor_id={$hierarchy['doctor']->id}")
+        ->assertOk()
+        ->assertJsonPath('schedules.0.isExpired', true)
+        ->assertJsonPath('schedules.0.nextStartDate', '2026-12-21')
+        ->assertJsonPath('schedules.0.nextEndDate', '2026-12-27')
+        ->assertJsonPath('schedules.0.canRenew', true);
+
+    $this->actingAs($admin)
+        ->patch("/dashboard/superusuario/appointment-organizer/schedules/{$schedule->id}/renew")
+        ->assertRedirect();
+
+    $schedule->refresh();
+    expect($schedule->start_date->toDateString())->toBe('2026-12-21')
+        ->and($schedule->end_date->toDateString())->toBe('2026-12-27')
+        ->and($schedule->is_active)->toBeTrue();
+
+    // No slots created between old end_date (2026-11-08) and 2026-12-20
+    expect(AppointmentSlot::query()
+        ->where('appointment_schedule_id', $schedule->id)
+        ->whereDate('slot_date', '>', '2026-11-08')
+        ->whereDate('slot_date', '<', '2026-12-21')
+        ->count())->toBe(0);
+
+    // 5 weekdays (Mon–Fri Dec 21–25) created
+    expect(AppointmentSlot::query()
+        ->where('appointment_schedule_id', $schedule->id)
+        ->whereBetween('slot_date', ['2026-12-21', '2026-12-27'])
+        ->count())->toBe(5);
+});
+
+it('detects consulting room conflict on renewal, exposes alternative room, blocks conflicting renew, and succeeds with override', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2026-12-21 09:00:00', config('app.clinic_timezone', 'America/Caracas')));
+
+    $admin = createOrganizerSuperuser();
+    $hierarchy = createScheduleHierarchy('Medicina Interna');
+    $altSpace = FacilitySpace::factory()->office()->create([
+        'branch_floor_id' => $hierarchy['floor']->id,
+        'name' => 'Consultorio Alternativo B',
+        'code' => 'C-ALT',
+        'is_active' => true,
+        'is_bookable' => true,
+    ]);
+    $otherDoctor = Doctor::factory()->create(['is_active' => true]);
+    $hierarchy['healthCenter']->doctors()->syncWithoutDetaching([$otherDoctor->id]);
+    $hierarchy['branch']->doctors()->syncWithoutDetaching([$otherDoctor->id]);
+    $otherDoctor->specialties()->sync([$hierarchy['specialty']->id]);
+    DoctorBranchSpecialty::query()->firstOrCreate([
+        'doctor_id' => $otherDoctor->id,
+        'ambulatory_id' => $hierarchy['branch']->id,
+        'medical_specialty_id' => $hierarchy['specialty']->id,
+    ]);
+
+    // Doctor A schedule: Dec 21–27 in space A
+    $this->actingAs($admin)->post('/dashboard/superusuario/appointment-organizer/schedules', [
+        'name' => 'Agenda Doc A',
+        'health_center_id' => $hierarchy['healthCenter']->id,
+        'ambulatory_id' => $hierarchy['branch']->id,
+        'medical_specialty_id' => $hierarchy['specialty']->id,
+        'doctor_id' => $hierarchy['doctor']->id,
+        'facility_space_id' => $hierarchy['space']->id,
+        'period_type' => SchedulePeriod::Weekly->value,
+        'start_date' => '2026-12-21',
+        'shift_preset' => ScheduleShiftPreset::Morning->value,
+        'start_time' => '08:00',
+        'end_time' => '10:00',
+        'patients_per_hour' => 1,
+        'visibility' => SlotVisibility::Public->value,
+        'work_days' => [1],
+    ])->assertRedirect();
+
+    $scheduleA = AppointmentSchedule::query()->where('doctor_id', $hierarchy['doctor']->id)->firstOrFail();
+
+    // Doctor B takes space A during Doc A's next period (Dec 28)
+    $this->actingAs($admin)->post('/dashboard/superusuario/appointment-organizer/schedules', [
+        'name' => 'Agenda Doc B',
+        'health_center_id' => $hierarchy['healthCenter']->id,
+        'ambulatory_id' => $hierarchy['branch']->id,
+        'medical_specialty_id' => $hierarchy['specialty']->id,
+        'doctor_id' => $otherDoctor->id,
+        'facility_space_id' => $hierarchy['space']->id,
+        'period_type' => SchedulePeriod::Weekly->value,
+        'start_date' => '2026-12-28',
+        'shift_preset' => ScheduleShiftPreset::Morning->value,
+        'start_time' => '08:00',
+        'end_time' => '10:00',
+        'patients_per_hour' => 1,
+        'visibility' => SlotVisibility::Public->value,
+        'work_days' => [1],
+    ])->assertRedirect();
+
+    // Renewable preview flags conflict and offers altSpace
+    $this->actingAs($admin)
+        ->getJson("/dashboard/superusuario/appointment-organizer/schedules/renewable?doctor_id={$hierarchy['doctor']->id}")
+        ->assertOk()
+        ->assertJsonPath('schedules.0.canRenew', false)
+        ->assertJsonPath('schedules.0.availableAlternativeRooms.0.facilitySpaceId', $altSpace->id);
+
+    // Renewal without alternative room fails
+    $this->actingAs($admin)
+        ->patch("/dashboard/superusuario/appointment-organizer/schedules/{$scheduleA->id}/renew")
+        ->assertSessionHasErrors('consulting_room_id');
+
+    // Renewal with alternative room succeeds
+    $this->actingAs($admin)
+        ->patch("/dashboard/superusuario/appointment-organizer/schedules/{$scheduleA->id}/renew", [
+            'facility_space_id' => $altSpace->id,
+        ])
+        ->assertRedirect();
+
+    $scheduleA->refresh();
+    expect($scheduleA->facility_space_id)->toBe($altSpace->id)
+        ->and($scheduleA->start_date->toDateString())->toBe('2026-12-28')
+        ->and($scheduleA->end_date->toDateString())->toBe('2027-01-03');
+});
+
+it('forbids renewing schedules without appointment-organizer.update permission', function (): void {
+    $module = Module::query()->firstOrCreate(
+        ['name' => 'appointment-organizer'],
+        ['display_name' => 'Organizador de Citas']
+    );
+    $readPermission = Permission::query()->firstOrCreate(
+        ['slug' => 'appointment-organizer.read'],
+        ['name' => 'Read', 'module' => 'appointment-organizer']
+    );
+    $role = Role::query()->firstOrCreate(['slug' => 'solo_lectura_agenda'], ['name' => 'Solo Lectura Agenda']);
+    DB::table('roles_modules')->insertOrIgnore([
+        'role_id' => $role->id,
+        'module_id' => $module->id,
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+    DB::table('roles_modules_permissions')->insertOrIgnore([
+        'role_id' => $role->id,
+        'module_id' => $module->id,
+        'permission_id' => $readPermission->id,
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    $reader = User::factory()->create(['active_role_id' => $role->id]);
+    $reader->roles()->sync([$role->id]);
+
+    $admin = createOrganizerSuperuser();
+    $hierarchy = createScheduleHierarchy('Dermatología');
+    $this->actingAs($admin)->post('/dashboard/superusuario/appointment-organizer/schedules', [
+        'name' => 'Agenda Derm',
+        'health_center_id' => $hierarchy['healthCenter']->id,
+        'ambulatory_id' => $hierarchy['branch']->id,
+        'medical_specialty_id' => $hierarchy['specialty']->id,
+        'doctor_id' => $hierarchy['doctor']->id,
+        'facility_space_id' => $hierarchy['space']->id,
+        'period_type' => SchedulePeriod::Daily->value,
+        'start_date' => '2026-12-21',
+        'shift_preset' => ScheduleShiftPreset::Morning->value,
+        'start_time' => '08:00',
+        'end_time' => '09:00',
+        'patients_per_hour' => 1,
+        'visibility' => SlotVisibility::Public->value,
+        'work_days' => [1],
+    ])->assertRedirect();
+
+    $schedule = AppointmentSchedule::query()->firstOrFail();
+
+    $this->actingAs($reader)
+        ->getJson('/dashboard/solo_lectura_agenda/appointment-organizer/schedules/renewable')
+        ->assertForbidden();
+
+    $this->actingAs($reader)
+        ->patch("/dashboard/solo_lectura_agenda/appointment-organizer/schedules/{$schedule->id}/renew")
+        ->assertForbidden();
+});
+
+it('enriches weekly schedule slots with doctor short names, patient demographics, and checked-in arrival turns', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2026-12-30 09:00:00', config('app.clinic_timezone', 'America/Caracas')));
+
+    $admin = createOrganizerSuperuser();
+    $hierarchy = createScheduleHierarchy('Neurología');
+
+    $doctorUser = User::query()->findOrFail($hierarchy['doctor']->user_id);
+    $doctorUser->update(['name' => 'Alejandro José Herrera Castillo']);
+    $hierarchy['doctor']->update(['professional_prefix' => DoctorPrefix::Dr]);
+    UsersProfile::factory()->create([
+        'user_id' => $doctorUser->id,
+        'first_name' => 'Alejandro José',
+        'last_name' => 'Herrera Castillo',
+        'gender' => Gender::Male,
+        'birth_date' => '1982-05-14',
+    ]);
+
+    $schedule = AppointmentSchedule::query()->create([
+        'name' => 'Agenda Neurología Semanal',
+        'health_center_id' => $hierarchy['healthCenter']->id,
+        'ambulatory_id' => $hierarchy['branch']->id,
+        'medical_specialty_id' => $hierarchy['specialty']->id,
+        'doctor_id' => $hierarchy['doctor']->id,
+        'period_type' => SchedulePeriod::Weekly,
+        'start_date' => '2026-12-28',
+        'end_date' => '2027-01-03',
+        'shift_preset' => ScheduleShiftPreset::Morning,
+        'start_time' => '08:00',
+        'end_time' => '12:00',
+        'patients_per_hour' => 2,
+        'visibility' => SlotVisibility::Public,
+        'work_days' => [1, 2, 3],
+        'is_active' => true,
+    ]);
+
+    $checkedInSlot = AppointmentSlot::query()->create([
+        'appointment_schedule_id' => $schedule->id,
+        'health_center_id' => $hierarchy['healthCenter']->id,
+        'ambulatory_id' => $hierarchy['branch']->id,
+        'medical_specialty_id' => $hierarchy['specialty']->id,
+        'doctor_id' => $hierarchy['doctor']->id,
+        'slot_date' => '2026-12-30',
+        'start_time' => '08:00',
+        'end_time' => '08:30',
+        'slot_type' => SlotType::Attention,
+        'visibility' => SlotVisibility::Public,
+        'capacity' => 1,
+        'status' => SlotStatus::Booked,
+    ]);
+
+    $futureSlot = AppointmentSlot::query()->create([
+        'appointment_schedule_id' => $schedule->id,
+        'health_center_id' => $hierarchy['healthCenter']->id,
+        'ambulatory_id' => $hierarchy['branch']->id,
+        'medical_specialty_id' => $hierarchy['specialty']->id,
+        'doctor_id' => $hierarchy['doctor']->id,
+        'slot_date' => '2026-12-30',
+        'start_time' => '09:00',
+        'end_time' => '09:30',
+        'slot_type' => SlotType::Attention,
+        'visibility' => SlotVisibility::Private,
+        'capacity' => 1,
+        'status' => SlotStatus::Booked,
+    ]);
+
+    $adultUser = User::factory()->create(['name' => 'Roberto Carlos Torres Vega']);
+    UsersProfile::factory()->create([
+        'user_id' => $adultUser->id,
+        'first_name' => 'Roberto Carlos',
+        'last_name' => 'Torres Vega',
+        'gender' => Gender::Male,
+        'birth_date' => '1990-02-10',
+    ]);
+
+    AppointmentBooking::factory()->create([
+        'patient_user_id' => $adultUser->id,
+        'health_center_id' => $hierarchy['healthCenter']->id,
+        'ambulatory_id' => $hierarchy['branch']->id,
+        'medical_specialty_id' => $hierarchy['specialty']->id,
+        'doctor_id' => $hierarchy['doctor']->id,
+        'appointment_slot_id' => $checkedInSlot->id,
+        'appointment_date' => '2026-12-30',
+        'appointment_time' => '08:00',
+        'status' => AppointmentBookingStatus::WaitingAttention->value,
+        'arrival_order' => 1,
+        'checked_in_at' => now(),
+    ]);
+
+    $pediatricUser = User::factory()->create(['name' => 'Lucía Fernanda Gómez Pérez']);
+    UsersProfile::factory()->create([
+        'user_id' => $pediatricUser->id,
+        'first_name' => 'Lucía Fernanda',
+        'last_name' => 'Gómez Pérez',
+        'gender' => Gender::Female,
+        'birth_date' => '2018-06-20',
+    ]);
+
+    AppointmentBooking::factory()->create([
+        'patient_user_id' => $pediatricUser->id,
+        'health_center_id' => $hierarchy['healthCenter']->id,
+        'ambulatory_id' => $hierarchy['branch']->id,
+        'medical_specialty_id' => $hierarchy['specialty']->id,
+        'doctor_id' => $hierarchy['doctor']->id,
+        'appointment_slot_id' => $futureSlot->id,
+        'appointment_date' => '2026-12-30',
+        'appointment_time' => '09:00',
+        'status' => AppointmentBookingStatus::Confirmed->value,
+        'arrival_order' => 4,
+        'checked_in_at' => null,
+    ]);
+
+    $this->actingAs($admin)
+        ->get("/appointment-organizer?doctor_id={$hierarchy['doctor']->id}&personal=1&view=weekly&date=2026-12-30")
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('appointment_organizer/Index')
+            ->where('focusedDoctor.displayName', 'Dr. Alejandro José Herrera Castillo')
+            ->where('focusedDoctor.shortName', 'Dr. Alejandro Herrera')
+            ->has('calendar.slots', 2)
+            ->where('calendar.slots.0.doctorShortName', 'Dr. Alejandro Herrera')
+            ->where('calendar.slots.0.patientShortName', 'Roberto Torres')
+            ->where('calendar.slots.0.patientSex', 'M')
+            ->where('calendar.slots.0.patientAgeGroup', 'adult')
+            ->where('calendar.slots.0.arrivalTurn', 1)
+            ->where('calendar.slots.1.doctorShortName', 'Dr. Alejandro Herrera')
+            ->where('calendar.slots.1.patientShortName', 'Lucía Gómez')
+            ->where('calendar.slots.1.patientSex', 'F')
+            ->where('calendar.slots.1.patientAgeGroup', 'pediatric')
+            ->where('calendar.slots.1.arrivalTurn', null)
         );
 });

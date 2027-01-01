@@ -23,6 +23,10 @@ export interface BranchOption {
     name: string;
     subtitle: string;
     image: string | null;
+    opening_time?: string | null;
+    closing_time?: string | null;
+    opening_time_label?: string | null;
+    closing_time_label?: string | null;
     specialty_ids: number[];
     doctor_ids: number[];
 }

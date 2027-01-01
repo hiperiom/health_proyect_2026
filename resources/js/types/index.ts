@@ -14,6 +14,7 @@ export * from './parishes';
 export * from './doctors';
 export * from './nurses';
 export * from './assistance_staff';
+export * from './assistance_directory';
 export * from './appointment_organizer';
 export * from './consulting_rooms';
 export * from './patient_tracking';

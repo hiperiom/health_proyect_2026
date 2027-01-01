@@ -26,6 +26,8 @@ use Illuminate\Support\Facades\Storage;
  * @property string|null $code
  * @property string|null $description
  * @property string|null $google_maps_url
+ * @property string|null $opening_time
+ * @property string|null $closing_time
  * @property string|null $image
  * @property bool $is_active
  * @property Carbon|null $created_at
@@ -36,7 +38,7 @@ use Illuminate\Support\Facades\Storage;
  * @property-read Collection<int, BranchFloor> $floors
  * @property-read Collection<int, FacilitySpace> $spaces
  */
-#[Fillable(['uuid', 'health_center_id', 'name', 'code', 'description', 'google_maps_url', 'image', 'is_active'])]
+#[Fillable(['uuid', 'health_center_id', 'name', 'code', 'description', 'google_maps_url', 'opening_time', 'closing_time', 'image', 'is_active'])]
 class Ambulatory extends Model
 {
     /** @use HasFactory<AmbulatoryFactory> */
@@ -128,6 +130,47 @@ class Ambulatory extends Model
     {
         return $this->belongsToMany(Doctor::class, 'ambulatory_doctor')
             ->withTimestamps();
+    }
+
+    public function formattedOpeningTime(): ?string
+    {
+        return $this->formatOperatingTime($this->opening_time);
+    }
+
+    public function formattedClosingTime(): ?string
+    {
+        return $this->formatOperatingTime($this->closing_time);
+    }
+
+    public function operatingHoursLabel(): ?string
+    {
+        $open = $this->formattedOpeningTime();
+        $close = $this->formattedClosingTime();
+
+        if ($open === null || $close === null) {
+            return null;
+        }
+
+        return "{$open} – {$close}";
+    }
+
+    protected function formatOperatingTime(?string $rawTime): ?string
+    {
+        if ($rawTime === null) {
+            return null;
+        }
+
+        $trimmed = trim($rawTime);
+
+        if ($trimmed === '') {
+            return null;
+        }
+
+        try {
+            return Carbon::parse($trimmed)->format('h:i A');
+        } catch (\Throwable) {
+            return $trimmed;
+        }
     }
 
     /**

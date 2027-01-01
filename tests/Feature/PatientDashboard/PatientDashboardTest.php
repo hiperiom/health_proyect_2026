@@ -676,3 +676,244 @@ it('shares patientNavCounts on all patient screens and omits them for non-patien
             ->where('patientNavCounts', null)
         );
 });
+
+it('hides turn number before check-in, shows arrival_order after check-in, supports monthly reschedule options, and emits turn-free reschedule toast', function (): void {
+    $permission = Permission::query()->firstOrCreate(
+        ['slug' => 'patient-dashboard.read'],
+        ['name' => 'patient-dashboard.read', 'module' => 'patient_dashboard'],
+    );
+    $role = Role::query()->firstOrCreate(['slug' => 'paciente'], ['name' => 'Paciente']);
+    $moduleIds = Module::query()->whereIn('name', ['patient-dashboard', 'patient_dashboard'])->pluck('id')->all();
+    if ($moduleIds !== []) {
+        $role->modules()->syncWithoutDetaching($moduleIds);
+    }
+
+    $patient = User::factory()->create(['active_role_id' => $role->id]);
+    $patient->roles()->syncWithoutDetaching([$role->id]);
+    $patient->permissions()->syncWithoutDetaching([$permission->id]);
+
+    $center = HealthCenter::factory()->create(['name' => 'Centro Turnos', 'is_active' => true]);
+    $ambulatory = Ambulatory::factory()->create([
+        'name' => 'Sede Turnos',
+        'health_center_id' => $center->id,
+        'opening_time' => '07:30',
+        'closing_time' => '18:00',
+        'is_active' => true,
+    ]);
+    $specialty = MedicalSpecialty::factory()->create(['name' => 'Neurología']);
+    $doctorUser = User::factory()->create(['name' => 'Dr. Alejandro Herrera']);
+    $doctor = Doctor::query()->create([
+        'user_id' => $doctorUser->id,
+        'license_number' => 'MPPS-991122',
+        'is_active' => true,
+    ]);
+    $doctor->specialties()->sync([$specialty->id]);
+    $doctor->ambulatories()->sync([$ambulatory->id]);
+    $doctor->healthCenters()->sync([$center->id]);
+
+    $todayStr = now()->toDateString();
+    $originalDate = now()->addDays(4)->toDateString();
+    $targetDate = now()->addDays(6)->toDateString();
+    $futureMonthDate = now()->addMonthsNoOverflow(2)->startOfMonth()->addDays(4)->toDateString();
+    $futureMonth = substr($futureMonthDate, 0, 7);
+
+    $schedule = AppointmentSchedule::query()->create([
+        'name' => 'Agenda Turnos',
+        'health_center_id' => $center->id,
+        'ambulatory_id' => $ambulatory->id,
+        'medical_specialty_id' => $specialty->id,
+        'doctor_id' => $doctor->id,
+        'consulting_room' => 'Consultorio 101',
+        'period_type' => SchedulePeriod::Weekly->value,
+        'start_date' => $todayStr,
+        'end_date' => now()->addMonthsNoOverflow(3)->toDateString(),
+        'shift_preset' => ScheduleShiftPreset::Morning->value,
+        'start_time' => '08:00',
+        'end_time' => '12:00',
+        'patients_per_hour' => 2,
+        'visibility' => SlotVisibility::Public->value,
+        'appointment_modality' => AppointmentModality::InPerson->value,
+        'work_days' => [0, 1, 2, 3, 4, 5, 6],
+        'is_active' => true,
+        'created_by_user_id' => $patient->id,
+    ]);
+
+    $originalSlot = AppointmentSlot::query()->create([
+        'appointment_schedule_id' => $schedule->id,
+        'health_center_id' => $center->id,
+        'ambulatory_id' => $ambulatory->id,
+        'medical_specialty_id' => $specialty->id,
+        'doctor_id' => $doctor->id,
+        'consulting_room' => 'Consultorio 101',
+        'slot_date' => $originalDate,
+        'start_time' => '08:00',
+        'end_time' => '08:30',
+        'slot_type' => SlotType::Attention->value,
+        'appointment_modality' => AppointmentModality::InPerson->value,
+        'queue_number' => 1,
+        'visibility' => SlotVisibility::Public->value,
+        'capacity' => 1,
+        'status' => SlotStatus::Booked->value,
+        'patient_name' => $patient->name,
+    ]);
+
+    AppointmentSlot::query()->create([
+        'appointment_schedule_id' => $schedule->id,
+        'health_center_id' => $center->id,
+        'ambulatory_id' => $ambulatory->id,
+        'medical_specialty_id' => $specialty->id,
+        'doctor_id' => $doctor->id,
+        'consulting_room' => 'Consultorio 101',
+        'slot_date' => $todayStr,
+        'start_time' => '09:00',
+        'end_time' => '09:30',
+        'slot_type' => SlotType::Attention->value,
+        'appointment_modality' => AppointmentModality::InPerson->value,
+        'queue_number' => 1,
+        'visibility' => SlotVisibility::Public->value,
+        'capacity' => 1,
+        'status' => SlotStatus::Available->value,
+    ]);
+
+    $targetSlot = AppointmentSlot::query()->create([
+        'appointment_schedule_id' => $schedule->id,
+        'health_center_id' => $center->id,
+        'ambulatory_id' => $ambulatory->id,
+        'medical_specialty_id' => $specialty->id,
+        'doctor_id' => $doctor->id,
+        'consulting_room' => 'Consultorio 101',
+        'slot_date' => $targetDate,
+        'start_time' => '09:30',
+        'end_time' => '10:00',
+        'slot_type' => SlotType::Attention->value,
+        'appointment_modality' => AppointmentModality::InPerson->value,
+        'queue_number' => 1,
+        'visibility' => SlotVisibility::Public->value,
+        'capacity' => 1,
+        'status' => SlotStatus::Available->value,
+    ]);
+
+    AppointmentSlot::query()->create([
+        'appointment_schedule_id' => $schedule->id,
+        'health_center_id' => $center->id,
+        'ambulatory_id' => $ambulatory->id,
+        'medical_specialty_id' => $specialty->id,
+        'doctor_id' => $doctor->id,
+        'consulting_room' => 'Consultorio 101',
+        'slot_date' => $futureMonthDate,
+        'start_time' => '10:00',
+        'end_time' => '10:30',
+        'slot_type' => SlotType::Attention->value,
+        'appointment_modality' => AppointmentModality::InPerson->value,
+        'queue_number' => 1,
+        'visibility' => SlotVisibility::Public->value,
+        'capacity' => 1,
+        'status' => SlotStatus::Available->value,
+    ]);
+
+    $uncheckedBooking = AppointmentBooking::factory()->create([
+        'code' => 'CIT-2027-4001',
+        'patient_user_id' => $patient->id,
+        'booked_by_user_id' => $patient->id,
+        'health_center_id' => $center->id,
+        'ambulatory_id' => $ambulatory->id,
+        'medical_specialty_id' => $specialty->id,
+        'specialty_name' => 'Neurología',
+        'doctor_id' => $doctor->id,
+        'appointment_slot_id' => $originalSlot->id,
+        'appointment_modality' => AppointmentModality::InPerson->value,
+        'appointment_date' => $originalDate,
+        'appointment_time' => '08:00',
+        'queue_number' => 1,
+        'checked_in_at' => null,
+        'arrival_order' => null,
+        'status' => AppointmentBookingStatus::Confirmed->value,
+    ]);
+
+    $checkedInBooking = AppointmentBooking::factory()->create([
+        'code' => 'CIT-2027-4002',
+        'patient_user_id' => $patient->id,
+        'booked_by_user_id' => $patient->id,
+        'health_center_id' => $center->id,
+        'ambulatory_id' => $ambulatory->id,
+        'medical_specialty_id' => $specialty->id,
+        'specialty_name' => 'Neurología',
+        'doctor_id' => $doctor->id,
+        'appointment_modality' => AppointmentModality::InPerson->value,
+        'appointment_date' => now()->addDays(2)->toDateString(),
+        'appointment_time' => '10:00',
+        'queue_number' => 1,
+        'checked_in_at' => now(),
+        'arrival_order' => 3,
+        'status' => AppointmentBookingStatus::WaitingAttention->value,
+    ]);
+
+    $this->actingAs($patient)
+        ->get(route('patient-dashboard.index', ['role' => 'paciente']))
+        ->assertOk()
+        ->assertInertia(function (Assert $page) use ($uncheckedBooking, $checkedInBooking): void {
+            $appointments = collect($page->toArray()['props']['appointments'] ?? []);
+            $unchecked = $appointments->firstWhere('bookingId', $uncheckedBooking->id);
+            $checked = $appointments->firstWhere('bookingId', $checkedInBooking->id);
+
+            expect($unchecked)->not->toBeNull()
+                ->and($unchecked['branchOpeningTimeLabel'])->toBe('07:30 AM')
+                ->and($unchecked['branchClosingTimeLabel'])->toBe('06:00 PM')
+                ->and($unchecked['dateTime'])->not->toContain('Turno #')
+                ->and($unchecked['queueNumber'])->toBeNull()
+                ->and($unchecked['instructions'][0])->toContain('La atención es por orden de llegada el día de la cita.')
+                ->and($unchecked['instructions'][0])->not->toContain('Turno #')
+                ->and($checked)->not->toBeNull()
+                ->and($checked['dateTime'])->toContain('Turno #3')
+                ->and($checked['queueNumber'])->toBe(3)
+                ->and($checked['instructions'][0])->toContain('Turno #3');
+        });
+
+    $optionsResponse = $this->actingAs($patient)
+        ->getJson(route('patient-dashboard.appointments.reschedule-options', [
+            'role' => 'paciente',
+            'booking' => $uncheckedBooking->id,
+        ]))
+        ->assertOk()
+        ->assertJsonStructure([
+            'today',
+            'availability' => [
+                'month',
+                'first_available_date',
+                'available_months',
+                'days',
+                'day_summaries',
+            ],
+            'days',
+        ]);
+
+    $returnedDays = $optionsResponse->json('availability.days');
+    expect($returnedDays)->not->toHaveKey($todayStr)
+        ->and($returnedDays)->not->toHaveKey($originalDate);
+
+    $futureResponse = $this->actingAs($patient)
+        ->getJson(route('patient-dashboard.appointments.reschedule-options', [
+            'role' => 'paciente',
+            'booking' => $uncheckedBooking->id,
+            'month' => $futureMonth,
+        ]))
+        ->assertOk()
+        ->assertJsonPath('availability.month', $futureMonth);
+
+    expect($futureResponse->json('availability.days'))->toHaveKey($futureMonthDate);
+
+    $this->actingAs($patient)
+        ->post(route('patient-dashboard.appointments.reschedule', [
+            'role' => 'paciente',
+            'booking' => $uncheckedBooking->id,
+        ]), [
+            'appointment_date' => $targetDate,
+            'appointment_slot_id' => $targetSlot->id,
+        ])
+        ->assertRedirect();
+
+    $toastMessage = (string) session('inertia.flash_data.toast.message');
+    expect($toastMessage)
+        ->toContain('La atención es por orden de llegada el día de la cita.')
+        ->not->toContain('Turno #');
+});

@@ -121,6 +121,12 @@ const homeLabel = computed(() =>
 
 const showLogoutAction = computed(() => isAuthenticated.value);
 
+const showSessionBanner = computed(
+    () =>
+        Boolean(activeAccountLabel.value) &&
+        [403, 500, 503].includes(props.status ?? 500),
+);
+
 function goBack(): void {
     if (window.history.length > 1) {
         window.history.back();
@@ -188,7 +194,7 @@ function handleLogout(): void {
                     </p>
 
                     <div
-                        v-if="status === 403 && activeAccountLabel"
+                        v-if="showSessionBanner"
                         class="error-session-banner"
                         role="status"
                     >

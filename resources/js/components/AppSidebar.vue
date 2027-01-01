@@ -16,6 +16,7 @@ import {
     SidebarMenuButton,
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
+import { useClinicalTheme } from '@/composables/useClinicalTheme';
 import { roleHomePath } from '@/composables/useRoleRouting';
 import { useSidebarRolePreview } from '@/composables/useSidebarRolePreview';
 import { resolveSidebarGroups } from '@/config/sidebarMenus';
@@ -137,6 +138,8 @@ const {
     isPreviewingRole,
     selectPreviewRole,
 } = useSidebarRolePreview();
+
+const { canCustomizeTheme } = useClinicalTheme();
 
 function handleSelectPreviewRole(slug: string | null): void {
     selectPreviewRole(slug);
@@ -359,6 +362,6 @@ const footerNavItems: NavItem[] = [];
             <NavUser />
         </SidebarFooter>
     </Sidebar>
-    <ThemeCustomizerSheet v-if="isSuperuser" />
+    <ThemeCustomizerSheet v-if="canCustomizeTheme" />
     <slot />
 </template>

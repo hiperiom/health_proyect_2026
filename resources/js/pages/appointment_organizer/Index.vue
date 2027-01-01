@@ -1,20 +1,30 @@
 <script setup lang="ts">
-import { Head, router } from '@inertiajs/vue3';
+import { Head, router, usePage } from '@inertiajs/vue3';
 import {
     AlertTriangle,
     ArrowLeft,
+    Baby,
     Building2,
     CalendarDays,
     CalendarOff,
+    CalendarPlus,
+    Check,
+    ChevronDown,
     ChevronLeft,
     ChevronRight,
+    Coffee,
+    Info,
     Layers,
+    Lock,
+    LockOpen,
     MoreVertical,
     Plus,
+    RefreshCw,
     RotateCcw,
     SlidersHorizontal,
     Stethoscope,
     Trash,
+    User,
     Users,
 } from '@lucide/vue';
 import { computed, ref } from 'vue';
@@ -23,6 +33,7 @@ import CalendarMultiMonthView from '@/components/appointment_organizer/CalendarM
 import CalendarTimelineView from '@/components/appointment_organizer/CalendarTimelineView.vue';
 import NonWorkingDaysSheet from '@/components/appointment_organizer/NonWorkingDaysSheet.vue';
 import ScheduleBuilderSheet from '@/components/appointment_organizer/ScheduleBuilderSheet.vue';
+import ScheduleRenewSheet from '@/components/appointment_organizer/ScheduleRenewSheet.vue';
 import SlotDetailSheet from '@/components/appointment_organizer/SlotDetailSheet.vue';
 import Heading from '@/components/Heading.vue';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -164,10 +175,16 @@ const visibilityFilter = ref<string>(
         : 'all',
 );
 
+const page = usePage();
+
 const isNavigating = ref(false);
 const filterMenuOpen = ref(false);
+const legendMenuOpen = ref(false);
+const agendaMenuOpen = ref(false);
 const moreMenuOpen = ref(false);
 const scheduleBuilderOpen = ref(false);
+const renewSheetOpen = ref(false);
+const renewInitialScheduleId = ref<number | null>(null);
 const nonWorkingSheetOpen = ref(false);
 const schedulesDrawerOpen = ref(false);
 const slotSheetOpen = ref(false);
@@ -254,6 +271,57 @@ const canCreatePersonalSchedule = computed<boolean>(
                 props.focusedDoctor?.hasOperationalFacility,
         ),
 );
+
+const canRenewAgenda = computed<boolean>(() => {
+    const auth = (
+        page.props as {
+            auth?: {
+                isSuperuser?: boolean;
+                user?: { permissions?: string[] } | null;
+            };
+        }
+    ).auth;
+
+    if (auth?.isSuperuser) {
+        return true;
+    }
+
+    return Boolean(
+        auth?.user?.permissions?.includes('appointment-organizer.update'),
+    );
+});
+
+const hasRenewableSchedules = computed<boolean>(
+    () => props.calendar.schedules.length > 0,
+);
+
+const renewDoctorId = computed<number | null>(() => {
+    if (isPersonalMode.value && props.focusedDoctor) {
+        return props.focusedDoctor.id;
+    }
+
+    return selectedDoctorId.value;
+});
+
+const renewDoctorName = computed<string | null>(() => {
+    if (isPersonalMode.value && props.focusedDoctor) {
+        return props.focusedDoctor.name;
+    }
+
+    if (selectedDoctorId.value !== null) {
+        return (
+            props.availableDoctors.find((d) => d.id === selectedDoctorId.value)
+                ?.name ?? null
+        );
+    }
+
+    return null;
+});
+
+function openRenewSheet(scheduleId: number | null = null): void {
+    renewInitialScheduleId.value = scheduleId;
+    renewSheetOpen.value = true;
+}
 
 const visibleSpecialties = computed<OrganizerSpecialtyOption[]>(() => {
     if (
@@ -368,9 +436,11 @@ function setVisibilityFilter(value: string): void {
 
 function resetFilters(): void {
     specialtyFilter.value = 'all';
+
     if (!isPersonalMode.value) {
         doctorFilter.value = 'all';
     }
+
     visibilityFilter.value = 'all';
 
     const nextView: CalendarViewMode = isExtendedView.value
@@ -451,32 +521,6 @@ function openSlotDetail(slot: AppointmentSlotModel): void {
     slotSheetOpen.value = true;
 }
 
-function openCreateSlotAt(payload: { date: string; startTime: string }): void {
-    activeSlot.value = null;
-    slotCreateDraft.value = payload;
-    slotSheetOpen.value = true;
-}
-
-function handleMoveSlot(payload: {
-    slot: AppointmentSlotModel;
-    slotDate: string;
-    startTime: string;
-    endTime: string;
-}): void {
-    router.patch(
-        updateSlotRoute({ slot: payload.slot.id }).url,
-        {
-            slot_date: payload.slotDate,
-            start_time: payload.startTime,
-            end_time: payload.endTime,
-        },
-        {
-            preserveScroll: true,
-            preserveState: true,
-        },
-    );
-}
-
 function handleMoveSlotToDate(payload: {
     slot: AppointmentSlotModel;
     slotDate: string;
@@ -487,24 +531,6 @@ function handleMoveSlotToDate(payload: {
             slot_date: payload.slotDate,
             start_time: payload.slot.startTime,
             end_time: payload.slot.endTime,
-        },
-        {
-            preserveScroll: true,
-            preserveState: true,
-        },
-    );
-}
-
-function handleResizeSlot(payload: {
-    slot: AppointmentSlotModel;
-    endTime: string;
-}): void {
-    router.patch(
-        updateSlotRoute({ slot: payload.slot.id }).url,
-        {
-            slot_date: payload.slot.slotDate,
-            start_time: payload.slot.startTime,
-            end_time: payload.endTime,
         },
         {
             preserveScroll: true,
@@ -542,152 +568,232 @@ function deleteSchedule(id: number): void {
             "
         />
 
-        <!-- Cabecera unificada: modo personal -->
-        <header
-            v-if="isPersonalMode && focusedDoctor"
-            class="organizer-personal-header d-flex flex-column gap-3"
-        >
-            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-                <button
-                    type="button"
-                    class="organizer-back-link"
-                    @click="goBackToDoctors"
-                >
-                    <ArrowLeft :size="15" aria-hidden="true" />
-                    <span>Doctores</span>
-                </button>
+        <!-- Cabecera clínica superior con marca de agua de cruz médica -->
+        <header class="organizer-hero-header">
+            <svg
+                class="organizer-hero-watermark"
+                viewBox="0 0 240 180"
+                fill="none"
+                aria-hidden="true"
+                focusable="false"
+            >
+                <circle
+                    cx="138"
+                    cy="90"
+                    r="86"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-dasharray="6 8"
+                    opacity="0.45"
+                />
+                <path
+                    d="M112 24h52v40h40v52h-40v40h-52v-40H72V64h40V24Z"
+                    fill="currentColor"
+                />
+                <path
+                    d="M126 42h24v34h34v24h-34v34h-24v-34H92V76h34V42Z"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    opacity="0.5"
+                />
+            </svg>
 
-                <p class="organizer-stats-inline clinic-tabular mb-0">
-                    <span><strong>{{ calendar.stats.totalAttention }}</strong> cupos</span>
-                    <span class="organizer-stats-sep" aria-hidden="true">·</span>
-                    <span><strong>{{ calendar.stats.publicSlots }}</strong> púb.</span>
-                    <span class="organizer-stats-sep" aria-hidden="true">·</span>
-                    <span><strong>{{ calendar.stats.privateSlots }}</strong> priv.</span>
-                    <span class="organizer-stats-sep" aria-hidden="true">·</span>
-                    <span><strong>{{ calendar.stats.breakBlocks }}</strong> desc.</span>
-                </p>
-            </div>
+            <template v-if="isPersonalMode && focusedDoctor">
+                <div class="organizer-hero-content d-flex flex-column gap-3">
+                    <div>
+                        <button
+                            type="button"
+                            class="organizer-back-link"
+                            @click="goBackToDoctors"
+                        >
+                            <ArrowLeft :size="16" aria-hidden="true" />
+                            <span>Doctores</span>
+                        </button>
+                    </div>
 
-            <div class="d-flex align-items-center gap-3 organizer-min-w-0">
-                <Avatar class="organizer-doctor-avatar flex-shrink-0">
-                    <AvatarImage
-                        v-if="focusedDoctor.photoUrl"
-                        :src="focusedDoctor.photoUrl"
-                        :alt="focusedDoctor.name"
-                    />
-                    <AvatarFallback>
-                        {{ getInitials(focusedDoctor.name) }}
-                    </AvatarFallback>
-                </Avatar>
+                    <div class="d-flex flex-column flex-xl-row align-items-start align-items-xl-center justify-content-between gap-3">
+                        <!-- Bloque izquierdo: Avatar + Nombre + Badges + Metadatos -->
+                        <div class="d-flex align-items-center gap-3 organizer-min-w-0">
+                            <Avatar class="organizer-doctor-avatar flex-shrink-0">
+                                <AvatarImage
+                                    v-if="focusedDoctor.photoUrl"
+                                    :src="focusedDoctor.photoUrl"
+                                    :alt="focusedDoctor.displayName || focusedDoctor.name"
+                                />
+                                <AvatarFallback>
+                                    {{ getInitials(focusedDoctor.name) }}
+                                </AvatarFallback>
+                            </Avatar>
 
-                <div class="d-flex flex-column gap-1 organizer-min-w-0">
-                    <div class="d-flex flex-wrap align-items-center gap-2">
-                        <h1 class="clinic-text-page fw-semibold text-body mb-0 organizer-heading-title">
-                            {{ focusedDoctor.name }}
-                        </h1>
-                        <span
-                            class="badge rounded-pill clinic-text-xs organizer-status-badge"
-                            :class="
-                                focusedDoctor.isActive
-                                    ? 'organizer-status-active'
-                                    : 'organizer-status-inactive'
+                            <div class="d-flex flex-column gap-1 organizer-min-w-0">
+                                <div class="d-flex flex-wrap align-items-center gap-2">
+                                    <h1 class="clinic-text-page fw-bold mb-0 organizer-heading-title">
+                                        {{ focusedDoctor.displayName || focusedDoctor.name }}
+                                    </h1>
+                                    <span
+                                        class="badge rounded-pill clinic-text-xs organizer-status-badge d-inline-flex align-items-center gap-1"
+                                        :class="
+                                            focusedDoctor.isActive
+                                                ? 'organizer-status-active'
+                                                : 'organizer-status-inactive'
+                                        "
+                                    >
+                                        <Check
+                                            v-if="focusedDoctor.isActive"
+                                            :size="13"
+                                            aria-hidden="true"
+                                        />
+                                        <span>{{ focusedDoctor.isActive ? 'Activo' : 'Inactivo' }}</span>
+                                    </span>
+                                </div>
+
+                                <div class="d-flex flex-wrap align-items-center gap-3 clinic-text-xs organizer-hero-meta">
+                                    <span
+                                        v-if="focusedDoctor.specialtyNames.length > 0"
+                                        class="d-inline-flex align-items-center gap-1"
+                                    >
+                                        <Stethoscope :size="15" class="flex-shrink-0" aria-hidden="true" />
+                                        <span>{{ focusedDoctor.specialtyNames.join(' · ') }}</span>
+                                    </span>
+                                    <span
+                                        v-if="focusedDoctor.healthCenters.length > 0"
+                                        class="d-inline-flex align-items-center gap-1"
+                                    >
+                                        <Building2 :size="15" class="flex-shrink-0" aria-hidden="true" />
+                                        <span>
+                                            {{
+                                                focusedDoctor.healthCenters
+                                                    .map((center) => center.name)
+                                                    .join(', ')
+                                            }}
+                                            <template v-if="focusedDoctor.branches.length > 0">
+                                                ({{
+                                                    focusedDoctor.branches
+                                                        .map((branch) => branch.name)
+                                                        .join(', ')
+                                                }})
+                                            </template>
+                                        </span>
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Bloque derecho: 4 KPI Pills con borde definido e ícono -->
+                        <ul
+                            class="organizer-kpi-list list-unstyled mb-0 clinic-tabular flex-shrink-0"
+                            aria-label="Resumen de cupos del período"
+                        >
+                            <li class="organizer-kpi-pill organizer-kpi-pill--total">
+                                <CalendarDays :size="15" class="flex-shrink-0" aria-hidden="true" />
+                                <span>
+                                    <strong>{{ calendar.stats.totalAttention }}</strong>
+                                    Cupos totales
+                                </span>
+                            </li>
+                            <li class="organizer-kpi-pill organizer-kpi-pill--public">
+                                <Users :size="15" class="flex-shrink-0" aria-hidden="true" />
+                                <span>
+                                    <strong>{{ calendar.stats.publicSlots }}</strong>
+                                    Públicos
+                                </span>
+                            </li>
+                            <li class="organizer-kpi-pill organizer-kpi-pill--private">
+                                <Lock :size="15" class="flex-shrink-0" aria-hidden="true" />
+                                <span>
+                                    <strong>{{ calendar.stats.privateSlots }}</strong>
+                                    Privados
+                                </span>
+                            </li>
+                            <li class="organizer-kpi-pill organizer-kpi-pill--break">
+                                <Coffee :size="15" class="flex-shrink-0" aria-hidden="true" />
+                                <span>
+                                    <strong>{{ calendar.stats.breakBlocks }}</strong>
+                                    Descansos
+                                </span>
+                            </li>
+                        </ul>
+                    </div>
+
+                    <Transition name="organizer-fade">
+                        <div
+                            v-if="
+                                !focusedDoctor.isActive ||
+                                !focusedDoctor.hasOperationalFacility
                             "
+                            role="alert"
+                            class="alert alert-warning organizer-warning-alert d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between gap-2 mb-0"
                         >
-                            {{ focusedDoctor.isActive ? 'Activo' : 'Inactivo' }}
-                        </span>
-                        <span
-                            v-if="focusedDoctor.licenseNumber"
-                            class="badge rounded-pill clinic-text-xs organizer-license-badge"
-                        >
-                            {{ focusedDoctor.licenseNumber }}
-                        </span>
-                    </div>
-
-                    <div class="d-flex flex-wrap align-items-center gap-3 clinic-text-xs text-body-secondary">
-                        <span
-                            v-if="focusedDoctor.specialtyNames.length > 0"
-                            class="d-inline-flex align-items-center gap-1"
-                        >
-                            <Stethoscope :size="14" aria-hidden="true" />
-                            <span>{{ focusedDoctor.specialtyNames.join(' · ') }}</span>
-                        </span>
-                        <span
-                            v-if="focusedDoctor.healthCenters.length > 0"
-                            class="d-inline-flex align-items-center gap-1"
-                        >
-                            <Building2 :size="14" aria-hidden="true" />
-                            <span>
-                                {{
-                                    focusedDoctor.healthCenters
-                                        .map((center) => center.name)
-                                        .join(', ')
-                                }}
-                                <template v-if="focusedDoctor.branches.length > 0">
-                                    ({{
-                                        focusedDoctor.branches
-                                            .map((branch) => branch.name)
-                                            .join(', ')
-                                    }})
-                                </template>
-                            </span>
-                        </span>
-                    </div>
+                            <div class="d-flex align-items-center gap-2 clinic-text-sm">
+                                <AlertTriangle :size="17" class="flex-shrink-0" aria-hidden="true" />
+                                <span>
+                                    <template v-if="!focusedDoctor.isActive">
+                                        Este médico se encuentra inactivo y no puede recibir nuevas agendas hasta ser reactivado.
+                                    </template>
+                                    <template v-else>
+                                        Este médico aún no tiene un centro de salud y sucursal activos asignados; configúralos antes de crear nuevas agendas.
+                                    </template>
+                                </span>
+                            </div>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                class="flex-shrink-0"
+                                @click="goToEditFocusedDoctor"
+                            >
+                                Configurar médico
+                            </Button>
+                        </div>
+                    </Transition>
                 </div>
-            </div>
+            </template>
 
-            <Transition name="organizer-fade">
-                <div
-                    v-if="
-                        !focusedDoctor.isActive ||
-                        !focusedDoctor.hasOperationalFacility
-                    "
-                    role="alert"
-                    class="alert alert-warning organizer-warning-alert d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between gap-2 mb-0"
-                >
-                    <div class="d-flex align-items-center gap-2 clinic-text-sm">
-                        <AlertTriangle :size="17" class="flex-shrink-0" aria-hidden="true" />
-                        <span>
-                            <template v-if="!focusedDoctor.isActive">
-                                Este médico se encuentra inactivo y no puede recibir nuevas agendas hasta ser reactivado.
-                            </template>
-                            <template v-else>
-                                Este médico aún no tiene un centro de salud y sucursal activos asignados; configúralos antes de crear nuevas agendas.
-                            </template>
-                        </span>
-                    </div>
-                    <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        class="flex-shrink-0"
-                        @click="goToEditFocusedDoctor"
+            <!-- Modo general -->
+            <template v-else>
+                <div class="organizer-hero-content d-flex flex-column flex-xl-row align-items-start align-items-xl-center justify-content-between gap-3">
+                    <Heading
+                        variant="page"
+                        title="Organizador de Citas"
+                        description="Gestiona agendas por orden de llegada, mueve bloques entre días y controla cupos públicos y privados."
+                    />
+
+                    <ul
+                        class="organizer-kpi-list list-unstyled mb-0 clinic-tabular flex-shrink-0"
+                        aria-label="Resumen de cupos del período"
                     >
-                        Configurar médico
-                    </Button>
+                        <li class="organizer-kpi-pill organizer-kpi-pill--total">
+                            <CalendarDays :size="15" class="flex-shrink-0" aria-hidden="true" />
+                            <span>
+                                <strong>{{ calendar.stats.totalAttention }}</strong>
+                                Cupos totales
+                            </span>
+                        </li>
+                        <li class="organizer-kpi-pill organizer-kpi-pill--public">
+                            <Users :size="15" class="flex-shrink-0" aria-hidden="true" />
+                            <span>
+                                <strong>{{ calendar.stats.publicSlots }}</strong>
+                                Públicos
+                            </span>
+                        </li>
+                        <li class="organizer-kpi-pill organizer-kpi-pill--private">
+                            <Lock :size="15" class="flex-shrink-0" aria-hidden="true" />
+                            <span>
+                                <strong>{{ calendar.stats.privateSlots }}</strong>
+                                Privados
+                            </span>
+                        </li>
+                        <li class="organizer-kpi-pill organizer-kpi-pill--break">
+                            <Coffee :size="15" class="flex-shrink-0" aria-hidden="true" />
+                            <span>
+                                <strong>{{ calendar.stats.breakBlocks }}</strong>
+                                Descansos
+                            </span>
+                        </li>
+                    </ul>
                 </div>
-            </Transition>
-        </header>
-
-        <!-- Cabecera compacta: modo general -->
-        <header
-            v-else
-            class="d-flex flex-column flex-lg-row align-items-start align-items-lg-end justify-content-between gap-3"
-        >
-            <Heading
-                variant="page"
-                title="Organizador de Citas"
-                description="Planifica agendas por especialidad, mueve o redimensiona bloques y controla cupos públicos y privados."
-            />
-
-            <p class="organizer-stats-inline clinic-tabular mb-0 flex-shrink-0">
-                <span><strong>{{ calendar.stats.totalAttention }}</strong> cupos</span>
-                <span class="organizer-stats-sep" aria-hidden="true">·</span>
-                <span><strong>{{ calendar.stats.publicSlots }}</strong> púb.</span>
-                <span class="organizer-stats-sep" aria-hidden="true">·</span>
-                <span><strong>{{ calendar.stats.privateSlots }}</strong> priv.</span>
-                <span class="organizer-stats-sep" aria-hidden="true">·</span>
-                <span><strong>{{ calendar.stats.breakBlocks }}</strong> desc.</span>
-            </p>
+            </template>
         </header>
 
         <!-- Barra simplificada de controles esenciales -->
@@ -925,20 +1031,115 @@ function deleteSchedule(id: number): void {
                         </DropdownMenuContent>
                     </DropdownMenu>
 
-                    <button
-                        type="button"
-                        class="organizer-btn organizer-btn-primary"
-                        :disabled="!canCreatePersonalSchedule"
-                        :title="
-                            canCreatePersonalSchedule
-                                ? 'Crear nueva agenda médica'
-                                : 'Asigna centro, sucursal y estado activo al médico para habilitar nuevas agendas'
-                        "
-                        @click="scheduleBuilderOpen = true"
-                    >
-                        <Plus :size="16" aria-hidden="true" />
-                        <span>Nueva Agenda</span>
-                    </button>
+                    <DropdownMenu v-model:open="legendMenuOpen">
+                        <DropdownMenuTrigger as-child>
+                            <button
+                                id="organizer-legend-btn"
+                                type="button"
+                                class="organizer-btn organizer-btn-outline organizer-legend-trigger"
+                                :class="{ 'is-open': legendMenuOpen }"
+                                aria-label="Ver leyenda de la agenda"
+                            >
+                                <Info :size="15" aria-hidden="true" />
+                                <span>Leyenda</span>
+                                <ChevronDown
+                                    :size="15"
+                                    class="organizer-legend-chevron"
+                                    aria-hidden="true"
+                                />
+                            </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent
+                            align="end"
+                            :side-offset="8"
+                            class="organizer-legend-popover"
+                        >
+                            <div class="organizer-legend-popover-body">
+                                <p class="organizer-legend-popover-title mb-0">
+                                    Leyenda de la agenda
+                                </p>
+
+                                <div class="organizer-legend-grid">
+                                    <span class="organizer-legend-item">
+                                        <span class="organizer-legend-swatch is-available" aria-hidden="true" />
+                                        <span>Libre (Disponible)</span>
+                                    </span>
+
+                                    <span class="organizer-legend-item">
+                                        <span class="organizer-legend-icons" aria-hidden="true">
+                                            <User :size="14" />
+                                            <Baby :size="14" />
+                                        </span>
+                                        <span>Adulto / Pediátrico</span>
+                                    </span>
+
+                                    <span class="organizer-legend-item organizer-legend-item--public">
+                                        <span class="organizer-legend-bar-sample is-public" aria-hidden="true" />
+                                        <span>Cita Pública</span>
+                                    </span>
+
+                                    <span class="organizer-legend-item">
+                                        <span class="organizer-legend-turn-sample" aria-hidden="true">#N</span>
+                                        <span>Turno de llegada</span>
+                                    </span>
+
+                                    <span class="organizer-legend-item organizer-legend-item--private">
+                                        <span class="organizer-legend-bar-sample is-private" aria-hidden="true" />
+                                        <span>Cita Privada</span>
+                                    </span>
+
+                                    <span class="organizer-legend-item">
+                                        <span class="organizer-legend-icons" aria-hidden="true">
+                                            <LockOpen :size="13" class="organizer-legend-icon-public" />
+                                            <Lock :size="13" class="organizer-legend-icon-private" />
+                                        </span>
+                                        <span>Público / Privado</span>
+                                    </span>
+                                </div>
+
+                                <p class="organizer-legend-popover-note mb-0">
+                                    El turno se asigna en recepción al hacer check-in presencial.
+                                </p>
+                            </div>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+
+                    <DropdownMenu v-model:open="agendaMenuOpen">
+                        <DropdownMenuTrigger as-child>
+                            <button
+                                id="organizer-agenda-btn"
+                                type="button"
+                                class="organizer-btn organizer-btn-primary"
+                                aria-label="Opciones de agenda"
+                            >
+                                <CalendarPlus :size="16" aria-hidden="true" />
+                                <span>Agenda</span>
+                                <ChevronDown :size="15" aria-hidden="true" />
+                            </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent
+                            align="end"
+                            :side-offset="6"
+                            class="organizer-agenda-menu"
+                        >
+                            <DropdownMenuItem
+                                class="organizer-menu-item"
+                                :disabled="!canCreatePersonalSchedule"
+                                @select="scheduleBuilderOpen = true"
+                            >
+                                <Plus :size="15" aria-hidden="true" />
+                                <span>Nueva agenda</span>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                                class="organizer-menu-item"
+                                :disabled="!canRenewAgenda || !hasRenewableSchedules"
+                                @select="openRenewSheet(null)"
+                            >
+                                <RefreshCw :size="15" aria-hidden="true" />
+                                <span>Renovar agenda</span>
+                            </DropdownMenuItem>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
 
                     <DropdownMenu v-model:open="moreMenuOpen">
                         <DropdownMenuTrigger as-child>
@@ -1040,9 +1241,7 @@ function deleteSchedule(id: number): void {
                 :selected-specialty-id="selectedSpecialtyId"
                 :selected-doctor-id="selectedDoctorId"
                 @select-slot="openSlotDetail"
-                @create-slot-at="openCreateSlotAt"
-                @move-slot="handleMoveSlot"
-                @resize-slot="handleResizeSlot"
+                @move-slot-to-date="handleMoveSlotToDate"
                 @toggle-visibility="handleToggleVisibility"
             />
 
@@ -1070,35 +1269,6 @@ function deleteSchedule(id: number): void {
             />
         </div>
 
-        <!-- Leyenda compacta al pie del calendario -->
-        <footer
-            class="organizer-footer-legend d-flex flex-wrap align-items-center justify-content-between gap-2 clinic-text-xs text-body-secondary"
-        >
-            <div class="d-flex flex-wrap align-items-center gap-3">
-                <span class="d-inline-flex align-items-center gap-2">
-                    <span class="organizer-legend-dot is-public" aria-hidden="true" />
-                    <span>Cupo Público</span>
-                </span>
-                <span class="d-inline-flex align-items-center gap-2">
-                    <span class="organizer-legend-dot is-private" aria-hidden="true" />
-                    <span>Cupo Privado</span>
-                </span>
-                <span class="d-inline-flex align-items-center gap-2">
-                    <span class="organizer-legend-dot is-break" aria-hidden="true" />
-                    <span>Descanso</span>
-                </span>
-                <span class="d-inline-flex align-items-center gap-2">
-                    <span class="organizer-legend-dot is-nonworking" aria-hidden="true" />
-                    <span>Día no laborable</span>
-                </span>
-            </div>
-
-            <p v-if="isTimelineView" class="d-none d-sm-block mb-0">
-                Arrastra bloques para mover · Borde inferior para redimensionar
-                (30 min) · Clic en celda vacía para agregar.
-            </p>
-        </footer>
-
         <!-- Sheet: Nueva Agenda -->
         <ScheduleBuilderSheet
             v-model:open="scheduleBuilderOpen"
@@ -1113,6 +1283,16 @@ function deleteSchedule(id: number): void {
                 isPersonalMode && focusedDoctor ? focusedDoctor.id : null
             "
             @success="scheduleBuilderOpen = false"
+        />
+
+        <!-- Sheet: Renovar Agenda -->
+        <ScheduleRenewSheet
+            v-model:open="renewSheetOpen"
+            :doctor-id="renewDoctorId"
+            :doctor-name="renewDoctorName"
+            :specialty-id="selectedSpecialtyId"
+            :initial-schedule-id="renewInitialScheduleId"
+            @success="renewSheetOpen = false"
         />
 
         <!-- Sheet: Crear / Editar Bloque Individual -->
@@ -1227,15 +1407,30 @@ function deleteSchedule(id: number): void {
                             </div>
                         </div>
 
-                        <button
-                            type="button"
-                            class="organizer-delete-btn flex-shrink-0"
-                            :aria-label="`Eliminar agenda ${sched.name}`"
-                            title="Eliminar agenda"
-                            @click="deleteSchedule(sched.id)"
-                        >
-                            <Trash :size="16" aria-hidden="true" />
-                        </button>
+                        <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                            <button
+                                v-if="canRenewAgenda"
+                                type="button"
+                                class="organizer-renew-btn"
+                                :aria-label="`Renovar agenda ${sched.name}`"
+                                title="Renovar agenda"
+                                @click="
+                                    schedulesDrawerOpen = false;
+                                    openRenewSheet(sched.id);
+                                "
+                            >
+                                <RefreshCw :size="15" aria-hidden="true" />
+                            </button>
+                            <button
+                                type="button"
+                                class="organizer-delete-btn"
+                                :aria-label="`Eliminar agenda ${sched.name}`"
+                                title="Eliminar agenda"
+                                @click="deleteSchedule(sched.id)"
+                            >
+                                <Trash :size="16" aria-hidden="true" />
+                            </button>
+                        </div>
                     </div>
                 </div>
             </SheetContent>
@@ -1256,6 +1451,131 @@ function deleteSchedule(id: number): void {
 .organizer-more-menu {
     min-width: 15.5rem;
 }
+
+.organizer-agenda-menu {
+    min-width: 12.5rem;
+}
+
+.organizer-legend-popover {
+    width: min(26rem, calc(100vw - 1.5rem));
+    padding: 0;
+}
+
+.organizer-legend-popover-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 0.9rem 1rem;
+}
+
+.organizer-legend-popover-title {
+    color: var(--organizer-text-primary);
+    font-size: var(--clinic-text-sm);
+    font-weight: 700;
+    line-height: 1.25;
+}
+
+.organizer-legend-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.6rem 1.25rem;
+}
+
+@media (min-width: 420px) {
+    .organizer-legend-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.organizer-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--organizer-text-primary);
+    font-size: var(--clinic-text-xs);
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+.organizer-legend-item--public {
+    color: var(--organizer-kpi-public-text);
+}
+
+.organizer-legend-item--private {
+    color: var(--organizer-kpi-private-text);
+}
+
+.organizer-legend-icons {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.2rem;
+    min-width: 2rem;
+    color: var(--organizer-text-secondary);
+    flex-shrink: 0;
+}
+
+.organizer-legend-icon-public {
+    color: var(--organizer-kpi-public-text);
+}
+
+.organizer-legend-icon-private {
+    color: var(--organizer-kpi-private-text);
+}
+
+.organizer-legend-swatch {
+    width: 1.15rem;
+    height: 1.05rem;
+    border-radius: 0.25rem;
+    display: inline-block;
+    flex-shrink: 0;
+}
+
+.organizer-legend-swatch.is-available {
+    background-color: var(--organizer-avail-public-bg);
+    border: 1.5px dashed var(--organizer-avail-public-border);
+}
+
+.organizer-legend-bar-sample {
+    width: 1.15rem;
+    height: 1.05rem;
+    border-radius: 0.25rem;
+    display: inline-block;
+    flex-shrink: 0;
+}
+
+.organizer-legend-bar-sample.is-public {
+    background-color: var(--organizer-booked-public-bg);
+    border-left: 4px solid var(--organizer-booked-public-accent);
+}
+
+.organizer-legend-bar-sample.is-private {
+    background-color: var(--organizer-booked-private-bg);
+    border-left: 4px solid var(--organizer-booked-private-accent);
+}
+
+.organizer-legend-turn-sample {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2rem;
+    padding: 0.1rem 0.45rem;
+    border-radius: 9999px;
+    background-color: var(--organizer-accent);
+    color: var(--organizer-accent-fg);
+    font-size: 0.72rem;
+    font-weight: 700;
+    line-height: 1.25;
+    flex-shrink: 0;
+}
+
+.organizer-legend-popover-note {
+    padding-top: 0.6rem;
+    border-top: 1px solid var(--organizer-border);
+    color: var(--organizer-text-secondary);
+    font-size: 0.75rem;
+    line-height: 1.35;
+}
 </style>
 
 <style scoped>
@@ -1267,36 +1587,64 @@ function deleteSchedule(id: number): void {
     min-width: 0;
 }
 
-.organizer-personal-header {
-    padding-bottom: 0.25rem;
+.organizer-hero-header {
+    position: relative;
+    overflow: hidden;
+    padding: 1rem 1.25rem 1.15rem;
+    border-radius: 0.75rem;
+    border: 1px solid var(--organizer-header-border);
+    background-color: var(--organizer-header-bg);
+}
+
+.organizer-hero-watermark {
+    position: absolute;
+    top: -1rem;
+    right: 6%;
+    width: 15.5rem;
+    height: auto;
+    color: var(--organizer-watermark-color);
+    pointer-events: none;
+    user-select: none;
+    z-index: 0;
+}
+
+.organizer-hero-content {
+    position: relative;
+    z-index: 1;
+}
+
+.organizer-hero-meta {
+    color: var(--organizer-text-secondary);
 }
 
 .organizer-back-link {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
-    padding: 0.25rem 0.55rem;
-    margin-left: -0.55rem;
+    gap: 0.4rem;
+    min-height: 2.625rem;
+    padding: 0 0.7rem;
+    margin-left: -0.7rem;
     border: 0;
     border-radius: var(--bs-border-radius);
     background-color: transparent;
-    color: var(--bs-secondary-color);
+    color: var(--organizer-text-primary);
     font-size: var(--clinic-text-sm);
-    font-weight: 500;
+    font-weight: 600;
     cursor: pointer;
     transition:
         background-color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
-        color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out);
+        color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
+        transform 120ms var(--clinic-ease-out, ease-out);
 }
 
 .organizer-back-link:hover {
-    background-color: var(--bs-tertiary-bg);
-    color: var(--bs-body-color);
+    background-color: rgba(var(--bs-primary-rgb), 0.1);
+    color: var(--organizer-accent);
 }
 
 .organizer-back-link:focus-visible {
-    outline: 0;
-    box-shadow: 0 0 0 var(--bs-focus-ring-width, 3px) var(--bs-focus-ring-color);
+    outline: 3px solid var(--organizer-focus-ring);
+    outline-offset: 2px;
 }
 
 .organizer-back-link:active {
@@ -1304,54 +1652,81 @@ function deleteSchedule(id: number): void {
 }
 
 .organizer-doctor-avatar {
-    width: 2.75rem;
-    height: 2.75rem;
+    width: 3.25rem;
+    height: 3.25rem;
+    border: 2px solid var(--organizer-surface);
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.1);
 }
 
 .organizer-heading-title {
+    color: var(--organizer-text-primary);
     letter-spacing: -0.02em;
     line-height: 1.2;
 }
 
-.organizer-stats-inline {
-    display: inline-flex;
+.organizer-kpi-list {
+    display: flex;
     flex-wrap: wrap;
     align-items: center;
+    gap: 0.55rem;
+}
+
+.organizer-kpi-pill {
+    display: inline-flex;
+    align-items: center;
     gap: 0.45rem;
-    color: var(--bs-secondary-color);
-    font-size: var(--clinic-text-xs);
+    min-height: 2.625rem;
+    padding: 0.4rem 0.85rem;
+    border-radius: 0.65rem;
+    border: 1.5px solid transparent;
+    font-size: var(--clinic-text-sm);
+    font-weight: 500;
+    white-space: nowrap;
 }
 
-.organizer-stats-inline strong {
-    color: var(--bs-body-color);
-    font-weight: 600;
+.organizer-kpi-pill strong {
+    font-weight: 700;
 }
 
-.organizer-stats-sep {
-    opacity: 0.55;
+.organizer-kpi-pill--total {
+    background-color: var(--organizer-kpi-total-bg);
+    border-color: var(--organizer-kpi-total-border);
+    color: var(--organizer-kpi-total-text);
+}
+
+.organizer-kpi-pill--public {
+    background-color: var(--organizer-kpi-public-bg);
+    border-color: var(--organizer-kpi-public-border);
+    color: var(--organizer-kpi-public-text);
+}
+
+.organizer-kpi-pill--private {
+    background-color: var(--organizer-kpi-private-bg);
+    border-color: var(--organizer-kpi-private-border);
+    color: var(--organizer-kpi-private-text);
+}
+
+.organizer-kpi-pill--break {
+    background-color: var(--organizer-kpi-break-bg);
+    border-color: var(--organizer-kpi-break-border);
+    color: var(--organizer-kpi-break-text);
 }
 
 .organizer-status-badge {
     font-weight: 600;
+    padding: 0.3rem 0.65rem;
 }
 
 .organizer-status-active {
-    background-color: var(--bs-success-bg-subtle);
-    color: var(--bs-success-text-emphasis);
-    border: 1px solid var(--bs-success-border-subtle);
+    background-color: var(--organizer-active-bg);
+    color: var(--organizer-active-text);
+    border: 1px solid var(--organizer-active-border);
 }
 
 .organizer-status-inactive {
     background-color: var(--bs-secondary-bg);
-    color: var(--bs-secondary-color);
-    border: 1px solid var(--bs-border-color);
-}
-
-.organizer-license-badge {
-    background-color: var(--bs-tertiary-bg);
-    color: var(--bs-secondary-color);
-    border: 1px solid var(--bs-border-color);
-    font-weight: 500;
+    color: var(--organizer-text-secondary);
+    border: 1px solid var(--organizer-border);
 }
 
 .organizer-warning-alert {
@@ -1361,8 +1736,9 @@ function deleteSchedule(id: number): void {
 }
 
 .organizer-toolbar-card {
-    border: 1px solid var(--bs-border-color);
-    border-radius: var(--bs-border-radius-xl, 0.75rem);
+    border: 1px solid var(--organizer-border);
+    border-radius: 0.75rem;
+    background-color: var(--organizer-surface);
     overflow: hidden;
 }
 
@@ -1391,8 +1767,8 @@ function deleteSchedule(id: number): void {
 
 .organizer-date-heading {
     font-size: var(--clinic-text-title);
-    font-weight: 600;
-    color: var(--bs-body-color);
+    font-weight: 700;
+    color: var(--organizer-text-primary);
     letter-spacing: -0.015em;
     min-width: 10.5rem;
 }
@@ -1401,19 +1777,18 @@ function deleteSchedule(id: number): void {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.4rem;
-    min-height: 2.375rem;
-    padding: 0 0.85rem;
+    gap: 0.45rem;
+    min-height: 2.625rem;
+    padding: 0 0.95rem;
     border-radius: var(--bs-border-radius);
     font-size: var(--clinic-text-sm);
-    font-weight: 500;
+    font-weight: 600;
     white-space: nowrap;
     cursor: pointer;
     transition:
         background-color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
         border-color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
         color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
-        box-shadow var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
         transform 120ms var(--clinic-ease-out, ease-out);
 }
 
@@ -1422,9 +1797,10 @@ function deleteSchedule(id: number): void {
 .organizer-segment-btn:focus-visible,
 .organizer-filter-reset:focus-visible,
 .organizer-inline-action:focus-visible,
-.organizer-delete-btn:focus-visible {
-    outline: 0;
-    box-shadow: 0 0 0 var(--bs-focus-ring-width, 3px) var(--bs-focus-ring-color);
+.organizer-delete-btn:focus-visible,
+.organizer-renew-btn:focus-visible {
+    outline: 3px solid var(--organizer-focus-ring);
+    outline-offset: 2px;
 }
 
 .organizer-btn:active,
@@ -1436,69 +1812,68 @@ function deleteSchedule(id: number): void {
 }
 
 .organizer-btn-outline {
-    border: 1px solid var(--bs-border-color);
-    background-color: var(--clinic-input-bg, var(--bs-body-bg));
-    color: var(--bs-body-color);
+    border: 1px solid var(--organizer-border);
+    background-color: var(--organizer-surface);
+    color: var(--organizer-text-primary);
 }
 
 .organizer-btn-outline:hover {
-    background-color: var(--bs-tertiary-bg);
-    border-color: var(--bs-primary-border-subtle);
+    background-color: var(--organizer-kpi-total-bg);
+    border-color: var(--organizer-accent);
 }
 
 .organizer-btn-primary {
-    border: 1px solid var(--bs-primary);
-    background-color: var(--bs-primary);
-    color: var(--clinic-primary-fg, var(--bs-white));
+    border: 1px solid var(--organizer-accent);
+    background-color: var(--organizer-accent);
+    color: var(--organizer-accent-fg);
     font-weight: 600;
 }
 
 .organizer-btn-primary:hover:not(:disabled) {
-    background-color: color-mix(in srgb, var(--bs-primary) 90%, var(--bs-body-color));
-    border-color: color-mix(in srgb, var(--bs-primary) 90%, var(--bs-body-color));
+    background-color: var(--organizer-accent-hover);
+    border-color: var(--organizer-accent-hover);
 }
 
 .organizer-btn-primary:disabled {
     cursor: not-allowed;
     background-color: var(--bs-secondary-bg);
-    border-color: var(--bs-border-color);
-    color: var(--bs-secondary-color);
+    border-color: var(--organizer-border);
+    color: var(--organizer-text-secondary);
 }
 
 .organizer-icon-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 2.375rem;
-    height: 2.375rem;
+    width: 2.625rem;
+    height: 2.625rem;
     padding: 0;
     border-radius: var(--bs-border-radius);
-    border: 1px solid var(--bs-border-color);
-    background-color: var(--clinic-input-bg, var(--bs-body-bg));
-    color: var(--bs-body-color);
+    border: 1px solid var(--organizer-border);
+    background-color: var(--organizer-surface);
+    color: var(--organizer-text-primary);
     cursor: pointer;
     flex-shrink: 0;
     transition:
         background-color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
         border-color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
         color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
-        box-shadow var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
         transform 120ms var(--clinic-ease-out, ease-out);
 }
 
 .organizer-icon-btn:hover {
-    background-color: var(--bs-tertiary-bg);
-    border-color: var(--bs-primary-border-subtle);
+    background-color: var(--organizer-kpi-total-bg);
+    border-color: var(--organizer-accent);
 }
 
 .organizer-segmented {
     display: inline-flex;
     align-items: center;
-    gap: 0.2rem;
+    gap: 0.25rem;
     padding: 0.2rem;
-    border-radius: var(--bs-border-radius);
-    border: 1px solid var(--bs-border-color);
-    background-color: var(--bs-tertiary-bg);
+    border-radius: 0.65rem;
+    border: 1px solid var(--organizer-border);
+    background-color: var(--organizer-kpi-total-bg);
 }
 
 .organizer-segmented-grid {
@@ -1507,19 +1882,19 @@ function deleteSchedule(id: number): void {
     gap: 0.2rem;
     padding: 0.2rem;
     border-radius: var(--bs-border-radius);
-    border: 1px solid var(--bs-border-color);
-    background-color: var(--bs-tertiary-bg);
+    border: 1px solid var(--organizer-border);
+    background-color: var(--organizer-kpi-total-bg);
 }
 
 .organizer-segment-btn {
-    min-height: 1.95rem;
-    padding: 0.25rem 0.7rem;
+    min-height: 2.375rem;
+    padding: 0.35rem 1rem;
     border: 1px solid transparent;
-    border-radius: calc(var(--bs-border-radius) - 0.15rem);
+    border-radius: calc(0.65rem - 0.15rem);
     background-color: transparent;
-    color: var(--bs-secondary-color);
-    font-size: var(--clinic-text-xs);
-    font-weight: 500;
+    color: var(--organizer-text-secondary);
+    font-size: var(--clinic-text-sm);
+    font-weight: 600;
     white-space: nowrap;
     cursor: pointer;
     transition:
@@ -1529,14 +1904,14 @@ function deleteSchedule(id: number): void {
 }
 
 .organizer-segment-btn:hover {
-    color: var(--bs-body-color);
+    color: var(--organizer-text-primary);
 }
 
 .organizer-segment-btn.is-active {
-    background-color: var(--clinic-surface, var(--bs-body-bg));
-    border-color: var(--bs-primary-border-subtle);
-    color: var(--bs-primary-text-emphasis);
-    font-weight: 600;
+    background-color: var(--organizer-accent);
+    border-color: var(--organizer-accent);
+    color: var(--organizer-accent-fg);
+    font-weight: 700;
 }
 
 .organizer-extended-pill {
@@ -1544,32 +1919,49 @@ function deleteSchedule(id: number): void {
     align-items: center;
     padding: 0.25rem 0.65rem;
     border-radius: 9999px;
-    border: 1px solid var(--bs-primary-border-subtle);
-    background-color: var(--bs-primary-bg-subtle);
-    color: var(--bs-primary-text-emphasis);
+    border: 1px solid var(--organizer-kpi-public-border);
+    background-color: var(--organizer-kpi-public-bg);
+    color: var(--organizer-kpi-public-text);
     font-weight: 600;
 }
 
 .organizer-filter-trigger.has-active {
-    background-color: var(--bs-primary-bg-subtle);
-    border-color: var(--bs-primary-border-subtle);
-    color: var(--bs-primary-text-emphasis);
+    background-color: var(--organizer-kpi-public-bg);
+    border-color: var(--organizer-kpi-public-border);
+    color: var(--organizer-kpi-public-text);
     font-weight: 600;
 }
 
 .organizer-filter-count {
-    min-width: 1.2rem;
-    height: 1.2rem;
-    padding: 0 0.3rem;
+    min-width: 1.25rem;
+    height: 1.25rem;
+    padding: 0 0.35rem;
     border-radius: 9999px;
-    background-color: var(--bs-primary);
-    color: var(--clinic-primary-fg, var(--bs-white));
-    font-size: 0.7rem;
+    background-color: var(--organizer-accent);
+    color: var(--organizer-accent-fg);
+    font-size: 0.72rem;
     font-weight: 700;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     line-height: 1;
+}
+
+.organizer-legend-trigger.is-open,
+.organizer-legend-trigger[data-state='open'] {
+    border-color: var(--organizer-accent);
+    background-color: var(--organizer-header-bg);
+    color: var(--organizer-accent);
+    box-shadow: 0 0 0 3px rgba(var(--bs-primary-rgb), 0.16);
+}
+
+.organizer-legend-chevron {
+    transition: transform 150ms var(--clinic-ease-out, ease-out);
+}
+
+.organizer-legend-trigger.is-open .organizer-legend-chevron,
+.organizer-legend-trigger[data-state='open'] .organizer-legend-chevron {
+    transform: rotate(180deg);
 }
 
 .organizer-filter-reset {
@@ -1670,34 +2062,6 @@ function deleteSchedule(id: number): void {
     opacity: 0.65;
 }
 
-.organizer-footer-legend {
-    padding: 0.15rem 0.25rem 0.5rem;
-}
-
-.organizer-legend-dot {
-    width: 0.625rem;
-    height: 0.625rem;
-    border-radius: 0.2rem;
-    display: inline-block;
-    flex-shrink: 0;
-}
-
-.organizer-legend-dot.is-public {
-    background-color: var(--bs-primary);
-}
-
-.organizer-legend-dot.is-private {
-    background-color: var(--bs-warning);
-}
-
-.organizer-legend-dot.is-break {
-    background-color: var(--bs-secondary-color);
-}
-
-.organizer-legend-dot.is-nonworking {
-    background-color: var(--bs-danger);
-}
-
 .organizer-sheet-empty {
     border: 1px dashed var(--bs-border-color);
     border-radius: var(--bs-border-radius-lg);
@@ -1726,6 +2090,36 @@ function deleteSchedule(id: number): void {
     background-color: var(--bs-tertiary-bg);
     color: var(--bs-secondary-color);
     border: 1px solid var(--bs-border-color);
+}
+
+.organizer-renew-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    padding: 0;
+    border: 0;
+    border-radius: var(--bs-border-radius);
+    background-color: transparent;
+    color: var(--bs-primary-text-emphasis);
+    cursor: pointer;
+    transition:
+        background-color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
+        transform 120ms var(--clinic-ease-out, ease-out);
+}
+
+.organizer-renew-btn:hover {
+    background-color: var(--bs-primary-bg-subtle);
+}
+
+.organizer-renew-btn:focus-visible {
+    outline: 0;
+    box-shadow: 0 0 0 var(--bs-focus-ring-width, 3px) var(--bs-focus-ring-color);
+}
+
+.organizer-renew-btn:active {
+    transform: scale(0.985);
 }
 
 .organizer-delete-btn {
@@ -1764,7 +2158,9 @@ function deleteSchedule(id: number): void {
 
 @media (max-width: 639.98px) {
     .organizer-btn,
-    .organizer-icon-btn {
+    .organizer-icon-btn,
+    .organizer-back-link,
+    .organizer-kpi-pill {
         min-height: 2.75rem;
     }
 
@@ -1773,7 +2169,7 @@ function deleteSchedule(id: number): void {
     }
 
     .organizer-segment-btn {
-        min-height: 2.5rem;
+        min-height: 2.625rem;
     }
 }
 
@@ -1782,9 +2178,11 @@ function deleteSchedule(id: number): void {
     .organizer-btn,
     .organizer-icon-btn,
     .organizer-segment-btn,
+    .organizer-legend-chevron,
     .organizer-filter-reset,
     .organizer-inline-action,
     .organizer-calendar-stage,
+    .organizer-renew-btn,
     .organizer-delete-btn,
     .organizer-fade-enter-active,
     .organizer-fade-leave-active {
@@ -1796,7 +2194,10 @@ function deleteSchedule(id: number): void {
     .organizer-icon-btn:active,
     .organizer-segment-btn:active,
     .organizer-inline-action:active,
-    .organizer-delete-btn:active {
+    .organizer-renew-btn:active,
+    .organizer-delete-btn:active,
+    .organizer-legend-trigger.is-open .organizer-legend-chevron,
+    .organizer-legend-trigger[data-state='open'] .organizer-legend-chevron {
         transform: none;
     }
 

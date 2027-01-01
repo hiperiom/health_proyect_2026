@@ -89,6 +89,67 @@ interface AppointmentOrganizerServiceInterface
      */
     public function createSchedule(array $data): array;
 
+    /**
+     * Return renewable schedules with calculated next period, slot estimates, and conflict diagnostics.
+     *
+     * @return list<array{
+     *     id: int,
+     *     name: string,
+     *     healthCenterId: int|null,
+     *     healthCenterName: string|null,
+     *     ambulatoryId: int|null,
+     *     ambulatoryName: string|null,
+     *     medicalSpecialtyId: int,
+     *     medicalSpecialtyName: string,
+     *     doctorId: int|null,
+     *     doctorName: string|null,
+     *     consultingRoomId: int|null,
+     *     facilitySpaceId: int|null,
+     *     consultingRoom: string|null,
+     *     periodType: string,
+     *     periodTypeLabel: string,
+     *     currentStartDate: string,
+     *     currentEndDate: string,
+     *     nextStartDate: string,
+     *     nextEndDate: string,
+     *     isExpired: bool,
+     *     daysUntilExpiry: int,
+     *     shiftPreset: string,
+     *     shiftPresetLabel: string,
+     *     startTime: string,
+     *     endTime: string,
+     *     breakStartTime: string|null,
+     *     breakEndTime: string|null,
+     *     patientsPerHour: int,
+     *     visibility: string,
+     *     visibilityLabel: string,
+     *     appointmentModality: string,
+     *     appointmentModalityLabel: string,
+     *     workDays: list<int>,
+     *     isActive: bool,
+     *     requiresPhysicalSpace: bool,
+     *     eligibleDaysCount: int,
+     *     estimatedAttentionSlots: int,
+     *     estimatedBreakBlocks: int,
+     *     skippedNonWorkingDays: int,
+     *     canRenew: bool,
+     *     blockingReason: string|null,
+     *     doctorConflict: string|null,
+     *     roomConflict: array{doctorName: string, specialtyName: string, scheduleName: string|null, sampleDate: string, startTime: string, endTime: string, conflictDaysCount: int}|null,
+     *     roomMissingOrInactive: bool,
+     *     availableAlternativeRooms: list<array<string, mixed>>,
+     * }>
+     */
+    public function getRenewableSchedules(?int $doctorId = null, ?int $specialtyId = null): array;
+
+    /**
+     * Extend an existing schedule to the next period and generate slots without removing historical data.
+     *
+     * @param  array<string, mixed>  $overrides
+     * @return array{schedule: AppointmentSchedule, createdSlots: int, skippedNonWorkingDays: int, nextStartDate: string, nextEndDate: string}
+     */
+    public function renewSchedule(AppointmentSchedule $schedule, array $overrides = []): array;
+
     public function deleteSchedule(AppointmentSchedule $schedule): bool;
 
     /**

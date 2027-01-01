@@ -185,6 +185,58 @@
         var(--bs-primary) 86%,
         var(--bs-black)
     );
+
+    /* Weekly Doctor Schedule Organizer (WCAG 2.2 AA/AAA — Light Mode) */
+    --organizer-header-bg: #eef7f6;
+    --organizer-header-border: #d5e8e5;
+    --organizer-watermark-color: rgba(15, 92, 82, 0.08);
+    --organizer-text-primary: #0f172a;
+    --organizer-text-secondary: #334155;
+    --organizer-accent: #0f5c52;
+    --organizer-accent-hover: #0b4840;
+    --organizer-accent-fg: #ffffff;
+    --organizer-focus-ring: #0d9488;
+    --organizer-surface: #ffffff;
+    --organizer-border: #e2e8f0;
+    --organizer-active-bg: #dcfce7;
+    --organizer-active-text: #166534;
+    --organizer-active-border: #86efac;
+    --organizer-kpi-total-bg: #f8fafc;
+    --organizer-kpi-total-border: #64748b;
+    --organizer-kpi-total-text: #0f172a;
+    --organizer-kpi-public-bg: #d1fae5;
+    --organizer-kpi-public-border: #0f766e;
+    --organizer-kpi-public-text: #065f46;
+    --organizer-kpi-private-bg: #fef3c7;
+    --organizer-kpi-private-border: #b45309;
+    --organizer-kpi-private-text: #92400e;
+    --organizer-kpi-break-bg: #f1f5f9;
+    --organizer-kpi-break-border: #94a3b8;
+    --organizer-kpi-break-text: #334155;
+    --organizer-holiday-bg: #fee2e2;
+    --organizer-holiday-text: #991b1b;
+    --organizer-holiday-border: #fecaca;
+    --organizer-hatch-a: #f8fafc;
+    --organizer-hatch-b: #f1f5f9;
+    --organizer-avail-public-bg: #ffffff;
+    --organizer-avail-public-border: #0d9488;
+    --organizer-avail-private-bg: #fffbeb;
+    --organizer-avail-private-border: #f59e0b;
+    --organizer-booked-public-bg: #dcfce7;
+    --organizer-booked-public-accent: #0f5c52;
+    --organizer-booked-public-chip-bg: #bbf7d0;
+    --organizer-booked-public-chip-text: #065f46;
+    --organizer-booked-private-bg: #fef3c7;
+    --organizer-booked-private-accent: #b45309;
+    --organizer-booked-private-chip-bg: #fde68a;
+    --organizer-booked-private-chip-text: #92400e;
+    --organizer-sex-m-bg: #dbeafe;
+    --organizer-sex-m-text: #1e40af;
+    --organizer-sex-f-bg: #fce7f3;
+    --organizer-sex-f-text: #9d174d;
+    --organizer-break-card-border: #cbd5e1;
+    --organizer-tooltip-bg: #0f172a;
+    --organizer-tooltip-text: #ffffff;
 }
 
 [data-bs-theme='dark'],
@@ -345,6 +397,58 @@
         var(--bs-primary) 84%,
         var(--bs-white)
     );
+
+    /* Weekly Doctor Schedule Organizer (WCAG 2.2 AA/AAA — Dark Mode) */
+    --organizer-header-bg: rgba(15, 92, 82, 0.22);
+    --organizer-header-border: rgba(45, 212, 191, 0.28);
+    --organizer-watermark-color: rgba(94, 234, 212, 0.1);
+    --organizer-text-primary: #f8fafc;
+    --organizer-text-secondary: #cbd5e1;
+    --organizer-accent: #0f766e;
+    --organizer-accent-hover: #0d9488;
+    --organizer-accent-fg: #ffffff;
+    --organizer-focus-ring: #2dd4bf;
+    --organizer-surface: #142034;
+    --organizer-border: #2c3a4f;
+    --organizer-active-bg: rgba(22, 101, 52, 0.42);
+    --organizer-active-text: #bbf7d0;
+    --organizer-active-border: rgba(134, 239, 172, 0.45);
+    --organizer-kpi-total-bg: rgba(30, 41, 59, 0.72);
+    --organizer-kpi-total-border: #64748b;
+    --organizer-kpi-total-text: #f1f5f9;
+    --organizer-kpi-public-bg: rgba(6, 95, 70, 0.36);
+    --organizer-kpi-public-border: #14b8a6;
+    --organizer-kpi-public-text: #99f6e4;
+    --organizer-kpi-private-bg: rgba(146, 64, 14, 0.36);
+    --organizer-kpi-private-border: #f59e0b;
+    --organizer-kpi-private-text: #fde68a;
+    --organizer-kpi-break-bg: rgba(51, 65, 85, 0.52);
+    --organizer-kpi-break-border: #64748b;
+    --organizer-kpi-break-text: #e2e8f0;
+    --organizer-holiday-bg: rgba(153, 27, 27, 0.42);
+    --organizer-holiday-text: #fecaca;
+    --organizer-holiday-border: rgba(248, 113, 113, 0.48);
+    --organizer-hatch-a: rgba(15, 23, 42, 0.55);
+    --organizer-hatch-b: rgba(30, 41, 59, 0.65);
+    --organizer-avail-public-bg: rgba(20, 32, 52, 0.85);
+    --organizer-avail-public-border: #2dd4bf;
+    --organizer-avail-private-bg: rgba(120, 53, 15, 0.2);
+    --organizer-avail-private-border: #f59e0b;
+    --organizer-booked-public-bg: rgba(15, 118, 110, 0.26);
+    --organizer-booked-public-accent: #2dd4bf;
+    --organizer-booked-public-chip-bg: rgba(15, 118, 110, 0.45);
+    --organizer-booked-public-chip-text: #ccfbf1;
+    --organizer-booked-private-bg: rgba(180, 83, 9, 0.26);
+    --organizer-booked-private-accent: #f59e0b;
+    --organizer-booked-private-chip-bg: rgba(180, 83, 9, 0.45);
+    --organizer-booked-private-chip-text: #fef3c7;
+    --organizer-sex-m-bg: rgba(30, 64, 175, 0.42);
+    --organizer-sex-m-text: #bfdbfe;
+    --organizer-sex-f-bg: rgba(157, 23, 77, 0.42);
+    --organizer-sex-f-text: #fbcfe8;
+    --organizer-break-card-border: #475569;
+    --organizer-tooltip-bg: #f8fafc;
+    --organizer-tooltip-text: #0f172a;
 }
 
 /* Predefined Clinical Palettes */
@@ -5246,4 +5350,24 @@ ul[data-slot='sidebar-menu-sub'] {
     .hc-skeleton {
         animation: none !important;
     }
+}
+
+/* Bootstrap 5 Tooltip styling for Weekly Organizer arrival turn badges */
+.tooltip.organizer-arrival-tooltip {
+    --bs-tooltip-bg: var(--organizer-tooltip-bg);
+    --bs-tooltip-color: var(--organizer-tooltip-text);
+    --bs-tooltip-opacity: 1;
+    --bs-tooltip-border-radius: 0.5rem;
+    --bs-tooltip-padding-x: 0.65rem;
+    --bs-tooltip-padding-y: 0.35rem;
+    --bs-tooltip-font-size: var(--clinic-text-xs);
+}
+
+.tooltip.organizer-arrival-tooltip .tooltip-inner {
+    background-color: var(--organizer-tooltip-bg);
+    color: var(--organizer-tooltip-text);
+    font-weight: 600;
+    border-radius: 0.5rem;
+    padding: 0.35rem 0.65rem;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.24);
 }
