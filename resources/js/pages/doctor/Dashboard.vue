@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import DoctorLayeredWorkspace from '@/components/doctor_dashboard/DoctorLayeredWorkspace.vue';
+import DoctorHomeWorkspace from '@/components/doctor_dashboard/home/DoctorHomeWorkspace.vue';
 import type {
-    DoctorBookingItem,
-    DoctorDashboardKpis,
-    DoctorFacilityContext,
+    DoctorCalendarMonth,
+    DoctorHistoryRange,
+    DoctorHomeBookingItem,
+    DoctorHomeFacilityContext,
+    DoctorHomeKpis,
+    DoctorUpcomingActivity,
 } from '@/types/doctor_dashboard';
 
 defineOptions({
@@ -22,27 +25,30 @@ defineProps<{
     selectedDate?: string;
     selectedDateFormatted?: string;
     selectedDateWeekdayFormatted?: string;
-    facilityContext?: DoctorFacilityContext;
-    kpis?: DoctorDashboardKpis;
-    consultationBookings?: DoctorBookingItem[];
-    managementBookings?: DoctorBookingItem[];
-    historyBookings?: DoctorBookingItem[];
+    historyRange?: DoctorHistoryRange;
+    facilityContext?: DoctorHomeFacilityContext;
+    kpis?: DoctorHomeKpis;
+    consultationBookings?: DoctorHomeBookingItem[];
+    managementBookings?: DoctorHomeBookingItem[];
+    historyBookings?: DoctorHomeBookingItem[];
+    calendarMonth?: DoctorCalendarMonth;
+    upcomingActivities?: DoctorUpcomingActivity[];
 }>();
 </script>
 
 <template>
-    <DoctorLayeredWorkspace
+    <DoctorHomeWorkspace
         :clinic-today="clinicToday"
         :selected-date="selectedDate"
         :selected-date-formatted="selectedDateFormatted"
         :selected-date-weekday-formatted="selectedDateWeekdayFormatted"
+        :history-range="historyRange"
         :facility-context="facilityContext"
         :kpis="kpis"
         :consultation-bookings="consultationBookings"
         :management-bookings="managementBookings"
         :history-bookings="historyBookings"
-        :allow-date-picker="false"
-        page-title="Consultorio Médico"
-        page-subtitle="Pacientes en consulta, listos para atención y videollamadas del día"
+        :calendar-month="calendarMonth"
+        :upcoming-activities="upcomingActivities"
     />
 </template>

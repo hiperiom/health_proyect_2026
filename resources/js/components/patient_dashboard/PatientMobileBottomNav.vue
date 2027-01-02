@@ -16,6 +16,16 @@ const {
     selectMobilePromotions,
 } = usePatientDashboardState();
 
+const isPatientPromotionsEnabled = computed<boolean>(() => {
+    const pageFeatures = (
+        page.props as {
+            features?: { patientPromotionsEnabled?: boolean };
+        }
+    ).features;
+
+    return pageFeatures?.patientPromotionsEnabled !== false;
+});
+
 const isPatientDashboard = computed(
     () =>
         page.component === 'patient_dashboard/Index' ||
@@ -52,6 +62,7 @@ function openMobileSidebar(): void {
 <template>
     <nav
         class="patient-mobile-bottom-nav clinic-glass-shell d-md-none"
+        :class="{ 'is-four-cols': !isPatientPromotionsEnabled }"
         aria-label="Navegación rápida de paciente"
     >
         <button
@@ -87,6 +98,7 @@ function openMobileSidebar(): void {
         </Link>
 
         <button
+            v-if="isPatientPromotionsEnabled"
             type="button"
             class="patient-bottom-nav-item position-relative"
             :class="{
@@ -132,6 +144,10 @@ function openMobileSidebar(): void {
     background-color: var(--clinic-glass-overlay-bg);
     backdrop-filter: blur(18px) saturate(140%);
     -webkit-backdrop-filter: blur(18px) saturate(140%);
+}
+
+.patient-mobile-bottom-nav.is-four-cols {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .patient-bottom-nav-item {

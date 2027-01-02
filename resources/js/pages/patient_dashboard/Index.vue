@@ -9,6 +9,7 @@ import {
     CalendarDays,
     Check,
     CheckCircle2,
+    Clock,
     Copy,
     ExternalLink,
     FileText,
@@ -35,9 +36,10 @@ import type { Driver } from 'driver.js';
 import 'driver.js/dist/driver.css';
 import type { Component } from 'vue';
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
-import DoctorAvailabilityCalendar from '@/components/new_appointment/DoctorAvailabilityCalendar.vue';
 import PatientAppointmentCard from '@/components/patient_dashboard/PatientAppointmentCard.vue';
 import PatientPromotionCard from '@/components/patient_dashboard/PatientPromotionCard.vue';
+import PatientRescheduleSheet from '@/components/patient_dashboard/PatientRescheduleSheet.vue';
+import PatientVideoRoomModal from '@/components/patient_dashboard/video_room/PatientVideoRoomModal.vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -70,6 +72,7 @@ import { index as newAppointmentIndex } from '@/routes/new-appointment';
 import { index as patientDashboardIndex } from '@/routes/patient-dashboard';
 import { index as patientDocumentsIndex } from '@/routes/patient-dashboard/documents';
 import { index as patientHomeCareIndex } from '@/routes/patient-dashboard/home-care';
+import { index as patientMedicalHistoryIndex } from '@/routes/patient-dashboard/medical-history';
 import { index as patientRelativesIndex } from '@/routes/patient-dashboard/relatives';
 import { edit as editProfile } from '@/routes/profile';
 import { edit as editSecurity } from '@/routes/security';
@@ -105,6 +108,7 @@ type PatientPageProps = {
             email?: string | null;
         } | null;
         accessibleModules?: string[];
+        isSuperuser?: boolean;
     };
 };
 
@@ -153,8 +157,18 @@ const {
     selectMobilePromotions,
 } = usePatientDashboardState();
 
+const isPatientPromotionsEnabled = computed<boolean>(() => {
+    const pageFeatures = (
+        page.props as {
+            features?: { patientPromotionsEnabled?: boolean };
+        }
+    ).features;
+
+    return pageFeatures?.patientPromotionsEnabled !== false;
+});
+
 watch(
-    () => props.promotions.length > 0,
+    () => isPatientPromotionsEnabled.value && props.promotions.length > 0,
     (value) => {
         setHasPromotions(value);
     },
@@ -172,6 +186,33 @@ const canBookAppointment = computed(() =>
 const hasManagedRelatives = computed(
     () => props.eligibleBeneficiaries.length > 1,
 );
+
+const enabledAppointmentModalities = computed<
+    Array<'in_person' | 'video' | 'laboratory'>
+>(() => {
+    const pageFeatures = (
+        usePage().props as {
+            features?: { appointmentModalities?: string[] };
+        }
+    ).features?.appointmentModalities;
+
+    if (!Array.isArray(pageFeatures) || pageFeatures.length === 0) {
+        return ['in_person', 'video', 'laboratory'];
+    }
+
+    const filtered = pageFeatures.filter(
+        (m): m is 'in_person' | 'video' | 'laboratory' =>
+            m === 'in_person' || m === 'video' || m === 'laboratory',
+    );
+
+    return filtered.length > 0 ? filtered : ['in_person'];
+});
+
+function isModalityEnabled(
+    modality: 'in_person' | 'video' | 'laboratory',
+): boolean {
+    return enabledAppointmentModalities.value.includes(modality);
+}
 
 /* ---- Modal de selección de beneficiario ("¿Para quién es esta cita?") ---- */
 const beneficiaryModalOpen = ref(false);
@@ -192,7 +233,9 @@ const PENDING_MODALITY_LABELS: Record<
 function openBeneficiaryPicker(
     modality: 'in_person' | 'video' | 'laboratory',
 ): void {
-    pendingModalModality.value = modality;
+    pendingModalModality.value = isModalityEnabled(modality)
+        ? modality
+        : enabledAppointmentModalities.value[0];
     const defaultTarget =
         props.eligibleBeneficiaries.find((b) => b.isSelf) ??
         props.eligibleBeneficiaries[0] ??
@@ -748,6 +791,7 @@ function confirmReschedule(): void {
 
     if (target) {
         target.dateTime = formattedLabel;
+        target.dateLabel = formattedLabel;
         showToast(`Cita reprogramada para el ${formattedLabel}`);
     }
 
@@ -924,18 +968,39 @@ function enterVideoRoom(): void {
     });
 }
 
+const videoRoomModalOpen = ref(false);
+const activeVideoAppointment = ref<ActiveAppointment | null>(null);
+const extraDocumentsCount = ref(0);
+const totalDocumentsCount = computed(
+    () => props.documentsCount + extraDocumentsCount.value,
+);
+
+function handleVideoDocumentUploaded(bookingId: number): void {
+    extraDocumentsCount.value += 1;
+    const target = appointments.value.find((a) => a.bookingId === bookingId);
+    if (target) {
+        target.documentsCount = (target.documentsCount ?? 0) + 1;
+    }
+}
+
 function openDetailSheet(
     appt: ActiveAppointment,
     mode: PatientAppointmentDetailMode,
 ): void {
+    if (mode === 'video') {
+        if (!appt.bookingId) {
+            showToast('No se pudo identificar la videoconsulta seleccionada.');
+            return;
+        }
+        activeVideoAppointment.value = appt;
+        videoRoomModalOpen.value = true;
+        return;
+    }
+
     selectedForDetail.value = appt;
     detailMode.value = mode;
     enteringVideoRoom.value = false;
     detailSheetOpen.value = true;
-
-    if (mode === 'video') {
-        void inspectVideoDevices();
-    }
 }
 
 async function copyAddress(text: string): Promise<void> {
@@ -1082,6 +1147,20 @@ const PROMOTION_ICON_MAP: Record<string, Component> = {
 const promotionSheetOpen = ref(false);
 const selectedPromotion = ref<PatientDashboardPromotion | null>(null);
 
+watch(
+    isPatientPromotionsEnabled,
+    (enabled) => {
+        if (!enabled) {
+            if (mobileSection.value === 'promotions') {
+                selectMobileHome(true);
+            }
+
+            promotionSheetOpen.value = false;
+        }
+    },
+    { immediate: true },
+);
+
 const selectedPromotionIcon = computed<Component>(() => {
     const iconKey = selectedPromotion.value?.icon ?? 'heart-pulse';
 
@@ -1109,9 +1188,25 @@ function resolveBookingModalityFromPromotion(
 
 function openBookingFromPromotion(promotion: PatientDashboardPromotion): void {
     promotionSheetOpen.value = false;
-    openBookingSheet(
-        resolveBookingModalityFromPromotion(promotion.appointmentModality),
+    const requestedModality = resolveBookingModalityFromPromotion(
+        promotion.appointmentModality,
     );
+    const featureKey: 'in_person' | 'video' | 'laboratory' =
+        requestedModality === 'video'
+            ? 'video'
+            : requestedModality === 'laboratorio'
+              ? 'laboratory'
+              : 'in_person';
+    const effectiveKey = isModalityEnabled(featureKey)
+        ? featureKey
+        : enabledAppointmentModalities.value[0];
+    const effectiveBookingModality: AppointmentModality =
+        effectiveKey === 'video'
+            ? 'video'
+            : effectiveKey === 'laboratory'
+              ? 'laboratorio'
+              : 'presencial';
+    openBookingSheet(effectiveBookingModality);
 }
 
 let activeTour: Driver | null = null;
@@ -1135,8 +1230,15 @@ async function startDashboardTour(): Promise<void> {
         isDesktop,
         hasActiveAppointments: activeAppointments.value.length > 0,
         completedCount: completedAppointments.value.length,
-        hasPromotions: props.promotions.length > 0,
+        hasPromotions:
+            isPatientPromotionsEnabled.value && props.promotions.length > 0,
+        promotionsEnabled: isPatientPromotionsEnabled.value,
         hasManagedRelatives: hasManagedRelatives.value,
+        hasClinicalTimeline:
+            page.props.auth?.isSuperuser === true ||
+            (page.props.auth?.accessibleModules ?? []).includes(
+                'clinical-timeline',
+            ),
         documentsCount: props.documentsCount,
         relativesCount: props.relativesCount,
     });
@@ -1204,12 +1306,14 @@ function showToast(message: string): void {
             <!-- LAYOUT PRINCIPAL DE ESCRITORIO: Columna Principal (9) + Promociones (3) -->
             <div class="row g-4 align-items-start">
                 <div
-                    class="col-12 col-xl-9 flex-column gap-4"
-                    :class="
+                    class="col-12 flex-column gap-4"
+                    :class="[
+                        isPatientPromotionsEnabled ? 'col-xl-9' : 'col-xl-12',
+                        isPatientPromotionsEnabled &&
                         mobileSection === 'promotions'
                             ? 'd-none d-md-flex'
-                            : 'd-flex'
-                    "
+                            : 'd-flex',
+                    ]"
                 >
                     <!-- SECCIÓN 1: AGENDAR NUEVA CITA (Banner compacto fiel al diseño) -->
                     <section
@@ -1276,148 +1380,180 @@ function showToast(message: string): void {
 
                                 <div class="patient-booking-actions">
                                     <!-- Acción 1: Presencial -->
-                                    <button
-                                        v-if="
-                                            canBookAppointment &&
-                                            hasManagedRelatives
-                                        "
-                                        type="button"
-                                        class="btn patient-tile-cta fw-semibold"
-                                        aria-label="Agendar consulta presencial"
-                                        @click="
-                                            openBeneficiaryPicker('in_person')
-                                        "
+                                    <template
+                                        v-if="isModalityEnabled('in_person')"
                                     >
-                                        <Calendar
-                                            :size="16"
-                                            aria-hidden="true"
-                                        />
-                                        <span>Presencial</span>
-                                    </button>
-                                    <Link
-                                        v-else-if="canBookAppointment"
-                                        :href="
-                                            newAppointmentIndex(undefined, {
-                                                query: {
-                                                    appointment_type:
-                                                        'in_person',
-                                                },
-                                            })
-                                        "
-                                        class="btn patient-tile-cta fw-semibold"
-                                        aria-label="Agendar consulta presencial"
-                                    >
-                                        <Calendar
-                                            :size="16"
-                                            aria-hidden="true"
-                                        />
-                                        <span>Presencial</span>
-                                    </Link>
-                                    <button
-                                        v-else
-                                        type="button"
-                                        class="btn patient-tile-cta fw-semibold"
-                                        aria-label="Agendar consulta presencial"
-                                        @click="openBookingSheet('presencial')"
-                                    >
-                                        <Calendar
-                                            :size="16"
-                                            aria-hidden="true"
-                                        />
-                                        <span>Presencial</span>
-                                    </button>
+                                        <button
+                                            v-if="
+                                                canBookAppointment &&
+                                                hasManagedRelatives
+                                            "
+                                            type="button"
+                                            class="btn patient-tile-cta fw-semibold"
+                                            aria-label="Agendar consulta presencial"
+                                            @click="
+                                                openBeneficiaryPicker(
+                                                    'in_person',
+                                                )
+                                            "
+                                        >
+                                            <Calendar
+                                                :size="16"
+                                                aria-hidden="true"
+                                            />
+                                            <span>Presencial</span>
+                                        </button>
+                                        <Link
+                                            v-else-if="canBookAppointment"
+                                            :href="
+                                                newAppointmentIndex(undefined, {
+                                                    query: {
+                                                        appointment_type:
+                                                            'in_person',
+                                                    },
+                                                })
+                                            "
+                                            class="btn patient-tile-cta fw-semibold"
+                                            aria-label="Agendar consulta presencial"
+                                        >
+                                            <Calendar
+                                                :size="16"
+                                                aria-hidden="true"
+                                            />
+                                            <span>Presencial</span>
+                                        </Link>
+                                        <button
+                                            v-else
+                                            type="button"
+                                            class="btn patient-tile-cta fw-semibold"
+                                            aria-label="Agendar consulta presencial"
+                                            @click="
+                                                openBookingSheet('presencial')
+                                            "
+                                        >
+                                            <Calendar
+                                                :size="16"
+                                                aria-hidden="true"
+                                            />
+                                            <span>Presencial</span>
+                                        </button>
+                                    </template>
 
                                     <!-- Acción 2: Videoconsulta -->
-                                    <button
-                                        v-if="
-                                            canBookAppointment &&
-                                            hasManagedRelatives
-                                        "
-                                        type="button"
-                                        class="btn patient-tile-cta fw-semibold"
-                                        aria-label="Reservar videoconsulta"
-                                        @click="openBeneficiaryPicker('video')"
+                                    <template
+                                        v-if="isModalityEnabled('video')"
                                     >
-                                        <Video :size="16" aria-hidden="true" />
-                                        <span>Videoconsulta</span>
-                                    </button>
-                                    <Link
-                                        v-else-if="canBookAppointment"
-                                        :href="
-                                            newAppointmentIndex(undefined, {
-                                                query: {
-                                                    appointment_type: 'video',
-                                                },
-                                            })
-                                        "
-                                        class="btn patient-tile-cta fw-semibold"
-                                        aria-label="Reservar videoconsulta"
-                                    >
-                                        <Video :size="16" aria-hidden="true" />
-                                        <span>Videoconsulta</span>
-                                    </Link>
-                                    <button
-                                        v-else
-                                        type="button"
-                                        class="btn patient-tile-cta fw-semibold"
-                                        aria-label="Reservar videoconsulta"
-                                        @click="openBookingSheet('video')"
-                                    >
-                                        <Video :size="16" aria-hidden="true" />
-                                        <span>Videoconsulta</span>
-                                    </button>
+                                        <button
+                                            v-if="
+                                                canBookAppointment &&
+                                                hasManagedRelatives
+                                            "
+                                            type="button"
+                                            class="btn patient-tile-cta fw-semibold"
+                                            aria-label="Reservar videoconsulta"
+                                            @click="
+                                                openBeneficiaryPicker('video')
+                                            "
+                                        >
+                                            <Video
+                                                :size="16"
+                                                aria-hidden="true"
+                                            />
+                                            <span>Videoconsulta</span>
+                                        </button>
+                                        <Link
+                                            v-else-if="canBookAppointment"
+                                            :href="
+                                                newAppointmentIndex(undefined, {
+                                                    query: {
+                                                        appointment_type:
+                                                            'video',
+                                                    },
+                                                })
+                                            "
+                                            class="btn patient-tile-cta fw-semibold"
+                                            aria-label="Reservar videoconsulta"
+                                        >
+                                            <Video
+                                                :size="16"
+                                                aria-hidden="true"
+                                            />
+                                            <span>Videoconsulta</span>
+                                        </Link>
+                                        <button
+                                            v-else
+                                            type="button"
+                                            class="btn patient-tile-cta fw-semibold"
+                                            aria-label="Reservar videoconsulta"
+                                            @click="openBookingSheet('video')"
+                                        >
+                                            <Video
+                                                :size="16"
+                                                aria-hidden="true"
+                                            />
+                                            <span>Videoconsulta</span>
+                                        </button>
+                                    </template>
 
                                     <!-- Acción 3: Laboratorio -->
-                                    <button
-                                        v-if="
-                                            canBookAppointment &&
-                                            hasManagedRelatives
-                                        "
-                                        type="button"
-                                        class="btn patient-tile-cta fw-semibold"
-                                        aria-label="Solicitar orden de laboratorio"
-                                        @click="
-                                            openBeneficiaryPicker('laboratory')
-                                        "
+                                    <template
+                                        v-if="isModalityEnabled('laboratory')"
                                     >
-                                        <FlaskConical
-                                            :size="16"
-                                            aria-hidden="true"
-                                        />
-                                        <span>Laboratorio</span>
-                                    </button>
-                                    <Link
-                                        v-else-if="canBookAppointment"
-                                        :href="
-                                            newAppointmentIndex(undefined, {
-                                                query: {
-                                                    appointment_type:
-                                                        'laboratory',
-                                                },
-                                            })
-                                        "
-                                        class="btn patient-tile-cta fw-semibold"
-                                        aria-label="Solicitar orden de laboratorio"
-                                    >
-                                        <FlaskConical
-                                            :size="16"
-                                            aria-hidden="true"
-                                        />
-                                        <span>Laboratorio</span>
-                                    </Link>
-                                    <button
-                                        v-else
-                                        type="button"
-                                        class="btn patient-tile-cta fw-semibold"
-                                        aria-label="Solicitar orden de laboratorio"
-                                        @click="openBookingSheet('laboratorio')"
-                                    >
-                                        <FlaskConical
-                                            :size="16"
-                                            aria-hidden="true"
-                                        />
-                                        <span>Laboratorio</span>
-                                    </button>
+                                        <button
+                                            v-if="
+                                                canBookAppointment &&
+                                                hasManagedRelatives
+                                            "
+                                            type="button"
+                                            class="btn patient-tile-cta fw-semibold"
+                                            aria-label="Solicitar orden de laboratorio"
+                                            @click="
+                                                openBeneficiaryPicker(
+                                                    'laboratory',
+                                                )
+                                            "
+                                        >
+                                            <FlaskConical
+                                                :size="16"
+                                                aria-hidden="true"
+                                            />
+                                            <span>Laboratorio</span>
+                                        </button>
+                                        <Link
+                                            v-else-if="canBookAppointment"
+                                            :href="
+                                                newAppointmentIndex(undefined, {
+                                                    query: {
+                                                        appointment_type:
+                                                            'laboratory',
+                                                    },
+                                                })
+                                            "
+                                            class="btn patient-tile-cta fw-semibold"
+                                            aria-label="Solicitar orden de laboratorio"
+                                        >
+                                            <FlaskConical
+                                                :size="16"
+                                                aria-hidden="true"
+                                            />
+                                            <span>Laboratorio</span>
+                                        </Link>
+                                        <button
+                                            v-else
+                                            type="button"
+                                            class="btn patient-tile-cta fw-semibold"
+                                            aria-label="Solicitar orden de laboratorio"
+                                            @click="
+                                                openBookingSheet('laboratorio')
+                                            "
+                                        >
+                                            <FlaskConical
+                                                :size="16"
+                                                aria-hidden="true"
+                                            />
+                                            <span>Laboratorio</span>
+                                        </button>
+                                    </template>
                                 </div>
                             </div>
                         </div>
@@ -1561,6 +1697,7 @@ function showToast(message: string): void {
 
                 <!-- COLUMNA DERECHA: PROMOCIONES Y DESTACADOS -->
                 <aside
+                    v-if="isPatientPromotionsEnabled"
                     id="tour-patient-promotions"
                     aria-labelledby="promotions-section-title"
                     class="col-12 col-xl-3 flex-column gap-3 patient-promos-rail"
@@ -1797,89 +1934,30 @@ function showToast(message: string): void {
         </Sheet>
 
         <!-- PANEL LATERAL (Sheet): Reprogramar Cita (solo día con cupos disponibles por orden de llegada) -->
-        <Sheet v-model:open="rescheduleSheetOpen">
-            <SheetContent side="right" class="p-0">
-                <div class="d-flex flex-column h-100">
-                    <SheetHeader
-                        class="p-4 border-bottom border-secondary-subtle"
-                    >
-                        <SheetTitle class="clinic-text-title fw-semibold mb-1">
-                            Reprogramar día de la cita
-                        </SheetTitle>
-                        <SheetDescription
-                            class="clinic-text-sm text-body-secondary mb-0"
-                        >
-                            {{ selectedForReschedule?.title }} ·
-                            {{ selectedForReschedule?.provider }}
-                        </SheetDescription>
-                    </SheetHeader>
+        <PatientRescheduleSheet
+            v-model:open="rescheduleSheetOpen"
+            :appointment="selectedForReschedule"
+            :availability="rescheduleAvailability"
+            :loading="rescheduleOptionsLoading"
+            :active-month="rescheduleActiveMonth"
+            :selected-date="selectedRescheduleDate"
+            :selected-slot="selectedRescheduleSlot"
+            :today="rescheduleToday"
+            :submitting="rescheduleSubmitting"
+            @change-month="handleRescheduleMonthChange"
+            @select-date="handleRescheduleDateSelect"
+            @confirm="confirmReschedule"
+        />
 
-                    <div
-                        class="p-4 d-flex flex-column gap-3 flex-grow-1 overflow-y-auto"
-                    >
-                        <div
-                            class="rounded-3 clinic-glass-subtle p-3 clinic-text-sm"
-                        >
-                            <div class="clinic-text-xs text-body-secondary">
-                                Fecha actual
-                            </div>
-                            <div class="fw-semibold text-body clinic-tabular">
-                                {{ selectedForReschedule?.dateTime }}
-                            </div>
-                        </div>
-
-                        <div>
-                            <div class="clinic-text-sm fw-semibold mb-2">
-                                Elige un nuevo día con cupos disponibles
-                            </div>
-
-                            <DoctorAvailabilityCalendar
-                                :availability="rescheduleAvailability"
-                                :loading="rescheduleOptionsLoading"
-                                :active-month="rescheduleActiveMonth"
-                                :selected-date="selectedRescheduleDate"
-                                :selected-slot="selectedRescheduleSlot"
-                                :today="rescheduleToday"
-                                :modality-label="
-                                    selectedForReschedule?.badgeLabel ?? null
-                                "
-                                :branch-opening-time-label="
-                                    selectedForReschedule?.branchOpeningTimeLabel ??
-                                    null
-                                "
-                                @change-month="handleRescheduleMonthChange"
-                                @select-date="handleRescheduleDateSelect"
-                            />
-                        </div>
-                    </div>
-
-                    <div class="crud-sheet-footer">
-                        <Button
-                            type="button"
-                            variant="outline"
-                            @click="rescheduleSheetOpen = false"
-                        >
-                            Cerrar
-                        </Button>
-                        <Button
-                            type="button"
-                            :disabled="
-                                !selectedRescheduleDate ||
-                                !selectedRescheduleSlot ||
-                                rescheduleSubmitting
-                            "
-                            @click="confirmReschedule"
-                        >
-                            {{
-                                rescheduleSubmitting
-                                    ? 'Reprogramando...'
-                                    : 'Confirmar nuevo día'
-                            }}
-                        </Button>
-                    </div>
-                </div>
-            </SheetContent>
-        </Sheet>
+        <!-- MODAL FULLSCREEN 100vw x 100dvh: Sala de Videoconsulta del Paciente -->
+        <PatientVideoRoomModal
+            v-model:open="videoRoomModalOpen"
+            :booking-id="activeVideoAppointment?.bookingId ?? null"
+            :booking-code="activeVideoAppointment?.code ?? null"
+            :specialty-fallback="activeVideoAppointment?.providerRole ?? activeVideoAppointment?.title ?? null"
+            @document-uploaded="handleVideoDocumentUploaded"
+            @toast="showToast"
+        />
 
         <!-- PANEL LATERAL (Sheet): Videollamada / Dirección / Indicaciones -->
         <Sheet v-model:open="detailSheetOpen">
@@ -1921,6 +1999,49 @@ function showToast(message: string): void {
                             </div>
                             <div class="text-body-secondary clinic-tabular">
                                 {{ selectedForDetail?.dateTime }}
+                            </div>
+                            <div
+                                v-if="
+                                    selectedForDetail &&
+                                    selectedForDetail.modality !== 'video' &&
+                                    selectedForDetail.status === 'scheduled'
+                                "
+                                class="d-flex align-items-start gap-2 clinic-text-xs text-body-secondary"
+                            >
+                                <CheckCircle2
+                                    v-if="selectedForDetail.queueNumber"
+                                    :size="14"
+                                    class="text-primary flex-shrink-0 mt-1"
+                                    aria-hidden="true"
+                                />
+                                <Clock
+                                    v-else
+                                    :size="14"
+                                    class="text-info-emphasis flex-shrink-0 mt-1"
+                                    aria-hidden="true"
+                                />
+                                <span>
+                                    <template
+                                        v-if="selectedForDetail.queueNumber"
+                                    >
+                                        Turno #{{
+                                            selectedForDetail.queueNumber
+                                        }}
+                                        asignado · Atención por orden de llegada
+                                    </template>
+                                    <template v-else>
+                                        Atención por orden de llegada a partir
+                                        de la apertura del ambulatorio<template
+                                            v-if="
+                                                selectedForDetail.branchOpeningTimeLabel
+                                            "
+                                        >
+                                            ({{
+                                                selectedForDetail.branchOpeningTimeLabel
+                                            }})</template
+                                        >
+                                    </template>
+                                </span>
                             </div>
                             <div
                                 v-if="
@@ -2186,6 +2307,17 @@ function showToast(message: string): void {
                         <div
                             class="list-group list-group-flush border border-secondary-subtle rounded-3 overflow-hidden"
                         >
+                            <Link
+                                :href="patientMedicalHistoryIndex()"
+                                class="list-group-item list-group-item-action bg-transparent d-flex align-items-center gap-2 py-3 clinic-text-sm"
+                            >
+                                <HeartPulse
+                                    :size="16"
+                                    class="text-primary"
+                                    aria-hidden="true"
+                                />
+                                <span>Mis Antecedentes Médicos</span>
+                            </Link>
                             <Link
                                 :href="patientHomeCareIndex()"
                                 class="list-group-item list-group-item-action bg-transparent d-flex align-items-center gap-2 py-3 clinic-text-sm"

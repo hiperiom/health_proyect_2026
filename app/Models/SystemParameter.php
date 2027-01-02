@@ -48,6 +48,16 @@ class SystemParameter extends Model
 
     public const KEY_NO_SHOW_PENALTY_ENABLED = 'no_show_penalty_enabled';
 
+    public const KEY_FEATURE_APPOINTMENT_IN_PERSON_ENABLED = 'feature_appointment_in_person_enabled';
+
+    public const KEY_FEATURE_APPOINTMENT_VIDEO_ENABLED = 'feature_appointment_video_enabled';
+
+    public const KEY_FEATURE_APPOINTMENT_LABORATORY_ENABLED = 'feature_appointment_laboratory_enabled';
+
+    public const KEY_FEATURE_PATIENT_PROMOTIONS_ENABLED = 'feature_patient_promotions_enabled';
+
+    public const KEY_DOCTOR_CAN_MANAGE_SCHEDULES = 'doctor_can_manage_schedules';
+
     public const GROUP_GENERAL = 'general';
 
     public const GROUP_BRANDING = 'branding';
@@ -55,6 +65,10 @@ class SystemParameter extends Model
     public const GROUP_APPOINTMENTS = 'appointments';
 
     public const GROUP_STORAGE = 'storage';
+
+    public const GROUP_DOCTOR = 'doctor';
+
+    public const GROUP_FEATURES = 'features';
 
     public const LOGO_VARIANT_COLOR = 'color';
 
@@ -89,6 +103,16 @@ class SystemParameter extends Model
     public const DEFAULT_AUTO_CONFIRM_APPOINTMENTS = true;
 
     public const DEFAULT_NO_SHOW_PENALTY_ENABLED = true;
+
+    public const DEFAULT_FEATURE_APPOINTMENT_IN_PERSON_ENABLED = true;
+
+    public const DEFAULT_FEATURE_APPOINTMENT_VIDEO_ENABLED = true;
+
+    public const DEFAULT_FEATURE_APPOINTMENT_LABORATORY_ENABLED = true;
+
+    public const DEFAULT_FEATURE_PATIENT_PROMOTIONS_ENABLED = true;
+
+    public const DEFAULT_DOCTOR_CAN_MANAGE_SCHEDULES = false;
 
     /**
      * @var list<string>

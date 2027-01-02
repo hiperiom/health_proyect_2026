@@ -20,6 +20,7 @@ import {
     XCircle,
 } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
+import AppointmentStatusBadge from '@/components/appointments/AppointmentStatusBadge.vue';
 import { Button } from '@/components/ui/button';
 import {
     DropdownMenu,
@@ -30,7 +31,6 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import type {
-    AssistanceBookingBadgeTone,
     AssistanceBookingItem,
     AssistanceStageKey,
 } from '@/types/assistance_dashboard';
@@ -118,21 +118,6 @@ const availableOrderOptions = computed<number[]>(() => {
 
     return options;
 });
-
-function badgeClass(tone: AssistanceBookingBadgeTone): string {
-    switch (tone) {
-        case 'primary':
-            return 'assist-badge--primary';
-        case 'warning':
-            return 'assist-badge--warning';
-        case 'success':
-            return 'assist-badge--success';
-        case 'danger':
-            return 'assist-badge--danger';
-        default:
-            return 'assist-badge--neutral';
-    }
-}
 
 function handleOrderChange(event: Event): void {
     const target = event.target as HTMLSelectElement;
@@ -317,36 +302,33 @@ const preconsultationTooltip = computed<string | undefined>(() => {
                     <Sun v-else :size="12" aria-hidden="true" />
                     <span>{{ resolvedShiftLabel }}</span>
                 </span>
-                <span
-                    class="assist-badge clinic-text-xs"
-                    :class="badgeClass(booking.statusBadge.tone)"
-                >
-                    <span class="assist-status-dot" aria-hidden="true" />
-                    <span>{{ booking.statusBadge.label }}</span>
-                </span>
-                <span
+                <AppointmentStatusBadge
+                    :label="booking.statusBadge.label"
+                    :status="booking.status"
+                    :tone="booking.statusBadge.tone"
+                />
+                <AppointmentStatusBadge
                     v-if="booking.isCalled"
-                    class="assist-badge assist-badge--primary assist-badge--icon clinic-text-xs"
-                >
-                    <Megaphone :size="11" aria-hidden="true" />
-                    <span>Llamado</span>
-                </span>
-                <span
+                    label="Llamado"
+                    status="called"
+                    tone="primary"
+                />
+                <AppointmentStatusBadge
                     v-if="booking.isDeferred"
-                    class="assist-badge assist-badge--warning clinic-text-xs"
-                >
-                    {{
+                    :label="
                         booking.deferredCount > 1
                             ? `Rezagado ×${booking.deferredCount}`
                             : 'Rezagado'
-                    }}
-                </span>
-                <span
+                    "
+                    status="deferred"
+                    tone="warning"
+                />
+                <AppointmentStatusBadge
                     v-if="booking.isRescheduled"
-                    class="assist-badge assist-badge--neutral clinic-text-xs"
-                >
-                    Reprogramada
-                </span>
+                    label="Reprogramada"
+                    status="rescheduled"
+                    tone="neutral"
+                />
             </div>
 
             <div class="assist-appt-controls">
@@ -954,61 +936,6 @@ const preconsultationTooltip = computed<string | undefined>(() => {
     text-transform: uppercase;
     padding-top: 0.35rem;
     padding-bottom: 0.2rem;
-}
-
-/* Badges */
-.assist-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    border-radius: 9999px;
-    border: 1px solid transparent;
-    padding: 0.175rem 0.6rem;
-    font-weight: 600;
-    line-height: 1.25;
-    white-space: nowrap;
-}
-
-.assist-status-dot {
-    width: 0.425rem;
-    height: 0.425rem;
-    border-radius: 9999px;
-    background-color: currentColor;
-    flex-shrink: 0;
-}
-
-.assist-badge--icon {
-    gap: 0.25rem;
-}
-
-.assist-badge--primary {
-    background-color: var(--bs-primary-bg-subtle);
-    border-color: var(--bs-primary-border-subtle);
-    color: var(--bs-primary-text-emphasis);
-}
-
-.assist-badge--warning {
-    background-color: var(--bs-warning-bg-subtle);
-    border-color: var(--bs-warning-border-subtle);
-    color: var(--bs-warning-text-emphasis);
-}
-
-.assist-badge--success {
-    background-color: var(--bs-success-bg-subtle);
-    border-color: var(--bs-success-border-subtle);
-    color: var(--bs-success-text-emphasis);
-}
-
-.assist-badge--danger {
-    background-color: var(--bs-danger-bg-subtle);
-    border-color: var(--bs-danger-border-subtle);
-    color: var(--bs-danger-text-emphasis);
-}
-
-.assist-badge--neutral {
-    background-color: var(--bs-secondary-bg);
-    border-color: var(--bs-border-color);
-    color: var(--bs-body-color);
 }
 
 .assist-turno-pill {

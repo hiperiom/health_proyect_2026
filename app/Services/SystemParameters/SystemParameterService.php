@@ -3,6 +3,7 @@
 namespace App\Services\SystemParameters;
 
 use App\Contracts\SystemParameterServiceInterface;
+use App\Enums\AppointmentModality;
 use App\Models\SystemParameter;
 use App\Models\User;
 use App\Support\SvgSanitizer;
@@ -26,6 +27,16 @@ class SystemParameterService implements SystemParameterServiceInterface
     public const CACHE_KEY_AUTO_CONFIRM_APPOINTMENTS = 'system_parameters:auto_confirm_appointments:v1';
 
     public const CACHE_KEY_NO_SHOW_PENALTY_ENABLED = 'system_parameters:no_show_penalty_enabled:v1';
+
+    public const CACHE_KEY_FEATURE_APPOINTMENT_IN_PERSON = 'system_parameters:feature_appointment_in_person_enabled:v1';
+
+    public const CACHE_KEY_FEATURE_APPOINTMENT_VIDEO = 'system_parameters:feature_appointment_video_enabled:v1';
+
+    public const CACHE_KEY_FEATURE_APPOINTMENT_LABORATORY = 'system_parameters:feature_appointment_laboratory_enabled:v1';
+
+    public const CACHE_KEY_FEATURE_PATIENT_PROMOTIONS = 'system_parameters:feature_patient_promotions_enabled:v1';
+
+    public const CACHE_KEY_DOCTOR_CAN_MANAGE_SCHEDULES = 'system_parameters:doctor_can_manage_schedules:v1';
 
     public function getAppName(): string
     {
@@ -145,7 +156,6 @@ class SystemParameterService implements SystemParameterServiceInterface
                 return $this->getDefaultUserPrivateStorageQuotaMb();
             }
 
-            /** @var int $cachedValue */
             $cachedValue = Cache::rememberForever(
                 self::CACHE_KEY_USER_PRIVATE_STORAGE_QUOTA_MB,
                 static function (): int {
@@ -176,11 +186,15 @@ class SystemParameterService implements SystemParameterServiceInterface
                 },
             );
 
-            if (
-                $cachedValue >= SystemParameter::MIN_USER_PRIVATE_STORAGE_QUOTA_MB
-                && $cachedValue <= SystemParameter::MAX_USER_PRIVATE_STORAGE_QUOTA_MB
-            ) {
-                return $cachedValue;
+            if (is_int($cachedValue) || (is_string($cachedValue) && ctype_digit(trim($cachedValue)))) {
+                $parsedCached = (int) trim((string) $cachedValue);
+
+                if (
+                    $parsedCached >= SystemParameter::MIN_USER_PRIVATE_STORAGE_QUOTA_MB
+                    && $parsedCached <= SystemParameter::MAX_USER_PRIVATE_STORAGE_QUOTA_MB
+                ) {
+                    return $parsedCached;
+                }
             }
         } catch (Throwable) {
             return $this->getDefaultUserPrivateStorageQuotaMb();
@@ -215,6 +229,78 @@ class SystemParameterService implements SystemParameterServiceInterface
             cacheKey: self::CACHE_KEY_NO_SHOW_PENALTY_ENABLED,
             default: SystemParameter::DEFAULT_NO_SHOW_PENALTY_ENABLED,
         );
+    }
+
+    public function isPatientPromotionsEnabled(): bool
+    {
+        return $this->resolveBooleanParameter(
+            key: SystemParameter::KEY_FEATURE_PATIENT_PROMOTIONS_ENABLED,
+            cacheKey: self::CACHE_KEY_FEATURE_PATIENT_PROMOTIONS,
+            default: SystemParameter::DEFAULT_FEATURE_PATIENT_PROMOTIONS_ENABLED,
+        );
+    }
+
+    public function isDoctorAllowedToManageSchedules(): bool
+    {
+        return $this->resolveBooleanParameter(
+            key: SystemParameter::KEY_DOCTOR_CAN_MANAGE_SCHEDULES,
+            cacheKey: self::CACHE_KEY_DOCTOR_CAN_MANAGE_SCHEDULES,
+            default: SystemParameter::DEFAULT_DOCTOR_CAN_MANAGE_SCHEDULES,
+        );
+    }
+
+    public function isAppointmentModalityEnabled(AppointmentModality|string $modality): bool
+    {
+        $value = $modality instanceof AppointmentModality ? $modality->value : strtolower(trim($modality));
+
+        return in_array($value, $this->getEnabledAppointmentModalities(), true);
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function getEnabledAppointmentModalities(): array
+    {
+        $enabled = [];
+
+        if ($this->resolveBooleanParameter(
+            key: SystemParameter::KEY_FEATURE_APPOINTMENT_IN_PERSON_ENABLED,
+            cacheKey: self::CACHE_KEY_FEATURE_APPOINTMENT_IN_PERSON,
+            default: SystemParameter::DEFAULT_FEATURE_APPOINTMENT_IN_PERSON_ENABLED,
+        )) {
+            $enabled[] = AppointmentModality::InPerson->value;
+        }
+
+        if ($this->resolveBooleanParameter(
+            key: SystemParameter::KEY_FEATURE_APPOINTMENT_VIDEO_ENABLED,
+            cacheKey: self::CACHE_KEY_FEATURE_APPOINTMENT_VIDEO,
+            default: SystemParameter::DEFAULT_FEATURE_APPOINTMENT_VIDEO_ENABLED,
+        )) {
+            $enabled[] = AppointmentModality::Video->value;
+        }
+
+        if ($this->resolveBooleanParameter(
+            key: SystemParameter::KEY_FEATURE_APPOINTMENT_LABORATORY_ENABLED,
+            cacheKey: self::CACHE_KEY_FEATURE_APPOINTMENT_LABORATORY,
+            default: SystemParameter::DEFAULT_FEATURE_APPOINTMENT_LABORATORY_ENABLED,
+        )) {
+            $enabled[] = AppointmentModality::Laboratory->value;
+        }
+
+        return $enabled !== [] ? $enabled : [AppointmentModality::InPerson->value];
+    }
+
+    /**
+     * @return list<array{value: string, label: string, shortLabel: string, description: string}>
+     */
+    public function getEnabledAppointmentModalityOptions(): array
+    {
+        $enabled = $this->getEnabledAppointmentModalities();
+
+        return array_values(array_filter(
+            AppointmentModality::options(),
+            static fn (array $option): bool => in_array($option['value'], $enabled, true),
+        ));
     }
 
     /**
@@ -370,6 +456,18 @@ class SystemParameterService implements SystemParameterServiceInterface
      *     no_show_penalty_enabled: bool,
      *     default_no_show_penalty_enabled: bool,
      *     is_custom_no_show_penalty_enabled: bool,
+     *     feature_appointment_in_person_enabled: bool,
+     *     default_feature_appointment_in_person_enabled: bool,
+     *     feature_appointment_video_enabled: bool,
+     *     default_feature_appointment_video_enabled: bool,
+     *     feature_appointment_laboratory_enabled: bool,
+     *     default_feature_appointment_laboratory_enabled: bool,
+     *     feature_patient_promotions_enabled: bool,
+     *     default_feature_patient_promotions_enabled: bool,
+     *     doctor_can_manage_schedules: bool,
+     *     default_doctor_can_manage_schedules: bool,
+     *     is_custom_doctor_can_manage_schedules: bool,
+     *     is_custom_features: bool,
      *     updated_at: ?string,
      *     updated_by: ?array{id: int, name: string, email: string}
      * }
@@ -391,6 +489,11 @@ class SystemParameterService implements SystemParameterServiceInterface
                 SystemParameter::KEY_USER_PRIVATE_STORAGE_QUOTA_MB,
                 SystemParameter::KEY_AUTO_CONFIRM_APPOINTMENTS,
                 SystemParameter::KEY_NO_SHOW_PENALTY_ENABLED,
+                SystemParameter::KEY_FEATURE_APPOINTMENT_IN_PERSON_ENABLED,
+                SystemParameter::KEY_FEATURE_APPOINTMENT_VIDEO_ENABLED,
+                SystemParameter::KEY_FEATURE_APPOINTMENT_LABORATORY_ENABLED,
+                SystemParameter::KEY_FEATURE_PATIENT_PROMOTIONS_ENABLED,
+                SystemParameter::KEY_DOCTOR_CAN_MANAGE_SCHEDULES,
             ])
             ->orderByDesc('updated_at')
             ->orderByDesc('id')
@@ -408,6 +511,28 @@ class SystemParameterService implements SystemParameterServiceInterface
         $defaultAutoConfirm = SystemParameter::DEFAULT_AUTO_CONFIRM_APPOINTMENTS;
         $activeNoShowPenalty = $this->isNoShowPenaltyEnabled();
         $defaultNoShowPenalty = SystemParameter::DEFAULT_NO_SHOW_PENALTY_ENABLED;
+        $featureInPerson = $this->resolveBooleanParameter(
+            key: SystemParameter::KEY_FEATURE_APPOINTMENT_IN_PERSON_ENABLED,
+            cacheKey: self::CACHE_KEY_FEATURE_APPOINTMENT_IN_PERSON,
+            default: SystemParameter::DEFAULT_FEATURE_APPOINTMENT_IN_PERSON_ENABLED,
+        );
+        $featureVideo = $this->resolveBooleanParameter(
+            key: SystemParameter::KEY_FEATURE_APPOINTMENT_VIDEO_ENABLED,
+            cacheKey: self::CACHE_KEY_FEATURE_APPOINTMENT_VIDEO,
+            default: SystemParameter::DEFAULT_FEATURE_APPOINTMENT_VIDEO_ENABLED,
+        );
+        $featureLaboratory = $this->resolveBooleanParameter(
+            key: SystemParameter::KEY_FEATURE_APPOINTMENT_LABORATORY_ENABLED,
+            cacheKey: self::CACHE_KEY_FEATURE_APPOINTMENT_LABORATORY,
+            default: SystemParameter::DEFAULT_FEATURE_APPOINTMENT_LABORATORY_ENABLED,
+        );
+        $featurePatientPromotions = $this->isPatientPromotionsEnabled();
+        $doctorCanManageSchedules = $this->isDoctorAllowedToManageSchedules();
+        $defaultDoctorCanManageSchedules = SystemParameter::DEFAULT_DOCTOR_CAN_MANAGE_SCHEDULES;
+        $isCustomFeatures = $featureInPerson !== SystemParameter::DEFAULT_FEATURE_APPOINTMENT_IN_PERSON_ENABLED
+            || $featureVideo !== SystemParameter::DEFAULT_FEATURE_APPOINTMENT_VIDEO_ENABLED
+            || $featureLaboratory !== SystemParameter::DEFAULT_FEATURE_APPOINTMENT_LABORATORY_ENABLED
+            || $featurePatientPromotions !== SystemParameter::DEFAULT_FEATURE_PATIENT_PROMOTIONS_ENABLED;
 
         $isCustomBranding = $branding['subtitle'] !== SystemParameter::DEFAULT_APP_SUBTITLE
             || $branding['title_accent_text'] !== SystemParameter::DEFAULT_APP_TITLE_ACCENT_TEXT
@@ -455,6 +580,18 @@ class SystemParameterService implements SystemParameterServiceInterface
             'no_show_penalty_enabled' => $activeNoShowPenalty,
             'default_no_show_penalty_enabled' => $defaultNoShowPenalty,
             'is_custom_no_show_penalty_enabled' => $activeNoShowPenalty !== $defaultNoShowPenalty,
+            'feature_appointment_in_person_enabled' => $featureInPerson,
+            'default_feature_appointment_in_person_enabled' => SystemParameter::DEFAULT_FEATURE_APPOINTMENT_IN_PERSON_ENABLED,
+            'feature_appointment_video_enabled' => $featureVideo,
+            'default_feature_appointment_video_enabled' => SystemParameter::DEFAULT_FEATURE_APPOINTMENT_VIDEO_ENABLED,
+            'feature_appointment_laboratory_enabled' => $featureLaboratory,
+            'default_feature_appointment_laboratory_enabled' => SystemParameter::DEFAULT_FEATURE_APPOINTMENT_LABORATORY_ENABLED,
+            'feature_patient_promotions_enabled' => $featurePatientPromotions,
+            'default_feature_patient_promotions_enabled' => SystemParameter::DEFAULT_FEATURE_PATIENT_PROMOTIONS_ENABLED,
+            'doctor_can_manage_schedules' => $doctorCanManageSchedules,
+            'default_doctor_can_manage_schedules' => $defaultDoctorCanManageSchedules,
+            'is_custom_doctor_can_manage_schedules' => $doctorCanManageSchedules !== $defaultDoctorCanManageSchedules,
+            'is_custom_features' => $isCustomFeatures,
             'updated_at' => $latestRecord?->updated_at?->toIso8601String(),
             'updated_by' => $latestRecord?->updatedBy ? [
                 'id' => (int) $latestRecord->updatedBy->id,
@@ -562,9 +699,91 @@ class SystemParameterService implements SystemParameterServiceInterface
         return $record;
     }
 
-    /**
-     * @param  array<string, mixed>  $data
-     */
+    public function updateDoctorCanManageSchedules(bool $enabled, User $actor): SystemParameter
+    {
+        $record = SystemParameter::query()->updateOrCreate(
+            ['key' => SystemParameter::KEY_DOCTOR_CAN_MANAGE_SCHEDULES],
+            [
+                'value' => $enabled ? '1' : '0',
+                'group' => SystemParameter::GROUP_DOCTOR,
+                'label' => 'Permitir al doctor crear o renovar agenda',
+                'description' => 'Controla si el rol Doctor puede crear nuevas agendas y renovar agendas existentes desde el Organizador de Citas.',
+                'updated_by' => $actor->id,
+            ],
+        );
+
+        $this->forgetCache();
+        $record->load('updatedBy:id,name,email');
+
+        return $record;
+    }
+
+    public function updateAppointmentModalityFeatures(
+        bool $inPersonEnabled,
+        bool $videoEnabled,
+        bool $laboratoryEnabled,
+        User $actor,
+    ): void {
+        if (! $inPersonEnabled && ! $videoEnabled && ! $laboratoryEnabled) {
+            throw new \InvalidArgumentException('Debe permanecer activa al menos una modalidad para la creación de citas.');
+        }
+
+        $entries = [
+            [
+                'key' => SystemParameter::KEY_FEATURE_APPOINTMENT_IN_PERSON_ENABLED,
+                'value' => $inPersonEnabled ? '1' : '0',
+                'label' => 'Habilitar citas presenciales',
+                'description' => 'Permite crear citas médicas en modalidad presencial y mostrarlas en el portal del paciente y filtros del directorio.',
+            ],
+            [
+                'key' => SystemParameter::KEY_FEATURE_APPOINTMENT_VIDEO_ENABLED,
+                'value' => $videoEnabled ? '1' : '0',
+                'label' => 'Habilitar citas por videollamada',
+                'description' => 'Permite crear citas médicas en modalidad videollamada (telemedicina) y mostrarlas en el portal del paciente y filtros del directorio.',
+            ],
+            [
+                'key' => SystemParameter::KEY_FEATURE_APPOINTMENT_LABORATORY_ENABLED,
+                'value' => $laboratoryEnabled ? '1' : '0',
+                'label' => 'Habilitar citas de laboratorio',
+                'description' => 'Permite crear solicitudes de laboratorio y mostrarlas en el portal del paciente y filtros del directorio.',
+            ],
+        ];
+
+        foreach ($entries as $entry) {
+            SystemParameter::query()->updateOrCreate(
+                ['key' => $entry['key']],
+                [
+                    'value' => $entry['value'],
+                    'group' => SystemParameter::GROUP_FEATURES,
+                    'label' => $entry['label'],
+                    'description' => $entry['description'],
+                    'updated_by' => $actor->id,
+                ],
+            );
+        }
+
+        $this->forgetCache();
+    }
+
+    public function updatePatientPromotionsFeature(bool $enabled, User $actor): SystemParameter
+    {
+        $record = SystemParameter::query()->updateOrCreate(
+            ['key' => SystemParameter::KEY_FEATURE_PATIENT_PROMOTIONS_ENABLED],
+            [
+                'value' => $enabled ? '1' : '0',
+                'group' => SystemParameter::GROUP_FEATURES,
+                'label' => 'Habilitar promociones y destacados',
+                'description' => 'Muestra la sección de Promociones y Destacados en el Dashboard de Pacientes y su acceso en la barra inferior móvil.',
+                'updated_by' => $actor->id,
+            ],
+        );
+
+        $this->forgetCache();
+        $record->load('updatedBy:id,name,email');
+
+        return $record;
+    }
+
     public function updateBranding(
         array $data,
         ?UploadedFile $logoColorFile,
@@ -680,6 +899,11 @@ class SystemParameterService implements SystemParameterServiceInterface
         Cache::forget(self::CACHE_KEY_USER_PRIVATE_STORAGE_QUOTA_MB);
         Cache::forget(self::CACHE_KEY_AUTO_CONFIRM_APPOINTMENTS);
         Cache::forget(self::CACHE_KEY_NO_SHOW_PENALTY_ENABLED);
+        Cache::forget(self::CACHE_KEY_FEATURE_APPOINTMENT_IN_PERSON);
+        Cache::forget(self::CACHE_KEY_FEATURE_APPOINTMENT_VIDEO);
+        Cache::forget(self::CACHE_KEY_FEATURE_APPOINTMENT_LABORATORY);
+        Cache::forget(self::CACHE_KEY_FEATURE_PATIENT_PROMOTIONS);
+        Cache::forget(self::CACHE_KEY_DOCTOR_CAN_MANAGE_SCHEDULES);
     }
 
     /**
@@ -800,7 +1024,6 @@ class SystemParameterService implements SystemParameterServiceInterface
                 return $default;
             }
 
-            /** @var int $cachedValue */
             $cachedValue = Cache::rememberForever(
                 $cacheKey,
                 static function () use ($key, $default): int {
@@ -826,7 +1049,27 @@ class SystemParameterService implements SystemParameterServiceInterface
                 },
             );
 
-            return $cachedValue === 1;
+            if (is_bool($cachedValue)) {
+                return $cachedValue;
+            }
+
+            if (is_int($cachedValue)) {
+                return $cachedValue === 1;
+            }
+
+            if (is_string($cachedValue)) {
+                $normalizedCached = strtolower(trim($cachedValue));
+
+                if (in_array($normalizedCached, ['1', 'true', 'yes', 'on'], true)) {
+                    return true;
+                }
+
+                if (in_array($normalizedCached, ['0', 'false', 'no', 'off'], true)) {
+                    return false;
+                }
+            }
+
+            return $default;
         } catch (Throwable) {
             return $default;
         }

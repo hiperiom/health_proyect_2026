@@ -16,6 +16,7 @@ import {
     XCircle,
 } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
+import AppointmentStatusBadge from '@/components/appointments/AppointmentStatusBadge.vue';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -127,36 +128,60 @@ const showRepresentativeLine = computed(() => {
 
 const headerRightBadge = computed<{
     label: string;
-    toneClass: string;
+    status: string;
+    tone: 'danger' | 'warning' | 'success' | 'neutral';
 }>(() => {
     if (props.tab === 'online') {
         return {
             label: props.booking.doctorUnavailability
                 ? 'Conflicto agenda'
                 : 'Por confirmar',
-            toneClass: props.booking.doctorUnavailability
-                ? 'is-danger'
-                : 'is-warning',
+            status: props.booking.doctorUnavailability
+                ? 'conflict'
+                : 'pending_confirmation',
+            tone: props.booking.doctorUnavailability
+                ? 'danger'
+                : 'warning',
         };
     }
 
     if (props.tab === 'history') {
         if (props.booking.historyCategory === 'cancelled') {
-            return { label: 'Cancelada', toneClass: 'is-danger' };
+            return {
+                label: 'Cancelada',
+                status: 'cancelled',
+                tone: 'danger',
+            };
         }
 
         if (props.booking.historyCategory === 'rescheduled') {
-            return { label: 'Reprogramada', toneClass: 'is-warning' };
+            return {
+                label: 'Reprogramada',
+                status: 'rescheduled',
+                tone: 'warning',
+            };
         }
 
-        return { label: 'Finalizada', toneClass: 'is-success' };
+        return {
+            label: 'Finalizada',
+            status: 'completed',
+            tone: 'success',
+        };
     }
 
     if (hasAssignedTurn.value) {
-        return { label: 'En sala', toneClass: 'is-success' };
+        return {
+            label: 'En sala',
+            status: 'en_sala',
+            tone: 'success',
+        };
     }
 
-    return { label: 'Pendiente', toneClass: 'is-neutral' };
+    return {
+        label: 'Pendiente',
+        status: 'pending',
+        tone: 'neutral',
+    };
 });
 
 const doctorSuffixLabel = computed(() => {
@@ -216,12 +241,12 @@ const canConfirmOnline = computed(
                 </span>
             </div>
 
-            <span
-                class="layered-status-pill"
-                :class="headerRightBadge.toneClass"
-            >
-                {{ headerRightBadge.label }}
-            </span>
+            <AppointmentStatusBadge
+                :label="headerRightBadge.label"
+                :status="headerRightBadge.status"
+                :tone="headerRightBadge.tone"
+                class="flex-shrink-0"
+            />
         </header>
 
         <!-- Bloque 2: Paciente -->
@@ -681,42 +706,6 @@ const canConfirmOnline = computed(
     border: 1px solid var(--bs-warning-border-subtle);
     background-color: var(--bs-warning-bg-subtle);
     color: var(--bs-warning-text-emphasis);
-}
-
-.layered-status-pill {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.22rem 0.65rem;
-    border-radius: 9999px;
-    font-size: var(--clinic-text-xs);
-    font-weight: 600;
-    line-height: 1.2;
-    border: 1px solid var(--bs-border-color);
-    white-space: nowrap;
-}
-
-.layered-status-pill.is-success {
-    border-color: var(--bs-success-border-subtle);
-    background-color: var(--bs-success-bg-subtle);
-    color: var(--bs-success-text-emphasis);
-}
-
-.layered-status-pill.is-warning {
-    border-color: var(--bs-warning-border-subtle);
-    background-color: var(--bs-warning-bg-subtle);
-    color: var(--bs-warning-text-emphasis);
-}
-
-.layered-status-pill.is-danger {
-    border-color: var(--bs-danger-border-subtle);
-    background-color: var(--bs-danger-bg-subtle);
-    color: var(--bs-danger-text-emphasis);
-}
-
-.layered-status-pill.is-neutral {
-    border-color: var(--bs-border-color);
-    background-color: var(--bs-tertiary-bg);
-    color: var(--bs-secondary-color);
 }
 
 .layered-card-patient {

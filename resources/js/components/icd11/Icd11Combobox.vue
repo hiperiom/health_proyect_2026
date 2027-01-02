@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { Icd11CodeItem, Icd11SuggestResponse } from '@/types/icd11';
 
-const props = withDefaults(
+withDefaults(
     defineProps<{
         code: string;
         name: string;
@@ -17,6 +17,7 @@ const props = withDefaults(
         nameLabel?: string;
         searchLabel?: string;
         searchPlaceholder?: string;
+        compact?: boolean;
     }>(),
     {
         codeInputName: 'diagnosis_code',
@@ -25,7 +26,8 @@ const props = withDefaults(
         nameLabel: 'Diagnóstico',
         searchLabel: 'Buscar en catálogo CIE-11',
         searchPlaceholder:
-            'Escribe código o diagnóstico (ej. BA00, hipertensión, neumonía, caries)...',
+            'Escribe código o diagnóstico (ej. BA00, hipertensión, neumonía)...',
+        compact: false,
     },
 );
 
@@ -55,9 +57,11 @@ async function fetchSuggestions(searchTerm: string): Promise<void> {
 
     try {
         const params = new URLSearchParams();
+
         if (searchTerm.trim() !== '') {
             params.set('q', searchTerm.trim());
         }
+
         params.set('limit', '12');
 
         const response = await fetch(`/icd11/suggest?${params.toString()}`, {
@@ -70,6 +74,7 @@ async function fetchSuggestions(searchTerm: string): Promise<void> {
 
         if (!response.ok) {
             suggestions.value = [];
+
             return;
         }
 
@@ -124,36 +129,43 @@ function handleKeydown(event: KeyboardEvent): void {
         if (event.key === 'ArrowDown') {
             handleFocus();
         }
+
         return;
     }
 
     if (event.key === 'Escape') {
         isOpen.value = false;
+
         return;
     }
 
     if (event.key === 'ArrowDown') {
         event.preventDefault();
+
         if (suggestions.value.length > 0) {
             activeIndex.value =
                 (activeIndex.value + 1) % suggestions.value.length;
         }
+
         return;
     }
 
     if (event.key === 'ArrowUp') {
         event.preventDefault();
+
         if (suggestions.value.length > 0) {
             activeIndex.value =
                 (activeIndex.value - 1 + suggestions.value.length) %
                 suggestions.value.length;
         }
+
         return;
     }
 
     if (event.key === 'Enter' && activeIndex.value >= 0) {
         event.preventDefault();
         const item = suggestions.value[activeIndex.value];
+
         if (item) {
             selectItem(item);
         }
@@ -175,9 +187,11 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
     document.removeEventListener('mousedown', handleClickOutside);
+
     if (debounceTimer) {
         clearTimeout(debounceTimer);
     }
+
     if (abortController) {
         abortController.abort();
     }
@@ -185,31 +199,37 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div ref="containerRef" class="space-y-2.5">
-        <!-- Buscador inteligente CIE-11 -->
-        <div class="relative space-y-1.5">
-            <div class="flex items-center justify-between gap-2">
+    <div
+        ref="containerRef"
+        class="icd-combobox"
+        :class="{ 'is-compact': compact }"
+    >
+        <div class="icd-lookup-wrap">
+            <div class="icd-label-row">
                 <Label
                     :for="`${codeInputId}_lookup`"
-                    class="flex items-center gap-1.5 text-xs font-medium text-foreground"
+                    class="icd-search-label clinic-text-xs mb-0"
                 >
-                    <BookOpenText class="size-3.5 text-primary" />
-                    {{ searchLabel }}
+                    <BookOpenText :size="14" class="icd-primary-icon" aria-hidden="true" />
+                    <span>{{ searchLabel }}</span>
                 </Label>
+
                 <button
                     v-if="code || name"
                     type="button"
-                    class="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+                    class="icd-clear-btn clinic-text-xs"
                     @click="clearSelection"
                 >
-                    <X class="size-3" />
-                    Limpiar
+                    <X :size="13" aria-hidden="true" />
+                    <span>Limpiar</span>
                 </button>
             </div>
 
-            <div class="relative">
+            <div class="icd-input-shell">
                 <Search
-                    class="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+                    :size="15"
+                    class="icd-search-icon"
+                    aria-hidden="true"
                 />
                 <Input
                     :id="`${codeInputId}_lookup`"
@@ -218,93 +238,83 @@ onBeforeUnmount(() => {
                     type="search"
                     autocomplete="off"
                     :placeholder="searchPlaceholder"
-                    class="h-9 pr-8 pl-8 text-xs"
+                    class="icd-lookup-input clinic-text-sm"
                     @focus="handleFocus"
                     @keydown="handleKeydown"
                 />
                 <Loader2
                     v-if="isLoading"
-                    class="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 animate-spin text-muted-foreground"
+                    :size="15"
+                    class="icd-spinner-icon"
+                    aria-hidden="true"
                 />
             </div>
 
-            <!-- Lista desplegable de sugerencias -->
-            <div
-                v-if="isOpen"
-                role="listbox"
-                class="absolute top-full right-0 left-0 z-50 mt-1 overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-lg"
-            >
+            <Transition name="icd-drop">
                 <div
-                    class="flex items-center justify-between border-b border-border bg-muted/40 px-3 py-1.5 text-[11px] text-muted-foreground"
+                    v-if="isOpen"
+                    role="listbox"
+                    class="icd-dropdown"
                 >
-                    <span>
-                        {{
-                            query.trim() === ''
-                                ? 'Diagnósticos frecuentes'
-                                : 'Coincidencias CIE-11'
-                        }}
-                    </span>
-                    <span
-                        class="rounded bg-primary/10 px-1.5 py-0.5 font-medium whitespace-nowrap text-primary"
-                    >
-                        {{ sourceLabel }}
-                    </span>
-                </div>
-
-                <div class="max-h-60 divide-y divide-border overflow-y-auto">
-                    <button
-                        v-for="(item, index) in suggestions"
-                        :key="item.code"
-                        type="button"
-                        role="option"
-                        :aria-selected="code === item.code"
-                        class="flex w-full items-start gap-2.5 px-3 py-2 text-left transition-colors"
-                        :class="
-                            index === activeIndex
-                                ? 'bg-muted/70'
-                                : 'hover:bg-muted/40'
-                        "
-                        @mousedown.prevent="selectItem(item)"
-                    >
-                        <span
-                            class="mt-0.5 shrink-0 rounded bg-primary/10 px-1.5 py-0.5 font-mono text-[11px] font-semibold whitespace-nowrap text-primary tabular-nums"
-                        >
-                            {{ item.code }}
+                    <div class="icd-dropdown-head clinic-text-xs">
+                        <span>
+                            {{
+                                query.trim() === ''
+                                    ? 'Diagnósticos frecuentes'
+                                    : 'Coincidencias CIE-11'
+                            }}
                         </span>
-                        <div class="min-w-0 flex-1">
-                            <p
-                                class="truncate text-xs font-medium text-foreground"
-                            >
-                                {{ item.title }}
-                            </p>
-                            <p
-                                class="truncate text-[11px] text-muted-foreground"
-                            >
-                                Cap. {{ item.chapter_code }} ·
-                                {{ item.chapter_title }}
-                            </p>
-                        </div>
-                        <Check
-                            v-if="code === item.code"
-                            class="mt-0.5 size-3.5 shrink-0 text-primary"
-                        />
-                    </button>
+                        <span class="icd-source-pill">
+                            {{ sourceLabel }}
+                        </span>
+                    </div>
 
-                    <div
-                        v-if="!isLoading && suggestions.length === 0"
-                        class="px-3 py-4 text-center text-xs text-muted-foreground"
-                    >
-                        Sin coincidencias en CIE-11. Puedes escribir el código y
-                        diagnóstico manualmente abajo.
+                    <div class="icd-dropdown-list">
+                        <button
+                            v-for="(item, index) in suggestions"
+                            :key="item.code"
+                            type="button"
+                            role="option"
+                            :aria-selected="code === item.code"
+                            class="icd-option"
+                            :class="{ 'is-active': index === activeIndex }"
+                            @mousedown.prevent="selectItem(item)"
+                        >
+                            <span class="icd-code-badge clinic-text-xs clinic-tabular">
+                                {{ item.code }}
+                            </span>
+                            <span class="icd-option-text min-w-0 flex-grow-1">
+                                <span class="icd-option-title clinic-text-sm">
+                                    {{ item.title }}
+                                </span>
+                                <span class="icd-option-meta clinic-text-xs">
+                                    Cap. {{ item.chapter_code }} ·
+                                    {{ item.chapter_title }}
+                                </span>
+                            </span>
+                            <Check
+                                v-if="code === item.code"
+                                :size="15"
+                                class="icd-primary-icon flex-shrink-0"
+                                aria-hidden="true"
+                            />
+                        </button>
+
+                        <div
+                            v-if="!isLoading && suggestions.length === 0"
+                            class="icd-empty clinic-text-xs text-body-secondary"
+                        >
+                            Sin coincidencias en CIE-11. Puedes escribir el
+                            código y diagnóstico manualmente abajo.
+                        </div>
                     </div>
                 </div>
-            </div>
+            </Transition>
         </div>
 
-        <!-- Campos sincronizados (permiten revisión y edición manual) -->
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div class="space-y-1">
-                <Label :for="codeInputId" class="text-[11px]">
+        <div class="icd-fields-grid" :class="{ 'is-compact': compact }">
+            <div class="icd-field-col">
+                <Label :for="codeInputId" class="clinic-text-xs fw-medium mb-0">
                     {{ codeLabel }}
                 </Label>
                 <Input
@@ -312,12 +322,13 @@ onBeforeUnmount(() => {
                     :model-value="code"
                     :name="codeInputName"
                     placeholder="Ej. BA00"
-                    class="h-8 font-mono text-xs tabular-nums"
+                    class="icd-value-input is-code clinic-text-sm clinic-tabular"
                     @update:model-value="emit('update:code', String($event))"
                 />
             </div>
-            <div class="space-y-1 sm:col-span-2">
-                <Label :for="nameInputId" class="text-[11px]">
+
+            <div class="icd-field-col is-name">
+                <Label :for="nameInputId" class="clinic-text-xs fw-medium mb-0">
                     {{ nameLabel }}
                 </Label>
                 <Input
@@ -325,10 +336,303 @@ onBeforeUnmount(() => {
                     :model-value="name"
                     :name="nameInputName"
                     placeholder="Ej. Hipertensión esencial"
-                    class="h-8 text-xs"
+                    class="icd-value-input clinic-text-sm"
                     @update:model-value="emit('update:name', String($event))"
                 />
             </div>
         </div>
     </div>
 </template>
+
+<style scoped>
+.icd-combobox {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.icd-lookup-wrap {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+}
+
+.icd-label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.icd-search-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-weight: 600;
+    color: var(--bs-body-color);
+}
+
+.icd-primary-icon {
+    color: var(--bs-primary);
+}
+
+.icd-clear-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-height: 2rem;
+    padding: 0.15rem 0.5rem;
+    border: 0;
+    border-radius: 0.375rem;
+    background: transparent;
+    color: var(--bs-secondary-color);
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+        color var(--clinic-duration-fast) var(--clinic-ease-smooth),
+        background-color var(--clinic-duration-fast) var(--clinic-ease-smooth);
+}
+
+.icd-clear-btn:hover {
+    color: var(--bs-body-color);
+    background-color: var(--clinic-surface-hover);
+}
+
+.icd-clear-btn:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px var(--bs-focus-ring-color);
+}
+
+.icd-input-shell {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.icd-search-icon {
+    position: absolute;
+    left: 0.75rem;
+    color: var(--bs-secondary-color);
+    pointer-events: none;
+    z-index: 1;
+}
+
+.icd-spinner-icon {
+    position: absolute;
+    right: 0.75rem;
+    color: var(--bs-secondary-color);
+    pointer-events: none;
+    animation: icd-spin 0.8s linear infinite;
+}
+
+@keyframes icd-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.icd-lookup-input {
+    width: 100%;
+    min-height: 2.625rem;
+    padding-inline-start: 2.25rem;
+    padding-inline-end: 2.25rem;
+    border-radius: 0.5rem;
+    border: 1px solid var(--clinic-input-border);
+    background-color: var(--clinic-input-bg);
+    color: var(--bs-body-color);
+    transition:
+        border-color var(--clinic-duration-fast) var(--clinic-ease-smooth),
+        box-shadow var(--clinic-duration-fast) var(--clinic-ease-smooth);
+}
+
+.icd-lookup-input:focus {
+    border-color: var(--bs-primary);
+    box-shadow: 0 0 0 3px var(--bs-focus-ring-color);
+    outline: none;
+}
+
+.icd-dropdown {
+    position: absolute;
+    top: calc(100% + 0.35rem);
+    left: 0;
+    right: 0;
+    z-index: 1060;
+    overflow: hidden;
+    border-radius: 0.75rem;
+    border: 1px solid var(--bs-border-color);
+    background-color: var(--clinic-glass-overlay-bg);
+    box-shadow: var(--clinic-shadow-overlay);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+    .icd-dropdown {
+        background-color: var(--clinic-surface);
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+}
+
+.icd-dropdown-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--bs-border-color);
+    background-color: var(--clinic-glass-subtle-bg);
+    color: var(--bs-secondary-color);
+    font-weight: 500;
+}
+
+.icd-source-pill {
+    padding: 0.1rem 0.5rem;
+    border-radius: 9999px;
+    font-weight: 600;
+    white-space: nowrap;
+    background-color: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
+    border: 1px solid var(--bs-primary-border-subtle);
+}
+
+.icd-dropdown-list {
+    max-height: 15rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.icd-option {
+    width: 100%;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.625rem;
+    padding: 0.625rem 0.75rem;
+    text-align: left;
+    border: 0;
+    border-bottom: 1px solid rgba(var(--bs-body-color-rgb), 0.08);
+    background-color: transparent;
+    color: var(--bs-body-color);
+    cursor: pointer;
+    transition: background-color var(--clinic-duration-fast)
+        var(--clinic-ease-smooth);
+}
+
+.icd-option:last-child {
+    border-bottom: 0;
+}
+
+.icd-option:hover,
+.icd-option.is-active {
+    background-color: var(--clinic-surface-hover);
+}
+
+.icd-code-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.12rem 0.45rem;
+    border-radius: 0.375rem;
+    font-family: var(--bs-font-monospace);
+    font-weight: 600;
+    white-space: nowrap;
+    flex-shrink: 0;
+    background-color: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
+    border: 1px solid var(--bs-primary-border-subtle);
+}
+
+.icd-option-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+}
+
+.icd-option-title {
+    font-weight: 600;
+    color: var(--bs-body-color);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.icd-option-meta {
+    color: var(--bs-secondary-color);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.icd-empty {
+    padding: 1rem;
+    text-align: center;
+}
+
+.icd-fields-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.625rem;
+}
+
+@media (min-width: 640px) {
+    .icd-fields-grid:not(.is-compact) {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    }
+}
+
+.icd-field-col {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+}
+
+.icd-value-input {
+    width: 100%;
+    min-height: 2.5rem;
+    border-radius: 0.5rem;
+    border: 1px solid var(--clinic-input-border);
+    background-color: var(--clinic-input-bg);
+    color: var(--bs-body-color);
+    transition:
+        border-color var(--clinic-duration-fast) var(--clinic-ease-smooth),
+        box-shadow var(--clinic-duration-fast) var(--clinic-ease-smooth);
+}
+
+.icd-value-input:focus {
+    border-color: var(--bs-primary);
+    box-shadow: 0 0 0 3px var(--bs-focus-ring-color);
+    outline: none;
+}
+
+.icd-value-input.is-code {
+    font-family: var(--bs-font-monospace);
+    text-transform: uppercase;
+}
+
+.icd-drop-enter-active,
+.icd-drop-leave-active {
+    transition:
+        opacity 150ms var(--clinic-ease-out),
+        transform 150ms var(--clinic-ease-out);
+}
+
+.icd-drop-enter-from,
+.icd-drop-leave-to {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .icd-clear-btn,
+    .icd-lookup-input,
+    .icd-value-input,
+    .icd-option,
+    .icd-spinner-icon,
+    .icd-drop-enter-active,
+    .icd-drop-leave-active {
+        transition: none;
+        animation: none;
+    }
+}
+</style>

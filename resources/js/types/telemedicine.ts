@@ -1,3 +1,16 @@
+import type {
+    ConsultationMedicalRecordContext,
+    ConsultationSoapDraft,
+    ConsultationVitals,
+    HistoricalConsultation,
+} from '@/types/medical_consultation';
+import type {
+    PatientAllergyItem,
+    PatientAntecedentsSummary,
+    PatientConditionItem,
+    PatientHistoryItem,
+} from '@/types/patient_medical_history';
+
 export type TelemedicineVitalsSnapshot = {
     bp?: string;
     hr?: string;
@@ -15,12 +28,24 @@ export type TelemedicinePriorVisit = {
 };
 
 export type TelemedicineHistorySnapshot = {
-    allergies?: string[];
+    medical_record_id?: number | null;
+    mrn?: string | null;
+    allergies?: Array<string | PatientAllergyItem>;
+    conditions?: PatientConditionItem[];
+    surgeries?: PatientHistoryItem[];
+    hospitalizations?: PatientHistoryItem[];
+    medications?: PatientHistoryItem[];
+    allergy_names?: string[];
+    condition_names?: string[];
+    surgery_titles?: string[];
+    hospitalization_titles?: string[];
+    medication_titles?: string[];
     chronic_conditions?: string[];
     surgical_history?: string[];
     daily_medications?: string[];
     blood_type?: string;
     prior_visits?: TelemedicinePriorVisit[];
+    summary?: PatientAntecedentsSummary;
 };
 
 export type TelemedicinePrescriptionItem = {
@@ -70,11 +95,108 @@ export type TelemedicineParticipant = {
     id: number | null;
     name: string;
     email: string;
+    photo_url?: string | null;
+};
+
+export type TelemedicinePatientParticipant = TelemedicineParticipant & {
+    first_name?: string | null;
+    last_name?: string | null;
+    short_name?: string;
+    initials?: string;
+    gender?: 'M' | 'F' | string | null;
+    birth_date?: string | null;
+    age?: number | null;
+    age_label?: string | null;
+    is_pediatric?: boolean;
+    representative_name?: string | null;
+    medical_record_id?: number | null;
+    medical_record_number?: string | null;
+    hce_url?: string | null;
+    allergies_summary?: string | null;
+};
+
+export type TelemedicineAttachment = {
+    id: number;
+    description: string;
+    original_name: string;
+    mime_type: string;
+    file_kind: 'pdf' | 'image';
+    size_bytes: number;
+    size_formatted: string;
+    document_date: string | null;
+    uploaded_at: string | null;
+    preview_url: string;
+    download_url: string;
+};
+
+export type TelemedicineAttachmentFocusPayload = {
+    documentId: number;
+    originalName?: string;
+    action:
+        | 'patient_presenting'
+        | 'patient_stopped_presenting'
+        | 'doctor_reviewing'
+        | 'doctor_stopped_reviewing';
+    actorName: string;
+};
+
+export type TelemedicineClinicalUpdatePayload = {
+    kind: 'prescription' | 'lab_order' | 'certificate';
+    label: string;
+    doctorName: string;
+    prescriptions?: TelemedicinePrescription[];
+    lab_orders?: TelemedicineLabOrder[];
+    certificates?: TelemedicineCertificate[];
+};
+
+export type TelemedicineStorageQuota = {
+    usedBytes: number;
+    usedFormatted: string;
+    quotaMb: number;
+    quotaBytes: number;
+    quotaFormatted: string;
+    remainingBytes: number;
+    remainingFormatted: string;
+    usagePercent: number;
+};
+
+export type PatientVideoRoomSessionDto = {
+    id: number;
+    code: string;
+    booking_id: number;
+    booking_code: string;
+    openvidu_session_id: string;
+    specialty_name: string;
+    reason: string;
+    status: 'scheduled' | 'active' | 'completed' | 'cancelled';
+    scheduled_at: string | null;
+    started_at: string | null;
+    doctor: {
+        id: number | null;
+        name: string;
+        last_name: string;
+        photo_url: string | null;
+    };
+    patient: {
+        id: number | null;
+        name: string;
+    };
+};
+
+export type PatientVideoRoomStateResponse = {
+    session: PatientVideoRoomSessionDto;
+    attachments: TelemedicineAttachment[];
+    prescriptions: TelemedicinePrescription[];
+    lab_orders: TelemedicineLabOrder[];
+    certificates: TelemedicineCertificate[];
+    openvidu_configured: boolean;
+    storage_quota: TelemedicineStorageQuota | null;
 };
 
 export type TelemedicineSessionDto = {
     id: number;
     code: string;
+    booking_code?: string;
     openvidu_session_id: string;
     invite_token: string;
     invite_url: string;
@@ -85,7 +207,7 @@ export type TelemedicineSessionDto = {
     started_at: string | null;
     ended_at: string | null;
     doctor: TelemedicineParticipant;
-    patient: TelemedicineParticipant;
+    patient: TelemedicinePatientParticipant;
     can_manage_clinical_data: boolean;
     clinical_notes: string;
     vitals_snapshot: TelemedicineVitalsSnapshot;
@@ -93,6 +215,12 @@ export type TelemedicineSessionDto = {
     prescriptions: TelemedicinePrescription[];
     lab_orders: TelemedicineLabOrder[];
     certificates: TelemedicineCertificate[];
+    attachments?: TelemedicineAttachment[];
+    historical_consultations?: HistoricalConsultation[];
+    latest_vitals?: ConsultationVitals | null;
+    soap_draft?: ConsultationSoapDraft | null;
+    medical_record?: ConsultationMedicalRecordContext | null;
+    hce_committed?: boolean;
 };
 
 export type OpenViduConnectionPayload = {

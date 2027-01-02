@@ -89,9 +89,24 @@ class DashboardController extends Controller
         if ($roleSlug === 'doctor') {
             $user->loadMissing(['activeHealthCenter:id,name', 'activeAmbulatory:id,name']);
 
+            $rawDate = $request->query('date');
+            $date = is_string($rawDate) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawDate) === 1
+                ? $rawDate
+                : null;
+
+            $rawMonth = $request->query('month');
+            $month = is_string($rawMonth) && preg_match('/^\d{4}-\d{2}$/', $rawMonth) === 1
+                ? $rawMonth
+                : null;
+
+            $rawRange = $request->query('history_range');
+            $historyRange = is_string($rawRange) && in_array($rawRange, ['today', '7d', '30d'], true)
+                ? $rawRange
+                : '7d';
+
             return Inertia::render(
                 'doctor/Dashboard',
-                $this->doctorDashboardService->getDashboardPayload($user),
+                $this->doctorDashboardService->getHomeDashboardPayload($user, $date, $month, $historyRange),
             );
         }
 

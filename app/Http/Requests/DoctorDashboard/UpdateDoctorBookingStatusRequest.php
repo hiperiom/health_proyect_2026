@@ -27,6 +27,7 @@ class UpdateDoctorBookingStatusRequest extends FormRequest
                 Rule::in([
                     AppointmentBookingStatus::Confirmed->value,
                     AppointmentBookingStatus::Preconsultation->value,
+                    AppointmentBookingStatus::ReadyForConsultation->value,
                     AppointmentBookingStatus::InConsultation->value,
                     AppointmentBookingStatus::Completed->value,
                 ]),

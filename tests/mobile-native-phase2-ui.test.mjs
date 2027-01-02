@@ -200,7 +200,7 @@ test('isMobileBottomNavItemActive matches role roots, dashboard routes, and nest
 
 test('AppSidebarLayout renders role bottom nav for doctor and syncs with superuser role preview', async () => {
     const doctorHtml = await renderLayout({
-        component: 'doctor_dashboard/Index',
+        component: 'doctor/Dashboard',
         url: '/dashboard/doctor',
         activeRole: { id: 2, name: 'Doctor', slug: 'doctor' },
         accessibleModules: [

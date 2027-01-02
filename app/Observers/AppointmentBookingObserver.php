@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Observers;
 
+use App\Actions\MedicalRecord\ProvisionAppointmentEncounterAction;
 use App\Contracts\AppointmentBookingAuditServiceInterface;
 use App\Contracts\TelemedicineServiceInterface;
 use App\Enums\AppointmentBookingStatus;
@@ -59,10 +60,18 @@ class AppointmentBookingObserver
     public function __construct(
         protected AppointmentBookingAuditServiceInterface $auditService,
         protected TelemedicineServiceInterface $telemedicineService,
+        protected ProvisionAppointmentEncounterAction $provisionAppointmentEncounter,
     ) {}
 
     public function created(AppointmentBooking $booking): void
     {
+        if (
+            $booking->patient_user_id
+            && ($booking->medical_record_id === null || $booking->clinical_episode_id === null)
+        ) {
+            $this->provisionAppointmentEncounter->execute($booking);
+        }
+
         $this->dispatchDigitalQueueEventIfRelevant($booking, 'created');
         $this->syncTelemedicineSessionIfRelevant($booking, 'created');
 
@@ -93,6 +102,9 @@ class AppointmentBookingObserver
     public function updated(AppointmentBooking $booking): void
     {
         $dirty = $booking->getChanges();
+        if (array_key_exists('status', $dirty) && $booking->patient_user_id) {
+            $this->provisionAppointmentEncounter->execute($booking);
+        }
         $this->dispatchDigitalQueueEventIfRelevant($booking, 'updated', array_keys($dirty));
         $this->syncTelemedicineSessionIfRelevant($booking, 'updated', array_keys($dirty));
 

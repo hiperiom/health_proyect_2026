@@ -164,9 +164,17 @@ const maxFileSizeBytes = computed<number>(
     () => maxFileSizeMb.value * 1024 * 1024,
 );
 
-const selectedModality = computed<AppointmentModalityValue>(
-    () => props.initialSelection.appointment_modality ?? 'in_person',
-);
+const selectedModality = computed<AppointmentModalityValue>(() => {
+    const requested = props.initialSelection.appointment_modality;
+    if (
+        requested &&
+        modalityOptions.value.some((opt) => opt.value === requested)
+    ) {
+        return requested;
+    }
+
+    return modalityOptions.value[0]?.value ?? 'in_person';
+});
 
 const selectedModalityOption = computed<AppointmentModalityOption>(
     () =>
@@ -542,9 +550,7 @@ const filteredHealthCenters = computed(() => {
     }
 
     return props.healthCenters.filter((center) =>
-        normalizeSearch(`${center.name} ${center.subtitle ?? ''}`).includes(
-            query,
-        ),
+        normalizeSearch(center.name).includes(query),
     );
 });
 
@@ -1743,12 +1749,6 @@ function confirmAppointment(): void {
                                 >
                                     {{ selectedHealthCenter.name }}
                                 </div>
-                                <div
-                                    v-if="selectedHealthCenter.subtitle"
-                                    class="clinic-text-xs text-body-secondary text-truncate"
-                                >
-                                    {{ selectedHealthCenter.subtitle }}
-                                </div>
                             </div>
                         </div>
 
@@ -2190,11 +2190,6 @@ function confirmAppointment(): void {
                                     class="clinic-text-sm fw-semibold text-body text-truncate mb-0"
                                 >
                                     {{ center.name }}
-                                </p>
-                                <p
-                                    class="clinic-text-xs text-body-secondary text-truncate mb-0"
-                                >
-                                    {{ center.subtitle }}
                                 </p>
                             </div>
                         </button>

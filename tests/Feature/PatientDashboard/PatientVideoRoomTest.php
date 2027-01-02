@@ -1,246 +1,264 @@
 <?php
 
-use App\Contracts\TelemedicineServiceInterface;
 use App\Enums\AppointmentBookingStatus;
 use App\Enums\AppointmentModality;
+use App\Enums\FamilyRelationshipType;
+use App\Enums\RelativeDelegationStatus;
+use App\Enums\RelativeManagementMode;
+use App\Models\Ambulatory;
 use App\Models\AppointmentBooking;
 use App\Models\Doctor;
+use App\Models\HealthCenter;
+use App\Models\Module;
+use App\Models\PatientRelative;
+use App\Models\Permission;
 use App\Models\Role;
 use App\Models\TelemedicineSession;
 use App\Models\User;
-use Illuminate\Support\Carbon;
-use Inertia\Testing\AssertableInertia as Assert;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
-/**
- * @return array{patient: User, otherPatient: User, doctorUser: User, doctor: Doctor}
- */
-function createVideoConsultationActors(): array
+function createRoleWithModulePermissions(string $slug, string $name, string $moduleName, array $permissionSlugs): Role
 {
-    $patientRole = Role::query()->where('slug', 'paciente')->firstOrFail();
-    $doctorRole = Role::query()->where('slug', 'doctor')->firstOrFail();
+    $role = Role::query()->firstOrCreate(['slug' => $slug], ['name' => $name]);
+    $module = Module::query()->where('name', $moduleName)->firstOrFail();
 
-    $patient = User::factory()->create([
-        'name' => 'Elena Morales',
-        'active_role_id' => $patientRole->id,
-    ]);
-    $patient->roles()->sync([$patientRole->id]);
+    $role->modules()->syncWithoutDetaching([$module->id]);
 
-    $otherPatient = User::factory()->create([
-        'name' => 'Carlos Ruiz',
-        'active_role_id' => $patientRole->id,
-    ]);
-    $otherPatient->roles()->sync([$patientRole->id]);
+    $permissionIds = Permission::query()
+        ->whereIn('slug', $permissionSlugs)
+        ->pluck('id');
 
-    $doctorUser = User::factory()->create([
-        'name' => 'Dr. Mateo Herrera',
-        'active_role_id' => $doctorRole->id,
-    ]);
-    $doctorUser->roles()->sync([$doctorRole->id]);
+    foreach ($permissionIds as $permissionId) {
+        $exists = DB::table('roles_modules_permissions')
+            ->where('role_id', $role->id)
+            ->where('module_id', $module->id)
+            ->where('permission_id', $permissionId)
+            ->exists();
 
-    $doctor = Doctor::factory()->create([
-        'user_id' => $doctorUser->id,
-        'created_by_user_id' => $doctorUser->id,
-    ]);
+        if (! $exists) {
+            DB::table('roles_modules_permissions')->insert([
+                'role_id' => $role->id,
+                'module_id' => $module->id,
+                'permission_id' => $permissionId,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+    }
 
-    return compact('patient', 'otherPatient', 'doctorUser', 'doctor');
+    return $role;
 }
 
-it('automatically creates, updates, and cancels the linked telemedicine session for video bookings', function (): void {
-    $actors = createVideoConsultationActors();
+it('allows the owning patient and authorized representative to load state, request OpenVidu token, and upload PDF/JPG/PNG studies up to 10 MB', function (): void {
+    Storage::fake('local');
 
-    $initialDate = now()->addDays(5)->toDateString();
+    $patientRole = createRoleWithModulePermissions('paciente', 'Paciente', 'patient-dashboard', ['patient-dashboard.read']);
+    $doctorRole = createRoleWithModulePermissions('doctor', 'Doctor', 'telemedicine', ['telemedicine.read', 'telemedicine.create']);
+
+    $patient = User::factory()->create(['active_role_id' => $patientRole->id]);
+    $patient->roles()->sync([$patientRole->id]);
+
+    $representative = User::factory()->create(['active_role_id' => $patientRole->id]);
+    $representative->roles()->sync([$patientRole->id]);
+
+    PatientRelative::query()->create([
+        'user_id' => $representative->id,
+        'relative_user_id' => $patient->id,
+        'relationship_type' => FamilyRelationshipType::Child->value,
+        'management_mode' => RelativeManagementMode::MinorDependent->value,
+        'delegation_status' => RelativeDelegationStatus::Active->value,
+    ]);
+
+    $doctorUser = User::factory()->create(['active_role_id' => $doctorRole->id]);
+    $doctorUser->roles()->sync([$doctorRole->id]);
+    $doctor = Doctor::factory()->create(['user_id' => $doctorUser->id]);
+    $center = HealthCenter::factory()->create(['is_active' => true]);
+    $ambulatory = Ambulatory::factory()->create([
+        'health_center_id' => $center->id,
+        'is_active' => true,
+    ]);
+    $doctor->healthCenters()->sync([$center->id]);
+    $doctor->ambulatories()->sync([$ambulatory->id]);
 
     $booking = AppointmentBooking::factory()->create([
-        'code' => 'CIT-2027-9001',
-        'patient_user_id' => $actors['patient']->id,
-        'doctor_id' => $actors['doctor']->id,
-        'appointment_modality' => AppointmentModality::Video->value,
-        'specialty_name' => 'Traumatología y Ortopedia',
-        'consultation_reason' => 'Dolor lumbar persistente',
-        'status' => AppointmentBookingStatus::PendingConfirmation->value,
-        'appointment_date' => $initialDate,
-        'appointment_time' => '15:00',
-    ]);
-
-    $session = TelemedicineSession::query()
-        ->where('appointment_booking_id', $booking->id)
-        ->first();
-
-    expect($session)->not->toBeNull()
-        ->and($session->doctor_user_id)->toBe($actors['doctorUser']->id)
-        ->and($session->patient_user_id)->toBe($actors['patient']->id)
-        ->and($session->status)->toBe('scheduled')
-        ->and($session->invite_token)->not->toBeEmpty()
-        ->and($session->invite_token_expires_at)->not->toBeNull();
-
-    // Doctor sees the synced session in TelemedicineService
-    $accessibleIds = app(TelemedicineServiceInterface::class)
-        ->listAccessibleSessions($actors['doctorUser'])
-        ->pluck('id')
-        ->all();
-
-    expect($accessibleIds)->toContain($session->id);
-
-    // Rescheduling updates scheduled_at and invite_token_expires_at
-    $newDate = now()->addDays(10)->toDateString();
-    $oldExpiry = $session->invite_token_expires_at?->toIso8601String();
-
-    $booking->update([
-        'appointment_date' => $newDate,
-        'appointment_time' => '17:30',
-    ]);
-
-    $session->refresh();
-    $expectedUtc = Carbon::parse("{$newDate} 17:30", (string) config('app.clinic_timezone', 'America/Caracas'))
-        ->setTimezone((string) config('app.timezone', 'UTC'));
-
-    expect($session->scheduled_at?->toIso8601String())->toBe($expectedUtc->toIso8601String())
-        ->and($session->invite_token_expires_at?->toIso8601String())->not->toBe($oldExpiry);
-
-    // Cancelling the booking marks the telemedicine session as cancelled
-    $booking->update([
-        'status' => AppointmentBookingStatus::Cancelled->value,
-        'cancelled_at' => now(),
-    ]);
-
-    expect($session->fresh()->status)->toBe('cancelled');
-});
-
-it('blocks entry to the video room while booking is pending confirmation and omits physical address copy', function (): void {
-    $actors = createVideoConsultationActors();
-
-    $booking = AppointmentBooking::factory()->create([
-        'code' => 'CIT-2027-9002',
-        'patient_user_id' => $actors['patient']->id,
-        'doctor_id' => $actors['doctor']->id,
-        'appointment_modality' => AppointmentModality::Video->value,
-        'specialty_name' => 'Medicina General',
-        'outpatient_center' => 'Ambulatorio Sede Central',
-        'outpatient_location' => 'Av. Principal',
-        'status' => AppointmentBookingStatus::PendingConfirmation->value,
-        'appointment_date' => now()->addDays(7)->toDateString(),
-        'appointment_time' => '15:00',
-    ]);
-
-    $this->actingAs($actors['patient'])
-        ->get('/dashboard/paciente/patient-dashboard')
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
-            ->component('patient_dashboard/Index')
-            ->has('appointments', 1)
-            ->where('appointments.0.code', 'CIT-2027-9002')
-            ->where('appointments.0.modality', 'video')
-            ->where('appointments.0.canJoinVideoRoom', false)
-            ->where('appointments.0.location', null)
-            ->where('appointments.0.address', null)
-            ->where('appointments.0.googleMapsUrl', null)
-            ->where('appointments.0.videoJoinBlockedReason', fn (string $reason): bool => str_contains($reason, 'pendiente de confirmación'))
-            ->where('appointments.0.instructions.0', fn (string $line): bool => ! str_contains($line, 'orden de llegada') && str_contains($line, 'CIT-2027-9002'))
-        );
-
-    $this->actingAs($actors['patient'])
-        ->get("/dashboard/paciente/patient-dashboard/appointments/{$booking->id}/video-room")
-        ->assertRedirect('/dashboard/paciente/patient-dashboard');
-});
-
-it('allows confirmed video booking entry without time restriction and lazily creates missing sessions', function (): void {
-    $actors = createVideoConsultationActors();
-
-    $booking = AppointmentBooking::factory()->create([
-        'code' => 'CIT-2027-9003',
-        'patient_user_id' => $actors['patient']->id,
-        'doctor_id' => $actors['doctor']->id,
-        'appointment_modality' => AppointmentModality::Video->value,
-        'specialty_name' => 'Cardiología',
+        'patient_user_id' => $patient->id,
+        'doctor_id' => $doctor->id,
+        'doctor_name' => $doctorUser->name,
+        'appointment_modality' => AppointmentModality::Video,
         'status' => AppointmentBookingStatus::Confirmed->value,
-        'appointment_date' => now()->addDays(14)->toDateString(),
-        'appointment_time' => '16:00',
     ]);
 
-    // Simulate a legacy booking that predates the automatic telemedicine session link
-    TelemedicineSession::query()
-        ->where('appointment_booking_id', $booking->id)
-        ->forceDelete();
-
-    expect(TelemedicineSession::query()->where('appointment_booking_id', $booking->id)->exists())->toBeFalse();
-
-    $this->actingAs($actors['patient'])
-        ->get('/dashboard/paciente/patient-dashboard')
+    // Owner loads state
+    $this->actingAs($patient)
+        ->getJson("/dashboard/paciente/patient-dashboard/appointments/{$booking->id}/video-room/state")
         ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
-            ->where('appointments.0.code', 'CIT-2027-9003')
-            ->where('appointments.0.canJoinVideoRoom', true)
-            ->where('appointments.0.videoJoinBlockedReason', null)
-            ->where('appointments.0.videoRoomUrl', fn (string $url): bool => str_contains($url, "/appointments/{$booking->id}/video-room"))
-        );
+        ->assertJsonPath('session.booking_id', $booking->id)
+        ->assertJsonPath('session.booking_code', $booking->code)
+        ->assertJsonCount(0, 'attachments');
 
-    $redirectResponse = $this->actingAs($actors['patient'])
-        ->get("/dashboard/paciente/patient-dashboard/appointments/{$booking->id}/video-room");
-
-    $session = TelemedicineSession::query()
-        ->where('appointment_booking_id', $booking->id)
-        ->firstOrFail();
-
-    $expectedGuestUrl = route('telemedicine.guest.join', ['inviteToken' => $session->invite_token]);
-    $redirectResponse->assertRedirect($expectedGuestUrl);
-
-    // Authenticated patient enters GuestJoin with their name and returnUrl
-    $this->actingAs($actors['patient'])
-        ->get($expectedGuestUrl)
+    // Authorized representative also gets access to token
+    $this->actingAs($representative)
+        ->postJson("/dashboard/paciente/patient-dashboard/appointments/{$booking->id}/video-room/token")
         ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
-            ->component('telemedicine/GuestJoin')
-            ->where('session.code', $session->code)
-            ->where('session.default_guest_name', 'Elena Morales')
-            ->where('returnUrl', fn (?string $url): bool => is_string($url) && $url !== '')
-        );
+        ->assertJsonPath('participant_role', 'patient')
+        ->assertJsonStructure(['connection' => ['session_id', 'mode']]);
+
+    // Upload PDF
+    $pdfRes = $this->actingAs($patient)
+        ->postJson("/dashboard/paciente/patient-dashboard/appointments/{$booking->id}/video-room/documents", [
+            'file' => UploadedFile::fake()->create('rm_cerebral.pdf', 1200, 'application/pdf'),
+        ])
+        ->assertCreated()
+        ->assertJsonPath('document.file_kind', 'pdf')
+        ->assertJsonPath('document.mime_type', 'application/pdf');
+
+    $pdfId = (int) $pdfRes->json('document.id');
+
+    // Upload JPG
+    $jpgRes = $this->actingAs($patient)
+        ->postJson("/dashboard/paciente/patient-dashboard/appointments/{$booking->id}/video-room/documents", [
+            'file' => UploadedFile::fake()->image('electroencefalograma.jpg', 800, 600),
+        ])
+        ->assertCreated()
+        ->assertJsonPath('document.file_kind', 'image')
+        ->assertJsonPath('document.mime_type', 'image/jpeg');
+
+    $jpgId = (int) $jpgRes->json('document.id');
+
+    // Upload PNG
+    $this->actingAs($patient)
+        ->postJson("/dashboard/paciente/patient-dashboard/appointments/{$booking->id}/video-room/documents", [
+            'file' => UploadedFile::fake()->image('placa.png', 640, 480),
+        ])
+        ->assertCreated()
+        ->assertJsonPath('document.file_kind', 'image')
+        ->assertJsonPath('document.mime_type', 'image/png');
+
+    // Patient preview & download work with nosniff and private cache control
+    $this->actingAs($patient)
+        ->get("/dashboard/paciente/patient-dashboard/appointments/{$booking->id}/video-room/documents/{$pdfId}/preview")
+        ->assertOk()
+        ->assertHeader('X-Content-Type-Options', 'nosniff')
+        ->assertHeader('Content-Type', 'application/pdf');
+
+    $this->actingAs($patient)
+        ->get("/dashboard/paciente/patient-dashboard/appointments/{$booking->id}/video-room/documents/{$jpgId}/download")
+        ->assertOk()
+        ->assertHeader('X-Content-Type-Options', 'nosniff');
+
+    // Assigned doctor can list and preview the patient's uploaded studies via telemedicine routes
+    $session = TelemedicineSession::query()->where('appointment_booking_id', $booking->id)->firstOrFail();
+
+    $this->actingAs($doctorUser)
+        ->getJson("/dashboard/doctor/telemedicine/{$session->id}/attachments")
+        ->assertOk()
+        ->assertJsonCount(3, 'attachments');
+
+    $this->actingAs($doctorUser)
+        ->get("/dashboard/doctor/telemedicine/{$session->id}/documents/{$jpgId}/preview")
+        ->assertOk()
+        ->assertHeader('Content-Type', 'image/jpeg')
+        ->assertHeader('X-Content-Type-Options', 'nosniff');
 });
 
-it('enforces anti-IDOR, modality 404, and prevents PII leaks for unauthenticated guests', function (): void {
-    $actors = createVideoConsultationActors();
+it('enforces anti-IDOR, booking status guards, and file type/size validation for the patient video room', function (): void {
+    Storage::fake('local');
+
+    $patientRole = createRoleWithModulePermissions('paciente', 'Paciente', 'patient-dashboard', ['patient-dashboard.read']);
+    $doctorRole = createRoleWithModulePermissions('doctor', 'Doctor', 'telemedicine', ['telemedicine.read', 'telemedicine.create']);
+
+    $owner = User::factory()->create(['active_role_id' => $patientRole->id]);
+    $owner->roles()->sync([$patientRole->id]);
+
+    $intruder = User::factory()->create(['active_role_id' => $patientRole->id]);
+    $intruder->roles()->sync([$patientRole->id]);
+
+    $assignedDoctorUser = User::factory()->create(['active_role_id' => $doctorRole->id]);
+    $assignedDoctorUser->roles()->sync([$doctorRole->id]);
+    $assignedDoctor = Doctor::factory()->create(['user_id' => $assignedDoctorUser->id]);
+
+    $otherDoctorUser = User::factory()->create(['active_role_id' => $doctorRole->id]);
+    $otherDoctorUser->roles()->sync([$doctorRole->id]);
 
     $videoBooking = AppointmentBooking::factory()->create([
-        'code' => 'CIT-2027-9004',
-        'patient_user_id' => $actors['patient']->id,
-        'doctor_id' => $actors['doctor']->id,
-        'appointment_modality' => AppointmentModality::Video->value,
+        'patient_user_id' => $owner->id,
+        'doctor_id' => $assignedDoctor->id,
+        'appointment_modality' => AppointmentModality::Video,
         'status' => AppointmentBookingStatus::Confirmed->value,
-        'appointment_date' => now()->addDays(3)->toDateString(),
-        'appointment_time' => '11:00',
+    ]);
+
+    $pendingBooking = AppointmentBooking::factory()->create([
+        'patient_user_id' => $owner->id,
+        'doctor_id' => $assignedDoctor->id,
+        'appointment_modality' => AppointmentModality::Video,
+        'status' => AppointmentBookingStatus::PendingConfirmation->value,
     ]);
 
     $inPersonBooking = AppointmentBooking::factory()->create([
-        'code' => 'CIT-2027-9005',
-        'patient_user_id' => $actors['patient']->id,
-        'doctor_id' => $actors['doctor']->id,
-        'appointment_modality' => AppointmentModality::InPerson->value,
+        'patient_user_id' => $owner->id,
+        'doctor_id' => $assignedDoctor->id,
+        'appointment_modality' => AppointmentModality::InPerson,
         'status' => AppointmentBookingStatus::Confirmed->value,
-        'appointment_date' => now()->addDays(3)->toDateString(),
-        'appointment_time' => '12:00',
     ]);
 
-    // Unrelated patient cannot enter someone else's video room
-    $this->actingAs($actors['otherPatient'])
-        ->get("/dashboard/paciente/patient-dashboard/appointments/{$videoBooking->id}/video-room")
+    // Intruder gets 403 on state, token, upload
+    $this->actingAs($intruder)
+        ->getJson("/dashboard/paciente/patient-dashboard/appointments/{$videoBooking->id}/video-room/state")
         ->assertForbidden();
 
-    // In-person booking returns 404
-    $this->actingAs($actors['patient'])
-        ->get("/dashboard/paciente/patient-dashboard/appointments/{$inPersonBooking->id}/video-room")
-        ->assertNotFound();
+    $this->actingAs($intruder)
+        ->postJson("/dashboard/paciente/patient-dashboard/appointments/{$videoBooking->id}/video-room/token")
+        ->assertForbidden();
 
-    // Unauthenticated guest sees generic default name and no returnUrl (no PII leak)
-    $session = TelemedicineSession::query()
-        ->where('appointment_booking_id', $videoBooking->id)
-        ->firstOrFail();
+    $this->actingAs($intruder)
+        ->postJson("/dashboard/paciente/patient-dashboard/appointments/{$videoBooking->id}/video-room/documents", [
+            'file' => UploadedFile::fake()->create('hack.pdf', 100, 'application/pdf'),
+        ])
+        ->assertForbidden();
 
-    auth()->logout();
+    // Pending video booking returns 409
+    $this->actingAs($owner)
+        ->getJson("/dashboard/paciente/patient-dashboard/appointments/{$pendingBooking->id}/video-room/state")
+        ->assertStatus(409);
 
-    $this->get(route('telemedicine.guest.join', ['inviteToken' => $session->invite_token]))
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
-            ->component('telemedicine/GuestJoin')
-            ->where('session.default_guest_name', 'Paciente Invitado')
-            ->where('returnUrl', null)
-        );
+    // In-person booking returns 403
+    $this->actingAs($owner)
+        ->getJson("/dashboard/paciente/patient-dashboard/appointments/{$inPersonBooking->id}/video-room/state")
+        ->assertForbidden();
+
+    // Reject unsupported extension (.txt) and files > 10 MB
+    $this->actingAs($owner)
+        ->postJson("/dashboard/paciente/patient-dashboard/appointments/{$videoBooking->id}/video-room/documents", [
+            'file' => UploadedFile::fake()->create('nota.txt', 20, 'text/plain'),
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['file']);
+
+    $this->actingAs($owner)
+        ->postJson("/dashboard/paciente/patient-dashboard/appointments/{$videoBooking->id}/video-room/documents", [
+            'file' => UploadedFile::fake()->create('pesado.pdf', 11000, 'application/pdf'),
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['file']);
+
+    // Upload valid doc and verify unassigned doctor cannot preview it
+    $uploaded = $this->actingAs($owner)
+        ->postJson("/dashboard/paciente/patient-dashboard/appointments/{$videoBooking->id}/video-room/documents", [
+            'file' => UploadedFile::fake()->create('estudio.pdf', 200, 'application/pdf'),
+        ])
+        ->assertCreated();
+
+    $docId = (int) $uploaded->json('document.id');
+    $session = TelemedicineSession::query()->where('appointment_booking_id', $videoBooking->id)->firstOrFail();
+
+    $this->actingAs($otherDoctorUser)
+        ->get("/dashboard/doctor/telemedicine/{$session->id}/documents/{$docId}/preview")
+        ->assertForbidden();
+
+    // Verify patient still blocked from standalone telemedicine endpoints
+    $this->actingAs($owner)
+        ->getJson("/dashboard/paciente/telemedicine/{$session->id}/attachments")
+        ->assertForbidden();
 });

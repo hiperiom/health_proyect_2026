@@ -101,27 +101,24 @@ it('registers doctor-dashboard as a consulta module and enforces role and permis
         ->get('/dashboard/paciente/doctor-dashboard')
         ->assertForbidden();
 
-    // Doctor role can access Dashboard Doctores and legacy prefix redirects to role-scoped route
+    // Doctor role can access Dashboard Doctores and legacy/duplicate URLs redirect to /dashboard/doctor
     $doctorRole = Role::query()->where('slug', 'doctor')->firstOrFail();
     $doctor = User::factory()->create(['active_role_id' => $doctorRole->id]);
     $doctor->roles()->sync([$doctorRole->id]);
 
     $this->actingAs($doctor)
         ->get('/doctor-dashboard')
-        ->assertRedirect('/dashboard/doctor/doctor-dashboard');
+        ->assertRedirect('/dashboard/doctor');
 
     $this->actingAs($doctor)
         ->get('/dashboard/doctor/doctor-dashboard')
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
-            ->component('doctor_dashboard/Index')
-            ->has('kpis')
-            ->has('consultationBookings')
-            ->has('managementBookings')
-            ->has('historyBookings')
-        );
+        ->assertRedirect('/dashboard/doctor');
 
-    // Superuser can also open Dashboard Doctores
+    $this->actingAs($doctor)
+        ->get('/dashboard/doctor/doctor-dashboard?date=2027-01-05')
+        ->assertRedirect('/dashboard/doctor?date=2027-01-05');
+
+    // Superuser hitting /dashboard/superusuario/doctor-dashboard redirects to /dashboard/doctor
     $superRole = Role::query()->firstOrCreate(
         ['slug' => Role::SUPERUSER_SLUG],
         ['name' => 'Superusuario']
@@ -131,10 +128,24 @@ it('registers doctor-dashboard as a consulta module and enforces role and permis
 
     $this->actingAs($superuser)
         ->get('/dashboard/superusuario/doctor-dashboard')
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
-            ->component('doctor_dashboard/Index')
-        );
+        ->assertRedirect('/dashboard/doctor');
+
+    // Administrador with doctor-dashboard module redirects to their own dashboard without 403
+    $adminRole = Role::query()->firstOrCreate(
+        ['slug' => 'administrador'],
+        ['name' => 'Administrador']
+    );
+    $adminRole->modules()->syncWithoutDetaching([$module->id]);
+    $permission = Permission::query()->where('slug', 'doctor-dashboard.read')->firstOrFail();
+    $adminRole->modulePermissions()->syncWithoutDetaching([
+        $permission->id => ['module_id' => $module->id],
+    ]);
+    $admin = User::factory()->create(['active_role_id' => $adminRole->id]);
+    $admin->roles()->sync([$adminRole->id]);
+
+    $this->actingAs($admin)
+        ->get('/dashboard/administrador/doctor-dashboard')
+        ->assertRedirect('/dashboard/administrador');
 });
 
 it('separates consultation focus, management, and history tabs strictly scoped to the active doctor and facility', function (): void {
@@ -248,9 +259,13 @@ it('separates consultation focus, management, and history tabs strictly scoped t
 
     $this->actingAs($fx['doctorUser'])
         ->get("/dashboard/doctor/doctor-dashboard?date={$tomorrow}")
+        ->assertRedirect("/dashboard/doctor?date={$tomorrow}");
+
+    $this->actingAs($fx['doctorUser'])
+        ->get("/dashboard/doctor?date={$tomorrow}")
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->component('doctor_dashboard/Index')
+            ->component('doctor/Dashboard')
             ->where('selectedDate', $tomorrow)
             ->where('managementBookings.0.id', $futurePending->id)
         );

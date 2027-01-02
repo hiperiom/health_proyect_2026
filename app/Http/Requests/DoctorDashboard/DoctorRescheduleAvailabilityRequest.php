@@ -6,7 +6,7 @@ namespace App\Http\Requests\DoctorDashboard;
 
 use Illuminate\Foundation\Http\FormRequest;
 
-class DoctorDashboardIndexRequest extends FormRequest
+class DoctorRescheduleAvailabilityRequest extends FormRequest
 {
     public function authorize(): bool
     {
@@ -19,7 +19,9 @@ class DoctorDashboardIndexRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'date' => ['nullable', 'date_format:Y-m-d'],
+            'ambulatory_id' => ['required', 'integer', 'exists:ambulatories,id'],
+            'doctor_id' => ['required', 'integer', 'exists:doctors,id'],
+            'month' => ['nullable', 'date_format:Y-m'],
         ];
     }
 
@@ -29,7 +31,9 @@ class DoctorDashboardIndexRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'date.date_format' => 'La fecha seleccionada debe tener el formato AAAA-MM-DD.',
+            'ambulatory_id.required' => 'Debe seleccionar una sucursal.',
+            'doctor_id.required' => 'Debe seleccionar un médico.',
+            'month.date_format' => 'El mes debe tener el formato AAAA-MM.',
         ];
     }
 }

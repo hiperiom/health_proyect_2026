@@ -87,10 +87,6 @@ test('all 8 dashboards and odontogram apply mobile-first KPI grids, touch ergono
     assert.match(adminDash, /app-surface-card grid grid-cols-2 xl:grid-cols-4/);
     assert.match(adminDash, /min-h-11 sm:min-h-8 pl-8 text-base sm:text-xs/);
 
-    const doctorDash = readProjectFile('resources/js/pages/doctor_dashboard/Index.vue');
-    assert.match(doctorDash, /min-h-11 sm:min-h-8 bg-background pl-8 text-base sm:text-xs/);
-    assert.match(doctorDash, /min-h-11 sm:min-h-8 w-full sm:w-\[156px\] bg-background text-base sm:text-xs/);
-
     const nurseDash = readProjectFile('resources/js/pages/nurse_dashboard/Index.vue');
     assert.match(nurseDash, /min-h-11 sm:min-h-8 w-full sm:w-\[164px\] bg-background text-base sm:text-xs/);
 

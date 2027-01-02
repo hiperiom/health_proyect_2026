@@ -14,7 +14,7 @@ class RenewScheduleRequest extends FormRequest
     {
         $schedule = $this->route('schedule');
 
-        return $this->user()?->can('update', $schedule instanceof AppointmentSchedule ? $schedule : AppointmentSchedule::class) ?? false;
+        return $this->user()?->can('renewSchedule', $schedule instanceof AppointmentSchedule ? $schedule : AppointmentSchedule::class) ?? false;
     }
 
     protected function prepareForValidation(): void

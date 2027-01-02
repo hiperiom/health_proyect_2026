@@ -19,6 +19,9 @@ use App\Contracts\AuditLogQueryServiceInterface;
 use App\Contracts\BarcodeResolverServiceInterface;
 use App\Contracts\BranchFloorServiceInterface;
 use App\Contracts\BranchInfrastructureServiceInterface;
+use App\Contracts\ClinicalAddendumServiceInterface;
+use App\Contracts\ClinicalAuditServiceInterface;
+use App\Contracts\ClinicalEventServiceInterface;
 use App\Contracts\ClinicalTimelineQueryServiceInterface;
 use App\Contracts\ConsultingRoomServiceInterface;
 use App\Contracts\DeviceEnrollmentServiceInterface;
@@ -48,6 +51,7 @@ use App\Contracts\PasswordRecoveryCodeGeneratorInterface;
 use App\Contracts\PasswordRecoveryServiceInterface;
 use App\Contracts\PatientDashboardQueryServiceInterface;
 use App\Contracts\PatientDocumentServiceInterface;
+use App\Contracts\PatientMedicalHistoryServiceInterface;
 use App\Contracts\PatientPromotionServiceInterface;
 use App\Contracts\PatientRegistrationServiceInterface;
 use App\Contracts\PatientRelativeServiceInterface;
@@ -71,6 +75,7 @@ use App\Models\EmergencyCare;
 use App\Models\FacilitySpace;
 use App\Models\HealthCenter;
 use App\Models\HomeCareConversation;
+use App\Models\MedicalRecord;
 use App\Models\Module;
 use App\Models\Municipality;
 use App\Models\NonWorkingDay;
@@ -94,6 +99,7 @@ use App\Policies\EmergencyCarePolicy;
 use App\Policies\FacilitySpacePolicy;
 use App\Policies\HealthCenterPolicy;
 use App\Policies\HomeCareConversationPolicy;
+use App\Policies\MedicalRecordPolicy;
 use App\Policies\ModulePolicy;
 use App\Policies\MunicipalityPolicy;
 use App\Policies\NonWorkingDayPolicy;
@@ -138,6 +144,9 @@ use App\Services\Infrastructure\BranchFloorService;
 use App\Services\Infrastructure\BranchInfrastructureService;
 use App\Services\Infrastructure\FacilitySpaceService;
 use App\Services\Infrastructure\InfrastructureAvailabilityService;
+use App\Services\MedicalRecord\ClinicalAddendumService;
+use App\Services\MedicalRecord\ClinicalAuditService;
+use App\Services\MedicalRecord\ClinicalEventService;
 use App\Services\MedicalRecord\MedicalRecordService;
 use App\Services\MedicalSpecialty\MedicalSpecialtyService;
 use App\Services\Modules\ModuleService;
@@ -152,6 +161,7 @@ use App\Services\NursingCare\NursingCareService;
 use App\Services\Ocr\TesseractOcrDocumentService;
 use App\Services\Parish\ParishService;
 use App\Services\PatientDashboard\PatientDashboardQueryService;
+use App\Services\PatientDashboard\PatientMedicalHistoryService;
 use App\Services\PatientDashboard\PatientRelativeService;
 use App\Services\PatientDocuments\PatientDocumentService;
 use App\Services\PatientPromotions\PatientPromotionService;
@@ -208,6 +218,9 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(BarcodeResolverServiceInterface::class, BarcodeResolverService::class);
         $this->app->bind(BranchFloorServiceInterface::class, BranchFloorService::class);
         $this->app->bind(BranchInfrastructureServiceInterface::class, BranchInfrastructureService::class);
+        $this->app->bind(ClinicalAddendumServiceInterface::class, ClinicalAddendumService::class);
+        $this->app->bind(ClinicalAuditServiceInterface::class, ClinicalAuditService::class);
+        $this->app->bind(ClinicalEventServiceInterface::class, ClinicalEventService::class);
         $this->app->bind(ClinicalTimelineQueryServiceInterface::class, ClinicalTimelineQueryService::class);
         $this->app->bind(ConsultingRoomServiceInterface::class, ConsultingRoomService::class);
         $this->app->bind(DeviceEnrollmentServiceInterface::class, DeviceEnrollmentService::class);
@@ -236,6 +249,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(PasswordRecoveryServiceInterface::class, PasswordRecoveryService::class);
         $this->app->bind(PatientDashboardQueryServiceInterface::class, PatientDashboardQueryService::class);
         $this->app->bind(PatientDocumentServiceInterface::class, PatientDocumentService::class);
+        $this->app->bind(PatientMedicalHistoryServiceInterface::class, PatientMedicalHistoryService::class);
         $this->app->bind(PatientPromotionServiceInterface::class, PatientPromotionService::class);
         $this->app->bind(PatientRegistrationServiceInterface::class, PatientRegistrationService::class);
         $this->app->bind(PatientRelativeServiceInterface::class, PatientRelativeService::class);
@@ -286,7 +300,8 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('viewAdminDashboard', fn (User $user): bool => in_array('admin-dashboard.read', $user->permissionSlugs(), true));
         Gate::define('viewVeterinaryDashboard', fn (User $user): bool => in_array('veterinary-dashboard.read', $user->permissionSlugs(), true));
         Gate::define('viewDentalDashboard', fn (User $user): bool => in_array('dental-dashboard.read', $user->permissionSlugs(), true));
-        Gate::define('viewClinicalTimeline', fn (User $user): bool => in_array('clinical-timeline.read', $user->permissionSlugs(), true));
+        Gate::define('viewClinicalTimeline', fn (User $user): bool => in_array('clinical-timeline.read', $user->permissionSlugs(), true)
+            || in_array('clinical-timeline.read-own', $user->permissionSlugs(), true));
         Gate::define('viewIcd11', fn (User $user): bool => in_array('icd11.read', $user->permissionSlugs(), true));
         Gate::define('useIcd11Suggest', fn (User $user): bool => in_array('icd11.read', $user->permissionSlugs(), true)
             || in_array('medical-records.create', $user->permissionSlugs(), true)
@@ -299,6 +314,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(FacilitySpace::class, FacilitySpacePolicy::class);
         Gate::policy(HealthCenter::class, HealthCenterPolicy::class);
         Gate::policy(HomeCareConversation::class, HomeCareConversationPolicy::class);
+        Gate::policy(MedicalRecord::class, MedicalRecordPolicy::class);
         Gate::policy(Module::class, ModulePolicy::class);
         Gate::policy(Municipality::class, MunicipalityPolicy::class);
         Gate::policy(NonWorkingDay::class, NonWorkingDayPolicy::class);
@@ -401,6 +417,11 @@ class AppServiceProvider extends ServiceProvider
             'nursingCareRecord',
             'nursingAlert',
             'medicalRecord',
+            'clinicalNote',
+            'prescription',
+            'diagnosticReport',
+            'hospitalAdmission',
+            'clinicalProcedure',
             'episode',
             'emergencyCare',
             'conversation',

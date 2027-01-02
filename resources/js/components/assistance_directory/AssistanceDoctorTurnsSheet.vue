@@ -16,6 +16,7 @@ import {
     Video,
 } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
+import AppointmentStatusBadge from '@/components/appointments/AppointmentStatusBadge.vue';
 import {
     Sheet,
     SheetContent,
@@ -137,23 +138,6 @@ const hasNoAgendaOrBookings = computed<boolean>(
 const progressStyle = computed<Record<string, string>>(() => ({
     width: `${Math.min(100, Math.max(0, summary.value.occupancyPercent))}%`,
 }));
-
-function statusToneClass(tone: string): string {
-    switch (tone) {
-        case 'warning':
-            return 'is-warning';
-        case 'info':
-            return 'is-info';
-        case 'success':
-            return 'is-success';
-        case 'danger':
-            return 'is-danger';
-        case 'secondary':
-            return 'is-neutral';
-        default:
-            return 'is-primary';
-    }
-}
 
 function modalityIcon(value: string) {
     if (value === 'video') {
@@ -455,12 +439,12 @@ function modalityIcon(value: string) {
                                             </span>
                                         </div>
 
-                                        <span
-                                            class="turns-status-pill clinic-text-xs flex-shrink-0"
-                                            :class="statusToneClass(turn.statusTone)"
-                                        >
-                                            {{ turn.statusLabel }}
-                                        </span>
+                                        <AppointmentStatusBadge
+                                            :label="turn.statusLabel"
+                                            :status="turn.status"
+                                            :tone="turn.statusTone"
+                                            class="flex-shrink-0"
+                                        />
                                     </div>
 
                                     <div class="d-flex align-items-center gap-2 mb-2">
@@ -805,51 +789,6 @@ function modalityIcon(value: string) {
     gap: 0.25rem;
     font-weight: 600;
     color: var(--bs-body-color);
-}
-
-.turns-status-pill {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.18rem 0.55rem;
-    border-radius: 9999px;
-    font-weight: 600;
-    border: 1px solid transparent;
-}
-
-.turns-status-pill.is-primary {
-    background-color: var(--bs-primary-bg-subtle);
-    color: var(--bs-primary-text-emphasis);
-    border-color: var(--bs-primary-border-subtle);
-}
-
-.turns-status-pill.is-warning {
-    background-color: var(--bs-warning-bg-subtle);
-    color: var(--bs-warning-text-emphasis);
-    border-color: var(--bs-warning-border-subtle);
-}
-
-.turns-status-pill.is-info {
-    background-color: var(--bs-info-bg-subtle);
-    color: var(--bs-info-text-emphasis);
-    border-color: var(--bs-info-border-subtle);
-}
-
-.turns-status-pill.is-success {
-    background-color: var(--bs-success-bg-subtle);
-    color: var(--bs-success-text-emphasis);
-    border-color: var(--bs-success-border-subtle);
-}
-
-.turns-status-pill.is-danger {
-    background-color: var(--bs-danger-bg-subtle);
-    color: var(--bs-danger-text-emphasis);
-    border-color: var(--bs-danger-border-subtle);
-}
-
-.turns-status-pill.is-neutral {
-    background-color: var(--bs-secondary-bg);
-    color: var(--bs-secondary-color);
-    border-color: var(--bs-border-color);
 }
 
 .turns-meta-pill {

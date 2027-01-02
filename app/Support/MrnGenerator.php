@@ -22,31 +22,64 @@ class MrnGenerator
     public const PREFIX = 'HCE';
 
     /**
-     * Generate the next unique MRN for the given year.
+     * Generate the next unique MRN for the given year atomically using the
+     * `mrn_sequences` table with pessimistic locking.
      */
     public static function generate(?int $year = null): string
     {
         $year = $year ?? (int) now()->format('Y');
-        $prefixWithYear = sprintf('%s-%04d-', self::PREFIX, $year);
 
-        $latestMrn = DB::table('medical_records')
-            ->where('mrn', 'like', $prefixWithYear.'%')
-            ->orderByDesc('mrn')
-            ->value('mrn');
+        return DB::transaction(static function () use ($year): string {
+            $sequenceRow = DB::table('mrn_sequences')
+                ->where('year', $year)
+                ->lockForUpdate()
+                ->first();
 
-        $nextSequence = 1;
+            if ($sequenceRow === null) {
+                $prefixWithYear = sprintf('%s-%04d-', self::PREFIX, $year);
+                $latestMrn = DB::table('medical_records')
+                    ->where('mrn', 'like', $prefixWithYear.'%')
+                    ->orderByDesc('mrn')
+                    ->value('mrn');
 
-        if (is_string($latestMrn) && preg_match('/^HCE-\d{4}-(\d{6})-\d$/', $latestMrn, $matches) === 1) {
-            $nextSequence = ((int) $matches[1]) + 1;
-        }
+                $maxSequence = 0;
 
-        do {
-            $mrn = self::format($year, $nextSequence);
-            $exists = DB::table('medical_records')->where('mrn', $mrn)->exists();
-            $nextSequence++;
-        } while ($exists);
+                if (is_string($latestMrn) && preg_match('/^HCE-\d{4}-(\d{6})-\d$/', $latestMrn, $matches) === 1) {
+                    $maxSequence = (int) $matches[1];
+                }
 
-        return $mrn;
+                DB::table('mrn_sequences')->insertOrIgnore([
+                    'year' => $year,
+                    'last_sequence' => $maxSequence,
+                    'updated_at' => now(),
+                ]);
+
+                $sequenceRow = DB::table('mrn_sequences')
+                    ->where('year', $year)
+                    ->lockForUpdate()
+                    ->first();
+            }
+
+            $nextSequence = ((int) ($sequenceRow->last_sequence ?? 0)) + 1;
+
+            do {
+                $mrn = self::format($year, $nextSequence);
+                $exists = DB::table('medical_records')->where('mrn', $mrn)->exists();
+
+                if ($exists) {
+                    $nextSequence++;
+                }
+            } while ($exists);
+
+            DB::table('mrn_sequences')
+                ->where('year', $year)
+                ->update([
+                    'last_sequence' => $nextSequence,
+                    'updated_at' => now(),
+                ]);
+
+            return $mrn;
+        });
     }
 
     /**

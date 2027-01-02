@@ -12,6 +12,7 @@ use App\Models\TelemedicineSession;
 use App\Models\User;
 use App\Support\RichTextSanitizer;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Schema;
@@ -368,7 +369,7 @@ class TelemedicineService implements TelemedicineServiceInterface
         };
     }
 
-    private function resolveInviteExpiry(Carbon $scheduledAt): Carbon
+    private function resolveInviteExpiry(CarbonInterface $scheduledAt): CarbonInterface
     {
         $minExpiry = now()->addHours(12);
 

@@ -123,6 +123,14 @@
     --clinic-glass-subtle-bg: rgba(241, 246, 250, 0.64);
     --clinic-glass-overlay-bg: rgba(255, 255, 255, 0.9);
 
+    /* Telemedicine Video Stage tokens (Light mode — dark optical media canvas) */
+    --clinic-video-stage-bg: #0f1e26;
+    --clinic-video-surface-bg: #162a35;
+    --clinic-video-hud-bg: rgba(15, 30, 38, 0.84);
+    --clinic-video-hud-border: rgba(248, 250, 252, 0.18);
+    --clinic-video-hud-fg: #f8fafc;
+    --clinic-video-hud-muted: rgba(248, 250, 252, 0.74);
+
     /* Healthcare SVG Backdrop tokens (Light mode) */
     --clinic-bg-base-start: #edf4f9;
     --clinic-bg-base-mid: #f4f8fb;
@@ -237,6 +245,40 @@
     --organizer-break-card-border: #cbd5e1;
     --organizer-tooltip-bg: #0f172a;
     --organizer-tooltip-text: #ffffff;
+
+    /* Schedule Builder Modality, Turns & Assignment Summary (Light Mode) */
+    --schedule-surface: #ffffff;
+    --schedule-border: #e2e8f0;
+    --schedule-border-hover: #cbd5e1;
+    --schedule-text-primary: #0f172a;
+    --schedule-text-secondary: #475569;
+    --schedule-accent: #0f5c52;
+    --schedule-accent-hover: #0b4840;
+    --schedule-accent-fg: #ffffff;
+    --schedule-focus-ring: #0d9488;
+    --schedule-mint-bg: #d1fae5;
+    --schedule-mint-badge-text: #065f46;
+    --schedule-split-video-bg: #99f6e4;
+    --schedule-video-bg: #dbeafe;
+    --schedule-video-fg: #1d4ed8;
+    --schedule-lab-bg: #fef3c7;
+    --schedule-lab-fg: #b45309;
+    --schedule-morning-bg: #e0e7ff;
+    --schedule-morning-fg: #4338ca;
+    --schedule-afternoon-bg: #f3e8ff;
+    --schedule-afternoon-fg: #7e22ce;
+    --schedule-turns-container-bg: #f8fafc;
+    --schedule-pending-bg: #fffbeb;
+    --schedule-pending-border: #f59e0b;
+    --schedule-pending-text: #b45309;
+    --schedule-pending-dot: #f59e0b;
+    --schedule-cancel-border: #cbd5e1;
+    --schedule-cancel-text: #334155;
+    --schedule-cancel-hover-bg: #f8fafc;
+    --schedule-disabled-bg: #e2e8f0;
+    --schedule-disabled-border: #cbd5e1;
+    --schedule-disabled-text: #64748b;
+    --schedule-card-active-shadow: 0 4px 12px rgba(15, 92, 82, 0.12);
 }
 
 [data-bs-theme='dark'],
@@ -329,6 +371,14 @@
     --clinic-glass-specular: rgba(248, 250, 252, 0.09);
     --clinic-glass-subtle-bg: rgba(29, 43, 66, 0.58);
     --clinic-glass-overlay-bg: rgba(18, 28, 45, 0.9);
+
+    /* Telemedicine Video Stage tokens (Dark mode) */
+    --clinic-video-stage-bg: #09131b;
+    --clinic-video-surface-bg: #11202c;
+    --clinic-video-hud-bg: rgba(9, 19, 27, 0.88);
+    --clinic-video-hud-border: rgba(248, 250, 252, 0.16);
+    --clinic-video-hud-fg: #f8fafc;
+    --clinic-video-hud-muted: rgba(248, 250, 252, 0.74);
 
     /* Healthcare SVG Backdrop tokens (Dark mode) */
     --clinic-bg-base-start: #0b1322;
@@ -449,6 +499,40 @@
     --organizer-break-card-border: #475569;
     --organizer-tooltip-bg: #f8fafc;
     --organizer-tooltip-text: #0f172a;
+
+    /* Schedule Builder Modality, Turns & Assignment Summary (Dark Mode) */
+    --schedule-surface: #142034;
+    --schedule-border: #2c3a4f;
+    --schedule-border-hover: #475569;
+    --schedule-text-primary: #f8fafc;
+    --schedule-text-secondary: #cbd5e1;
+    --schedule-accent: #14b8a6;
+    --schedule-accent-hover: #0d9488;
+    --schedule-accent-fg: #042f2e;
+    --schedule-focus-ring: #2dd4bf;
+    --schedule-mint-bg: rgba(16, 185, 129, 0.22);
+    --schedule-mint-badge-text: #a7f3d0;
+    --schedule-split-video-bg: rgba(45, 212, 191, 0.28);
+    --schedule-video-bg: rgba(59, 130, 246, 0.24);
+    --schedule-video-fg: #93c5fd;
+    --schedule-lab-bg: rgba(245, 158, 11, 0.22);
+    --schedule-lab-fg: #fcd34d;
+    --schedule-morning-bg: rgba(99, 102, 241, 0.24);
+    --schedule-morning-fg: #c7d2fe;
+    --schedule-afternoon-bg: rgba(168, 85, 247, 0.24);
+    --schedule-afternoon-fg: #e9d5ff;
+    --schedule-turns-container-bg: rgba(15, 23, 42, 0.55);
+    --schedule-pending-bg: rgba(120, 53, 15, 0.24);
+    --schedule-pending-border: #f59e0b;
+    --schedule-pending-text: #fde68a;
+    --schedule-pending-dot: #fbbf24;
+    --schedule-cancel-border: #475569;
+    --schedule-cancel-text: #e2e8f0;
+    --schedule-cancel-hover-bg: #1e293b;
+    --schedule-disabled-bg: #1e293b;
+    --schedule-disabled-border: #334155;
+    --schedule-disabled-text: #94a3b8;
+    --schedule-card-active-shadow: 0 4px 16px rgba(20, 184, 166, 0.2);
 }
 
 /* Predefined Clinical Palettes */
@@ -5370,4 +5454,363 @@ ul[data-slot='sidebar-menu-sub'] {
     border-radius: 0.5rem;
     padding: 0.35rem 0.65rem;
     box-shadow: 0 6px 18px rgba(15, 23, 42, 0.24);
+}
+
+/* =========================================================================
+ * Clinical Longitudinal Timeline (clinic-ui / Bootstrap 5.3.8 native CSS)
+ * ========================================================================= */
+
+.ct-page {
+    overflow-x: clip;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    padding-bottom: 2rem;
+}
+
+.ct-sticky-summary {
+    position: sticky;
+    top: calc(var(--clinic-header-height, 3.5rem) + 0.5rem);
+    z-index: 20;
+    border-radius: 1rem;
+    border: 1px solid var(--clinic-glass-border, var(--bs-border-color));
+    padding: clamp(0.875rem, 1.8vw, 1.25rem);
+}
+
+.ct-alert-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.6rem 0.85rem;
+    border-radius: 0.75rem;
+    background-color: var(--bs-danger-bg-subtle);
+    border: 1px solid var(--bs-danger-border-subtle);
+    color: var(--bs-danger-text-emphasis);
+    font-size: var(--clinic-text-xs);
+}
+
+.ct-mrn-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 2.25rem;
+    padding: 0.25rem 0.65rem;
+    border-radius: 0.5rem;
+    border: 1px solid var(--bs-primary-border-subtle);
+    background-color: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: var(--clinic-text-xs);
+    font-weight: 700;
+    cursor: pointer;
+    transition:
+        background-color 160ms var(--clinic-ease-smooth, ease),
+        transform 120ms var(--clinic-ease-out, ease-out);
+}
+
+.ct-mrn-btn:hover {
+    background-color: color-mix(in srgb, var(--bs-primary) 18%, transparent);
+}
+
+.ct-mrn-btn:active {
+    transform: scale(0.985);
+}
+
+.ct-mrn-btn:focus-visible {
+    outline: 0;
+    box-shadow: 0 0 0 var(--bs-focus-ring-width, 0.2rem) var(--bs-focus-ring-color);
+}
+
+.ct-chip-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+}
+
+.ct-filter-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 2.5rem;
+    padding: 0.35rem 0.85rem;
+    border-radius: 9999px;
+    border: 1px solid var(--bs-border-color);
+    background-color: var(--bs-tertiary-bg);
+    color: var(--bs-secondary-color);
+    font-size: var(--clinic-text-xs);
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+        color 160ms var(--clinic-ease-smooth, ease),
+        background-color 160ms var(--clinic-ease-smooth, ease),
+        border-color 160ms var(--clinic-ease-smooth, ease),
+        transform 120ms var(--clinic-ease-out, ease-out);
+}
+
+.ct-filter-chip:hover {
+    color: var(--bs-body-color);
+    border-color: var(--bs-primary-border-subtle);
+}
+
+.ct-filter-chip.is-active {
+    background-color: var(--bs-primary);
+    border-color: var(--bs-primary);
+    color: var(--clinic-primary-fg, #fff);
+}
+
+.ct-filter-chip:active {
+    transform: scale(0.98);
+}
+
+.ct-filter-chip:focus-visible {
+    outline: 0;
+    box-shadow: 0 0 0 var(--bs-focus-ring-width, 0.2rem) var(--bs-focus-ring-color);
+}
+
+.ct-chip-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.35rem;
+    padding: 0.05rem 0.35rem;
+    border-radius: 9999px;
+    background-color: color-mix(in srgb, currentColor 14%, transparent);
+    font-size: 0.72rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.ct-touch-btn {
+    min-height: 2.75rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    font-size: var(--clinic-text-sm);
+    font-weight: 500;
+    transition:
+        transform 140ms var(--clinic-ease-out, ease-out),
+        background-color 160ms var(--clinic-ease-smooth, ease),
+        border-color 160ms var(--clinic-ease-smooth, ease);
+}
+
+.ct-touch-btn:hover {
+    transform: translate3d(0, -1px, 0);
+}
+
+.ct-touch-btn:active {
+    transform: scale(0.985);
+}
+
+.ct-timeline-group {
+    position: relative;
+    padding-left: 2rem;
+}
+
+.ct-timeline-group::before {
+    content: '';
+    position: absolute;
+    top: 1.8rem;
+    bottom: 0.5rem;
+    left: 0.75rem;
+    width: 2px;
+    background-color: var(--bs-border-color);
+}
+
+.ct-event-row {
+    position: relative;
+    margin-bottom: 0.85rem;
+}
+
+.ct-event-node {
+    position: absolute;
+    top: 0.9rem;
+    left: -2rem;
+    width: 1.6rem;
+    height: 1.6rem;
+    border-radius: 9999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid var(--bs-border-color);
+    background-color: var(--bs-tertiary-bg);
+    color: var(--bs-secondary-color);
+    z-index: 1;
+}
+
+.ct-event-node.is-appointment {
+    border-color: var(--bs-primary-border-subtle);
+    background-color: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
+}
+
+.ct-event-node.is-history {
+    border-color: var(--bs-secondary-border-subtle);
+    background-color: var(--bs-secondary-bg);
+    color: var(--bs-secondary-color);
+}
+
+.ct-event-node.is-vitals {
+    border-color: var(--bs-info-border-subtle);
+    background-color: var(--bs-info-bg-subtle);
+    color: var(--bs-info-text-emphasis);
+}
+
+.ct-event-node.is-consultation {
+    border-color: var(--bs-primary-border-subtle);
+    background-color: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
+}
+
+.ct-event-node.is-prescription {
+    border-color: var(--bs-success-border-subtle);
+    background-color: var(--bs-success-bg-subtle);
+    color: var(--bs-success-text-emphasis);
+}
+
+.ct-event-node.is-diagnostic {
+    border-color: var(--bs-warning-border-subtle);
+    background-color: var(--bs-warning-bg-subtle);
+    color: var(--bs-warning-text-emphasis);
+}
+
+.ct-event-node.is-admission_procedure {
+    border-color: var(--bs-danger-border-subtle);
+    background-color: var(--bs-danger-bg-subtle);
+    color: var(--bs-danger-text-emphasis);
+}
+
+.ct-active-appt-card {
+    width: 100%;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    border-radius: 0.85rem;
+    border: 1px solid var(--bs-border-color);
+    background-color: color-mix(in srgb, var(--bs-tertiary-bg) 82%, transparent);
+    padding: 0.85rem 0.95rem;
+    cursor: pointer;
+    transition:
+        border-color 160ms var(--clinic-ease-smooth, ease),
+        box-shadow 160ms var(--clinic-ease-smooth, ease),
+        transform 150ms var(--clinic-ease-out, ease-out);
+}
+
+.ct-active-appt-card:hover {
+    border-color: var(--bs-primary-border-subtle);
+    transform: translate3d(0, -1px, 0);
+}
+
+.ct-active-appt-card:active {
+    transform: scale(0.985);
+}
+
+.ct-active-appt-card:focus-visible {
+    outline: 0;
+    box-shadow: 0 0 0 var(--bs-focus-ring-width, 0.2rem) var(--bs-focus-ring-color);
+}
+
+.ct-active-appt-card.is-selected {
+    border-color: var(--bs-primary);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--bs-primary) 24%, transparent);
+}
+
+.ct-event-card {
+    width: 100%;
+    text-align: left;
+    border-radius: 0.9rem;
+    border: 1px solid var(--bs-border-color);
+    padding: 0.9rem 1rem;
+    cursor: pointer;
+    transition:
+        border-color 160ms var(--clinic-ease-smooth, ease),
+        box-shadow 160ms var(--clinic-ease-smooth, ease),
+        transform 150ms var(--clinic-ease-out, ease-out);
+}
+
+.ct-event-card:hover {
+    border-color: var(--bs-primary-border-subtle);
+    transform: translate3d(0, -1px, 0);
+}
+
+.ct-event-card.is-selected {
+    border-color: var(--bs-primary);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--bs-primary) 24%, transparent);
+}
+
+.ct-event-card.is-draft {
+    border-style: dashed;
+    border-color: var(--bs-warning-border-subtle);
+}
+
+.ct-inspector-sticky {
+    position: sticky;
+    top: calc(var(--clinic-header-height, 3.5rem) + 0.5rem);
+    max-height: calc(100dvh - var(--clinic-header-height, 3.5rem) - 1.5rem);
+    overflow-y: auto;
+    border-radius: 1rem;
+    border: 1px solid var(--bs-border-color);
+    padding: 1.15rem;
+}
+
+.ct-vital-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+    gap: 0.5rem;
+}
+
+.ct-vital-cell {
+    padding: 0.5rem 0.65rem;
+    border-radius: 0.65rem;
+    border: 1px solid var(--bs-border-color);
+    background-color: color-mix(in srgb, var(--bs-secondary-bg) 55%, transparent);
+}
+
+.ct-addendum-item {
+    border-left: 3px solid var(--bs-warning);
+    background-color: var(--bs-warning-bg-subtle);
+    border-radius: 0 0.5rem 0.5rem 0;
+    padding: 0.65rem 0.8rem;
+}
+
+.ct-list-enter-active,
+.ct-list-leave-active {
+    transition:
+        opacity 200ms var(--clinic-ease-out, ease-out),
+        transform 200ms var(--clinic-ease-out, ease-out);
+}
+
+.ct-list-enter-from,
+.ct-list-leave-to {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0);
+}
+
+.ct-list-move {
+    transition: transform 220ms var(--clinic-ease-out, ease-out);
+}
+
+@media (max-width: 991.98px) {
+    .ct-sticky-summary {
+        position: static;
+    }
+
+    .ct-inspector-sticky {
+        position: static;
+        max-height: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ct-mrn-btn,
+    .ct-filter-chip,
+    .ct-touch-btn,
+    .ct-active-appt-card,
+    .ct-event-card,
+    .ct-list-enter-active,
+    .ct-list-leave-active,
+    .ct-list-move {
+        transition: none !important;
+        animation: none !important;
+    }
 }

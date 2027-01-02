@@ -41,6 +41,9 @@ const { buildNewAppointmentTourSteps } = await server.ssrLoadModule(
 const { default: DoctorAvailabilityCalendar } = await server.ssrLoadModule(
     '/resources/js/components/new_appointment/DoctorAvailabilityCalendar.vue',
 );
+const { default: AppointmentSummaryDialog } = await server.ssrLoadModule(
+    '/resources/js/components/new_appointment/AppointmentSummaryDialog.vue',
+);
 
 async function renderNewAppointment(appointmentModality, overrides = {}) {
     const result = await createInertiaApp({
@@ -1121,4 +1124,143 @@ test('DoctorAvailabilityCalendar renders top-right availability badge with teal/
     // Explicit legend labels
     assert.match(html, /Cupos disponibles/);
     assert.match(html, /Últimos cupos \(≤ 2\)/);
+});
+
+test('new appointment hides health center type subtitle and doctor MPPS license number in summary dialog', async () => {
+    const centerMetropolitano = {
+        id: 1,
+        name: 'Centro Médico Metropolitano Caracas',
+        subtitle: 'Red Ambulatoria',
+        description: null,
+        image: null,
+        branches_count: 1,
+    };
+    const centerNorte = {
+        id: 2,
+        name: 'Clínica Norte',
+        subtitle: 'Clínica',
+        description: null,
+        image: null,
+        branches_count: 1,
+    };
+
+    // 1. Selector cards (multiple health centers)
+    const multiHtml = await renderNewAppointment('in_person', {
+        healthCenters: [centerMetropolitano, centerNorte],
+    });
+    const multiRenderedStart = multiHtml.indexOf('<div data-server-rendered="true"');
+    const multiRenderedHtml =
+        multiRenderedStart >= 0 ? multiHtml.slice(multiRenderedStart) : multiHtml;
+
+    assert.match(multiRenderedHtml, /id="step-centro-salud"/);
+    assert.match(multiRenderedHtml, /Centro Médico Metropolitano Caracas/);
+    assert.doesNotMatch(multiRenderedHtml, /Red Ambulatoria/);
+
+    // 2. Preassigned summary card (single health center)
+    const singleHtml = await renderNewAppointment('in_person', {
+        healthCenters: [centerMetropolitano],
+        branches: [
+            {
+                id: 10,
+                health_center_id: 1,
+                health_center_name: 'Centro Médico Metropolitano Caracas',
+                name: 'Sede Principal',
+                subtitle: 'Av. Principal',
+                image: null,
+                specialty_ids: [100],
+                doctor_ids: [200],
+            },
+        ],
+    });
+    const singleRenderedStart = singleHtml.indexOf('<div data-server-rendered="true"');
+    const singleRenderedHtml =
+        singleRenderedStart >= 0 ? singleHtml.slice(singleRenderedStart) : singleHtml;
+
+    assert.match(singleRenderedHtml, /id="tour-preassigned-summary"/);
+    assert.match(singleRenderedHtml, /Centro Médico Metropolitano Caracas/);
+    assert.doesNotMatch(singleRenderedHtml, /Red Ambulatoria/);
+
+    // 3. AppointmentSummaryDialog SSR mount + source assertion
+    const ssrContext = {};
+    const dialogHtml = await renderToString(
+        createSSRApp({
+            render: () =>
+                h(AppointmentSummaryDialog, {
+                    open: true,
+                    submitting: false,
+                    canCreate: true,
+                    summary: {
+                        appointmentModality: 'in_person',
+                        appointmentModalityLabel: 'Consulta Presencial',
+                        healthCenter: centerMetropolitano,
+                        branch: {
+                            id: 10,
+                            health_center_id: 1,
+                            health_center_name: 'Centro Médico Metropolitano Caracas',
+                            name: 'Sede Principal',
+                            subtitle: 'Av. Principal',
+                            image: null,
+                            specialty_ids: [100],
+                            doctor_ids: [200],
+                        },
+                        specialty: {
+                            id: 100,
+                            name: 'Cardiología',
+                            subtitle: 'Corazón',
+                            icon: 'heart',
+                            tone: 'primary',
+                            ambulatory_ids: [10],
+                        },
+                        doctor: {
+                            id: 200,
+                            name: 'Dr. Alejandro Vargas',
+                            subtitle: 'Cardiología',
+                            license_number: 'MPPS-493760',
+                            specialty_ids: [100],
+                            specialty_names: ['Cardiología'],
+                            ambulatory_ids: [10],
+                            health_center_ids: [1],
+                            avatar: null,
+                            initials: 'AV',
+                        },
+                        appointmentDate: '2027-01-15',
+                        slot: null,
+                        consultationReason: 'Control general',
+                    },
+                }),
+        }),
+        ssrContext,
+    );
+
+    const teleportBody = ssrContext.teleports?.body ?? '';
+    const combinedDialogHtml = `${dialogHtml}${teleportBody}`;
+    assert.doesNotMatch(combinedDialogHtml, /Red Ambulatoria/);
+    assert.doesNotMatch(combinedDialogHtml, /MPPS-493760/);
+
+    if (teleportBody.includes('Resumen de la Cita')) {
+        assert.match(teleportBody, /Centro Médico Metropolitano Caracas/);
+    }
+
+    const dialogSource = readFileSync(
+        path.resolve(
+            'resources/js/components/new_appointment/AppointmentSummaryDialog.vue',
+        ),
+        'utf8',
+    );
+    assert.match(dialogSource, /summary\.healthCenter\?\.name/);
+    assert.doesNotMatch(dialogSource, /summary\.healthCenter\??\.subtitle/);
+    assert.match(dialogSource, /summary\.doctor\?\.name/);
+    assert.doesNotMatch(dialogSource, /summary\.doctor\??\.license_number/);
+
+    // 4. Search filter excludes hidden health center subtitle
+    const indexSource = readFileSync(
+        path.resolve('resources/js/pages/new_appointment/Index.vue'),
+        'utf8',
+    );
+    const filterMatch = indexSource.match(
+        /const filteredHealthCenters = computed\(\(\) => \{[\s\S]*?\n\}\);/,
+    );
+    assert.ok(filterMatch, 'filteredHealthCenters computed block should exist');
+    assert.match(filterMatch[0], /normalizeSearch\(center\.name\)/);
+    assert.doesNotMatch(filterMatch[0], /center\.subtitle/);
 });

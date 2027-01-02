@@ -87,6 +87,7 @@ export type PatientDashboardAppointment = {
     providerRole?: string | null;
     providerPhoto?: string | null;
     dateTime: string;
+    dateLabel?: string;
     appointmentDate?: string | null;
     appointmentTime?: string | null;
     queueNumber?: number | null;

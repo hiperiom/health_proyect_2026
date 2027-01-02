@@ -5,29 +5,40 @@ import {
     AppWindow,
     CalendarCheck2,
     CheckCircle2,
+    ClipboardList,
     Clock,
     FileUp,
+    FlaskConical,
     HardDrive,
+    HeartPulse,
     ImagePlus,
     Info,
-    Lock,
+    KeyRound,
     Moon,
     Palette,
     PanelLeftClose,
     PanelLeftOpen,
     RotateCcw,
     Save,
+    Search,
     ShieldAlert,
+    ShieldCheck,
     SlidersHorizontal,
     Sparkles,
+    Stethoscope,
     Sun,
+    Tag,
+    ToggleRight,
     Trash2,
     UserCheck,
+    Video,
+    X,
 } from '@lucide/vue';
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import AppLogo from '@/components/AppLogo.vue';
 import AppLogoIcon from '@/components/AppLogoIcon.vue';
 import Heading from '@/components/Heading.vue';
+import SystemParameterSection from '@/components/system_parameters/SystemParameterSection.vue';
 import { suggestAccentSegments } from '@/composables/useAppBranding';
 import { index, update } from '@/routes/system-parameters';
 import type {
@@ -109,6 +120,11 @@ const form = useForm<{
     user_private_storage_quota_mb: string;
     auto_confirm_appointments: boolean;
     no_show_penalty_enabled: boolean;
+    doctor_can_manage_schedules: boolean;
+    feature_appointment_in_person_enabled: boolean;
+    feature_appointment_video_enabled: boolean;
+    feature_appointment_laboratory_enabled: boolean;
+    feature_patient_promotions_enabled: boolean;
 }>({
     app_name: props.parameters.app_name,
     app_subtitle: props.parameters.app_subtitle,
@@ -128,7 +144,401 @@ const form = useForm<{
     ),
     auto_confirm_appointments: props.parameters.auto_confirm_appointments,
     no_show_penalty_enabled: props.parameters.no_show_penalty_enabled,
+    doctor_can_manage_schedules: props.parameters.doctor_can_manage_schedules,
+    feature_appointment_in_person_enabled:
+        props.parameters.feature_appointment_in_person_enabled,
+    feature_appointment_video_enabled:
+        props.parameters.feature_appointment_video_enabled,
+    feature_appointment_laboratory_enabled:
+        props.parameters.feature_appointment_laboratory_enabled,
+    feature_patient_promotions_enabled:
+        props.parameters.feature_patient_promotions_enabled,
 });
+
+type SectionKey =
+    | 'general'
+    | 'patient'
+    | 'doctor'
+    | 'nursing'
+    | 'assistance'
+    | 'administrators'
+    | 'superuser';
+
+const EMPTY_SECTION_KEYS: SectionKey[] = [
+    'nursing',
+    'assistance',
+    'administrators',
+];
+
+const hideEmptySections = ref(false);
+
+const canViewSuperuserSection = computed<boolean>(
+    () => props.can.updateFeatures || props.can.updateBranding,
+);
+
+const openSections = reactive<Record<SectionKey, boolean>>({
+    general: true,
+    patient: false,
+    doctor: false,
+    nursing: false,
+    assistance: false,
+    administrators: false,
+    superuser: false,
+});
+
+type SectionSearchEntry = {
+    title: string;
+    description: string;
+    keywords: string;
+    params: Array<{ key: string; label: string; keywords: string }>;
+};
+
+const SECTION_SEARCH_INDEX: Record<SectionKey, SectionSearchEntry> = {
+    general: {
+        title: 'Generales',
+        description:
+            'Configuración transversal visible en toda la plataforma y pantallas de acceso.',
+        keywords:
+            'general generales global aplicacion identidad sistema plataforma',
+        params: [
+            {
+                key: 'app_name',
+                label: 'Nombre de la aplicación',
+                keywords:
+                    'nombre aplicacion titulo marca app sistema pestanas correos',
+            },
+        ],
+    },
+    patient: {
+        title: 'Paciente',
+        description:
+            'Límites de archivos, cuota privada de documentos y reglas de citas para pacientes.',
+        keywords:
+            'paciente pacientes citas documentos adjuntos almacenamiento ausentismo reglas',
+        params: [
+            {
+                key: 'appointment_max_file_size_mb',
+                label: 'Peso máximo por archivo en Nueva Cita',
+                keywords:
+                    'peso tamano limite archivo pdf adjunto mb kb nueva cita',
+            },
+            {
+                key: 'user_private_storage_quota_mb',
+                label: 'Cuota máxima de almacenamiento privado',
+                keywords:
+                    'cuota almacenamiento espacio privado usuario pdf documentos mb',
+            },
+            {
+                key: 'auto_confirm_appointments',
+                label: 'Confirmación automática de citas',
+                keywords:
+                    'confirmacion automatica confirmar por confirmar estado inicial cita',
+            },
+            {
+                key: 'no_show_penalty_enabled',
+                label: 'Penalización por 3 ausencias seguidas',
+                keywords:
+                    'penalizacion inasistencias ausencias no asistio bloqueo suspension mes',
+            },
+        ],
+    },
+    doctor: {
+        title: 'Doctor',
+        description:
+            'Parámetros operativos específicos para consultas, agenda y telemedicina del médico.',
+        keywords:
+            'doctor doctores medico medicos consulta consultas agenda telemedicina',
+        params: [
+            {
+                key: 'doctor_can_manage_schedules',
+                label: 'Permitir al doctor crear o renovar agenda',
+                keywords:
+                    'doctor medico crear renovar agenda horarios organizador citas permiso',
+            },
+        ],
+    },
+    nursing: {
+        title: 'Personal de Enfermería',
+        description:
+            'Parámetros clínicos para preconsulta, triaje y seguimiento de enfermería.',
+        keywords:
+            'enfermeria enfermero enfermera personal de enfermeria triaje preconsulta signos vitales',
+        params: [],
+    },
+    assistance: {
+        title: 'Personal Asistencial',
+        description:
+            'Parámetros de recepción, admisión y gestión operativa en sala de espera.',
+        keywords:
+            'asistencial personal asistencial recepcion admision sala espera turnos',
+        params: [],
+    },
+    administrators: {
+        title: 'Administradores',
+        description:
+            'Parámetros de gobierno operativo y límites administrativos por sucursal.',
+        keywords:
+            'administrador administradores administracion gestion sucursales',
+        params: [],
+    },
+    superuser: {
+        title: 'Superusuario',
+        description:
+            'Características del sistema (modalidades de citas y promociones y destacados) e identidad visual y logotipo de la plataforma.',
+        keywords:
+            'superusuario caracteristicas features modulos switches interruptores branding marca logo logotipo colores promociones destacados ofertas',
+        params: [
+            {
+                key: 'in_person',
+                label: 'Citas presenciales',
+                keywords: 'presencial consultorio modalidad cita orden llegada',
+            },
+            {
+                key: 'video',
+                label: 'Citas por videollamada',
+                keywords:
+                    'videollamada telemedicina teleconsulta openvidu virtual video modalidad',
+            },
+            {
+                key: 'laboratory',
+                label: 'Citas de laboratorio',
+                keywords: 'laboratorio lab muestras resultados examen modalidad',
+            },
+            {
+                key: 'patient_promotions',
+                label: 'Promociones y Destacados',
+                keywords:
+                    'promociones destacados ofertas campanas banners dashboard paciente barra inferior',
+            },
+            {
+                key: 'app_subtitle',
+                label: 'Subtítulo bajo el título',
+                keywords: 'subtitulo lema marca encabezado texto',
+            },
+            {
+                key: 'app_title_accent_text',
+                label: 'Segmento resaltado del título',
+                keywords: 'segmento acento resaltado texto titulo secundario',
+            },
+            {
+                key: 'brand_colors',
+                label: 'Colores del título',
+                keywords:
+                    'color primario secundario hexadecimal paleta combinacion',
+            },
+            {
+                key: 'logo_variant',
+                label: 'Variante de logotipo activa',
+                keywords: 'variante logo color monocromatico oscuro claro',
+            },
+            {
+                key: 'logos',
+                label: 'Logotipos personalizados',
+                keywords: 'logotipo logo imagen subir png jpg svg webp archivo',
+            },
+        ],
+    },
+};
+
+function normalizeSearchText(value: string): string {
+    return value
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
+}
+
+const searchQuery = ref('');
+const searchInputRef = ref<HTMLInputElement | null>(null);
+const searchOpenOverrides = reactive<Partial<Record<SectionKey, boolean>>>({});
+
+watch(searchQuery, () => {
+    for (const key of Object.keys(searchOpenOverrides) as SectionKey[]) {
+        delete searchOpenOverrides[key];
+    }
+});
+
+const searchTokens = computed<string[]>(() => {
+    const normalized = normalizeSearchText(searchQuery.value);
+
+    return normalized ? normalized.split(/\s+/).filter(Boolean) : [];
+});
+
+const isSearching = computed<boolean>(() => searchTokens.value.length > 0);
+
+type SectionMatchInfo = {
+    matches: boolean;
+    matchedParamKeys: string[];
+    matchedParamLabels: string[];
+};
+
+const sectionMatchMap = computed<Record<SectionKey, SectionMatchInfo>>(() => {
+    const tokens = searchTokens.value;
+    const result = {} as Record<SectionKey, SectionMatchInfo>;
+
+    for (const key of Object.keys(SECTION_SEARCH_INDEX) as SectionKey[]) {
+        if (tokens.length === 0) {
+            result[key] = {
+                matches: true,
+                matchedParamKeys: [],
+                matchedParamLabels: [],
+            };
+            continue;
+        }
+
+        const entry = SECTION_SEARCH_INDEX[key];
+        const sectionHaystack = normalizeSearchText(
+            `${entry.title} ${entry.description} ${entry.keywords}`,
+        );
+
+        const matchedParams = entry.params.filter((param) => {
+            const paramHaystack = normalizeSearchText(
+                `${param.label} ${param.keywords}`,
+            );
+
+            return tokens.every((token) => paramHaystack.includes(token));
+        });
+
+        const combinedHaystack = normalizeSearchText(
+            `${sectionHaystack} ${entry.params
+                .map((p) => `${p.label} ${p.keywords}`)
+                .join(' ')}`,
+        );
+
+        const sectionMatches = tokens.every((token) =>
+            combinedHaystack.includes(token),
+        );
+
+        result[key] = {
+            matches: sectionMatches,
+            matchedParamKeys: matchedParams.map((p) => p.key),
+            matchedParamLabels: matchedParams.map((p) => p.label),
+        };
+    }
+
+    return result;
+});
+
+function clearSearch(): void {
+    searchQuery.value = '';
+    searchInputRef.value?.focus();
+}
+
+function handleGlobalSearchShortcut(event: KeyboardEvent): void {
+    if (
+        event.key !== '/' ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey
+    ) {
+        return;
+    }
+
+    const target = event.target as HTMLElement | null;
+    const tag = target?.tagName?.toLowerCase();
+
+    if (
+        tag === 'input' ||
+        tag === 'textarea' ||
+        tag === 'select' ||
+        target?.isContentEditable
+    ) {
+        return;
+    }
+
+    event.preventDefault();
+    searchInputRef.value?.focus();
+}
+
+onMounted(() => {
+    window.addEventListener('keydown', handleGlobalSearchShortcut);
+});
+
+onBeforeUnmount(() => {
+    window.removeEventListener('keydown', handleGlobalSearchShortcut);
+});
+
+const visibleSectionKeys = computed<SectionKey[]>(() => {
+    const keys: SectionKey[] = ['general', 'patient', 'doctor'];
+
+    if (isSearching.value || !hideEmptySections.value) {
+        keys.push(...EMPTY_SECTION_KEYS);
+    }
+
+    if (canViewSuperuserSection.value) {
+        keys.push('superuser');
+    }
+
+    return keys;
+});
+
+const filteredVisibleSectionKeys = computed<SectionKey[]>(() =>
+    visibleSectionKeys.value.filter(
+        (key) => !isSearching.value || sectionMatchMap.value[key].matches,
+    ),
+);
+
+function isSectionVisible(key: SectionKey): boolean {
+    if (key === 'superuser' && !canViewSuperuserSection.value) {
+        return false;
+    }
+
+    if (
+        !isSearching.value &&
+        hideEmptySections.value &&
+        EMPTY_SECTION_KEYS.includes(key)
+    ) {
+        return false;
+    }
+
+    return !isSearching.value || sectionMatchMap.value[key].matches;
+}
+
+function isSectionOpen(key: SectionKey): boolean {
+    if (isSearching.value) {
+        return searchOpenOverrides[key] ?? true;
+    }
+
+    return openSections[key];
+}
+
+function isParamMatched(sectionKey: SectionKey, paramKey: string): boolean {
+    return (
+        isSearching.value &&
+        sectionMatchMap.value[sectionKey].matchedParamKeys.includes(paramKey)
+    );
+}
+
+function toggleSection(key: SectionKey): void {
+    if (isSearching.value) {
+        searchOpenOverrides[key] = !isSectionOpen(key);
+
+        return;
+    }
+
+    openSections[key] = !openSections[key];
+}
+
+const openSectionsCount = computed<number>(
+    () =>
+        filteredVisibleSectionKeys.value.filter((k) => isSectionOpen(k)).length,
+);
+
+const allSectionsOpen = computed<boolean>(
+    () =>
+        filteredVisibleSectionKeys.value.length > 0 &&
+        openSectionsCount.value === filteredVisibleSectionKeys.value.length,
+);
+
+function setAllSections(expanded: boolean): void {
+    for (const key of filteredVisibleSectionKeys.value) {
+        if (isSearching.value) {
+            searchOpenOverrides[key] = expanded;
+        } else {
+            openSections[key] = expanded;
+        }
+    }
+}
 
 const logoColorInputRef = ref<HTMLInputElement | null>(null);
 const logoMonoInputRef = ref<HTMLInputElement | null>(null);
@@ -168,6 +578,11 @@ watch(
         props.parameters.user_private_storage_quota_mb,
         props.parameters.auto_confirm_appointments,
         props.parameters.no_show_penalty_enabled,
+        props.parameters.doctor_can_manage_schedules,
+        props.parameters.feature_appointment_in_person_enabled,
+        props.parameters.feature_appointment_video_enabled,
+        props.parameters.feature_appointment_laboratory_enabled,
+        props.parameters.feature_patient_promotions_enabled,
     ],
     () => {
         const nextSizeString = String(
@@ -192,6 +607,16 @@ watch(
             auto_confirm_appointments:
                 props.parameters.auto_confirm_appointments,
             no_show_penalty_enabled: props.parameters.no_show_penalty_enabled,
+            doctor_can_manage_schedules:
+                props.parameters.doctor_can_manage_schedules,
+            feature_appointment_in_person_enabled:
+                props.parameters.feature_appointment_in_person_enabled,
+            feature_appointment_video_enabled:
+                props.parameters.feature_appointment_video_enabled,
+            feature_appointment_laboratory_enabled:
+                props.parameters.feature_appointment_laboratory_enabled,
+            feature_patient_promotions_enabled:
+                props.parameters.feature_patient_promotions_enabled,
         });
         form.app_name = props.parameters.app_name;
         form.app_subtitle = props.parameters.app_subtitle;
@@ -208,6 +633,16 @@ watch(
         form.auto_confirm_appointments =
             props.parameters.auto_confirm_appointments;
         form.no_show_penalty_enabled = props.parameters.no_show_penalty_enabled;
+        form.doctor_can_manage_schedules =
+            props.parameters.doctor_can_manage_schedules;
+        form.feature_appointment_in_person_enabled =
+            props.parameters.feature_appointment_in_person_enabled;
+        form.feature_appointment_video_enabled =
+            props.parameters.feature_appointment_video_enabled;
+        form.feature_appointment_laboratory_enabled =
+            props.parameters.feature_appointment_laboratory_enabled;
+        form.feature_patient_promotions_enabled =
+            props.parameters.feature_patient_promotions_enabled;
         revokeLogoObjectUrl('color');
         revokeLogoObjectUrl('mono');
         logoColorClientError.value = null;
@@ -454,17 +889,189 @@ const isBrandingDirty = computed<boolean>(
             form.reset_logo_mono),
 );
 
-const isDirty = computed<boolean>(
+const isFeaturesDirty = computed<boolean>(
     () =>
-        normalizedInput.value !== props.parameters.app_name.trim() ||
-        isBrandingDirty.value ||
-        parsedFileSizeMb.value !== props.parameters.appointment_max_file_size_mb ||
+        props.can.updateFeatures &&
+        (form.feature_appointment_in_person_enabled !==
+            props.parameters.feature_appointment_in_person_enabled ||
+            form.feature_appointment_video_enabled !==
+                props.parameters.feature_appointment_video_enabled ||
+            form.feature_appointment_laboratory_enabled !==
+                props.parameters.feature_appointment_laboratory_enabled ||
+            form.feature_patient_promotions_enabled !==
+                props.parameters.feature_patient_promotions_enabled),
+);
+
+const enabledModalitiesCount = computed<number>(
+    () =>
+        Number(form.feature_appointment_in_person_enabled) +
+        Number(form.feature_appointment_video_enabled) +
+        Number(form.feature_appointment_laboratory_enabled),
+);
+
+const featuresClientError = computed<string | null>(() => {
+    if (!props.can.updateFeatures) {
+        return null;
+    }
+
+    if (enabledModalitiesCount.value === 0) {
+        return 'Debe permanecer activa al menos una modalidad para la creación de citas.';
+    }
+
+    return null;
+});
+
+const serverFeaturesError = computed<string | null>(() => {
+    const errors = form.errors as Record<string, string | undefined>;
+
+    return (
+        errors.appointment_modalities_feature ??
+        errors.feature_appointment_in_person_enabled ??
+        errors.feature_appointment_video_enabled ??
+        errors.feature_appointment_laboratory_enabled ??
+        null
+    );
+});
+
+const activeFeaturesError = computed<string | null>(
+    () => serverFeaturesError.value ?? featuresClientError.value,
+);
+
+const hasFeaturesError = computed<boolean>(
+    () => activeFeaturesError.value !== null,
+);
+
+const featuresSummaryText = computed<string>(() => {
+    const activeLabels: string[] = [];
+
+    if (form.feature_appointment_in_person_enabled) {
+        activeLabels.push('Presencial');
+    }
+
+    if (form.feature_appointment_video_enabled) {
+        activeLabels.push('Videollamada');
+    }
+
+    if (form.feature_appointment_laboratory_enabled) {
+        activeLabels.push('Laboratorio');
+    }
+
+    let modalitiesSummary: string;
+
+    if (activeLabels.length === 0) {
+        modalitiesSummary = 'Sin modalidades (0/3)';
+    } else if (activeLabels.length === 3) {
+        modalitiesSummary = 'Todas activas (3/3)';
+    } else if (activeLabels.length === 1) {
+        modalitiesSummary = `Solo ${activeLabels[0]} (1/3)`;
+    } else {
+        modalitiesSummary = `${activeLabels.join(' · ')} (${activeLabels.length}/3)`;
+    }
+
+    const promotionsSummary = form.feature_patient_promotions_enabled
+        ? 'Promociones activas'
+        : 'Promociones ocultas';
+
+    return `${modalitiesSummary} · ${promotionsSummary}`;
+});
+
+const identityIsDirty = computed<boolean>(
+    () => normalizedInput.value !== props.parameters.app_name.trim(),
+);
+
+const attachmentsIsDirty = computed<boolean>(
+    () =>
+        parsedFileSizeMb.value !== props.parameters.appointment_max_file_size_mb,
+);
+
+const storageIsDirty = computed<boolean>(
+    () =>
         parsedStorageQuotaMb.value !==
-            props.parameters.user_private_storage_quota_mb ||
+        props.parameters.user_private_storage_quota_mb,
+);
+
+const appointmentsRulesIsDirty = computed<boolean>(
+    () =>
         form.auto_confirm_appointments !==
             props.parameters.auto_confirm_appointments ||
         form.no_show_penalty_enabled !==
             props.parameters.no_show_penalty_enabled,
+);
+
+const doctorIsDirty = computed<boolean>(
+    () =>
+        form.doctor_can_manage_schedules !==
+        props.parameters.doctor_can_manage_schedules,
+);
+
+const doctorSummaryText = computed<string>(() =>
+    form.doctor_can_manage_schedules
+        ? '1 parámetro · Agenda habilitada'
+        : '1 parámetro · Agenda restringida',
+);
+
+const appointmentsRulesSummaryText = computed<string>(() => {
+    const confirmLabel = form.auto_confirm_appointments
+        ? 'Auto-confirmar'
+        : 'Por confirmar';
+    const penaltyLabel = form.no_show_penalty_enabled
+        ? 'Penalización activa'
+        : 'Sin penalización';
+
+    return `${confirmLabel} · ${penaltyLabel}`;
+});
+
+const brandingSummaryText = computed<string>(() =>
+    form.app_logo_variant === 'mono' ? 'Logo monocromático' : 'Logo a color',
+);
+
+const patientIsDirty = computed<boolean>(
+    () =>
+        attachmentsIsDirty.value ||
+        storageIsDirty.value ||
+        appointmentsRulesIsDirty.value,
+);
+
+const hasPatientError = computed<boolean>(
+    () => hasFileSizeError.value || hasStorageQuotaError.value,
+);
+
+const patientSummaryText = computed<string>(
+    () =>
+        `4 parámetros · ${form.auto_confirm_appointments ? 'Auto-confirmar' : 'Por confirmar'}`,
+);
+
+const superuserIsDirty = computed<boolean>(
+    () => isFeaturesDirty.value || isBrandingDirty.value,
+);
+
+const hasSuperuserError = computed<boolean>(
+    () => hasFeaturesError.value || hasBrandingError.value,
+);
+
+const superuserSummaryText = computed<string>(() => {
+    const parts: string[] = [];
+
+    if (props.can.updateFeatures) {
+        parts.push(featuresSummaryText.value);
+    }
+
+    if (props.can.updateBranding) {
+        parts.push(brandingSummaryText.value);
+    }
+
+    return parts.join(' · ');
+});
+
+const isDirty = computed<boolean>(
+    () =>
+        identityIsDirty.value ||
+        isBrandingDirty.value ||
+        isFeaturesDirty.value ||
+        attachmentsIsDirty.value ||
+        storageIsDirty.value ||
+        appointmentsRulesIsDirty.value ||
+        doctorIsDirty.value,
 );
 
 const canSubmit = computed<boolean>(
@@ -473,10 +1080,51 @@ const canSubmit = computed<boolean>(
         !form.processing &&
         !hasError.value &&
         !hasBrandingError.value &&
+        !hasFeaturesError.value &&
         !hasFileSizeError.value &&
         !hasStorageQuotaError.value &&
         isDirty.value,
 );
+
+watch(
+    () => [
+        hasFeaturesError.value,
+        hasError.value,
+        hasBrandingError.value,
+        hasFileSizeError.value,
+        hasStorageQuotaError.value,
+    ],
+    ([featErr, nameErr, brandErr, fileErr, storageErr]) => {
+        if (nameErr) {
+            openSections.general = true;
+        }
+
+        if (fileErr || storageErr) {
+            openSections.patient = true;
+        }
+
+        if (
+            (featErr && props.can.updateFeatures) ||
+            (brandErr && props.can.updateBranding)
+        ) {
+            openSections.superuser = true;
+        }
+    },
+);
+
+function enableOnlyInPersonFeature(): void {
+    form.feature_appointment_in_person_enabled = true;
+    form.feature_appointment_video_enabled = false;
+    form.feature_appointment_laboratory_enabled = false;
+    form.clearErrors();
+}
+
+function enableAllModalityFeatures(): void {
+    form.feature_appointment_in_person_enabled = true;
+    form.feature_appointment_video_enabled = true;
+    form.feature_appointment_laboratory_enabled = true;
+    form.clearErrors();
+}
 
 const previewAppName = computed<string>(() => {
     if (normalizedInput.value.length > 0) {
@@ -571,14 +1219,29 @@ const isUsingDefaultsInDraft = computed<boolean>(() => {
         form.auto_confirm_appointments ===
             props.parameters.default_auto_confirm_appointments &&
         form.no_show_penalty_enabled ===
-            props.parameters.default_no_show_penalty_enabled;
+            props.parameters.default_no_show_penalty_enabled &&
+        form.doctor_can_manage_schedules ===
+            props.parameters.default_doctor_can_manage_schedules;
+
+    const featuresDefault =
+        !props.can.updateFeatures ||
+        (form.feature_appointment_in_person_enabled ===
+            props.parameters.default_feature_appointment_in_person_enabled &&
+            form.feature_appointment_video_enabled ===
+                props.parameters.default_feature_appointment_video_enabled &&
+            form.feature_appointment_laboratory_enabled ===
+                props.parameters
+                    .default_feature_appointment_laboratory_enabled &&
+            form.feature_patient_promotions_enabled ===
+                props.parameters.default_feature_patient_promotions_enabled);
 
     if (!props.can.updateBranding) {
-        return baseDefaults;
+        return baseDefaults && featuresDefault;
     }
 
     return (
         baseDefaults &&
+        featuresDefault &&
         normalizedSubtitleInput.value ===
             props.parameters.default_app_subtitle &&
         normalizedAccentInput.value ===
@@ -642,11 +1305,13 @@ function handleColorInput(field: 'primary' | 'accent', value: string): void {
 
     if (field === 'primary') {
         form.app_title_primary_color = normalized;
+
         if (form.errors.app_title_primary_color) {
             form.clearErrors('app_title_primary_color');
         }
     } else {
         form.app_title_accent_color = normalized;
+
         if (form.errors.app_title_accent_color) {
             form.clearErrors('app_title_accent_color');
         }
@@ -814,6 +1479,16 @@ function restoreCurrentSaved(): void {
     );
     form.auto_confirm_appointments = props.parameters.auto_confirm_appointments;
     form.no_show_penalty_enabled = props.parameters.no_show_penalty_enabled;
+    form.doctor_can_manage_schedules =
+        props.parameters.doctor_can_manage_schedules;
+    form.feature_appointment_in_person_enabled =
+        props.parameters.feature_appointment_in_person_enabled;
+    form.feature_appointment_video_enabled =
+        props.parameters.feature_appointment_video_enabled;
+    form.feature_appointment_laboratory_enabled =
+        props.parameters.feature_appointment_laboratory_enabled;
+    form.feature_patient_promotions_enabled =
+        props.parameters.feature_patient_promotions_enabled;
     form.clearErrors();
 }
 
@@ -848,6 +1523,7 @@ function applyDefaultStorageQuota(): void {
 
 function applyDefaults(): void {
     form.app_name = props.parameters.default_app_name;
+
     if (props.can.updateBranding) {
         form.app_subtitle = props.parameters.default_app_subtitle;
         form.app_title_accent_text =
@@ -862,6 +1538,7 @@ function applyDefaults(): void {
         form.reset_logo_color = props.parameters.is_custom_logo_color;
         form.reset_logo_mono = props.parameters.is_custom_logo_mono;
     }
+
     form.appointment_max_file_size_mb = String(
         props.parameters.default_appointment_max_file_size_mb,
     );
@@ -872,6 +1549,20 @@ function applyDefaults(): void {
         props.parameters.default_auto_confirm_appointments;
     form.no_show_penalty_enabled =
         props.parameters.default_no_show_penalty_enabled;
+    form.doctor_can_manage_schedules =
+        props.parameters.default_doctor_can_manage_schedules;
+
+    if (props.can.updateFeatures) {
+        form.feature_appointment_in_person_enabled =
+            props.parameters.default_feature_appointment_in_person_enabled;
+        form.feature_appointment_video_enabled =
+            props.parameters.default_feature_appointment_video_enabled;
+        form.feature_appointment_laboratory_enabled =
+            props.parameters.default_feature_appointment_laboratory_enabled;
+        form.feature_patient_promotions_enabled =
+            props.parameters.default_feature_patient_promotions_enabled;
+    }
+
     form.clearErrors();
 }
 
@@ -894,31 +1585,55 @@ function submit(): void {
     const committedStorageQuota = parsedStorageQuotaMb.value;
     const committedAutoConfirm = form.auto_confirm_appointments;
     const committedNoShowPenalty = form.no_show_penalty_enabled;
+    const committedDoctorCanManageSchedules = form.doctor_can_manage_schedules;
+    const committedFeatureInPerson = form.feature_appointment_in_person_enabled;
+    const committedFeatureVideo = form.feature_appointment_video_enabled;
+    const committedFeatureLaboratory =
+        form.feature_appointment_laboratory_enabled;
+    const committedFeaturePatientPromotions =
+        form.feature_patient_promotions_enabled;
 
-    if (props.can.updateBranding) {
+    if (props.can.updateBranding || props.can.updateFeatures) {
         form.transform(() => {
             const payload: Record<string, unknown> = {
                 _method: 'PATCH',
                 app_name: committedName,
-                app_subtitle: committedSubtitle,
-                app_title_accent_text: committedAccentText,
-                app_title_primary_color: committedPrimaryColor,
-                app_title_accent_color: committedAccentColor,
-                app_logo_variant: committedLogoVariant,
-                reset_logo_color: form.reset_logo_color ? '1' : '0',
-                reset_logo_mono: form.reset_logo_mono ? '1' : '0',
                 appointment_max_file_size_mb: committedFileSize,
                 user_private_storage_quota_mb: committedStorageQuota,
                 auto_confirm_appointments: committedAutoConfirm ? '1' : '0',
                 no_show_penalty_enabled: committedNoShowPenalty ? '1' : '0',
+                doctor_can_manage_schedules: committedDoctorCanManageSchedules
+                    ? '1'
+                    : '0',
             };
 
-            if (form.logo_color) {
-                payload.logo_color = form.logo_color;
+            if (props.can.updateBranding) {
+                payload.app_subtitle = committedSubtitle;
+                payload.app_title_accent_text = committedAccentText;
+                payload.app_title_primary_color = committedPrimaryColor;
+                payload.app_title_accent_color = committedAccentColor;
+                payload.app_logo_variant = committedLogoVariant;
+                payload.reset_logo_color = form.reset_logo_color ? '1' : '0';
+                payload.reset_logo_mono = form.reset_logo_mono ? '1' : '0';
+
+                if (form.logo_color) {
+                    payload.logo_color = form.logo_color;
+                }
+
+                if (form.logo_mono) {
+                    payload.logo_mono = form.logo_mono;
+                }
             }
 
-            if (form.logo_mono) {
-                payload.logo_mono = form.logo_mono;
+            if (props.can.updateFeatures) {
+                payload.feature_appointment_in_person_enabled =
+                    committedFeatureInPerson ? '1' : '0';
+                payload.feature_appointment_video_enabled =
+                    committedFeatureVideo ? '1' : '0';
+                payload.feature_appointment_laboratory_enabled =
+                    committedFeatureLaboratory ? '1' : '0';
+                payload.feature_patient_promotions_enabled =
+                    committedFeaturePatientPromotions ? '1' : '0';
             }
 
             return payload;
@@ -951,6 +1666,15 @@ function submit(): void {
                     user_private_storage_quota_mb: committedQuotaStr,
                     auto_confirm_appointments: committedAutoConfirm,
                     no_show_penalty_enabled: committedNoShowPenalty,
+                    doctor_can_manage_schedules:
+                        committedDoctorCanManageSchedules,
+                    feature_appointment_in_person_enabled:
+                        committedFeatureInPerson,
+                    feature_appointment_video_enabled: committedFeatureVideo,
+                    feature_appointment_laboratory_enabled:
+                        committedFeatureLaboratory,
+                    feature_patient_promotions_enabled:
+                        committedFeaturePatientPromotions,
                 });
             },
         });
@@ -964,6 +1688,7 @@ function submit(): void {
         user_private_storage_quota_mb: committedStorageQuota,
         auto_confirm_appointments: committedAutoConfirm,
         no_show_penalty_enabled: committedNoShowPenalty,
+        doctor_can_manage_schedules: committedDoctorCanManageSchedules,
     })).patch(update().url, {
         preserveScroll: true,
         onSuccess: () => {
@@ -984,12 +1709,23 @@ function submit(): void {
                 user_private_storage_quota_mb: committedQuotaStr,
                 auto_confirm_appointments: committedAutoConfirm,
                 no_show_penalty_enabled: committedNoShowPenalty,
+                doctor_can_manage_schedules: committedDoctorCanManageSchedules,
+                feature_appointment_in_person_enabled:
+                    form.feature_appointment_in_person_enabled,
+                feature_appointment_video_enabled:
+                    form.feature_appointment_video_enabled,
+                feature_appointment_laboratory_enabled:
+                    form.feature_appointment_laboratory_enabled,
+                feature_patient_promotions_enabled:
+                    form.feature_patient_promotions_enabled,
             });
             form.app_name = committedName;
             form.appointment_max_file_size_mb = committedSizeStr;
             form.user_private_storage_quota_mb = committedQuotaStr;
             form.auto_confirm_appointments = committedAutoConfirm;
             form.no_show_penalty_enabled = committedNoShowPenalty;
+            form.doctor_can_manage_schedules =
+                committedDoctorCanManageSchedules;
         },
     });
 }
@@ -1017,61 +1753,207 @@ function submit(): void {
 
         <div class="row g-4 align-items-start">
             <div class="col-12 col-lg-7 col-xl-8">
-                <section class="card sysparam-card">
+                <form
+                    class="d-flex flex-column gap-3"
+                    novalidate
+                    @submit.prevent="submit"
+                >
                     <div
-                        class="card-header bg-transparent d-flex flex-wrap align-items-center justify-content-between gap-2 py-3 px-4"
+                        v-if="!can.update"
+                        class="alert alert-warning d-flex align-items-start gap-2 mb-0"
+                        role="status"
                     >
-                        <div class="d-flex align-items-center gap-2">
-                            <span
-                                class="sysparam-icon-badge d-inline-flex align-items-center justify-content-center rounded-3"
-                                aria-hidden="true"
-                            >
-                                <SlidersHorizontal :size="18" />
-                            </span>
-                            <div>
-                                <h2
-                                    class="clinic-text-title fw-semibold mb-0 text-body"
-                                >
-                                    Configuración general y citas
-                                </h2>
-                                <p
-                                    class="clinic-text-xs text-body-secondary mb-0"
-                                >
-                                    Parámetros globales de identidad y adjuntos en
-                                    creación de citas médicas
-                                </p>
-                            </div>
+                        <ShieldAlert
+                            :size="18"
+                            class="flex-shrink-0 mt-1"
+                            aria-hidden="true"
+                        />
+                        <div class="clinic-text-sm">
+                            <strong class="d-block fw-semibold">
+                                Modo de solo lectura
+                            </strong>
+                            Tu rol activo tiene permiso de consulta, pero no
+                            cuenta con autorización para modificar parámetros
+                            del sistema.
                         </div>
-                        <span
-                            class="badge text-bg-secondary bg-opacity-10 text-body-secondary border clinic-text-xs fw-medium"
-                        >
-                            Grupos: General · Citas
-                        </span>
                     </div>
 
-                    <form class="card-body p-4" novalidate @submit.prevent="submit">
-                        <div
-                            v-if="!can.update"
-                            class="alert alert-warning d-flex align-items-start gap-2 mb-4"
-                            role="status"
-                        >
-                            <ShieldAlert
-                                :size="18"
-                                class="flex-shrink-0 mt-1"
+                    <!-- Barra de búsqueda + control del acordeón -->
+                    <div
+                        class="card sysparam-card sysparam-search-card p-3 d-flex flex-column gap-2"
+                    >
+                        <div class="sysparam-search-wrap">
+                            <Search
+                                :size="16"
+                                class="sysparam-search-icon"
                                 aria-hidden="true"
                             />
-                            <div class="clinic-text-sm">
-                                <strong class="d-block fw-semibold">
-                                    Modo de solo lectura
-                                </strong>
-                                Tu rol activo tiene permiso de consulta, pero no
-                                cuenta con autorización para modificar parámetros
-                                del sistema.
-                            </div>
+                            <input
+                                id="system-parameters-search"
+                                ref="searchInputRef"
+                                v-model="searchQuery"
+                                type="search"
+                                class="form-control sysparam-search-input"
+                                placeholder="Buscar rol, sección o parámetro (ej. paciente, videollamada, cuota, logo)..."
+                                aria-label="Buscar secciones o parámetros del sistema"
+                                aria-describedby="system-parameters-search-status"
+                                autocomplete="off"
+                                @keydown.escape="clearSearch"
+                            />
+                            <button
+                                v-if="searchQuery"
+                                type="button"
+                                class="sysparam-search-clear"
+                                aria-label="Limpiar búsqueda"
+                                @click="clearSearch"
+                            >
+                                <X :size="15" aria-hidden="true" />
+                            </button>
+                            <kbd
+                                v-else
+                                class="sysparam-search-kbd d-none d-sm-inline-flex"
+                                aria-hidden="true"
+                            >
+                                /
+                            </kbd>
                         </div>
 
+                        <div
+                            class="sysparam-acc-toolbar d-flex flex-wrap align-items-center justify-content-between gap-2"
+                        >
+                            <span
+                                id="system-parameters-search-status"
+                                role="status"
+                                aria-live="polite"
+                                class="clinic-text-xs text-body-secondary"
+                            >
+                                <template v-if="isSearching">
+                                    {{ filteredVisibleSectionKeys.length }}
+                                    {{
+                                        filteredVisibleSectionKeys.length === 1
+                                            ? 'sección coincide'
+                                            : 'secciones coinciden'
+                                    }}
+                                    con «{{ searchQuery.trim() }}»
+                                </template>
+                                <template v-else>
+                                    {{ openSectionsCount }} de
+                                    {{ visibleSectionKeys.length }} secciones
+                                    abiertas
+                                </template>
+                            </span>
+                            <div class="d-flex flex-wrap gap-2">
+                                <button
+                                    v-if="!isSearching"
+                                    type="button"
+                                    class="btn btn-sm rounded-pill sysparam-recovery-chip"
+                                    :class="
+                                        hideEmptySections
+                                            ? 'btn-primary'
+                                            : 'btn-outline-secondary'
+                                    "
+                                    :aria-pressed="
+                                        hideEmptySections ? 'true' : 'false'
+                                    "
+                                    @click="
+                                        hideEmptySections = !hideEmptySections
+                                    "
+                                >
+                                    {{
+                                        hideEmptySections
+                                            ? `Mostrar vacías (${EMPTY_SECTION_KEYS.length})`
+                                            : 'Ocultar vacías'
+                                    }}
+                                </button>
+                                <button
+                                    type="button"
+                                    class="btn btn-sm btn-outline-secondary rounded-pill sysparam-recovery-chip"
+                                    :disabled="
+                                        filteredVisibleSectionKeys.length ===
+                                            0 || allSectionsOpen
+                                    "
+                                    @click="setAllSections(true)"
+                                >
+                                    Expandir todo
+                                </button>
+                                <button
+                                    type="button"
+                                    class="btn btn-sm btn-outline-secondary rounded-pill sysparam-recovery-chip"
+                                    :disabled="openSectionsCount === 0"
+                                    @click="setAllSections(false)"
+                                >
+                                    Contraer todo
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Estado vacío de búsqueda -->
+                    <div
+                        v-if="
+                            isSearching &&
+                            filteredVisibleSectionKeys.length === 0
+                        "
+                        class="card sysparam-card sysparam-empty-search p-5 text-center"
+                        role="status"
+                    >
+                        <span
+                            class="sysparam-empty-search-icon mx-auto mb-3"
+                            aria-hidden="true"
+                        >
+                            <Search :size="24" />
+                        </span>
+                        <h3 class="clinic-text-title fw-semibold text-body mb-1">
+                            Sin resultados para tu búsqueda
+                        </h3>
+                        <p class="clinic-text-sm text-body-secondary mb-3">
+                            No encontramos secciones ni parámetros para
+                            <strong>«{{ searchQuery.trim() }}»</strong>. Prueba
+                            con palabras como <em>presencial</em>,
+                            <em>videollamada</em>, <em>logo</em>, <em>pdf</em>,
+                            <em>cuota</em> o <em>ausencia</em>.
+                        </p>
+                        <div>
+                            <button
+                                type="button"
+                                class="btn btn-outline-primary rounded-pill sysparam-recovery-chip"
+                                @click="clearSearch"
+                            >
+                                Limpiar búsqueda
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Sección 1: Generales -->
+                    <SystemParameterSection
+                        v-if="isSectionVisible('general')"
+                        id="general"
+                        title="Generales"
+                        description="Configuración transversal visible en toda la plataforma y pantallas de acceso."
+                        :summary-text="previewAppName"
+                        :open="isSectionOpen('general')"
+                        :is-dirty="identityIsDirty"
+                        :has-error="hasError"
+                        :matched-params="
+                            isSearching
+                                ? sectionMatchMap.general.matchedParamLabels
+                                : []
+                        "
+                        @toggle="toggleSection('general')"
+                    >
+                        <template #icon>
+                            <SlidersHorizontal :size="18" />
+                        </template>
+
                         <!-- Parámetro 1: Identidad -->
-                        <div class="mb-4">
+                        <div
+                            :class="{
+                                'sysparam-search-match p-3': isParamMatched(
+                                    'general',
+                                    'app_name',
+                                ),
+                            }"
+                        >
                             <div
                                 class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2"
                             >
@@ -1172,9 +2054,39 @@ function submit(): void {
                                 </div>
                             </div>
                         </div>
+                    </SystemParameterSection>
 
-                        <!-- Parámetro 1B: Identidad visual y marca (Solo Superusuario) -->
-                        <div class="border-top pt-4 mb-4">
+                    <!-- Sección 2: Paciente -->
+                    <SystemParameterSection
+                        v-if="isSectionVisible('patient')"
+                        id="patient"
+                        title="Paciente"
+                        description="Límites de archivos, cuota privada de documentos y reglas de citas para pacientes."
+                        :summary-text="patientSummaryText"
+                        :open="isSectionOpen('patient')"
+                        :is-dirty="patientIsDirty"
+                        :has-error="hasPatientError"
+                        :matched-params="
+                            isSearching
+                                ? sectionMatchMap.patient.matchedParamLabels
+                                : []
+                        "
+                        @toggle="toggleSection('patient')"
+                    >
+                        <template #icon>
+                            <UserCheck :size="18" />
+                        </template>
+
+                        <div class="d-flex flex-column gap-4">
+                        <!-- Parámetro 2: Carga de archivos en Nueva Cita -->
+                        <div
+                            :class="{
+                                'sysparam-search-match p-3': isParamMatched(
+                                    'patient',
+                                    'appointment_max_file_size_mb',
+                                ),
+                            }"
+                        >
                             <div
                                 class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3"
                             >
@@ -1183,63 +2095,1071 @@ function submit(): void {
                                         class="sysparam-icon-badge d-inline-flex align-items-center justify-content-center rounded-3"
                                         aria-hidden="true"
                                     >
-                                        <Palette :size="17" />
+                                        <FileUp :size="17" />
                                     </span>
                                     <div>
                                         <h3
                                             class="clinic-text-title fw-semibold mb-0 text-body"
                                         >
-                                            Identidad visual y logotipo
+                                            Carga de archivos en Nueva Cita
                                         </h3>
                                         <p
                                             class="clinic-text-xs text-body-secondary mb-0"
                                         >
-                                            Subtítulo, colores del título
-                                            tipográfico y logotipos de la marca
+                                            Límite máximo por cada archivo PDF
+                                            adjunto al solicitar una cita
                                         </p>
                                     </div>
                                 </div>
                                 <span
-                                    class="badge text-bg-secondary bg-opacity-10 text-body-secondary border clinic-text-xs fw-medium d-inline-flex align-items-center gap-1"
+                                    class="badge text-bg-secondary bg-opacity-10 text-body-secondary border clinic-text-xs fw-medium"
                                 >
-                                    <Lock
-                                        v-if="!can.updateBranding"
-                                        :size="12"
-                                        aria-hidden="true"
-                                    />
-                                    <span>
-                                        {{
-                                            can.updateBranding
-                                                ? 'Superusuario'
-                                                : 'Solo Superusuario'
-                                        }}
-                                    </span>
+                                    Grupo: Citas
                                 </span>
                             </div>
 
                             <div
-                                v-if="can.update && !can.updateBranding"
-                                class="alert alert-secondary d-flex align-items-start gap-2 mb-3"
-                                role="status"
+                                class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2"
                             >
-                                <Info
-                                    :size="16"
-                                    class="flex-shrink-0 mt-1"
-                                    aria-hidden="true"
-                                />
-                                <span class="clinic-text-sm">
-                                    La edición del logotipo, subtítulo y colores
-                                    de marca está reservada al rol
-                                    <strong>Superusuario</strong>.
+                                <label
+                                    for="system-appointment-max-file-size-mb"
+                                    class="form-label fw-semibold clinic-text-base mb-0"
+                                >
+                                    Peso máximo por archivo
+                                    <span class="text-danger" aria-hidden="true">*</span>
+                                </label>
+                                <span
+                                    class="clinic-text-xs text-body-secondary tabular-nums"
+                                >
+                                    Rango permitido: {{ minFileSizeMb }} –
+                                    {{ maxFileSizeMb }} MB ({{
+                                        previewMaxFileSizeKb
+                                    }}
+                                    KB)
                                 </span>
                             </div>
+
+                            <div class="input-group input-group-lg">
+                                <input
+                                    id="system-appointment-max-file-size-mb"
+                                    v-model="form.appointment_max_file_size_mb"
+                                    type="number"
+                                    name="appointment_max_file_size_mb"
+                                    class="form-control sysparam-input tabular-nums"
+                                    :class="{
+                                        'sysparam-input-conflict':
+                                            hasFileSizeError,
+                                    }"
+                                    :min="minFileSizeMb"
+                                    :max="maxFileSizeMb"
+                                    step="1"
+                                    inputmode="numeric"
+                                    :disabled="!can.update || form.processing"
+                                    :aria-invalid="
+                                        hasFileSizeError ? 'true' : 'false'
+                                    "
+                                    aria-describedby="system-appointment-max-file-size-help system-appointment-max-file-size-error"
+                                    placeholder="Ej. 5"
+                                    required
+                                    @input="handleFileSizeInputChange"
+                                />
+                                <span
+                                    class="input-group-text sysparam-input-unit fw-semibold"
+                                >
+                                    MB
+                                </span>
+                            </div>
+
+                            <div
+                                v-if="can.update"
+                                class="d-flex flex-wrap align-items-center gap-2 mt-2"
+                            >
+                                <span class="clinic-text-xs text-body-secondary">
+                                    Valores rápidos:
+                                </span>
+                                <button
+                                    v-for="preset in FILE_SIZE_PRESETS_MB"
+                                    :key="preset"
+                                    type="button"
+                                    class="btn btn-sm rounded-pill sysparam-recovery-chip tabular-nums"
+                                    :class="
+                                        parsedFileSizeMb === preset
+                                            ? 'btn-primary'
+                                            : 'btn-outline-secondary'
+                                    "
+                                    :disabled="form.processing"
+                                    @click="applyFileSizePreset(preset)"
+                                >
+                                    {{ preset }} MB
+                                </button>
+                            </div>
+
+                            <p
+                                id="system-appointment-max-file-size-help"
+                                class="form-text clinic-text-sm text-body-secondary mt-2 mb-0"
+                            >
+                                Aplica tanto en la validación del navegador como
+                                en el servidor al adjuntar informes o exámenes
+                                PDF en el módulo <strong>Nueva Cita</strong>.
+                            </p>
+
+                            <div
+                                v-if="hasFileSizeError"
+                                id="system-appointment-max-file-size-error"
+                                class="sysparam-conflict-alert rounded-3 p-3 mt-3"
+                                role="alert"
+                            >
+                                <div class="d-flex align-items-start gap-2">
+                                    <AlertTriangle
+                                        :size="18"
+                                        class="text-danger flex-shrink-0 mt-1"
+                                        aria-hidden="true"
+                                    />
+                                    <div class="flex-grow-1">
+                                        <p
+                                            class="clinic-text-sm fw-semibold text-danger-emphasis mb-2"
+                                        >
+                                            {{ activeFileSizeError }}
+                                        </p>
+                                        <div
+                                            v-if="can.update"
+                                            class="d-flex flex-wrap gap-2"
+                                        >
+                                            <button
+                                                type="button"
+                                                class="btn btn-sm btn-outline-danger rounded-pill sysparam-recovery-chip tabular-nums"
+                                                @click="
+                                                    restoreCurrentSavedFileSize
+                                                "
+                                            >
+                                                Restaurar valor actual ({{
+                                                    parameters.appointment_max_file_size_mb
+                                                }}
+                                                MB)
+                                            </button>
+                                            <button
+                                                v-if="
+                                                    parameters.default_appointment_max_file_size_mb !==
+                                                    parameters.appointment_max_file_size_mb
+                                                "
+                                                type="button"
+                                                class="btn btn-sm btn-outline-secondary rounded-pill sysparam-recovery-chip tabular-nums"
+                                                @click="applyDefaultFileSize"
+                                            >
+                                                Usar predeterminado ({{
+                                                    parameters.default_appointment_max_file_size_mb
+                                                }}
+                                                MB)
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                            <div class="border-top pt-4">
+                        <div
+                            :class="{
+                                'sysparam-search-match p-3': isParamMatched(
+                                    'patient',
+                                    'user_private_storage_quota_mb',
+                                ),
+                            }"
+                        >
+                            <div
+                                class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3"
+                            >
+                                <div class="d-flex align-items-center gap-2">
+                                    <span
+                                        class="sysparam-icon-badge d-inline-flex align-items-center justify-content-center rounded-3"
+                                        aria-hidden="true"
+                                    >
+                                        <HardDrive :size="17" />
+                                    </span>
+                                    <div>
+                                        <h3
+                                            class="clinic-text-title fw-semibold mb-0 text-body"
+                                        >
+                                            Almacenamiento privado por usuario
+                                        </h3>
+                                        <p
+                                            class="clinic-text-xs text-body-secondary mb-0"
+                                        >
+                                            Cuota máxima acumulada de informes PDF
+                                            privados por cada usuario
+                                        </p>
+                                    </div>
+                                </div>
+                                <span
+                                    class="badge text-bg-secondary bg-opacity-10 text-body-secondary border clinic-text-xs fw-medium"
+                                >
+                                    Grupo: Almacenamiento
+                                </span>
+                            </div>
+
+                            <div
+                                class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2"
+                            >
+                                <label
+                                    for="system-user-private-storage-quota-mb"
+                                    class="form-label fw-semibold clinic-text-base mb-0"
+                                >
+                                    Cuota máxima por usuario
+                                    <span class="text-danger" aria-hidden="true">*</span>
+                                </label>
+                                <span
+                                    class="clinic-text-xs text-body-secondary tabular-nums"
+                                >
+                                    Rango permitido: {{ minStorageQuotaMb }} –
+                                    {{ maxStorageQuotaMb }} MB
+                                </span>
+                            </div>
+
+                            <div class="input-group input-group-lg">
+                                <input
+                                    id="system-user-private-storage-quota-mb"
+                                    v-model="form.user_private_storage_quota_mb"
+                                    type="number"
+                                    name="user_private_storage_quota_mb"
+                                    class="form-control sysparam-input tabular-nums"
+                                    :class="{
+                                        'sysparam-input-conflict':
+                                            hasStorageQuotaError,
+                                    }"
+                                    :min="minStorageQuotaMb"
+                                    :max="maxStorageQuotaMb"
+                                    step="1"
+                                    inputmode="numeric"
+                                    :disabled="!can.update || form.processing"
+                                    :aria-invalid="
+                                        hasStorageQuotaError ? 'true' : 'false'
+                                    "
+                                    aria-describedby="system-user-private-storage-quota-help system-user-private-storage-quota-error"
+                                    placeholder="Ej. 250"
+                                    required
+                                    @input="handleStorageQuotaInputChange"
+                                />
+                                <span
+                                    class="input-group-text sysparam-input-unit fw-semibold"
+                                >
+                                    MB
+                                </span>
+                            </div>
+
+                            <div
+                                v-if="can.update"
+                                class="d-flex flex-wrap align-items-center gap-2 mt-2"
+                            >
+                                <span class="clinic-text-xs text-body-secondary">
+                                    Valores rápidos:
+                                </span>
+                                <button
+                                    v-for="preset in STORAGE_QUOTA_PRESETS_MB"
+                                    :key="preset"
+                                    type="button"
+                                    class="btn btn-sm rounded-pill sysparam-recovery-chip tabular-nums"
+                                    :class="
+                                        parsedStorageQuotaMb === preset
+                                            ? 'btn-primary'
+                                            : 'btn-outline-secondary'
+                                    "
+                                    :disabled="form.processing"
+                                    @click="applyStorageQuotaPreset(preset)"
+                                >
+                                    {{ preset }} MB
+                                </button>
+                            </div>
+
+                            <p
+                                id="system-user-private-storage-quota-help"
+                                class="form-text clinic-text-sm text-body-secondary mt-2 mb-0"
+                            >
+                                Si un usuario intenta subir un nuevo PDF en
+                                <strong>Nueva Cita</strong> o
+                                <strong>Mis Documentos</strong> que supere esta
+                                cuota, la carga será bloqueada.
+                            </p>
+
+                            <div
+                                v-if="hasStorageQuotaError"
+                                id="system-user-private-storage-quota-error"
+                                class="sysparam-conflict-alert rounded-3 p-3 mt-3"
+                                role="alert"
+                            >
+                                <div class="d-flex align-items-start gap-2">
+                                    <AlertTriangle
+                                        :size="18"
+                                        class="text-danger flex-shrink-0 mt-1"
+                                        aria-hidden="true"
+                                    />
+                                    <div class="flex-grow-1">
+                                        <p
+                                            class="clinic-text-sm fw-semibold text-danger-emphasis mb-2"
+                                        >
+                                            {{ activeStorageQuotaError }}
+                                        </p>
+                                        <div
+                                            v-if="can.update"
+                                            class="d-flex flex-wrap gap-2"
+                                        >
+                                            <button
+                                                type="button"
+                                                class="btn btn-sm btn-outline-danger rounded-pill sysparam-recovery-chip tabular-nums"
+                                                @click="
+                                                    restoreCurrentSavedStorageQuota
+                                                "
+                                            >
+                                                Restaurar valor actual ({{
+                                                    parameters.user_private_storage_quota_mb
+                                                }}
+                                                MB)
+                                            </button>
+                                            <button
+                                                v-if="
+                                                    parameters.default_user_private_storage_quota_mb !==
+                                                    parameters.user_private_storage_quota_mb
+                                                "
+                                                type="button"
+                                                class="btn btn-sm btn-outline-secondary rounded-pill sysparam-recovery-chip tabular-nums"
+                                                @click="
+                                                    applyDefaultStorageQuota
+                                                "
+                                            >
+                                                Usar predeterminado ({{
+                                                    parameters.default_user_private_storage_quota_mb
+                                                }}
+                                                MB)
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                            </div>
+
+                            <div class="border-top pt-4">
+                                <div
+                                    class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3"
+                                >
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span
+                                            class="sysparam-icon-badge d-inline-flex align-items-center justify-content-center rounded-3"
+                                            aria-hidden="true"
+                                        >
+                                            <CalendarCheck2 :size="17" />
+                                        </span>
+                                        <div>
+                                            <h3
+                                                class="clinic-text-title fw-semibold mb-0 text-body"
+                                            >
+                                                Reglas de citas y ausentismo
+                                            </h3>
+                                            <p
+                                                class="clinic-text-xs text-body-secondary mb-0"
+                                            >
+                                                Confirmación automática al agendar y
+                                                penalización por inasistencias
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <span
+                                        class="badge text-bg-secondary bg-opacity-10 text-body-secondary border clinic-text-xs fw-medium"
+                                    >
+                                        {{ appointmentsRulesSummaryText }}
+                                    </span>
+                                </div>
+
+                            <div class="d-flex flex-column gap-3">
+                                <div
+                                    class="clinic-glass-subtle rounded-3 p-3 border border-secondary-subtle d-flex align-items-start justify-content-between gap-3"
+                                    :class="{
+                                        'sysparam-search-match': isParamMatched(
+                                            'patient',
+                                            'auto_confirm_appointments',
+                                        ),
+                                    }"
+                                >
+                                    <div>
+                                        <label
+                                            for="system-auto-confirm-appointments"
+                                            class="form-label fw-semibold clinic-text-sm mb-1"
+                                        >
+                                            Confirmación automática de citas
+                                        </label>
+                                        <p
+                                            class="clinic-text-xs text-body-secondary mb-0"
+                                        >
+                                            Si está activa, toda cita solicitada
+                                            nace en estado
+                                            <strong>Confirmada</strong>. Si se
+                                            desactiva, inicia en
+                                            <strong>Por confirmar</strong> hasta
+                                            que personal asistencial,
+                                            administración o el médico la
+                                            valide.
+                                        </p>
+                                    </div>
+                                    <div class="form-check form-switch m-0 pt-1">
+                                        <input
+                                            id="system-auto-confirm-appointments"
+                                            v-model="
+                                                form.auto_confirm_appointments
+                                            "
+                                            type="checkbox"
+                                            role="switch"
+                                            class="form-check-input"
+                                            :disabled="
+                                                !can.update || form.processing
+                                            "
+                                        />
+                                    </div>
+                                </div>
+
+                                <div
+                                    class="clinic-glass-subtle rounded-3 p-3 border border-secondary-subtle d-flex align-items-start justify-content-between gap-3"
+                                    :class="{
+                                        'sysparam-search-match': isParamMatched(
+                                            'patient',
+                                            'no_show_penalty_enabled',
+                                        ),
+                                    }"
+                                >
+                                    <div>
+                                        <label
+                                            for="system-no-show-penalty-enabled"
+                                            class="form-label fw-semibold clinic-text-sm mb-1"
+                                        >
+                                            Penalización por 3 ausencias seguidas
+                                        </label>
+                                        <p
+                                            class="clinic-text-xs text-body-secondary mb-0"
+                                        >
+                                            Si un paciente acumula 3 citas
+                                            consecutivas en estado
+                                            <strong>No asistió</strong>, se
+                                            bloquea el agendamiento de nuevas
+                                            citas durante 1 mes calendario.
+                                        </p>
+                                    </div>
+                                    <div class="form-check form-switch m-0 pt-1">
+                                        <input
+                                            id="system-no-show-penalty-enabled"
+                                            v-model="
+                                                form.no_show_penalty_enabled
+                                            "
+                                            type="checkbox"
+                                            role="switch"
+                                            class="form-check-input"
+                                            :disabled="
+                                                !can.update || form.processing
+                                            "
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+                            </div>
+                        </div>
+                    </SystemParameterSection>
+
+                    <!-- Sección 3: Doctor -->
+                    <SystemParameterSection
+                        v-if="isSectionVisible('doctor')"
+                        id="doctor"
+                        title="Doctor"
+                        description="Parámetros operativos específicos para consultas, agenda y telemedicina del médico."
+                        :summary-text="doctorSummaryText"
+                        :is-empty="false"
+                        :is-dirty="doctorIsDirty"
+                        :open="isSectionOpen('doctor')"
+                        @toggle="toggleSection('doctor')"
+                    >
+                        <template #icon>
+                            <Stethoscope :size="18" />
+                        </template>
+
+                        <div
+                            class="clinic-glass-subtle rounded-3 p-3 border border-secondary-subtle d-flex align-items-start justify-content-between gap-3"
+                            :class="{
+                                'sysparam-search-match': isParamMatched(
+                                    'doctor',
+                                    'doctor_can_manage_schedules',
+                                ),
+                            }"
+                        >
+                            <div>
+                                <div
+                                    class="d-flex flex-wrap align-items-center gap-2 mb-1"
+                                >
+                                    <label
+                                        for="system-doctor-can-manage-schedules"
+                                        class="form-label fw-semibold clinic-text-sm mb-0"
+                                    >
+                                        Permitir al doctor crear o renovar agenda
+                                    </label>
+                                    <span
+                                        class="badge rounded-pill clinic-text-xs fw-medium"
+                                        :class="
+                                            form.doctor_can_manage_schedules !==
+                                            parameters.default_doctor_can_manage_schedules
+                                                ? 'text-bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25'
+                                                : 'text-bg-secondary bg-opacity-10 text-body-secondary border'
+                                        "
+                                    >
+                                        {{
+                                            form.doctor_can_manage_schedules !==
+                                            parameters.default_doctor_can_manage_schedules
+                                                ? 'Personalizado'
+                                                : 'Predeterminado'
+                                        }}
+                                    </span>
+                                </div>
+                                <p
+                                    class="clinic-text-xs text-body-secondary mb-0"
+                                >
+                                    Por defecto está
+                                    <strong>desactivada</strong>: el rol
+                                    <strong>Doctor</strong> no puede crear
+                                    nuevas agendas ni renovar agendas existentes
+                                    desde el Organizador de Citas. Solo podrá
+                                    consultar su agenda y gestionar cupos
+                                    individuales.
+                                </p>
+                            </div>
+                            <div class="form-check form-switch m-0 pt-1">
+                                <input
+                                    id="system-doctor-can-manage-schedules"
+                                    v-model="form.doctor_can_manage_schedules"
+                                    type="checkbox"
+                                    role="switch"
+                                    class="form-check-input"
+                                    :disabled="!can.update || form.processing"
+                                />
+                            </div>
+                        </div>
+                    </SystemParameterSection>
+
+                    <!-- Sección 4: Personal de Enfermería -->
+                    <SystemParameterSection
+                        v-if="isSectionVisible('nursing')"
+                        id="nursing"
+                        title="Personal de Enfermería"
+                        description="Parámetros clínicos para preconsulta, triaje y seguimiento de enfermería."
+                        summary-text="0 parámetros"
+                        :is-empty="true"
+                        :open="isSectionOpen('nursing')"
+                        @toggle="toggleSection('nursing')"
+                    >
+                        <template #icon>
+                            <HeartPulse :size="18" />
+                        </template>
+
+                        <div class="sysparam-empty-role" role="status">
+                            <Info
+                                :size="17"
+                                class="flex-shrink-0 mt-1"
+                                aria-hidden="true"
+                            />
+                            <p class="clinic-text-sm mb-0">
+                                Aún no hay parámetros globales configurables para
+                                el rol <strong>Personal de Enfermería</strong>.
+                            </p>
+                        </div>
+                    </SystemParameterSection>
+
+                    <!-- Sección 5: Personal Asistencial -->
+                    <SystemParameterSection
+                        v-if="isSectionVisible('assistance')"
+                        id="assistance"
+                        title="Personal Asistencial"
+                        description="Parámetros de recepción, admisión y gestión operativa en sala de espera."
+                        summary-text="0 parámetros"
+                        :is-empty="true"
+                        :open="isSectionOpen('assistance')"
+                        @toggle="toggleSection('assistance')"
+                    >
+                        <template #icon>
+                            <ClipboardList :size="18" />
+                        </template>
+
+                        <div class="sysparam-empty-role" role="status">
+                            <Info
+                                :size="17"
+                                class="flex-shrink-0 mt-1"
+                                aria-hidden="true"
+                            />
+                            <p class="clinic-text-sm mb-0">
+                                Aún no hay parámetros globales configurables para
+                                el rol <strong>Personal Asistencial</strong>.
+                            </p>
+                        </div>
+                    </SystemParameterSection>
+
+                    <!-- Sección 6: Administradores -->
+                    <SystemParameterSection
+                        v-if="isSectionVisible('administrators')"
+                        id="administrators"
+                        title="Administradores"
+                        description="Parámetros de gobierno operativo y límites administrativos por sucursal."
+                        summary-text="0 parámetros"
+                        :is-empty="true"
+                        :open="isSectionOpen('administrators')"
+                        @toggle="toggleSection('administrators')"
+                    >
+                        <template #icon>
+                            <ShieldCheck :size="18" />
+                        </template>
+
+                        <div class="sysparam-empty-role" role="status">
+                            <Info
+                                :size="17"
+                                class="flex-shrink-0 mt-1"
+                                aria-hidden="true"
+                            />
+                            <p class="clinic-text-sm mb-0">
+                                Aún no hay parámetros globales exclusivos del rol
+                                <strong>Administradores</strong>.
+                            </p>
+                        </div>
+                    </SystemParameterSection>
+
+                    <!-- Sección 7: Superusuario (Solo Superusuario) -->
+                    <SystemParameterSection
+                        v-if="isSectionVisible('superuser')"
+                        id="superuser"
+                        title="Superusuario"
+                        description="Características del sistema (modalidades de citas) e identidad visual y logotipo de la plataforma."
+                        :summary-text="superuserSummaryText"
+                        :open="isSectionOpen('superuser')"
+                        :is-dirty="superuserIsDirty"
+                        :has-error="hasSuperuserError"
+                        :superuser-only="true"
+                        :matched-params="
+                            isSearching
+                                ? sectionMatchMap.superuser.matchedParamLabels
+                                : []
+                        "
+                        @toggle="toggleSection('superuser')"
+                    >
+                        <template #icon>
+                            <KeyRound :size="18" />
+                        </template>
+
+                        <div class="d-flex flex-column gap-4">
+                            <div v-if="can.updateFeatures">
+                                <div
+                                    class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3"
+                                >
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span
+                                            class="sysparam-icon-badge d-inline-flex align-items-center justify-content-center rounded-3"
+                                            aria-hidden="true"
+                                        >
+                                            <ToggleRight :size="17" />
+                                        </span>
+                                        <div>
+                                            <h3
+                                                class="clinic-text-title fw-semibold mb-0 text-body"
+                                            >
+                                                Características del sistema
+                                            </h3>
+                                            <p
+                                                class="clinic-text-xs text-body-secondary mb-0"
+                                            >
+                                                Activa o desactiva funcionalidades
+                                                operativas y modalidades de creación
+                                                de citas
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <span
+                                        class="badge text-bg-secondary bg-opacity-10 text-body-secondary border clinic-text-xs fw-medium"
+                                    >
+                                        {{ featuresSummaryText }}
+                                    </span>
+                                </div>
+
+                        <p class="clinic-text-sm text-body-secondary mb-3">
+                            Selecciona qué modalidades están disponibles para
+                            <strong>crear nuevas citas</strong> en el portal del
+                            paciente, el asistente de Nueva Cita y los filtros
+                            del Directorio Médico. Las citas ya agendadas no se
+                            modifican.
+                        </p>
+
+                        <div class="d-flex flex-column gap-3">
+                            <div
+                                class="clinic-glass-subtle rounded-3 p-3 border d-flex align-items-start justify-content-between gap-3"
+                                :class="{
+                                    'border-danger border-2 sysparam-feature-conflict':
+                                        hasFeaturesError,
+                                    'border-secondary-subtle': !hasFeaturesError,
+                                    'sysparam-search-match': isParamMatched(
+                                        'superuser',
+                                        'in_person',
+                                    ),
+                                }"
+                            >
+                                <div class="d-flex align-items-start gap-3">
+                                    <span
+                                        class="sysparam-icon-badge d-inline-flex align-items-center justify-content-center rounded-3 flex-shrink-0"
+                                        aria-hidden="true"
+                                    >
+                                        <CalendarCheck2 :size="17" />
+                                    </span>
+                                    <div>
+                                        <label
+                                            for="system-feature-in-person"
+                                            class="form-label fw-semibold clinic-text-sm mb-1"
+                                        >
+                                            Citas presenciales
+                                        </label>
+                                        <p
+                                            class="clinic-text-xs text-body-secondary mb-0"
+                                        >
+                                            Atención presencial en consultorio
+                                            por orden de llegada.
+                                        </p>
+                                    </div>
+                                </div>
+                                <div
+                                    class="d-flex align-items-center gap-2 flex-shrink-0 pt-1"
+                                >
+                                    <span
+                                        class="badge rounded-pill clinic-text-xs fw-semibold"
+                                        :class="
+                                            form.feature_appointment_in_person_enabled
+                                                ? 'text-bg-success bg-opacity-10 text-success border border-success border-opacity-25'
+                                                : 'text-bg-secondary bg-opacity-10 text-body-secondary border'
+                                        "
+                                    >
+                                        {{
+                                            form.feature_appointment_in_person_enabled
+                                                ? 'Activa'
+                                                : 'Desactivada'
+                                        }}
+                                    </span>
+                                    <div class="form-check form-switch m-0">
+                                        <input
+                                            id="system-feature-in-person"
+                                            v-model="
+                                                form.feature_appointment_in_person_enabled
+                                            "
+                                            name="feature_appointment_in_person_enabled"
+                                            type="checkbox"
+                                            role="switch"
+                                            class="form-check-input"
+                                            :disabled="
+                                                !can.updateFeatures ||
+                                                form.processing
+                                            "
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div
+                                class="clinic-glass-subtle rounded-3 p-3 border d-flex align-items-start justify-content-between gap-3"
+                                :class="{
+                                    'border-danger border-2 sysparam-feature-conflict':
+                                        hasFeaturesError,
+                                    'border-secondary-subtle': !hasFeaturesError,
+                                    'sysparam-search-match': isParamMatched(
+                                        'superuser',
+                                        'video',
+                                    ),
+                                }"
+                            >
+                                <div class="d-flex align-items-start gap-3">
+                                    <span
+                                        class="sysparam-icon-badge d-inline-flex align-items-center justify-content-center rounded-3 flex-shrink-0"
+                                        aria-hidden="true"
+                                    >
+                                        <Video :size="17" />
+                                    </span>
+                                    <div>
+                                        <label
+                                            for="system-feature-video"
+                                            class="form-label fw-semibold clinic-text-sm mb-1"
+                                        >
+                                            Citas por videollamada
+                                        </label>
+                                        <p
+                                            class="clinic-text-xs text-body-secondary mb-0"
+                                        >
+                                            Teleconsultas virtuales mediante
+                                            sala de video OpenVidu.
+                                        </p>
+                                    </div>
+                                </div>
+                                <div
+                                    class="d-flex align-items-center gap-2 flex-shrink-0 pt-1"
+                                >
+                                    <span
+                                        class="badge rounded-pill clinic-text-xs fw-semibold"
+                                        :class="
+                                            form.feature_appointment_video_enabled
+                                                ? 'text-bg-success bg-opacity-10 text-success border border-success border-opacity-25'
+                                                : 'text-bg-secondary bg-opacity-10 text-body-secondary border'
+                                        "
+                                    >
+                                        {{
+                                            form.feature_appointment_video_enabled
+                                                ? 'Activa'
+                                                : 'Desactivada'
+                                        }}
+                                    </span>
+                                    <div class="form-check form-switch m-0">
+                                        <input
+                                            id="system-feature-video"
+                                            v-model="
+                                                form.feature_appointment_video_enabled
+                                            "
+                                            name="feature_appointment_video_enabled"
+                                            type="checkbox"
+                                            role="switch"
+                                            class="form-check-input"
+                                            :disabled="
+                                                !can.updateFeatures ||
+                                                form.processing
+                                            "
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div
+                                class="clinic-glass-subtle rounded-3 p-3 border d-flex align-items-start justify-content-between gap-3"
+                                :class="{
+                                    'border-danger border-2 sysparam-feature-conflict':
+                                        hasFeaturesError,
+                                    'border-secondary-subtle': !hasFeaturesError,
+                                    'sysparam-search-match': isParamMatched(
+                                        'superuser',
+                                        'laboratory',
+                                    ),
+                                }"
+                            >
+                                <div class="d-flex align-items-start gap-3">
+                                    <span
+                                        class="sysparam-icon-badge d-inline-flex align-items-center justify-content-center rounded-3 flex-shrink-0"
+                                        aria-hidden="true"
+                                    >
+                                        <FlaskConical :size="17" />
+                                    </span>
+                                    <div>
+                                        <label
+                                            for="system-feature-laboratory"
+                                            class="form-label fw-semibold clinic-text-sm mb-1"
+                                        >
+                                            Citas de laboratorio
+                                        </label>
+                                        <p
+                                            class="clinic-text-xs text-body-secondary mb-0"
+                                        >
+                                            Toma de muestras y entrega de
+                                            resultados de laboratorio.
+                                        </p>
+                                    </div>
+                                </div>
+                                <div
+                                    class="d-flex align-items-center gap-2 flex-shrink-0 pt-1"
+                                >
+                                    <span
+                                        class="badge rounded-pill clinic-text-xs fw-semibold"
+                                        :class="
+                                            form.feature_appointment_laboratory_enabled
+                                                ? 'text-bg-success bg-opacity-10 text-success border border-success border-opacity-25'
+                                                : 'text-bg-secondary bg-opacity-10 text-body-secondary border'
+                                        "
+                                    >
+                                        {{
+                                            form.feature_appointment_laboratory_enabled
+                                                ? 'Activa'
+                                                : 'Desactivada'
+                                        }}
+                                    </span>
+                                    <div class="form-check form-switch m-0">
+                                        <input
+                                            id="system-feature-laboratory"
+                                            v-model="
+                                                form.feature_appointment_laboratory_enabled
+                                            "
+                                            name="feature_appointment_laboratory_enabled"
+                                            type="checkbox"
+                                            role="switch"
+                                            class="form-check-input"
+                                            :disabled="
+                                                !can.updateFeatures ||
+                                                form.processing
+                                            "
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <Transition name="sysparam-alert">
+                            <div
+                                v-if="hasFeaturesError"
+                                id="system-features-error"
+                                class="sysparam-conflict-alert rounded-3 p-3 mt-3"
+                                role="alert"
+                            >
+                                <div class="d-flex align-items-start gap-2">
+                                    <AlertTriangle
+                                        :size="18"
+                                        class="text-danger flex-shrink-0 mt-1"
+                                        aria-hidden="true"
+                                    />
+                                    <div class="flex-grow-1">
+                                        <p
+                                            class="clinic-text-sm fw-semibold text-danger-emphasis mb-2"
+                                        >
+                                            {{ activeFeaturesError }}
+                                        </p>
+                                        <div class="d-flex flex-wrap gap-2">
+                                            <button
+                                                type="button"
+                                                class="btn btn-sm btn-outline-danger rounded-pill sysparam-recovery-chip"
+                                                @click="enableOnlyInPersonFeature"
+                                            >
+                                                Activar solo Presencial
+                                            </button>
+                                            <button
+                                                type="button"
+                                                class="btn btn-sm btn-outline-secondary rounded-pill sysparam-recovery-chip"
+                                                @click="enableAllModalityFeatures"
+                                            >
+                                                Activar todas
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </Transition>
+
+                        <div class="border-top pt-4 mt-4">
+                            <div
+                                class="clinic-glass-subtle rounded-3 p-3 border border-secondary-subtle d-flex align-items-start justify-content-between gap-3"
+                                :class="{
+                                    'sysparam-search-match': isParamMatched(
+                                        'superuser',
+                                        'patient_promotions',
+                                    ),
+                                }"
+                            >
+                                <div class="d-flex align-items-start gap-3">
+                                    <span
+                                        class="sysparam-icon-badge d-inline-flex align-items-center justify-content-center rounded-3 flex-shrink-0"
+                                        aria-hidden="true"
+                                    >
+                                        <Tag :size="17" />
+                                    </span>
+                                    <div>
+                                        <label
+                                            for="system-feature-patient-promotions"
+                                            class="form-label fw-semibold clinic-text-sm mb-1"
+                                        >
+                                            Promociones y Destacados
+                                        </label>
+                                        <p
+                                            class="clinic-text-xs text-body-secondary mb-0"
+                                        >
+                                            Muestra la sección de Promociones y
+                                            Destacados en el Dashboard de
+                                            Pacientes y su acceso en la barra
+                                            inferior móvil.
+                                        </p>
+                                    </div>
+                                </div>
+                                <div
+                                    class="d-flex align-items-center gap-2 flex-shrink-0 pt-1"
+                                >
+                                    <span
+                                        class="badge rounded-pill clinic-text-xs fw-semibold"
+                                        :class="
+                                            form.feature_patient_promotions_enabled
+                                                ? 'text-bg-success bg-opacity-10 text-success border border-success border-opacity-25'
+                                                : 'text-bg-secondary bg-opacity-10 text-body-secondary border'
+                                        "
+                                    >
+                                        {{
+                                            form.feature_patient_promotions_enabled
+                                                ? 'Activa'
+                                                : 'Desactivada'
+                                        }}
+                                    </span>
+                                    <div class="form-check form-switch m-0">
+                                        <input
+                                            id="system-feature-patient-promotions"
+                                            v-model="
+                                                form.feature_patient_promotions_enabled
+                                            "
+                                            name="feature_patient_promotions_enabled"
+                                            type="checkbox"
+                                            role="switch"
+                                            class="form-check-input"
+                                            :disabled="
+                                                !can.updateFeatures ||
+                                                form.processing
+                                            "
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                            </div>
+
+                            <div
+                                v-if="can.updateBranding"
+                                :class="{ 'border-top pt-4': can.updateFeatures }"
+                            >
+                                <div
+                                    class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3"
+                                >
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span
+                                            class="sysparam-icon-badge d-inline-flex align-items-center justify-content-center rounded-3"
+                                            aria-hidden="true"
+                                        >
+                                            <Palette :size="17" />
+                                        </span>
+                                        <div>
+                                            <h3
+                                                class="clinic-text-title fw-semibold mb-0 text-body"
+                                            >
+                                                Identidad visual y logotipo
+                                            </h3>
+                                            <p
+                                                class="clinic-text-xs text-body-secondary mb-0"
+                                            >
+                                                Subtítulo, colores del título
+                                                tipográfico y logotipos de la marca
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <span
+                                        class="badge text-bg-secondary bg-opacity-10 text-body-secondary border clinic-text-xs fw-medium"
+                                    >
+                                        {{ brandingSummaryText }}
+                                    </span>
+                                </div>
 
                             <fieldset
                                 :disabled="!can.updateBranding || form.processing"
                                 class="sysparam-fieldset"
                             >
                                 <!-- Subtítulo -->
-                                <div class="mb-3">
+                                <div
+                                    class="mb-3"
+                                    :class="{
+                                        'sysparam-search-match p-3':
+                                            isParamMatched(
+                                                'superuser',
+                                                'app_subtitle',
+                                            ),
+                                    }"
+                                >
                                     <div
                                         class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2"
                                     >
@@ -1314,7 +3234,16 @@ function submit(): void {
                                 </div>
 
                                 <!-- Segmento resaltado -->
-                                <div class="mb-3">
+                                <div
+                                    class="mb-3"
+                                    :class="{
+                                        'sysparam-search-match p-3':
+                                            isParamMatched(
+                                                'superuser',
+                                                'app_title_accent_text',
+                                            ),
+                                    }"
+                                >
                                     <label
                                         for="system-app-title-accent"
                                         class="form-label fw-semibold clinic-text-sm mb-2"
@@ -1408,7 +3337,16 @@ function submit(): void {
                                 </div>
 
                                 <!-- Colores del título -->
-                                <div class="mb-4">
+                                <div
+                                    class="mb-4"
+                                    :class="{
+                                        'sysparam-search-match p-3':
+                                            isParamMatched(
+                                                'superuser',
+                                                'brand_colors',
+                                            ),
+                                    }"
+                                >
                                     <div class="row g-3">
                                         <div class="col-12 col-sm-6">
                                             <label
@@ -1589,7 +3527,16 @@ function submit(): void {
                                 </div>
 
                                 <!-- Selector de variante activa -->
-                                <div class="mb-4">
+                                <div
+                                    class="mb-4"
+                                    :class="{
+                                        'sysparam-search-match p-3':
+                                            isParamMatched(
+                                                'superuser',
+                                                'logo_variant',
+                                            ),
+                                    }"
+                                >
                                     <span
                                         class="form-label fw-semibold clinic-text-sm d-block mb-2"
                                     >
@@ -1687,7 +3634,13 @@ function submit(): void {
                                 </div>
 
                                 <!-- Subida de logos -->
-                                <div class="row g-3">
+                                <div
+                                    class="row g-3"
+                                    :class="{
+                                        'sysparam-search-match p-2 mx-0':
+                                            isParamMatched('superuser', 'logos'),
+                                    }"
+                                >
                                     <!-- Logo a color -->
                                     <div class="col-12 col-md-6">
                                         <div
@@ -2009,465 +3962,19 @@ function submit(): void {
                                     </div>
                                 </div>
                             </fieldset>
-                        </div>
-
-                        <!-- Parámetro 2: Carga de archivos en Nueva Cita -->
-                        <div class="border-top pt-4 mb-3">
-                            <div
-                                class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3"
-                            >
-                                <div class="d-flex align-items-center gap-2">
-                                    <span
-                                        class="sysparam-icon-badge d-inline-flex align-items-center justify-content-center rounded-3"
-                                        aria-hidden="true"
-                                    >
-                                        <FileUp :size="17" />
-                                    </span>
-                                    <div>
-                                        <h3
-                                            class="clinic-text-title fw-semibold mb-0 text-body"
-                                        >
-                                            Carga de archivos en Nueva Cita
-                                        </h3>
-                                        <p
-                                            class="clinic-text-xs text-body-secondary mb-0"
-                                        >
-                                            Límite máximo por cada archivo PDF
-                                            adjunto al solicitar una cita
-                                        </p>
-                                    </div>
-                                </div>
-                                <span
-                                    class="badge text-bg-secondary bg-opacity-10 text-body-secondary border clinic-text-xs fw-medium"
-                                >
-                                    Grupo: Citas
-                                </span>
-                            </div>
-
-                            <div
-                                class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2"
-                            >
-                                <label
-                                    for="system-appointment-max-file-size-mb"
-                                    class="form-label fw-semibold clinic-text-base mb-0"
-                                >
-                                    Peso máximo por archivo
-                                    <span class="text-danger" aria-hidden="true">*</span>
-                                </label>
-                                <span
-                                    class="clinic-text-xs text-body-secondary tabular-nums"
-                                >
-                                    Rango permitido: {{ minFileSizeMb }} –
-                                    {{ maxFileSizeMb }} MB ({{
-                                        previewMaxFileSizeKb
-                                    }}
-                                    KB)
-                                </span>
-                            </div>
-
-                            <div class="input-group input-group-lg">
-                                <input
-                                    id="system-appointment-max-file-size-mb"
-                                    v-model="form.appointment_max_file_size_mb"
-                                    type="number"
-                                    name="appointment_max_file_size_mb"
-                                    class="form-control sysparam-input tabular-nums"
-                                    :class="{
-                                        'sysparam-input-conflict':
-                                            hasFileSizeError,
-                                    }"
-                                    :min="minFileSizeMb"
-                                    :max="maxFileSizeMb"
-                                    step="1"
-                                    inputmode="numeric"
-                                    :disabled="!can.update || form.processing"
-                                    :aria-invalid="
-                                        hasFileSizeError ? 'true' : 'false'
-                                    "
-                                    aria-describedby="system-appointment-max-file-size-help system-appointment-max-file-size-error"
-                                    placeholder="Ej. 5"
-                                    required
-                                    @input="handleFileSizeInputChange"
-                                />
-                                <span
-                                    class="input-group-text sysparam-input-unit fw-semibold"
-                                >
-                                    MB
-                                </span>
-                            </div>
-
-                            <div
-                                v-if="can.update"
-                                class="d-flex flex-wrap align-items-center gap-2 mt-2"
-                            >
-                                <span class="clinic-text-xs text-body-secondary">
-                                    Valores rápidos:
-                                </span>
-                                <button
-                                    v-for="preset in FILE_SIZE_PRESETS_MB"
-                                    :key="preset"
-                                    type="button"
-                                    class="btn btn-sm rounded-pill sysparam-recovery-chip tabular-nums"
-                                    :class="
-                                        parsedFileSizeMb === preset
-                                            ? 'btn-primary'
-                                            : 'btn-outline-secondary'
-                                    "
-                                    :disabled="form.processing"
-                                    @click="applyFileSizePreset(preset)"
-                                >
-                                    {{ preset }} MB
-                                </button>
-                            </div>
-
-                            <p
-                                id="system-appointment-max-file-size-help"
-                                class="form-text clinic-text-sm text-body-secondary mt-2 mb-0"
-                            >
-                                Aplica tanto en la validación del navegador como
-                                en el servidor al adjuntar informes o exámenes
-                                PDF en el módulo <strong>Nueva Cita</strong>.
-                            </p>
-
-                            <div
-                                v-if="hasFileSizeError"
-                                id="system-appointment-max-file-size-error"
-                                class="sysparam-conflict-alert rounded-3 p-3 mt-3"
-                                role="alert"
-                            >
-                                <div class="d-flex align-items-start gap-2">
-                                    <AlertTriangle
-                                        :size="18"
-                                        class="text-danger flex-shrink-0 mt-1"
-                                        aria-hidden="true"
-                                    />
-                                    <div class="flex-grow-1">
-                                        <p
-                                            class="clinic-text-sm fw-semibold text-danger-emphasis mb-2"
-                                        >
-                                            {{ activeFileSizeError }}
-                                        </p>
-                                        <div
-                                            v-if="can.update"
-                                            class="d-flex flex-wrap gap-2"
-                                        >
-                                            <button
-                                                type="button"
-                                                class="btn btn-sm btn-outline-danger rounded-pill sysparam-recovery-chip tabular-nums"
-                                                @click="
-                                                    restoreCurrentSavedFileSize
-                                                "
-                                            >
-                                                Restaurar valor actual ({{
-                                                    parameters.appointment_max_file_size_mb
-                                                }}
-                                                MB)
-                                            </button>
-                                            <button
-                                                v-if="
-                                                    parameters.default_appointment_max_file_size_mb !==
-                                                    parameters.appointment_max_file_size_mb
-                                                "
-                                                type="button"
-                                                class="btn btn-sm btn-outline-secondary rounded-pill sysparam-recovery-chip tabular-nums"
-                                                @click="applyDefaultFileSize"
-                                            >
-                                                Usar predeterminado ({{
-                                                    parameters.default_appointment_max_file_size_mb
-                                                }}
-                                                MB)
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
                             </div>
                         </div>
+                    </SystemParameterSection>
 
-                        <div class="border-top pt-4 mt-4">
+                    <!-- Barra de verificación y guardado -->
+                    <section
+                        class="card sysparam-card sysparam-actions-card"
+                        :class="{ 'is-dirty-sticky': isDirty }"
+                    >
+                        <div class="card-body p-4">
                             <div
-                                class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3"
+                                class="sysparam-checklist rounded-3 p-3 d-flex flex-column gap-2"
                             >
-                                <div class="d-flex align-items-center gap-2">
-                                    <span
-                                        class="sysparam-icon-badge d-inline-flex align-items-center justify-content-center rounded-3"
-                                        aria-hidden="true"
-                                    >
-                                        <HardDrive :size="17" />
-                                    </span>
-                                    <div>
-                                        <h3
-                                            class="clinic-text-title fw-semibold mb-0 text-body"
-                                        >
-                                            Almacenamiento privado por usuario
-                                        </h3>
-                                        <p
-                                            class="clinic-text-xs text-body-secondary mb-0"
-                                        >
-                                            Cuota máxima acumulada de informes PDF
-                                            privados por cada usuario
-                                        </p>
-                                    </div>
-                                </div>
-                                <span
-                                    class="badge text-bg-secondary bg-opacity-10 text-body-secondary border clinic-text-xs fw-medium"
-                                >
-                                    Grupo: Almacenamiento
-                                </span>
-                            </div>
-
-                            <div
-                                class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2"
-                            >
-                                <label
-                                    for="system-user-private-storage-quota-mb"
-                                    class="form-label fw-semibold clinic-text-base mb-0"
-                                >
-                                    Cuota máxima por usuario
-                                    <span class="text-danger" aria-hidden="true">*</span>
-                                </label>
-                                <span
-                                    class="clinic-text-xs text-body-secondary tabular-nums"
-                                >
-                                    Rango permitido: {{ minStorageQuotaMb }} –
-                                    {{ maxStorageQuotaMb }} MB
-                                </span>
-                            </div>
-
-                            <div class="input-group input-group-lg">
-                                <input
-                                    id="system-user-private-storage-quota-mb"
-                                    v-model="form.user_private_storage_quota_mb"
-                                    type="number"
-                                    name="user_private_storage_quota_mb"
-                                    class="form-control sysparam-input tabular-nums"
-                                    :class="{
-                                        'sysparam-input-conflict':
-                                            hasStorageQuotaError,
-                                    }"
-                                    :min="minStorageQuotaMb"
-                                    :max="maxStorageQuotaMb"
-                                    step="1"
-                                    inputmode="numeric"
-                                    :disabled="!can.update || form.processing"
-                                    :aria-invalid="
-                                        hasStorageQuotaError ? 'true' : 'false'
-                                    "
-                                    aria-describedby="system-user-private-storage-quota-help system-user-private-storage-quota-error"
-                                    placeholder="Ej. 250"
-                                    required
-                                    @input="handleStorageQuotaInputChange"
-                                />
-                                <span
-                                    class="input-group-text sysparam-input-unit fw-semibold"
-                                >
-                                    MB
-                                </span>
-                            </div>
-
-                            <div
-                                v-if="can.update"
-                                class="d-flex flex-wrap align-items-center gap-2 mt-2"
-                            >
-                                <span class="clinic-text-xs text-body-secondary">
-                                    Valores rápidos:
-                                </span>
-                                <button
-                                    v-for="preset in STORAGE_QUOTA_PRESETS_MB"
-                                    :key="preset"
-                                    type="button"
-                                    class="btn btn-sm rounded-pill sysparam-recovery-chip tabular-nums"
-                                    :class="
-                                        parsedStorageQuotaMb === preset
-                                            ? 'btn-primary'
-                                            : 'btn-outline-secondary'
-                                    "
-                                    :disabled="form.processing"
-                                    @click="applyStorageQuotaPreset(preset)"
-                                >
-                                    {{ preset }} MB
-                                </button>
-                            </div>
-
-                            <p
-                                id="system-user-private-storage-quota-help"
-                                class="form-text clinic-text-sm text-body-secondary mt-2 mb-0"
-                            >
-                                Si un usuario intenta subir un nuevo PDF en
-                                <strong>Nueva Cita</strong> o
-                                <strong>Mis Documentos</strong> que supere esta
-                                cuota, la carga será bloqueada.
-                            </p>
-
-                            <div
-                                v-if="hasStorageQuotaError"
-                                id="system-user-private-storage-quota-error"
-                                class="sysparam-conflict-alert rounded-3 p-3 mt-3"
-                                role="alert"
-                            >
-                                <div class="d-flex align-items-start gap-2">
-                                    <AlertTriangle
-                                        :size="18"
-                                        class="text-danger flex-shrink-0 mt-1"
-                                        aria-hidden="true"
-                                    />
-                                    <div class="flex-grow-1">
-                                        <p
-                                            class="clinic-text-sm fw-semibold text-danger-emphasis mb-2"
-                                        >
-                                            {{ activeStorageQuotaError }}
-                                        </p>
-                                        <div
-                                            v-if="can.update"
-                                            class="d-flex flex-wrap gap-2"
-                                        >
-                                            <button
-                                                type="button"
-                                                class="btn btn-sm btn-outline-danger rounded-pill sysparam-recovery-chip tabular-nums"
-                                                @click="
-                                                    restoreCurrentSavedStorageQuota
-                                                "
-                                            >
-                                                Restaurar valor actual ({{
-                                                    parameters.user_private_storage_quota_mb
-                                                }}
-                                                MB)
-                                            </button>
-                                            <button
-                                                v-if="
-                                                    parameters.default_user_private_storage_quota_mb !==
-                                                    parameters.user_private_storage_quota_mb
-                                                "
-                                                type="button"
-                                                class="btn btn-sm btn-outline-secondary rounded-pill sysparam-recovery-chip tabular-nums"
-                                                @click="
-                                                    applyDefaultStorageQuota
-                                                "
-                                            >
-                                                Usar predeterminado ({{
-                                                    parameters.default_user_private_storage_quota_mb
-                                                }}
-                                                MB)
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="border-top pt-4 mt-4">
-                            <div
-                                class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3"
-                            >
-                                <div class="d-flex align-items-center gap-2">
-                                    <span
-                                        class="sysparam-icon-badge d-inline-flex align-items-center justify-content-center rounded-3"
-                                        aria-hidden="true"
-                                    >
-                                        <CalendarCheck2 :size="17" />
-                                    </span>
-                                    <div>
-                                        <h3
-                                            class="clinic-text-title fw-semibold mb-0 text-body"
-                                        >
-                                            Reglas de citas y ausentismo
-                                        </h3>
-                                        <p
-                                            class="clinic-text-xs text-body-secondary mb-0"
-                                        >
-                                            Controla la confirmación automática al
-                                            agendar y la penalización por
-                                            inasistencias consecutivas
-                                        </p>
-                                    </div>
-                                </div>
-                                <span
-                                    class="badge text-bg-secondary bg-opacity-10 text-body-secondary border clinic-text-xs fw-medium"
-                                >
-                                    Grupo: Citas
-                                </span>
-                            </div>
-
-                            <div class="d-flex flex-column gap-3">
-                                <div
-                                    class="clinic-glass-subtle rounded-3 p-3 border border-secondary-subtle d-flex align-items-start justify-content-between gap-3"
-                                >
-                                    <div>
-                                        <label
-                                            for="system-auto-confirm-appointments"
-                                            class="form-label fw-semibold clinic-text-sm mb-1"
-                                        >
-                                            Confirmación automática de citas
-                                        </label>
-                                        <p
-                                            class="clinic-text-xs text-body-secondary mb-0"
-                                        >
-                                            Si está activa, toda cita solicitada
-                                            nace en estado
-                                            <strong>Confirmada</strong>. Si se
-                                            desactiva, inicia en
-                                            <strong>Por confirmar</strong> hasta
-                                            que personal asistencial,
-                                            administración o el médico la
-                                            valide.
-                                        </p>
-                                    </div>
-                                    <div class="form-check form-switch m-0 pt-1">
-                                        <input
-                                            id="system-auto-confirm-appointments"
-                                            v-model="
-                                                form.auto_confirm_appointments
-                                            "
-                                            type="checkbox"
-                                            role="switch"
-                                            class="form-check-input"
-                                            :disabled="
-                                                !can.update || form.processing
-                                            "
-                                        />
-                                    </div>
-                                </div>
-
-                                <div
-                                    class="clinic-glass-subtle rounded-3 p-3 border border-secondary-subtle d-flex align-items-start justify-content-between gap-3"
-                                >
-                                    <div>
-                                        <label
-                                            for="system-no-show-penalty-enabled"
-                                            class="form-label fw-semibold clinic-text-sm mb-1"
-                                        >
-                                            Penalización por 3 ausencias seguidas
-                                        </label>
-                                        <p
-                                            class="clinic-text-xs text-body-secondary mb-0"
-                                        >
-                                            Si un paciente acumula 3 citas
-                                            consecutivas en estado
-                                            <strong>No asistió</strong>, se
-                                            bloquea el agendamiento de nuevas
-                                            citas durante 1 mes calendario.
-                                        </p>
-                                    </div>
-                                    <div class="form-check form-switch m-0 pt-1">
-                                        <input
-                                            id="system-no-show-penalty-enabled"
-                                            v-model="
-                                                form.no_show_penalty_enabled
-                                            "
-                                            type="checkbox"
-                                            role="switch"
-                                            class="form-check-input"
-                                            :disabled="
-                                                !can.update || form.processing
-                                            "
-                                        />
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div
-                            class="sysparam-checklist rounded-3 p-3 mt-4 d-flex flex-column gap-2"
-                        >
                             <div class="d-flex align-items-center gap-2">
                                 <CheckCircle2
                                     :size="16"
@@ -2585,8 +4092,9 @@ function submit(): void {
                                 </span>
                             </button>
                         </div>
-                    </form>
-                </section>
+                        </div>
+                    </section>
+                </form>
             </div>
 
             <aside class="col-12 col-lg-5 col-xl-4 sysparam-inspector">
@@ -2780,6 +4288,73 @@ function submit(): void {
                                 Almacenamiento privado máx.:
                                 {{ previewStorageQuotaMb }} MB
                             </div>
+                        </div>
+
+                        <div class="clinic-glass-subtle rounded-3 p-3">
+                            <div
+                                class="d-flex align-items-center gap-2 clinic-text-xs text-body-secondary mb-2"
+                            >
+                                <ToggleRight :size="14" aria-hidden="true" />
+                                <span>Modalidades activas de cita</span>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2">
+                                <span
+                                    class="badge rounded-pill clinic-text-xs fw-semibold"
+                                    :class="
+                                        form.feature_appointment_in_person_enabled
+                                            ? 'text-bg-success bg-opacity-10 text-success border border-success border-opacity-25'
+                                            : 'text-bg-secondary bg-opacity-10 text-body-secondary border text-decoration-line-through'
+                                    "
+                                >
+                                    Presencial
+                                </span>
+                                <span
+                                    class="badge rounded-pill clinic-text-xs fw-semibold"
+                                    :class="
+                                        form.feature_appointment_video_enabled
+                                            ? 'text-bg-success bg-opacity-10 text-success border border-success border-opacity-25'
+                                            : 'text-bg-secondary bg-opacity-10 text-body-secondary border text-decoration-line-through'
+                                    "
+                                >
+                                    Videollamada
+                                </span>
+                                <span
+                                    class="badge rounded-pill clinic-text-xs fw-semibold"
+                                    :class="
+                                        form.feature_appointment_laboratory_enabled
+                                            ? 'text-bg-success bg-opacity-10 text-success border border-success border-opacity-25'
+                                            : 'text-bg-secondary bg-opacity-10 text-body-secondary border text-decoration-line-through'
+                                    "
+                                >
+                                    Laboratorio
+                                </span>
+                            </div>
+                        </div>
+
+                        <div
+                            v-if="can.updateFeatures"
+                            class="clinic-glass-subtle rounded-3 p-3"
+                        >
+                            <div
+                                class="d-flex align-items-center gap-2 clinic-text-xs text-body-secondary mb-2"
+                            >
+                                <Tag :size="14" aria-hidden="true" />
+                                <span>Promociones y Destacados</span>
+                            </div>
+                            <span
+                                class="badge rounded-pill clinic-text-xs fw-semibold"
+                                :class="
+                                    form.feature_patient_promotions_enabled
+                                        ? 'text-bg-success bg-opacity-10 text-success border border-success border-opacity-25'
+                                        : 'text-bg-secondary bg-opacity-10 text-body-secondary border'
+                                "
+                            >
+                                {{
+                                    form.feature_patient_promotions_enabled
+                                        ? 'Visible en Dashboard de Pacientes'
+                                        : 'Oculto en Dashboard de Pacientes'
+                                }}
+                            </span>
                         </div>
 
                         <div class="clinic-glass-subtle rounded-3 p-3">
@@ -3264,15 +4839,148 @@ function submit(): void {
     cursor: not-allowed;
 }
 
+.sysparam-search-card {
+    border-radius: var(--bs-border-radius-xl);
+}
+
+.sysparam-search-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+}
+
+.sysparam-search-icon {
+    position: absolute;
+    inset-inline-start: 0.9rem;
+    color: var(--bs-secondary-color);
+    pointer-events: none;
+}
+
+.sysparam-search-input {
+    min-height: 2.75rem;
+    padding-inline-start: 2.55rem;
+    padding-inline-end: 2.75rem;
+    border-radius: var(--bs-border-radius-lg);
+    background-color: var(--clinic-input-bg);
+}
+
+.sysparam-search-input:focus-visible {
+    outline: 0;
+    border-color: var(--bs-primary);
+    box-shadow: 0 0 0 var(--bs-focus-ring-width) var(--bs-focus-ring-color);
+}
+
+.sysparam-search-clear {
+    position: absolute;
+    inset-inline-end: 0.35rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.25rem;
+    min-height: 2.25rem;
+    border: 0;
+    border-radius: 9999px;
+    background-color: transparent;
+    color: var(--bs-secondary-color);
+    cursor: pointer;
+    transition:
+        background-color 150ms var(--clinic-ease-smooth),
+        color 150ms var(--clinic-ease-smooth);
+}
+
+.sysparam-search-clear:hover {
+    background-color: var(--bs-tertiary-bg);
+    color: var(--bs-emphasis-color);
+}
+
+.sysparam-search-clear:focus-visible {
+    outline: 0;
+    box-shadow: 0 0 0 var(--bs-focus-ring-width) var(--bs-focus-ring-color);
+}
+
+.sysparam-search-kbd {
+    position: absolute;
+    inset-inline-end: 0.75rem;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.5rem;
+    height: 1.5rem;
+    padding: 0 0.35rem;
+    border-radius: var(--bs-border-radius-sm);
+    border: 1px solid var(--bs-border-color);
+    background-color: var(--bs-tertiary-bg);
+    color: var(--bs-secondary-color);
+    font-size: var(--clinic-text-xs);
+    font-weight: 600;
+    pointer-events: none;
+}
+
+.sysparam-search-match {
+    border: 1px solid var(--bs-primary) !important;
+    border-radius: var(--bs-border-radius-lg);
+    background-color: rgba(var(--bs-primary-rgb), 0.06);
+    box-shadow: 0 0 0 2px rgba(var(--bs-primary-rgb), 0.14);
+    transition:
+        background-color 180ms var(--clinic-ease-smooth),
+        border-color 180ms var(--clinic-ease-smooth),
+        box-shadow 180ms var(--clinic-ease-smooth);
+}
+
+.sysparam-empty-role {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding: 0.9rem 1rem;
+    border-radius: var(--bs-border-radius-lg);
+    border: 1px dashed var(--bs-border-color);
+    background-color: var(--bs-tertiary-bg);
+    color: var(--bs-secondary-color);
+}
+
+.sysparam-empty-search {
+    border-radius: var(--bs-border-radius-xl);
+}
+
+.sysparam-empty-search-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 3.25rem;
+    height: 3.25rem;
+    border-radius: 9999px;
+    background-color: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
+}
+
+.sysparam-feature-conflict {
+    border-style: dashed !important;
+    background-color: rgba(var(--bs-danger-rgb), 0.06);
+}
+
+.sysparam-actions-card.is-dirty-sticky {
+    border-color: var(--bs-warning-border-subtle);
+}
+
 @media (min-width: 992px) {
     .sysparam-inspector {
         position: sticky;
         top: 5rem;
     }
+
+    .sysparam-actions-card.is-dirty-sticky {
+        position: sticky;
+        bottom: 1rem;
+        z-index: 10;
+        box-shadow: var(--bs-box-shadow);
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {
     .sysparam-input,
+    .sysparam-search-input,
+    .sysparam-search-clear,
+    .sysparam-search-match,
     .sysparam-btn,
     .sysparam-recovery-chip,
     .sysparam-variant-card,

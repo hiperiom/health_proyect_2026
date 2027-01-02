@@ -130,8 +130,8 @@ test('Header renders real notification bell on non-dashboard patient views when 
 
 test('Header hides patient notification bell for non-patient active roles', async () => {
     const html = await renderHeader({
-        component: 'doctor_dashboard/Index',
-        url: '/doctor-dashboard',
+        component: 'doctor/Dashboard',
+        url: '/dashboard/doctor',
         activeRole: { id: 2, name: 'Médico', slug: 'doctor' },
         patientNotifications: null,
     });

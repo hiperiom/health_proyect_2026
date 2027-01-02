@@ -20,6 +20,8 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property string $code
  * @property int $patient_user_id
+ * @property int|null $medical_record_id
+ * @property int|null $clinical_episode_id
  * @property int|null $booked_by_user_id
  * @property int|null $parent_booking_id
  * @property int|null $root_booking_id
@@ -79,6 +81,8 @@ use Illuminate\Support\Carbon;
 #[Fillable([
     'code',
     'patient_user_id',
+    'medical_record_id',
+    'clinical_episode_id',
     'booked_by_user_id',
     'parent_booking_id',
     'root_booking_id',
@@ -139,6 +143,8 @@ class AppointmentBooking extends Model
     {
         return [
             'patient_user_id' => 'integer',
+            'medical_record_id' => 'integer',
+            'clinical_episode_id' => 'integer',
             'booked_by_user_id' => 'integer',
             'parent_booking_id' => 'integer',
             'root_booking_id' => 'integer',
@@ -233,6 +239,22 @@ class AppointmentBooking extends Model
     public function patient(): BelongsTo
     {
         return $this->belongsTo(User::class, 'patient_user_id');
+    }
+
+    /**
+     * @return BelongsTo<MedicalRecord, $this>
+     */
+    public function medicalRecord(): BelongsTo
+    {
+        return $this->belongsTo(MedicalRecord::class, 'medical_record_id');
+    }
+
+    /**
+     * @return BelongsTo<ClinicalEpisode, $this>
+     */
+    public function clinicalEpisode(): BelongsTo
+    {
+        return $this->belongsTo(ClinicalEpisode::class, 'clinical_episode_id');
     }
 
     /**

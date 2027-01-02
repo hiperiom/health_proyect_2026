@@ -2,6 +2,7 @@
 
 namespace App\Contracts;
 
+use App\Enums\AppointmentModality;
 use App\Models\SystemParameter;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
@@ -29,6 +30,22 @@ interface SystemParameterServiceInterface
     public function isAutoConfirmAppointmentsEnabled(): bool;
 
     public function isNoShowPenaltyEnabled(): bool;
+
+    public function isPatientPromotionsEnabled(): bool;
+
+    public function isDoctorAllowedToManageSchedules(): bool;
+
+    public function isAppointmentModalityEnabled(AppointmentModality|string $modality): bool;
+
+    /**
+     * @return list<string>
+     */
+    public function getEnabledAppointmentModalities(): array;
+
+    /**
+     * @return list<array{value: string, label: string, shortLabel: string, description: string}>
+     */
+    public function getEnabledAppointmentModalityOptions(): array;
 
     /**
      * @return array{
@@ -86,6 +103,18 @@ interface SystemParameterServiceInterface
      *     no_show_penalty_enabled: bool,
      *     default_no_show_penalty_enabled: bool,
      *     is_custom_no_show_penalty_enabled: bool,
+     *     feature_appointment_in_person_enabled: bool,
+     *     default_feature_appointment_in_person_enabled: bool,
+     *     feature_appointment_video_enabled: bool,
+     *     default_feature_appointment_video_enabled: bool,
+     *     feature_appointment_laboratory_enabled: bool,
+     *     default_feature_appointment_laboratory_enabled: bool,
+     *     feature_patient_promotions_enabled: bool,
+     *     default_feature_patient_promotions_enabled: bool,
+     *     doctor_can_manage_schedules: bool,
+     *     default_doctor_can_manage_schedules: bool,
+     *     is_custom_doctor_can_manage_schedules: bool,
+     *     is_custom_features: bool,
      *     updated_at: ?string,
      *     updated_by: ?array{id: int, name: string, email: string}
      * }
@@ -111,6 +140,17 @@ interface SystemParameterServiceInterface
     public function updateAutoConfirmAppointments(bool $enabled, User $actor): SystemParameter;
 
     public function updateNoShowPenaltyEnabled(bool $enabled, User $actor): SystemParameter;
+
+    public function updateDoctorCanManageSchedules(bool $enabled, User $actor): SystemParameter;
+
+    public function updateAppointmentModalityFeatures(
+        bool $inPersonEnabled,
+        bool $videoEnabled,
+        bool $laboratoryEnabled,
+        User $actor,
+    ): void;
+
+    public function updatePatientPromotionsFeature(bool $enabled, User $actor): SystemParameter;
 
     public function forgetCache(): void;
 }

@@ -2,6 +2,7 @@
 
 use App\Contracts\SystemParameterServiceInterface;
 use App\Models\Module;
+use App\Models\PatientPromotion;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\SystemParameter;
@@ -11,7 +12,6 @@ use App\Services\SystemParameters\SystemParameterService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -196,6 +196,127 @@ it('invalidates the cached application name through the model observer on save a
     $parameter->delete();
     expect(Cache::has(SystemParameterService::CACHE_KEY_APP_NAME))->toBeFalse()
         ->and($service->getAppName())->toBe('MedicAraguaney');
+});
+
+it('allows only superuser to update appointment modality feature flags and requires at least one enabled', function (): void {
+    $this->seed(DatabaseSeeder::class);
+
+    $superuser = createSystemParametersUser(Role::SUPERUSER_SLUG);
+    $admin = createSystemParametersUser('administrador');
+
+    // Administrator cannot see/edit features section
+    $this->actingAs($admin)
+        ->get('/dashboard/administrador/system-parameters')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('can.update', true)
+            ->where('can.updateFeatures', false)
+        );
+
+    $this->actingAs($admin)
+        ->patch('/dashboard/administrador/system-parameters', [
+            'app_name' => 'MedicAraguaney',
+            'feature_appointment_video_enabled' => false,
+        ])
+        ->assertForbidden();
+
+    // Superuser can disable video & laboratory leaving only in_person
+    $this->actingAs($superuser)
+        ->get('/dashboard/superusuario/system-parameters')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('can.updateFeatures', true)
+            ->where('parameters.feature_appointment_in_person_enabled', true)
+            ->where('parameters.feature_appointment_video_enabled', true)
+            ->where('parameters.feature_appointment_laboratory_enabled', true)
+            ->where('features.appointmentModalities', ['in_person', 'video', 'laboratory'])
+        );
+
+    $this->actingAs($superuser)
+        ->from('/dashboard/superusuario/system-parameters')
+        ->patch('/dashboard/superusuario/system-parameters', [
+            'app_name' => 'MedicAraguaney',
+            'feature_appointment_in_person_enabled' => true,
+            'feature_appointment_video_enabled' => false,
+            'feature_appointment_laboratory_enabled' => false,
+        ])
+        ->assertRedirect('/dashboard/superusuario/system-parameters');
+
+    $service = app(SystemParameterServiceInterface::class);
+    expect($service->getEnabledAppointmentModalities())->toBe(['in_person'])
+        ->and($service->isAppointmentModalityEnabled('in_person'))->toBeTrue()
+        ->and($service->isAppointmentModalityEnabled('video'))->toBeFalse()
+        ->and($service->isAppointmentModalityEnabled('laboratory'))->toBeFalse();
+
+    $record = SystemParameter::query()
+        ->where('key', SystemParameter::KEY_FEATURE_APPOINTMENT_VIDEO_ENABLED)
+        ->first();
+    expect($record)->not->toBeNull()
+        ->and($record?->group)->toBe(SystemParameter::GROUP_FEATURES)
+        ->and($record?->value)->toBe('0');
+
+    // Disabling all 3 modalities is rejected
+    $this->actingAs($superuser)
+        ->from('/dashboard/superusuario/system-parameters')
+        ->patch('/dashboard/superusuario/system-parameters', [
+            'app_name' => 'MedicAraguaney',
+            'feature_appointment_in_person_enabled' => false,
+            'feature_appointment_video_enabled' => false,
+            'feature_appointment_laboratory_enabled' => false,
+        ])
+        ->assertRedirect('/dashboard/superusuario/system-parameters')
+        ->assertSessionHasErrors('appointment_modalities_feature');
+
+    expect($service->getEnabledAppointmentModalities())->toBe(['in_person']);
+
+    // New appointment & doctor directory respect the enabled modalities
+    $this->actingAs($superuser)
+        ->get('/dashboard/superusuario/new-appointment?appointment_type=video')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('initialSelection.appointment_modality', 'in_person')
+            ->has('availableModalities', 1)
+            ->where('availableModalities.0.value', 'in_person')
+            ->where('features.appointmentModalities', ['in_person'])
+        );
+
+    $this->actingAs($superuser)
+        ->get('/dashboard/superusuario/doctor-directory')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('filterOptions.modalities', 1)
+            ->where('filterOptions.modalities.0.value', 'in_person')
+        );
+});
+
+it('rejects creating an appointment with a disabled modality at validation level', function (): void {
+    $this->seed(DatabaseSeeder::class);
+
+    $superuser = createSystemParametersUser(Role::SUPERUSER_SLUG);
+    $patient = createSystemParametersUser('paciente');
+
+    app(SystemParameterServiceInterface::class)->updateAppointmentModalityFeatures(
+        inPersonEnabled: true,
+        videoEnabled: false,
+        laboratoryEnabled: false,
+        actor: $superuser,
+    );
+
+    $this->actingAs($patient)
+        ->from('/dashboard/paciente/new-appointment')
+        ->post('/dashboard/paciente/new-appointment', [
+            'appointment_modality' => 'video',
+            'consultation_reason' => 'Consulta virtual desactivada',
+        ])
+        ->assertSessionHasErrors('appointment_modality');
+
+    $this->actingAs($patient)
+        ->from('/dashboard/paciente/new-appointment')
+        ->post('/dashboard/paciente/new-appointment', [
+            'appointment_modality' => 'laboratory',
+            'consultation_reason' => 'Laboratorio desactivado',
+        ])
+        ->assertSessionHasErrors('appointment_modality');
 });
 
 it('allows superuser and administrator to update the new-appointment max file size and invalidates its cache via observer', function (string $roleSlug): void {
@@ -560,4 +681,215 @@ it('forbids administrator from modifying branding while allowing general app_nam
         ->assertRedirect('/system-parameters');
 
     expect(SystemParameter::query()->where('key', SystemParameter::KEY_APP_NAME)->value('value'))->toBe('Clínica Permitida');
+});
+
+it('resolves boolean and integer parameters correctly when cache store returns numeric strings like Redis', function (): void {
+    $this->seed(DatabaseSeeder::class);
+
+    $superuser = createSystemParametersUser(Role::SUPERUSER_SLUG);
+
+    Cache::forever(SystemParameterService::CACHE_KEY_FEATURE_APPOINTMENT_IN_PERSON, '1');
+    Cache::forever(SystemParameterService::CACHE_KEY_FEATURE_APPOINTMENT_VIDEO, '0');
+    Cache::forever(SystemParameterService::CACHE_KEY_FEATURE_APPOINTMENT_LABORATORY, '0');
+    Cache::forever(SystemParameterService::CACHE_KEY_AUTO_CONFIRM_APPOINTMENTS, '1');
+    Cache::forever(SystemParameterService::CACHE_KEY_NO_SHOW_PENALTY_ENABLED, '1');
+    Cache::forever(SystemParameterService::CACHE_KEY_USER_PRIVATE_STORAGE_QUOTA_MB, '250');
+
+    $service = app(SystemParameterServiceInterface::class);
+    $parameters = $service->getGeneralParameters();
+
+    expect($service->isAutoConfirmAppointmentsEnabled())->toBeTrue()
+        ->and($service->isNoShowPenaltyEnabled())->toBeTrue()
+        ->and($service->getEnabledAppointmentModalities())->toBe(['in_person'])
+        ->and($service->getUserPrivateStorageQuotaMb())->toBe(250)
+        ->and($parameters['feature_appointment_in_person_enabled'])->toBeTrue()
+        ->and($parameters['feature_appointment_video_enabled'])->toBeFalse()
+        ->and($parameters['feature_appointment_laboratory_enabled'])->toBeFalse()
+        ->and($parameters['is_custom_features'])->toBeTrue()
+        ->and($parameters['auto_confirm_appointments'])->toBeTrue()
+        ->and($parameters['no_show_penalty_enabled'])->toBeTrue()
+        ->and($parameters['user_private_storage_quota_mb'])->toBe(250);
+
+    $this->actingAs($superuser)
+        ->get('/dashboard/superusuario/system-parameters')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('system_parameters/Index')
+            ->where('parameters.feature_appointment_in_person_enabled', true)
+            ->where('parameters.feature_appointment_video_enabled', false)
+            ->where('parameters.feature_appointment_laboratory_enabled', false)
+            ->where('parameters.auto_confirm_appointments', true)
+            ->where('parameters.no_show_penalty_enabled', true)
+            ->where('parameters.user_private_storage_quota_mb', 250)
+        );
+
+    Cache::forever(SystemParameterService::CACHE_KEY_NO_SHOW_PENALTY_ENABLED, 'invalid');
+    Cache::forever(SystemParameterService::CACHE_KEY_USER_PRIVATE_STORAGE_QUOTA_MB, 'invalid');
+
+    expect($service->isNoShowPenaltyEnabled())->toBe(SystemParameter::DEFAULT_NO_SHOW_PENALTY_ENABLED)
+        ->and($service->getUserPrivateStorageQuotaMb())->toBe(SystemParameter::DEFAULT_USER_PRIVATE_STORAGE_QUOTA_MB);
+});
+
+it('lets only superusuario toggle patient promotions and hides them from patient dashboards when disabled', function (): void {
+    $this->seed(DatabaseSeeder::class);
+
+    $superuser = createSystemParametersUser(Role::SUPERUSER_SLUG);
+    $admin = createSystemParametersUser('administrador');
+    $patient = createSystemParametersUser('paciente');
+
+    PatientPromotion::query()->delete();
+    PatientPromotion::query()->create([
+        'title' => 'Campaña de Prueba',
+        'description' => 'Chequeo preventivo general',
+        'badge_label' => '15% DCTO',
+        'icon' => 'heart-pulse',
+        'cta_label' => 'Ver oferta',
+        'cta_variant' => 'primary',
+        'appointment_modality' => 'in_person',
+        'terms' => 'Condiciones generales.',
+        'display_order' => 1,
+        'is_featured' => true,
+        'is_active' => true,
+    ]);
+
+    // Defaults to enabled
+    $this->actingAs($superuser)
+        ->get('/dashboard/superusuario/system-parameters')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('parameters.feature_patient_promotions_enabled', true)
+            ->where('parameters.default_feature_patient_promotions_enabled', true)
+            ->where('features.patientPromotionsEnabled', true)
+        );
+
+    // Administrator cannot modify this superuser-only feature
+    $this->actingAs($admin)
+        ->patch('/dashboard/administrador/system-parameters', [
+            'app_name' => 'MedicAraguaney',
+            'feature_patient_promotions_enabled' => false,
+        ])
+        ->assertForbidden();
+
+    // Superuser disables promotions without needing to send modality keys
+    $this->actingAs($superuser)
+        ->from('/dashboard/superusuario/system-parameters')
+        ->patch('/dashboard/superusuario/system-parameters', [
+            'app_name' => 'MedicAraguaney',
+            'feature_patient_promotions_enabled' => false,
+        ])
+        ->assertRedirect('/dashboard/superusuario/system-parameters');
+
+    $service = app(SystemParameterServiceInterface::class);
+    expect($service->isPatientPromotionsEnabled())->toBeFalse()
+        ->and($service->getGeneralParameters()['is_custom_features'])->toBeTrue();
+
+    $record = SystemParameter::query()
+        ->where('key', SystemParameter::KEY_FEATURE_PATIENT_PROMOTIONS_ENABLED)
+        ->first();
+    expect($record)->not->toBeNull()
+        ->and($record?->group)->toBe(SystemParameter::GROUP_FEATURES)
+        ->and($record?->value)->toBe('0');
+
+    // Patient dashboards receive empty promotions and disabled feature flag
+    $this->actingAs($patient)
+        ->get('/patient-dashboard')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('features.patientPromotionsEnabled', false)
+            ->where('promotions', [])
+        );
+
+    $this->actingAs($patient)
+        ->get('/dashboard/paciente')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('features.patientPromotionsEnabled', false)
+            ->where('promotions', [])
+        );
+
+    // Re-enabling restores active promotions
+    $this->actingAs($superuser)
+        ->from('/dashboard/superusuario/system-parameters')
+        ->patch('/dashboard/superusuario/system-parameters', [
+            'app_name' => 'MedicAraguaney',
+            'feature_patient_promotions_enabled' => true,
+        ])
+        ->assertRedirect('/dashboard/superusuario/system-parameters');
+
+    expect($service->isPatientPromotionsEnabled())->toBeTrue();
+
+    $this->actingAs($patient)
+        ->get('/patient-dashboard')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('features.patientPromotionsEnabled', true)
+            ->has('promotions', 1)
+            ->where('promotions.0.title', 'Campaña de Prueba')
+        );
+});
+
+it('defaults doctor_can_manage_schedules to false and allows users with system-parameters.update to toggle it', function (): void {
+    $this->seed(DatabaseSeeder::class);
+
+    $service = app(SystemParameterServiceInterface::class);
+    $superuser = createSystemParametersUser(Role::SUPERUSER_SLUG, ['system-parameters.read', 'system-parameters.update']);
+    $admin = createSystemParametersUser('administrador', ['system-parameters.read', 'system-parameters.update']);
+    $readOnly = createSystemParametersUser('enfermeria', ['system-parameters.read']);
+
+    expect($service->isDoctorAllowedToManageSchedules())->toBeFalse();
+
+    $this->actingAs($superuser)
+        ->get('/dashboard/superusuario/system-parameters')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('parameters.doctor_can_manage_schedules', false)
+            ->where('parameters.default_doctor_can_manage_schedules', false)
+            ->where('parameters.is_custom_doctor_can_manage_schedules', false)
+        );
+
+    // Read-only role cannot update it
+    $this->actingAs($readOnly)
+        ->patch('/dashboard/enfermeria/system-parameters', [
+            'app_name' => 'MedicAraguaney',
+            'doctor_can_manage_schedules' => true,
+        ])
+        ->assertForbidden();
+
+    // Admin with system-parameters.update can enable it
+    $this->actingAs($admin)
+        ->from('/dashboard/administrador/system-parameters')
+        ->patch('/dashboard/administrador/system-parameters', [
+            'app_name' => 'MedicAraguaney',
+            'doctor_can_manage_schedules' => true,
+        ])
+        ->assertRedirect('/dashboard/administrador/system-parameters');
+
+    expect($service->isDoctorAllowedToManageSchedules())->toBeTrue();
+
+    $record = SystemParameter::query()
+        ->where('key', SystemParameter::KEY_DOCTOR_CAN_MANAGE_SCHEDULES)
+        ->first();
+
+    expect($record)->not->toBeNull()
+        ->and($record?->group)->toBe(SystemParameter::GROUP_DOCTOR)
+        ->and($record?->value)->toBe('1');
+
+    // Superuser can disable it back to default
+    $this->actingAs($superuser)
+        ->from('/dashboard/superusuario/system-parameters')
+        ->patch('/dashboard/superusuario/system-parameters', [
+            'app_name' => 'MedicAraguaney',
+            'doctor_can_manage_schedules' => false,
+        ])
+        ->assertRedirect('/dashboard/superusuario/system-parameters');
+
+    expect($service->isDoctorAllowedToManageSchedules())->toBeFalse();
+
+    $this->actingAs($superuser)
+        ->get('/dashboard/superusuario/system-parameters')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('parameters.doctor_can_manage_schedules', false)
+            ->where('parameters.is_custom_doctor_can_manage_schedules', false)
+        );
 });

@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import {
     CalendarCheck2,
     FlaskConical,
     HeartPulse,
+    Info,
     Pencil,
     Plus,
     RefreshCw,
     Search,
     ShieldCheck,
+    SlidersHorizontal,
     Sparkles,
     Star,
     Stethoscope,
@@ -53,6 +55,7 @@ import {
     toggleActive as toggleActiveRoute,
     update,
 } from '@/routes/patient-promotions';
+import { index as systemParametersIndex } from '@/routes/system-parameters';
 import type {
     PatientDashboardPromotion,
     PatientPromotionCtaVariant,
@@ -75,6 +78,19 @@ const props = withDefaults(defineProps<PatientPromotionsPageProps>(), {
     availableModalities: () => [],
     availableCtaVariants: () => [],
 });
+
+const page = usePage<{
+    features?: { patientPromotionsEnabled?: boolean };
+    auth?: { accessibleModules?: string[] };
+}>();
+
+const isPatientPromotionsEnabled = computed<boolean>(
+    () => page.props.features?.patientPromotionsEnabled !== false,
+);
+
+const canAccessSystemParameters = computed<boolean>(() =>
+    (page.props.auth?.accessibleModules ?? []).includes('system-parameters'),
+);
 
 const ICON_MAP: Record<string, Component> = {
     'heart-pulse': HeartPulse,
@@ -451,6 +467,37 @@ function clearFilters(): void {
                     <span>Nueva promoción</span>
                 </Button>
             </div>
+        </div>
+
+        <div
+            v-if="!isPatientPromotionsEnabled"
+            class="alert alert-warning d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 rounded-4 mb-0"
+            role="status"
+        >
+            <div class="d-flex align-items-start gap-2">
+                <Info
+                    :size="18"
+                    class="flex-shrink-0 mt-1"
+                    aria-hidden="true"
+                />
+                <div class="clinic-text-sm">
+                    <strong class="d-block fw-semibold">
+                        Promociones y Destacados está desactivado para los pacientes
+                    </strong>
+                    Las campañas que crees o edites aquí permanecerán guardadas,
+                    pero no se mostrarán en el Dashboard de Pacientes ni en la
+                    barra inferior móvil hasta reactivar la opción.
+                </div>
+            </div>
+
+            <Link
+                v-if="canAccessSystemParameters"
+                :href="systemParametersIndex()"
+                class="btn btn-sm btn-outline-warning text-dark border-warning-subtle d-inline-flex align-items-center gap-2 flex-shrink-0 fw-semibold"
+            >
+                <SlidersHorizontal :size="15" aria-hidden="true" />
+                <span>Activar en Parámetros</span>
+            </Link>
         </div>
 
         <!-- Barra de filtros -->

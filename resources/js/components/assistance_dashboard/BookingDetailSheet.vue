@@ -17,6 +17,7 @@ import {
     User,
 } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
+import AppointmentStatusBadge from '@/components/appointments/AppointmentStatusBadge.vue';
 import { Button } from '@/components/ui/button';
 import {
     Sheet,
@@ -27,6 +28,7 @@ import {
     SheetHeader,
     SheetTitle,
 } from '@/components/ui/sheet';
+import { resolveAppointmentStatusIcon } from '@/lib/appointmentStatus';
 import { details as bookingDetailsRoute } from '@/routes/assistance-dashboard/bookings';
 import type {
     AssistanceBookingBadgeTone,
@@ -315,14 +317,11 @@ watch(
                             >
                                 {{ detailData.code }}
                             </span>
-                            <span
-                                class="assist-detail-badge clinic-text-xs"
-                                :class="
-                                    badgeClass(detailData.statusBadge.tone)
-                                "
-                            >
-                                {{ detailData.statusLabel }}
-                            </span>
+                            <AppointmentStatusBadge
+                                :label="detailData.statusLabel"
+                                :status="detailData.status"
+                                :tone="detailData.statusBadge.tone"
+                            />
                         </div>
                         <div class="assist-detail-hero-meta clinic-text-xs">
                             <span class="assist-inline-meta">
@@ -739,10 +738,34 @@ watch(
                                 "
                                 class="assist-audit-transition"
                             >
-                                <span>{{ entry.fromStatusLabel }}</span>
+                                <span class="assist-audit-status-chip">
+                                    <component
+                                        :is="
+                                            resolveAppointmentStatusIcon(
+                                                null,
+                                                entry.fromStatusLabel,
+                                            )
+                                        "
+                                        :size="12"
+                                        aria-hidden="true"
+                                    />
+                                    <span>{{ entry.fromStatusLabel }}</span>
+                                </span>
                                 <ArrowRight :size="12" aria-hidden="true" />
-                                <span class="fw-semibold">
-                                    {{ entry.toStatusLabel }}
+                                <span
+                                    class="assist-audit-status-chip fw-semibold"
+                                >
+                                    <component
+                                        :is="
+                                            resolveAppointmentStatusIcon(
+                                                null,
+                                                entry.toStatusLabel,
+                                            )
+                                        "
+                                        :size="12"
+                                        aria-hidden="true"
+                                    />
+                                    <span>{{ entry.toStatusLabel }}</span>
                                 </span>
                             </div>
 
@@ -1318,6 +1341,12 @@ watch(
     align-items: center;
     gap: 0.3rem;
     color: var(--bs-body-color);
+}
+
+.assist-audit-status-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
 }
 
 .assist-audit-diffs {

@@ -8,6 +8,7 @@ use App\Models\AppointmentBooking;
 use App\Models\PatientDocument;
 use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -230,6 +231,26 @@ class PatientDocumentService implements PatientDocumentServiceInterface
     /**
      * {@inheritDoc}
      */
+    public function listForBooking(AppointmentBooking $booking): Collection
+    {
+        return PatientDocument::query()
+            ->where('patient_user_id', $booking->patient_user_id)
+            ->where(function ($query) use ($booking): void {
+                $query
+                    ->where('appointment_booking_id', $booking->id)
+                    ->orWhereHas('attachedBookings', function ($pivotQuery) use ($booking): void {
+                        $pivotQuery->where('appointment_bookings.id', $booking->id);
+                    });
+            })
+            ->distinct()
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->get();
+    }
+
+    /**
+     * {@inheritDoc}
+     */
     public function attachExistingToBooking(User $patient, AppointmentBooking $booking, array $documentIds): array
     {
         $normalizedIds = array_values(array_unique(array_filter(
@@ -267,12 +288,14 @@ class PatientDocumentService implements PatientDocumentServiceInterface
         ?AppointmentBooking $booking = null,
         ?User $actor = null,
     ): PatientDocument {
+        $resolvedMime = $this->resolveAllowedMimeType($file);
+        $extension = $this->extensionForMimeType($resolvedMime);
         $directory = "patient-documents/{$patient->id}";
-        $storedName = Str::uuid()->toString().'.pdf';
+        $storedName = Str::uuid()->toString().'.'.$extension;
         $storedPath = Storage::disk(self::PRIVATE_DISK)->putFileAs($directory, $file, $storedName);
 
         if ($storedPath === false) {
-            throw new \RuntimeException('No se pudo almacenar el archivo PDF en disco.');
+            throw new \RuntimeException('No se pudo almacenar el archivo en disco.');
         }
 
         try {
@@ -282,10 +305,10 @@ class PatientDocumentService implements PatientDocumentServiceInterface
                 'uploaded_by_user_id' => $actor?->id ?? $patient->id,
                 'description' => trim((string) $data['description']),
                 'document_date' => (string) $data['document_date'],
-                'original_name' => $this->sanitizeOriginalFilename($file->getClientOriginalName()),
+                'original_name' => $this->sanitizeOriginalFilename($file->getClientOriginalName(), $extension),
                 'stored_path' => $storedPath,
                 'disk' => self::PRIVATE_DISK,
-                'mime_type' => 'application/pdf',
+                'mime_type' => $resolvedMime,
                 'size_bytes' => (int) ($file->getSize() ?? 0),
             ]);
 
@@ -378,10 +401,30 @@ class PatientDocumentService implements PatientDocumentServiceInterface
         $document->delete();
     }
 
-    private function sanitizeOriginalFilename(string $filename): string
+    private function resolveAllowedMimeType(UploadedFile $file): string
+    {
+        $detected = strtolower(trim((string) ($file->getMimeType() ?: $file->getClientMimeType() ?: 'application/pdf')));
+
+        return match ($detected) {
+            'image/jpeg', 'image/jpg' => 'image/jpeg',
+            'image/png' => 'image/png',
+            default => 'application/pdf',
+        };
+    }
+
+    private function extensionForMimeType(string $mimeType): string
+    {
+        return match ($mimeType) {
+            'image/jpeg' => 'jpg',
+            'image/png' => 'png',
+            default => 'pdf',
+        };
+    }
+
+    private function sanitizeOriginalFilename(string $filename, string $defaultExtension = 'pdf'): string
     {
         $base = basename(trim($filename));
-        $cleaned = preg_replace('/[^\pL\pN._\- ]+/u', '_', $base) ?: 'informe.pdf';
+        $cleaned = preg_replace('/[^\pL\pN._\- ]+/u', '_', $base) ?: "informe.{$defaultExtension}";
 
         return Str::limit($cleaned, 255, '');
     }

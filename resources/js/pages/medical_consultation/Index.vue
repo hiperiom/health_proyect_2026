@@ -2,48 +2,47 @@
 import { Head, Link, usePage } from '@inertiajs/vue3';
 import {
     ArrowLeft,
-    Camera,
-    Check,
+    Baby,
     CheckCircle2,
-    ChevronLeft,
-    ChevronRight,
-    Clock,
     Columns2,
-    FilePenLine,
-    FileText,
-    FolderOpen,
-    Image as ImageIcon,
-    Plus,
-    PlusCircle,
-    Trash2,
+    MapPin,
     X,
 } from '@lucide/vue';
-import type { Component } from 'vue';
 import { computed, onBeforeUnmount, reactive, ref } from 'vue';
-import Heading from '@/components/Heading.vue';
-import ConsultationResourceDialog from '@/components/medical_consultation/ConsultationResourceDialog.vue';
-import HistoricalComparisonPanel from '@/components/medical_consultation/HistoricalComparisonPanel.vue';
-import { Badge } from '@/components/ui/badge';
+import ClinicalDocumentPreviewDialog from '@/components/medical_consultation/ClinicalDocumentPreviewDialog.vue';
+import ConsultationWorkstation from '@/components/medical_consultation/ConsultationWorkstation.vue';
 import { Button } from '@/components/ui/button';
-import { RichTextEditor } from '@/components/ui/rich-text';
-import { isRichTextEmpty } from '@/lib/richText';
 import { useRoleRouting } from '@/composables/useRoleRouting';
 import {
     CONSULTATION_PATIENT,
-    CONSULTATION_RESOURCES,
     CONSULTATION_RESOURCES_MAP,
     INITIAL_HISTORICAL_CONSULTATIONS,
 } from '@/data/medicalConsultationMock';
+import { telemedicineJsonRequest } from '@/lib/openviduClient';
+import { isRichTextEmpty } from '@/lib/richText';
 import { dashboard } from '@/routes';
 import { index as medicalConsultationIndexRoute } from '@/routes/medical-consultation';
+import { validate as validateConsultationAntecedentRoute } from '@/routes/medical-consultation/antecedents';
 import type {
-    ConsultationDiagnosis,
-    ConsultationNavKey,
+    ConsultationAutosaveState,
+    ConsultationBookingContext,
+    ConsultationCommitPayload,
+    ConsultationMedicalRecordContext,
+    ConsultationPatientContext,
     ConsultationResourceKey,
     ConsultationResourceRecord,
+    ConsultationSoapDraft,
     ConsultationVitals,
     HistoricalConsultation,
+    StructuredCertificate,
+    StructuredLabOrder,
+    StructuredPrescription,
+    StructuredPrescriptionItem,
 } from '@/types/medical_consultation';
+import type {
+    PatientAntecedentType,
+    PatientAntecedentsPayload,
+} from '@/types/patient_medical_history';
 
 defineOptions({
     layout: () => ({
@@ -69,10 +68,14 @@ type ActiveBookingProp = {
     id: number;
     code: string;
     patientName: string;
+    patientEmail?: string;
+    patientPhotoUrl?: string | null;
+    isPediatric?: boolean;
     documentId: string;
     ageLabel: string | null;
     genderLabel: string | null;
     specialtyName: string;
+    medicalSpecialtyId?: number | null;
     modality: string;
     modalityLabel: string;
     status: string;
@@ -86,138 +89,100 @@ type ActiveBookingProp = {
 const props = withDefaults(
     defineProps<{
         activeBooking?: ActiveBookingProp | null;
+        medicalRecord?: ConsultationMedicalRecordContext | null;
+        latestVitals?: ConsultationVitals | null;
+        historicalConsultations?: HistoricalConsultation[];
+        existingResources?: {
+            recipes?: ConsultationResourceRecord[];
+            estudios?: ConsultationResourceRecord[];
+        };
+        draftConsultation?: ConsultationSoapDraft | null;
+        existingStructuredPrescriptions?: StructuredPrescription[];
+        existingStructuredLabOrders?: StructuredLabOrder[];
+        existingStructuredCertificates?: StructuredCertificate[];
     }>(),
     {
         activeBooking: null,
+        medicalRecord: null,
+        latestVitals: null,
+        historicalConsultations: () => [],
+        existingResources: () => ({}),
+        draftConsultation: null,
+        existingStructuredPrescriptions: () => [],
+        existingStructuredLabOrders: () => [],
+        existingStructuredCertificates: () => [],
     },
 );
 
 const page = usePage<AuthPageProps>();
-const { homeUrl } = useRoleRouting();
+const { homeUrl, moduleUrl } = useRoleRouting();
 
-const headerPatientName = computed(
-    () => props.activeBooking?.patientName || CONSULTATION_PATIENT.name,
-);
-const headerRecordLabel = computed(
-    () => props.activeBooking?.code || CONSULTATION_PATIENT.recordNumber,
-);
-const headerAgeLabel = computed(
-    () =>
-        props.activeBooking?.ageLabel || `${CONSULTATION_PATIENT.age} años`,
-);
-const headerMetaExtra = computed(() =>
-    props.activeBooking
-        ? `${props.activeBooking.documentId} · ${props.activeBooking.specialtyName}`
-        : `Grupo ${CONSULTATION_PATIENT.bloodType}`,
+const workstationRef = ref<InstanceType<
+    typeof ConsultationWorkstation
+> | null>(null);
+const splitOpen = ref(false);
+
+const clinicianName = computed(
+    () => page.props.auth?.user?.name || 'Dr. Admin',
 );
 
-const clinicianName = computed(() => page.props.auth?.user?.name || 'Dr. Admin');
-const clinicianInitials = computed(() => {
-    const parts = clinicianName.value.trim().split(/\s+/).filter(Boolean);
-    return parts
-        .map((part) => part[0])
-        .join('')
-        .slice(0, 2)
-        .toUpperCase();
-});
-
-const RESOURCE_ICONS: Record<ConsultationResourceKey, Component> = {
-    recipes: FileText,
-    estudios: PlusCircle,
-    fotos: Camera,
-    imagenes: ImageIcon,
-    archivos: FolderOpen,
-    constancias: CheckCircle2,
-};
+const localAntecedents = ref<PatientAntecedentsPayload | null>(
+    props.medicalRecord?.antecedents ?? null,
+);
+const validatingAntecedentKey = ref<string | null>(null);
 
 const episodes = ref<HistoricalConsultation[]>(
-    INITIAL_HISTORICAL_CONSULTATIONS.map((ep) => ({
-        ...ep,
-        vitals: { ...ep.vitals },
-        diag: ep.diag.map((d) => ({ ...d })),
-    })),
+    props.medicalRecord
+        ? props.historicalConsultations.map((ep) => ({
+              ...ep,
+              vitals: { ...ep.vitals },
+              diag: ep.diag.map((d) => ({ ...d })),
+          }))
+        : INITIAL_HISTORICAL_CONSULTATIONS.map((ep) => ({
+              ...ep,
+              vitals: { ...ep.vitals },
+              diag: ep.diag.map((d) => ({ ...d })),
+          })),
 );
 
-const splitMode = ref(false);
-const activeMenuKey = ref<ConsultationNavKey>('historial');
-const selectedEpisodeId = ref<number | null>(episodes.value[0]?.id ?? null);
+const structuredPrescriptions = ref<StructuredPrescription[]>([
+    ...props.existingStructuredPrescriptions,
+]);
+const structuredLabOrders = ref<StructuredLabOrder[]>([
+    ...props.existingStructuredLabOrders,
+]);
+const structuredCertificates = ref<StructuredCertificate[]>([
+    ...props.existingStructuredCertificates,
+]);
 
-const selectedEpisode = computed<HistoricalConsultation | null>(
-    () =>
-        episodes.value.find((ep) => ep.id === selectedEpisodeId.value) ??
-        episodes.value[0] ??
-        null,
-);
-
-const topNavRef = ref<HTMLElement | null>(null);
-
-const resourceDialogOpen = ref(false);
-const activeResourceKey = ref<ConsultationResourceKey | null>(null);
-
-const resourceRecords = reactive<
+const genericResources = reactive<
     Record<ConsultationResourceKey, ConsultationResourceRecord[]>
 >({
-    recipes: [],
-    estudios: [],
+    recipes: [...(props.existingResources?.recipes ?? [])],
+    estudios: [...(props.existingResources?.estudios ?? [])],
     fotos: [],
     imagenes: [],
     archivos: [],
     constancias: [],
 });
 
-const activeResourceMeta = computed(() =>
-    activeResourceKey.value
-        ? CONSULTATION_RESOURCES_MAP[activeResourceKey.value]
-        : null,
+const autosaveState = ref<ConsultationAutosaveState>('idle');
+const autosaveAt = ref<string | null>(
+    props.draftConsultation?.updatedAt ?? null,
 );
+const isCommitting = ref(false);
+const hceCommitted = ref(false);
 
-const activeResourceRecords = computed(() =>
-    activeResourceKey.value ? resourceRecords[activeResourceKey.value] : [],
-);
+// Visor imprimible / PDF
+const previewOpen = ref(false);
+const previewPrescription = ref<StructuredPrescription | null>(null);
+const previewCertificate = ref<StructuredCertificate | null>(null);
 
-// Formulario de cita actual
-const vitals = reactive<ConsultationVitals>({
-    peso: '',
-    talla: '',
-    temp: '',
-    spo2: '',
-    fc: '',
-    fr: '',
-    glic: '',
-    taSis: '',
-    taDia: '',
-});
-
-const form = reactive({
-    motivo: props.activeBooking?.consultationReason ?? '',
-    enfermedad: '',
-    examen: '',
-    plan: '',
-});
-
-const diagnoses = ref<ConsultationDiagnosis[]>([]);
-
-type DiagnosisDraft = {
-    id: string;
-    name: string;
-    code: string;
-    desc: string;
-};
-
-const diagnosisDrafts = ref<DiagnosisDraft[]>([]);
-
-const computedBmi = computed<string | null>(() => {
-    const peso = Number.parseFloat(vitals.peso);
-    const talla = Number.parseFloat(vitals.talla);
-    if (!Number.isFinite(peso) || !Number.isFinite(talla) || peso <= 0 || talla <= 0) {
-        return null;
-    }
-    return (peso / (talla * talla)).toFixed(1);
-});
-
+// Toast
 const toastMessage = ref('');
 const toastVisible = ref(false);
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
+let lastDraftPayload: ConsultationCommitPayload | null = null;
 
 onBeforeUnmount(() => {
     if (toastTimer) {
@@ -225,133 +190,412 @@ onBeforeUnmount(() => {
     }
 });
 
+const patientContext = computed<ConsultationPatientContext>(() => ({
+    name: props.activeBooking?.patientName || CONSULTATION_PATIENT.name,
+    email: props.activeBooking?.patientEmail || '',
+    photoUrl: props.activeBooking?.patientPhotoUrl ?? null,
+    recordLabel:
+        props.medicalRecord?.mrn ||
+        props.activeBooking?.code ||
+        CONSULTATION_PATIENT.recordNumber,
+    recordPrefix: props.medicalRecord
+        ? 'NHC'
+        : props.activeBooking
+          ? 'Cita'
+          : 'Exp',
+    ageLabel:
+        props.activeBooking?.ageLabel || `${CONSULTATION_PATIENT.age} años`,
+    genderLabel: props.activeBooking?.genderLabel ?? null,
+    isPediatric: props.activeBooking?.isPediatric ?? false,
+    metaExtra: props.activeBooking
+        ? `${props.activeBooking.documentId} · ${props.activeBooking.specialtyName}`
+        : `Grupo ${CONSULTATION_PATIENT.bloodType}`,
+    bloodType: props.medicalRecord?.bloodType ?? null,
+    allergies: props.medicalRecord?.allergies ?? [],
+    hceUrl: props.medicalRecord
+        ? moduleUrl(`/clinical-timeline?record=${props.medicalRecord.id}`)
+        : null,
+    specialtyName: props.activeBooking?.specialtyName || 'Medicina General',
+    consultationCode:
+        props.activeBooking?.code ||
+        props.medicalRecord?.mrn ||
+        CONSULTATION_PATIENT.recordNumber,
+}));
+
+const patientInitials = computed(() => {
+    const parts = patientContext.value.name.trim().split(/\s+/).filter(Boolean);
+
+    if (parts.length === 0) {
+        return '?';
+    }
+
+    if (parts.length === 1) {
+        return parts[0].slice(0, 2).toUpperCase();
+    }
+
+    return `${parts[0][0] ?? ''}${parts[1][0] ?? ''}`.toUpperCase();
+});
+
+const bookingContext = computed<ConsultationBookingContext | null>(() =>
+    props.activeBooking
+        ? {
+              id: props.activeBooking.id,
+              code: props.activeBooking.code,
+              formattedDate: props.activeBooking.formattedDate,
+              formattedTime: props.activeBooking.formattedTime,
+              modality: props.activeBooking.modality,
+              modalityLabel: props.activeBooking.modalityLabel,
+              roomLabel: props.activeBooking.roomLabel,
+              statusLabel: props.activeBooking.statusLabel,
+              medicalSpecialtyId: props.activeBooking.medicalSpecialtyId,
+              consultationReason: props.activeBooking.consultationReason,
+          }
+        : null,
+);
+
 function showToast(message: string): void {
     toastMessage.value = message;
     toastVisible.value = true;
+
     if (toastTimer) {
         clearTimeout(toastTimer);
     }
+
     toastTimer = setTimeout(() => {
         toastVisible.value = false;
-    }, 3000);
+    }, 3200);
 }
 
-function scrollMenu(direction: number): void {
-    topNavRef.value?.scrollBy({
-        left: direction * 170,
-        behavior: 'smooth',
+function dismissToast(): void {
+    toastVisible.value = false;
+
+    if (toastTimer) {
+        clearTimeout(toastTimer);
+        toastTimer = null;
+    }
+}
+
+async function handleValidateAntecedent(payload: {
+    type: PatientAntecedentType;
+    id: number;
+    label: string;
+}): Promise<void> {
+    if (!props.medicalRecord) {
+        return;
+    }
+
+    const key = `${payload.type}-${payload.id}`;
+    validatingAntecedentKey.value = key;
+
+    try {
+        const data = await telemedicineJsonRequest<{
+            antecedents: PatientAntecedentsPayload | null;
+        }>(
+            validateConsultationAntecedentRoute({
+                medicalRecord: props.medicalRecord.id,
+                type: payload.type,
+                id: payload.id,
+            }).url,
+            'POST',
+        );
+
+        if (data.antecedents) {
+            localAntecedents.value = data.antecedents;
+        }
+
+        showToast(`${payload.label} validado en la historia clínica`);
+    } catch {
+        showToast('No se pudo validar el antecedente');
+    } finally {
+        validatingAntecedentKey.value = null;
+    }
+}
+
+function formatNowTime(): string {
+    return new Date().toLocaleTimeString('es-VE', {
+        hour: '2-digit',
+        minute: '2-digit',
     });
 }
 
-function selectHistoryMenu(): void {
-    activeMenuKey.value = 'historial';
-    splitMode.value = true;
-    if (!selectedEpisodeId.value && episodes.value.length > 0) {
-        selectedEpisodeId.value = episodes.value[0].id;
+async function handleAutosave(
+    payload: ConsultationCommitPayload,
+): Promise<void> {
+    lastDraftPayload = payload;
+
+    if (!props.medicalRecord) {
+        return;
+    }
+
+    autosaveState.value = 'saving';
+
+    try {
+        const res = await telemedicineJsonRequest<{
+            draft_note_id: number;
+            saved_at: string;
+        }>(moduleUrl('/medical-consultation/draft'), 'PATCH', {
+            medical_record_id: props.medicalRecord.id,
+            appointment_booking_id: props.activeBooking?.id ?? null,
+            clinical_episode_id: props.medicalRecord.clinicalEpisodeId ?? null,
+            medical_specialty_id:
+                props.activeBooking?.medicalSpecialtyId ?? null,
+            vitals: payload.vitals,
+            motivo: payload.motivo,
+            enfermedad: payload.enfermedad,
+            examen: payload.examen,
+            plan: payload.plan,
+            diagnoses: payload.diagnoses,
+            structured_prescriptions: structuredPrescriptions.value,
+            structured_lab_orders: structuredLabOrders.value,
+            structured_certificates: structuredCertificates.value,
+        });
+
+        autosaveAt.value = res.saved_at;
+        autosaveState.value = 'saved';
+    } catch {
+        autosaveState.value = 'error';
     }
 }
 
-function toggleSplitMode(): void {
-    if (splitMode.value) {
-        splitMode.value = false;
-    } else {
-        selectHistoryMenu();
+function triggerResourceAutosave(): void {
+    if (!props.medicalRecord) {
+        return;
     }
+
+    const base = lastDraftPayload ?? {
+        vitals: props.latestVitals ?? {
+            peso: '',
+            talla: '',
+            temp: '',
+            spo2: '',
+            fc: '',
+            fr: '',
+            glic: '',
+            taSis: '',
+            taDia: '',
+        },
+        motivo: props.draftConsultation?.motivo ?? '',
+        enfermedad: props.draftConsultation?.enfermedad ?? '',
+        examen: props.draftConsultation?.examen ?? '',
+        plan: props.draftConsultation?.plan ?? '',
+        diagnoses: props.draftConsultation?.diagnoses ?? [],
+        prescriptions: structuredPrescriptions.value,
+        labOrders: structuredLabOrders.value,
+        certificates: structuredCertificates.value,
+    };
+
+    void handleAutosave({
+        ...base,
+        prescriptions: structuredPrescriptions.value,
+        labOrders: structuredLabOrders.value,
+        certificates: structuredCertificates.value,
+    });
 }
 
-function openResourceModal(key: ConsultationResourceKey): void {
-    activeMenuKey.value = key;
-    activeResourceKey.value = key;
-    resourceDialogOpen.value = true;
+function handleAddPrescription(payload: {
+    notes: string;
+    items: StructuredPrescriptionItem[];
+}): void {
+    const seq = String(structuredPrescriptions.value.length + 1).padStart(
+        3,
+        '0',
+    );
+    const code = `RX-${patientContext.value.consultationCode || 'CON'}-${seq}`;
+    structuredPrescriptions.value.unshift({
+        id: `rx-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        code,
+        issued_at: `${new Date().toLocaleDateString('es-VE')} ${formatNowTime()}`,
+        doctor_name: clinicianName.value,
+        notes: payload.notes,
+        items: payload.items,
+    });
+    triggerResourceAutosave();
+    showToast(`Récipe ${code} agregado a la consulta`);
 }
 
-function handleAddResourceRecord(payload: {
+function handleRemovePrescription(id: string): void {
+    structuredPrescriptions.value = structuredPrescriptions.value.filter(
+        (item) => item.id !== id,
+    );
+    triggerResourceAutosave();
+    showToast('Récipe eliminado');
+}
+
+function handleAddLabOrder(payload: {
+    priority: 'rutina' | 'urgente';
+    studies: string[];
+    observations: string;
+}): void {
+    const seq = String(structuredLabOrders.value.length + 1).padStart(3, '0');
+    const code = `LAB-${patientContext.value.consultationCode || 'CON'}-${seq}`;
+    structuredLabOrders.value.unshift({
+        id: `lab-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        code,
+        issued_at: `${new Date().toLocaleDateString('es-VE')} ${formatNowTime()}`,
+        doctor_name: clinicianName.value,
+        priority: payload.priority,
+        studies: payload.studies,
+        observations: payload.observations,
+    });
+    triggerResourceAutosave();
+    showToast(`Orden ${code} agregada`);
+}
+
+function handleRemoveLabOrder(id: string): void {
+    structuredLabOrders.value = structuredLabOrders.value.filter(
+        (item) => item.id !== id,
+    );
+    triggerResourceAutosave();
+    showToast('Orden eliminada');
+}
+
+function handleAddCertificate(payload: {
+    type: 'attendance' | 'rest';
+    rest_days: number;
+    start_date: string;
+    cie10_code: string;
+    diagnosis: string;
+    observations: string;
+}): void {
+    const seq = String(structuredCertificates.value.length + 1).padStart(
+        3,
+        '0',
+    );
+    const code = `CON-${patientContext.value.consultationCode || 'CON'}-${seq}`;
+    const restDays = payload.type === 'rest' ? Math.max(1, payload.rest_days) : 0;
+    let endDate = payload.start_date;
+
+    if (restDays > 1 && payload.start_date) {
+        const [year, month, day] = payload.start_date.split('-').map(Number);
+
+        if (year && month && day) {
+            endDate = new Date(Date.UTC(year, month - 1, day + restDays - 1))
+                .toISOString()
+                .slice(0, 10);
+        }
+    }
+
+    structuredCertificates.value.unshift({
+        id: `cert-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        code,
+        issued_at: `${new Date().toLocaleDateString('es-VE')} ${formatNowTime()}`,
+        doctor_name: clinicianName.value,
+        type: payload.type,
+        type_label:
+            payload.type === 'rest'
+                ? 'Reposo Médico'
+                : 'Constancia de Asistencia',
+        rest_days: restDays,
+        start_date: payload.start_date,
+        end_date: endDate,
+        cie10_code: payload.cie10_code,
+        diagnosis: payload.diagnosis,
+        observations: payload.observations,
+    });
+    triggerResourceAutosave();
+    showToast(`${payload.type === 'rest' ? 'Reposo' : 'Constancia'} ${code} agregado`);
+}
+
+function handleRemoveCertificate(id: string): void {
+    structuredCertificates.value = structuredCertificates.value.filter(
+        (item) => item.id !== id,
+    );
+    triggerResourceAutosave();
+    showToast('Constancia eliminada');
+}
+
+function handleAddGenericRecord(payload: {
     key: ConsultationResourceKey;
     title: string;
     notes: string;
 }): void {
-    resourceRecords[payload.key].unshift({
+    genericResources[payload.key].unshift({
         id: `res-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         title: payload.title,
         notes: payload.notes,
-        createdAt: new Date().toLocaleTimeString('es-VE', {
-            hour: '2-digit',
-            minute: '2-digit',
-        }),
+        createdAt: formatNowTime(),
     });
     showToast(
         `Registro agregado en ${CONSULTATION_RESOURCES_MAP[payload.key].label}`,
     );
 }
 
-function handleRemoveResourceRecord(payload: {
+function handleRemoveGenericRecord(payload: {
     key: ConsultationResourceKey;
     id: string;
 }): void {
-    resourceRecords[payload.key] = resourceRecords[payload.key].filter(
+    genericResources[payload.key] = genericResources[payload.key].filter(
         (item) => item.id !== payload.id,
     );
     showToast('Registro eliminado');
 }
 
-function addDiagnosisDraft(): void {
-    diagnosisDrafts.value.push({
-        id: `draft-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-        name: '',
-        code: '',
-        desc: '',
-    });
+function openPrescriptionPreview(prescription: StructuredPrescription): void {
+    previewCertificate.value = null;
+    previewPrescription.value = prescription;
+    previewOpen.value = true;
 }
 
-function confirmDiagnosisDraft(draft: DiagnosisDraft): void {
-    if (!draft.name.trim()) {
-        showToast('Ingresa el nombre del diagnóstico médico');
+function openCertificatePreview(certificate: StructuredCertificate): void {
+    previewPrescription.value = null;
+    previewCertificate.value = certificate;
+    previewOpen.value = true;
+}
+
+async function handleCommit(payload: ConsultationCommitPayload): Promise<void> {
+    if (isCommitting.value) {
         return;
     }
 
-    diagnoses.value.push({
-        id: `diag-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        name: draft.name.trim(),
-        code: draft.code.trim().toUpperCase(),
-        desc: draft.desc.trim(),
-    });
+    if (props.medicalRecord) {
+        isCommitting.value = true;
 
-    diagnosisDrafts.value = diagnosisDrafts.value.filter(
-        (item) => item.id !== draft.id,
-    );
-}
+        try {
+            const res = await telemedicineJsonRequest<{
+                note_code: string;
+                signed_at: string | null;
+                historical_consultations: HistoricalConsultation[];
+            }>(moduleUrl('/medical-consultation/commit'), 'POST', {
+                medical_record_id: props.medicalRecord.id,
+                appointment_booking_id: props.activeBooking?.id ?? null,
+                clinical_episode_id:
+                    props.medicalRecord.clinicalEpisodeId ?? null,
+                medical_specialty_id:
+                    props.activeBooking?.medicalSpecialtyId ?? null,
+                vitals: payload.vitals,
+                motivo: payload.motivo,
+                enfermedad: payload.enfermedad,
+                examen: payload.examen,
+                plan: payload.plan,
+                diagnoses: payload.diagnoses,
+                structured_prescriptions: structuredPrescriptions.value,
+                structured_lab_orders: structuredLabOrders.value,
+                structured_certificates: structuredCertificates.value,
+                sign_now: true,
+                finalize_booking: Boolean(props.activeBooking?.id),
+            });
 
-function removeDiagnosisDraft(id: string): void {
-    diagnosisDrafts.value = diagnosisDrafts.value.filter(
-        (item) => item.id !== id,
-    );
-}
+            episodes.value = res.historical_consultations;
+            hceCommitted.value = true;
+            autosaveState.value = 'saved';
+            autosaveAt.value = res.signed_at ?? formatNowTime();
+            showToast(
+                `Consulta ${res.note_code} firmada en ${props.medicalRecord.mrn}`,
+            );
+        } catch (error) {
+            showToast(
+                error instanceof Error
+                    ? error.message
+                    : 'No se pudo guardar y firmar la consulta',
+            );
+        } finally {
+            isCommitting.value = false;
+        }
 
-function removeDiagnosis(id: string): void {
-    diagnoses.value = diagnoses.value.filter((item) => item.id !== id);
-}
+        return;
+    }
 
-function clearForm(): void {
-    vitals.peso = '';
-    vitals.talla = '';
-    vitals.temp = '';
-    vitals.spo2 = '';
-    vitals.fc = '';
-    vitals.fr = '';
-    vitals.glic = '';
-    vitals.taSis = '';
-    vitals.taDia = '';
-
-    form.motivo = '';
-    form.enfermedad = '';
-    form.examen = '';
-    form.plan = '';
-    diagnoses.value = [];
-    diagnosisDrafts.value = [];
-    showToast('Formulario limpiado');
-}
-
-function saveConsultation(): void {
+    // Fallback demostrativo cuando no hay historia vinculada
     const now = new Date();
     const months = [
         'ENE',
@@ -367,8 +611,7 @@ function saveConsultation(): void {
         'NOV',
         'DIC',
     ];
-
-    const newEpisode: HistoricalConsultation = {
+    episodes.value.unshift({
         id: Date.now(),
         date: now.toISOString().split('T')[0],
         day: String(now.getDate()).padStart(2, '0'),
@@ -377,740 +620,466 @@ function saveConsultation(): void {
         doctor: clinicianName.value,
         spec: 'Consulta Actual',
         badge: 'Nueva',
-        vitals: { ...vitals },
-        motivo: isRichTextEmpty(form.motivo)
+        vitals: { ...payload.vitals },
+        motivo: isRichTextEmpty(payload.motivo)
             ? 'Consulta médica general.'
-            : form.motivo.trim(),
-        enfermedad: isRichTextEmpty(form.enfermedad)
+            : payload.motivo.trim(),
+        enfermedad: isRichTextEmpty(payload.enfermedad)
             ? 'Sin enfermedad actual detallada.'
-            : form.enfermedad.trim(),
-        examen: isRichTextEmpty(form.examen)
+            : payload.enfermedad.trim(),
+        examen: isRichTextEmpty(payload.examen)
             ? 'Examen físico dentro de parámetros esperados.'
-            : form.examen.trim(),
-        diag: diagnoses.value.map((d) => ({ ...d })),
-        plan: isRichTextEmpty(form.plan)
+            : payload.examen.trim(),
+        diag: payload.diagnoses.map((d) => ({ ...d })),
+        plan: isRichTextEmpty(payload.plan)
             ? 'Seguimiento ambulatorio según evolución.'
-            : form.plan.trim(),
-    };
-
-    episodes.value.unshift(newEpisode);
-    selectedEpisodeId.value = newEpisode.id;
+            : payload.plan.trim(),
+    });
     showToast('Cita guardada exitosamente en el historial clínico');
 }
 </script>
 
 <template>
-    <div class="crud-page">
+    <div class="crud-page mc-page">
         <Head title="Consulta Médica" />
 
-        <!-- Cabecera de Consulta (alineada con el resto de módulos) -->
-        <div
-            class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"
-        >
-            <div class="min-w-0">
-                <Heading
-                    variant="page"
-                    title="Consulta Médica"
+        <div class="mc-top-header">
+            <div class="mc-header-identity mc-min-w-0">
+                <img
+                    v-if="patientContext.photoUrl"
+                    :src="patientContext.photoUrl"
+                    :alt="`Foto de ${patientContext.name}`"
+                    class="mc-header-avatar-img flex-shrink-0"
                 />
-                <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground tabular-nums">
-                    <span>
-                        Paciente:
-                        <strong class="font-semibold text-foreground">
-                            {{ headerPatientName }}
-                        </strong>
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span>
-                        {{ activeBooking ? 'Cita:' : 'Exp:' }}
-                        <span class="font-mono font-semibold text-foreground">
-                            {{ headerRecordLabel }}
+                <span
+                    v-else
+                    class="mc-header-avatar flex-shrink-0"
+                    aria-hidden="true"
+                >
+                    {{ patientInitials }}
+                </span>
+
+                <div class="mc-min-w-0">
+                    <div class="mc-header-name-row">
+                        <h1 class="mc-header-title text-truncate mb-0">
+                            {{ patientContext.name }}
+                        </h1>
+                        <span
+                            class="mc-header-record-pill clinic-text-xs clinic-tabular"
+                        >
+                            {{ patientContext.recordPrefix }}:
+                            {{ patientContext.recordLabel }}
                         </span>
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span>{{ headerAgeLabel }}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{{ headerMetaExtra }}</span>
-                </p>
+                        <span
+                            v-if="patientContext.isPediatric"
+                            class="mc-header-pediatric-pill clinic-text-xs"
+                        >
+                            <Baby :size="13" aria-hidden="true" />
+                            <span>Pediátrico</span>
+                        </span>
+                    </div>
+
+                    <div
+                        class="mc-header-meta clinic-text-xs text-body-secondary"
+                    >
+                        <span class="clinic-tabular">
+                            {{ patientContext.ageLabel }}
+                        </span>
+                        <template v-if="patientContext.genderLabel">
+                            <span aria-hidden="true">·</span>
+                            <span>{{ patientContext.genderLabel }}</span>
+                        </template>
+                        <template v-if="patientContext.metaExtra">
+                            <span aria-hidden="true">·</span>
+                            <span>{{ patientContext.metaExtra }}</span>
+                        </template>
+                        <template v-if="patientContext.bloodType">
+                            <span aria-hidden="true">·</span>
+                            <span>Grupo {{ patientContext.bloodType }}</span>
+                        </template>
+                        <template
+                            v-if="
+                                bookingContext?.formattedDate ||
+                                bookingContext?.formattedTime
+                            "
+                        >
+                            <span aria-hidden="true">·</span>
+                            <span class="clinic-tabular">
+                                {{
+                                    [
+                                        bookingContext?.formattedDate,
+                                        bookingContext?.formattedTime,
+                                    ]
+                                        .filter(Boolean)
+                                        .join(' ')
+                                }}
+                            </span>
+                        </template>
+                        <template v-if="bookingContext?.roomLabel">
+                            <span aria-hidden="true">·</span>
+                            <span
+                                class="mc-header-location-inline d-inline-flex align-items-center gap-1"
+                            >
+                                <MapPin :size="11" aria-hidden="true" />
+                                <span>{{ bookingContext.roomLabel }}</span>
+                            </span>
+                        </template>
+                    </div>
+                </div>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2">
-                <Button
-                    v-if="activeBooking"
-                    variant="outline"
-                    class="h-9 gap-1.5"
-                    as-child
+            <div class="mc-header-actions">
+                <span
+                    v-if="activeBooking?.code"
+                    class="mc-session-static clinic-tabular"
+                    :title="`Consulta activa: ${activeBooking.code}`"
                 >
-                    <Link :href="homeUrl">
-                        <ArrowLeft class="h-4 w-4" />
-                        <span>Volver al panel</span>
-                    </Link>
-                </Button>
+                    {{ activeBooking.code }}
+                </span>
+
+                <span
+                    v-if="bookingContext?.statusLabel"
+                    class="mc-status-pill clinic-text-xs"
+                >
+                    {{ bookingContext.statusLabel }}
+                </span>
+
                 <Button
                     type="button"
-                    :variant="splitMode ? 'default' : 'outline'"
-                    class="h-9 gap-1.5"
-                    @click="toggleSplitMode"
+                    :variant="splitOpen ? 'default' : 'outline'"
+                    class="mc-action-btn"
+                    @click="workstationRef?.toggleSplitMode()"
                 >
-                    <Columns2 class="h-4 w-4" />
+                    <Columns2 :size="16" aria-hidden="true" />
                     <span>
                         {{
-                            splitMode
+                            splitOpen
                                 ? 'Ocultar Historial'
                                 : 'Comparar Historial'
                         }}
                     </span>
                 </Button>
+
+                <Button
+                    v-if="activeBooking"
+                    variant="outline"
+                    class="mc-action-btn"
+                    as-child
+                >
+                    <Link :href="homeUrl">
+                        <ArrowLeft :size="16" aria-hidden="true" />
+                        <span>Volver al panel</span>
+                    </Link>
+                </Button>
             </div>
         </div>
 
-        <!-- Layout Principal: Vista Única vs Vista Dividida -->
-        <div
-            class="grid grid-cols-1 items-start gap-5 pb-6"
-            :class="splitMode ? 'xl:grid-cols-2' : ''"
-        >
-            <!-- Panel Izquierdo: Historial Comparativo -->
-            <HistoricalComparisonPanel
-                v-if="splitMode"
-                :episodes="episodes"
-                :selected-episode="selectedEpisode"
-                @select="selectedEpisodeId = $event.id"
-                @close="splitMode = false"
-            />
-
-            <!-- Panel Derecho: Cita Actual + Carrusel de Recursos -->
-            <section
-                class="app-surface-card flex min-w-0 flex-col overflow-hidden"
-            >
-                <div
-                    class="flex items-center justify-between gap-2 border-b border-border bg-muted/35 px-5 py-3.5"
-                >
-                    <div
-                        class="flex items-center gap-2 text-sm font-semibold text-foreground"
-                    >
-                        <FilePenLine class="h-4 w-4 text-primary" />
-                        <span>Cita Actual</span>
-                        <Badge
-                            v-if="splitMode"
-                            variant="secondary"
-                            class="bg-primary/15 text-[11px] text-primary"
-                        >
-                            Edición
-                        </Badge>
-                    </div>
-
-                    <Badge
-                        v-if="computedBmi"
-                        variant="outline"
-                        class="text-[11px] tabular-nums"
-                    >
-                        IMC: {{ computedBmi }} kg/m²
-                    </Badge>
-                </div>
-
-                <!-- Carrusel Superior de Herramientas Clínicas -->
-                <div
-                    class="flex items-center gap-2 border-b border-border bg-muted/25 px-3 py-2"
-                >
-                    <button
-                        type="button"
-                        class="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-card text-muted-foreground transition-colors hover:border-primary hover:bg-primary/10 hover:text-primary xl:hidden"
-                        aria-label="Desplazar menú a la izquierda"
-                        @click="scrollMenu(-1)"
-                    >
-                        <ChevronLeft class="h-4 w-4" />
-                    </button>
-
-                    <div
-                        ref="topNavRef"
-                        class="top-carousel flex flex-1 gap-2 overflow-x-auto py-0.5"
-                    >
-                        <button
-                            type="button"
-                            class="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors"
-                            :class="
-                                splitMode || activeMenuKey === 'historial'
-                                    ? 'border-primary bg-primary text-primary-foreground shadow-2xs'
-                                    : 'border-border bg-card text-muted-foreground hover:border-primary hover:bg-primary/10 hover:text-primary'
-                            "
-                            @click="selectHistoryMenu"
-                        >
-                            <Clock class="h-3.5 w-3.5" />
-                            <span>Historial</span>
-                            <span
-                                class="rounded px-1.5 py-0.5 text-[10px] font-bold"
-                                :class="
-                                    splitMode || activeMenuKey === 'historial'
-                                        ? 'bg-primary-foreground/25 text-primary-foreground'
-                                        : 'bg-muted text-muted-foreground'
-                                "
-                            >
-                                HC
-                            </span>
-                        </button>
-
-                        <button
-                            v-for="item in CONSULTATION_RESOURCES"
-                            :key="item.key"
-                            type="button"
-                            class="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors"
-                            :class="
-                                activeMenuKey === item.key && resourceDialogOpen
-                                    ? 'border-primary bg-primary text-primary-foreground shadow-2xs'
-                                    : 'border-border bg-card text-muted-foreground hover:border-primary hover:bg-primary/10 hover:text-primary'
-                            "
-                            @click="openResourceModal(item.key)"
-                        >
-                            <component
-                                :is="RESOURCE_ICONS[item.key]"
-                                class="h-3.5 w-3.5"
-                            />
-                            <span>{{ item.label }}</span>
-                            <span
-                                v-if="item.showCount"
-                                class="rounded px-1.5 py-0.5 text-[10px] font-bold tabular-nums"
-                                :class="
-                                    activeMenuKey === item.key &&
-                                    resourceDialogOpen
-                                        ? 'bg-primary-foreground/25 text-primary-foreground'
-                                        : resourceRecords[item.key].length > 0
-                                          ? 'bg-primary/15 text-primary'
-                                          : 'bg-muted text-muted-foreground'
-                                "
-                            >
-                                {{ resourceRecords[item.key].length }}
-                            </span>
-                        </button>
-                    </div>
-
-                    <button
-                        type="button"
-                        class="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-card text-muted-foreground transition-colors hover:border-primary hover:bg-primary/10 hover:text-primary xl:hidden"
-                        aria-label="Desplazar menú a la derecha"
-                        @click="scrollMenu(1)"
-                    >
-                        <ChevronRight class="h-4 w-4" />
-                    </button>
-                </div>
-
-                <!-- Cuerpo del Formulario -->
-                <div class="space-y-5 p-5">
-                    <!-- Signos Vitales -->
-                    <div>
-                        <div
-                            class="mb-2 text-xs font-semibold text-foreground"
-                        >
-                            Signos Vitales
-                        </div>
-                        <div
-                            class="grid grid-cols-2 gap-3 rounded-lg border border-border bg-muted/30 p-3.5 sm:grid-cols-4"
-                        >
-                            <label
-                                for="consult-peso"
-                                class="flex min-w-0 flex-col gap-1"
-                            >
-                                <span
-                                    class="text-[11px] font-medium text-muted-foreground"
-                                >
-                                    Peso (kg)
-                                </span>
-                                <input
-                                    id="consult-peso"
-                                    name="peso"
-                                    v-model="vitals.peso"
-                                    type="number"
-                                    step="0.1"
-                                    placeholder="0.0"
-                                    class="h-9 w-full min-w-0 rounded-md border border-input bg-background px-2.5 text-xs font-semibold text-foreground tabular-nums outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40"
-                                />
-                            </label>
-
-                            <label
-                                for="consult-talla"
-                                class="flex min-w-0 flex-col gap-1"
-                            >
-                                <span
-                                    class="text-[11px] font-medium text-muted-foreground"
-                                >
-                                    Talla (m)
-                                </span>
-                                <input
-                                    id="consult-talla"
-                                    name="talla"
-                                    v-model="vitals.talla"
-                                    type="number"
-                                    step="0.01"
-                                    placeholder="0.00"
-                                    class="h-9 w-full min-w-0 rounded-md border border-input bg-background px-2.5 text-xs font-semibold text-foreground tabular-nums outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40"
-                                />
-                            </label>
-
-                            <label
-                                for="consult-temp"
-                                class="flex min-w-0 flex-col gap-1"
-                            >
-                                <span
-                                    class="text-[11px] font-medium text-muted-foreground"
-                                >
-                                    Temp (°C)
-                                </span>
-                                <input
-                                    id="consult-temp"
-                                    name="temp"
-                                    v-model="vitals.temp"
-                                    type="number"
-                                    step="0.1"
-                                    placeholder="36.5"
-                                    class="h-9 w-full min-w-0 rounded-md border border-input bg-background px-2.5 text-xs font-semibold text-foreground tabular-nums outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40"
-                                />
-                            </label>
-
-                            <label
-                                for="consult-spo2"
-                                class="flex min-w-0 flex-col gap-1"
-                            >
-                                <span
-                                    class="text-[11px] font-medium text-muted-foreground"
-                                >
-                                    SpO2 (%)
-                                </span>
-                                <input
-                                    id="consult-spo2"
-                                    name="spo2"
-                                    v-model="vitals.spo2"
-                                    type="number"
-                                    placeholder="98"
-                                    class="h-9 w-full min-w-0 rounded-md border border-input bg-background px-2.5 text-xs font-semibold text-foreground tabular-nums outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40"
-                                />
-                            </label>
-
-                            <label
-                                for="consult-fc"
-                                class="flex min-w-0 flex-col gap-1"
-                            >
-                                <span
-                                    class="text-[11px] font-medium text-muted-foreground"
-                                >
-                                    FC (lpm)
-                                </span>
-                                <input
-                                    id="consult-fc"
-                                    name="fc"
-                                    v-model="vitals.fc"
-                                    type="number"
-                                    placeholder="72"
-                                    class="h-9 w-full min-w-0 rounded-md border border-input bg-background px-2.5 text-xs font-semibold text-foreground tabular-nums outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40"
-                                />
-                            </label>
-
-                            <label
-                                for="consult-fr"
-                                class="flex min-w-0 flex-col gap-1"
-                            >
-                                <span
-                                    class="text-[11px] font-medium text-muted-foreground"
-                                >
-                                    FR (rpm)
-                                </span>
-                                <input
-                                    id="consult-fr"
-                                    name="fr"
-                                    v-model="vitals.fr"
-                                    type="number"
-                                    placeholder="16"
-                                    class="h-9 w-full min-w-0 rounded-md border border-input bg-background px-2.5 text-xs font-semibold text-foreground tabular-nums outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40"
-                                />
-                            </label>
-
-                            <label
-                                for="consult-glic"
-                                class="flex min-w-0 flex-col gap-1"
-                            >
-                                <span
-                                    class="text-[11px] font-medium text-muted-foreground"
-                                >
-                                    Glicemia (mg/dL)
-                                </span>
-                                <input
-                                    id="consult-glic"
-                                    name="glic"
-                                    v-model="vitals.glic"
-                                    type="number"
-                                    placeholder="90"
-                                    class="h-9 w-full min-w-0 rounded-md border border-input bg-background px-2.5 text-xs font-semibold text-foreground tabular-nums outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40"
-                                />
-                            </label>
-
-                            <div class="col-span-2 flex min-w-0 flex-col gap-1 sm:col-span-1">
-                                <span
-                                    class="text-[11px] font-medium text-muted-foreground"
-                                >
-                                    TA (mmHg)
-                                </span>
-                                <div class="flex min-w-0 items-center gap-1.5">
-                                    <input
-                                        id="consult-ta-sis"
-                                        name="ta_sis"
-                                        v-model="vitals.taSis"
-                                        type="number"
-                                        placeholder="120"
-                                        aria-label="Tensión arterial sistólica"
-                                        class="h-9 w-full min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs font-semibold text-foreground tabular-nums outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40"
-                                    />
-                                    <span
-                                        class="shrink-0 font-semibold text-muted-foreground"
-                                    >
-                                        /
-                                    </span>
-                                    <input
-                                        id="consult-ta-dia"
-                                        name="ta_dia"
-                                        v-model="vitals.taDia"
-                                        type="number"
-                                        placeholder="80"
-                                        aria-label="Tensión arterial diastólica"
-                                        class="h-9 w-full min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs font-semibold text-foreground tabular-nums outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40"
-                                    />
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Motivo de Consulta -->
-                    <div class="space-y-1.5">
-                        <label
-                            for="current-motivo"
-                            class="block text-xs font-semibold text-foreground"
-                        >
-                            Motivo de Consulta
-                        </label>
-                        <RichTextEditor
-                            id="current-motivo"
-                            name="motivo"
-                            v-model="form.motivo"
-                            compact
-                            min-height="90px"
-                            placeholder="Describa brevemente el motivo de la consulta actual..."
-                        />
-                    </div>
-
-                    <!-- Enfermedad Actual -->
-                    <div class="space-y-1.5">
-                        <label
-                            for="current-enfermedad"
-                            class="block text-xs font-semibold text-foreground"
-                        >
-                            Enfermedad Actual
-                        </label>
-                        <RichTextEditor
-                            id="current-enfermedad"
-                            name="enfermedad"
-                            v-model="form.enfermedad"
-                            compact
-                            min-height="90px"
-                            placeholder="Describa aquí el problema de salud actual..."
-                        />
-                    </div>
-
-                    <!-- Examen Físico -->
-                    <div class="space-y-1.5">
-                        <label
-                            for="current-examen"
-                            class="block text-xs font-semibold text-foreground"
-                        >
-                            Examen Físico
-                        </label>
-                        <RichTextEditor
-                            id="current-examen"
-                            name="examen"
-                            v-model="form.examen"
-                            compact
-                            min-height="90px"
-                            placeholder="Describa brevemente los hallazgos positivos del examen físico..."
-                        />
-                    </div>
-
-                    <!-- Impresión Diagnóstica CIE-11 -->
-                    <div class="space-y-2.5">
-                        <div class="flex items-center justify-between gap-2">
-                            <span class="text-xs font-semibold text-foreground">
-                                Impresión diagnóstica
-                            </span>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                class="h-8 gap-1.5 border-primary/40 text-xs text-primary hover:bg-primary/10 hover:text-primary"
-                                @click="addDiagnosisDraft"
-                            >
-                                <Plus class="h-3.5 w-3.5" />
-                                Agregar CIE-11
-                            </Button>
-                        </div>
-
-                        <!-- Filas en edición -->
-                        <div
-                            v-if="diagnosisDrafts.length > 0"
-                            class="space-y-2"
-                        >
-                            <div
-                                v-for="draft in diagnosisDrafts"
-                                :key="draft.id"
-                                class="grid grid-cols-1 items-center gap-2 rounded-lg border border-border bg-muted/30 p-2.5 sm:grid-cols-[2fr_1fr_2fr_auto]"
-                            >
-                                <input
-                                    :id="`diag-name-${draft.id}`"
-                                    name="diag_name"
-                                    v-model="draft.name"
-                                    type="text"
-                                    placeholder="Diagnóstico médico"
-                                    aria-label="Diagnóstico médico"
-                                    class="h-8 rounded-md border border-input bg-background px-2.5 text-xs text-foreground outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40"
-                                />
-                                <input
-                                    :id="`diag-code-${draft.id}`"
-                                    name="diag_code"
-                                    v-model="draft.code"
-                                    type="text"
-                                    placeholder="CIE-11"
-                                    aria-label="Código CIE-11"
-                                    class="h-8 rounded-md border border-input bg-background px-2.5 font-mono text-xs text-foreground uppercase outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40"
-                                />
-                                <input
-                                    :id="`diag-desc-${draft.id}`"
-                                    name="diag_desc"
-                                    v-model="draft.desc"
-                                    type="text"
-                                    placeholder="Descripción"
-                                    aria-label="Descripción del diagnóstico"
-                                    class="h-8 rounded-md border border-input bg-background px-2.5 text-xs text-foreground outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40"
-                                />
-                                <div class="flex items-center justify-end gap-1">
-                                    <button
-                                        type="button"
-                                        class="flex size-8 items-center justify-center rounded-md bg-primary text-primary-foreground transition-colors hover:bg-primary/90"
-                                        title="Confirmar diagnóstico"
-                                        aria-label="Confirmar diagnóstico"
-                                        @click="confirmDiagnosisDraft(draft)"
-                                    >
-                                        <Check class="h-4 w-4" />
-                                    </button>
-                                    <button
-                                        type="button"
-                                        class="flex size-8 items-center justify-center rounded-md border border-border bg-card text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
-                                        title="Cancelar fila"
-                                        aria-label="Cancelar fila de diagnóstico"
-                                        @click="removeDiagnosisDraft(draft.id)"
-                                    >
-                                        <X class="h-4 w-4" />
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Tarjetas móviles de diagnósticos confirmados (< 768px) -->
-                        <div class="clinic-mobile-card-list d-md-none">
-                            <div
-                                v-if="diagnoses.length === 0"
-                                class="clinic-mobile-record-empty"
-                            >
-                                No se han agregado diagnósticos
-                            </div>
-                            <article
-                                v-for="diag in diagnoses"
-                                :key="`diag-card-${diag.id}`"
-                                class="clinic-mobile-record-card"
-                            >
-                                <div class="clinic-mobile-record-header">
-                                    <div class="min-w-0">
-                                        <span
-                                            v-if="diag.code"
-                                            class="badge rounded-pill bg-primary-subtle text-primary-emphasis mb-1 font-monospace"
-                                        >
-                                            {{ diag.code }}
-                                        </span>
-                                        <div class="fw-semibold text-body clinic-text-sm">
-                                            {{ diag.name }}
-                                        </div>
-                                        <div
-                                            v-if="diag.desc"
-                                            class="clinic-text-xs text-body-secondary mt-1"
-                                        >
-                                            {{ diag.desc }}
-                                        </div>
-                                    </div>
-                                    <button
-                                        type="button"
-                                        class="btn btn-outline-danger btn-icon flex-shrink-0"
-                                        title="Eliminar diagnóstico"
-                                        aria-label="Eliminar diagnóstico"
-                                        @click="removeDiagnosis(diag.id)"
-                                    >
-                                        <X :size="15" aria-hidden="true" />
-                                    </button>
-                                </div>
-                            </article>
-                        </div>
-
-                        <!-- Tabla de diagnósticos confirmados -->
-                        <div
-                            class="d-none d-md-block overflow-x-auto rounded-lg border border-border"
-                        >
-                            <table class="w-full border-collapse text-xs">
-                                <thead>
-                                    <tr
-                                        class="border-b border-border bg-muted/40 text-left text-muted-foreground"
-                                    >
-                                        <th class="w-[34%] px-3 py-2.5 font-semibold">
-                                            Diagnóstico médico
-                                        </th>
-                                        <th class="w-[18%] px-3 py-2.5 font-semibold">
-                                            Código CIE-11
-                                        </th>
-                                        <th class="w-[42%] px-3 py-2.5 font-semibold">
-                                            Descripción
-                                        </th>
-                                        <th class="w-10 px-2 py-2.5" />
-                                    </tr>
-                                </thead>
-                                <tbody class="divide-y divide-border/60">
-                                    <tr v-if="diagnoses.length === 0">
-                                        <td
-                                            colspan="4"
-                                            class="px-3 py-5 text-center text-muted-foreground"
-                                        >
-                                            No se han agregado diagnósticos
-                                        </td>
-                                    </tr>
-                                    <tr
-                                        v-for="diag in diagnoses"
-                                        :key="diag.id"
-                                    >
-                                        <td
-                                            class="px-3 py-2.5 font-medium text-foreground"
-                                        >
-                                            {{ diag.name }}
-                                        </td>
-                                        <td
-                                            class="px-3 py-2.5 font-mono text-[11px] font-semibold text-primary"
-                                        >
-                                            {{ diag.code || '—' }}
-                                        </td>
-                                        <td
-                                            class="px-3 py-2.5 text-muted-foreground"
-                                        >
-                                            {{ diag.desc || '—' }}
-                                        </td>
-                                        <td class="px-2 py-2.5 text-right">
-                                            <button
-                                                type="button"
-                                                class="rounded-md p-1 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
-                                                title="Eliminar diagnóstico"
-                                                aria-label="Eliminar diagnóstico"
-                                                @click="removeDiagnosis(diag.id)"
-                                            >
-                                                <X class="h-3.5 w-3.5" />
-                                            </button>
-                                        </td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-
-                    <!-- Plan de Tratamiento -->
-                    <div class="space-y-1.5">
-                        <label
-                            for="current-plan"
-                            class="block text-xs font-semibold text-foreground"
-                        >
-                            Plan de Tratamiento
-                        </label>
-                        <RichTextEditor
-                            id="current-plan"
-                            name="plan"
-                            v-model="form.plan"
-                            compact
-                            min-height="90px"
-                            placeholder="Describa el plan de tratamiento, medicamentos y seguimiento..."
-                        />
-                    </div>
-                </div>
-
-                <!-- Barra de Acciones -->
-                <div
-                    class="flex items-center justify-end gap-2.5 border-t border-border bg-muted/40 px-5 py-3.5"
-                >
-                    <Button
-                        type="button"
-                        variant="outline"
-                        class="gap-1.5"
-                        @click="clearForm"
-                    >
-                        <Trash2 class="h-4 w-4" />
-                        Limpiar
-                    </Button>
-                    <Button
-                        type="button"
-                        class="gap-1.5"
-                        @click="saveConsultation"
-                    >
-                        <Check class="h-4 w-4" />
-                        Guardar Cita
-                    </Button>
-                </div>
-            </section>
-        </div>
-
-        <!-- Modal de Recursos Clínicos -->
-        <ConsultationResourceDialog
-            v-model:open="resourceDialogOpen"
-            :resource="activeResourceMeta"
-            :records="activeResourceRecords"
-            @add="handleAddResourceRecord"
-            @remove="handleRemoveResourceRecord"
+        <ConsultationWorkstation
+            ref="workstationRef"
+            mode="in_person"
+            hide-patient-identity
+            :session-key="
+                activeBooking?.id ?? medicalRecord?.id ?? 'mock-in-person'
+            "
+            :patient="patientContext"
+            :booking="bookingContext"
+            :antecedents="localAntecedents"
+            :validating-antecedent-key="validatingAntecedentKey"
+            :latest-vitals="latestVitals"
+            :draft="draftConsultation"
+            :historical-consultations="episodes"
+            :prescriptions="structuredPrescriptions"
+            :lab-orders="structuredLabOrders"
+            :certificates="structuredCertificates"
+            :generic-resources="genericResources"
+            :autosave-state="autosaveState"
+            :autosave-at="autosaveAt"
+            :is-committing="isCommitting"
+            :hce-committed="hceCommitted"
+            @split-change="splitOpen = $event"
+            @autosave="handleAutosave"
+            @commit="handleCommit"
+            @validate-antecedent="handleValidateAntecedent"
+            @add-prescription="handleAddPrescription"
+            @remove-prescription="handleRemovePrescription"
+            @preview-prescription="openPrescriptionPreview"
+            @add-lab-order="handleAddLabOrder"
+            @remove-lab-order="handleRemoveLabOrder"
+            @add-certificate="handleAddCertificate"
+            @remove-certificate="handleRemoveCertificate"
+            @preview-certificate="openCertificatePreview"
+            @add-generic-record="handleAddGenericRecord"
+            @remove-generic-record="handleRemoveGenericRecord"
+            @notify="showToast"
         />
 
-        <!-- Toast flotante -->
-        <Transition name="toast-slide">
+        <ClinicalDocumentPreviewDialog
+            v-model:open="previewOpen"
+            mode="in_person"
+            :specialty-name="patientContext.specialtyName || 'Medicina General'"
+            :consultation-code="
+                patientContext.consultationCode || patientContext.recordLabel
+            "
+            :patient-name="patientContext.name"
+            :patient-email="patientContext.email"
+            :patient-record-number="medicalRecord?.mrn ?? null"
+            :doctor-name="clinicianName"
+            :prescription="previewPrescription"
+            :certificate="previewCertificate"
+        />
+
+        <Transition name="mc-toast">
             <div
                 v-if="toastVisible"
                 role="status"
                 aria-live="polite"
-                class="fixed right-6 bottom-6 z-50 flex items-center gap-2 rounded-xl bg-foreground px-4 py-2.5 text-xs font-semibold text-background shadow-lg"
+                class="mc-toast"
             >
-                <CheckCircle2 class="h-4 w-4 text-primary" />
-                <span>{{ toastMessage }}</span>
+                <CheckCircle2
+                    :size="18"
+                    class="mc-icon-primary flex-shrink-0"
+                    aria-hidden="true"
+                />
+                <span class="clinic-text-sm fw-medium text-body">
+                    {{ toastMessage }}
+                </span>
+                <button
+                    type="button"
+                    class="mc-toast-close"
+                    aria-label="Cerrar notificación"
+                    @click="dismissToast"
+                >
+                    <X :size="15" aria-hidden="true" />
+                </button>
             </div>
         </Transition>
     </div>
 </template>
 
 <style scoped>
-.top-carousel {
-    scrollbar-width: none;
-    -ms-overflow-style: none;
+.mc-page {
+    overflow-x: clip;
+    padding-bottom: 1.5rem;
 }
 
-.top-carousel::-webkit-scrollbar {
-    display: none;
+.mc-icon-primary {
+    color: var(--bs-primary);
 }
 
-.toast-slide-enter-active,
-.toast-slide-leave-active {
+.mc-min-w-0 {
+    min-width: 0;
+}
+
+.mc-top-header {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+@media (min-width: 768px) {
+    .mc-top-header {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+    }
+}
+
+.mc-header-identity {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.mc-header-avatar,
+.mc-header-avatar-img {
+    width: 2.625rem;
+    height: 2.625rem;
+    border-radius: var(--bs-border-radius-lg);
+}
+
+.mc-header-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: var(--clinic-text-sm);
+    font-weight: 600;
+    background-color: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
+    border: 1px solid var(--bs-primary-border-subtle);
+}
+
+.mc-header-avatar-img {
+    object-fit: cover;
+    border: 1px solid var(--bs-border-color);
+}
+
+.mc-header-name-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.mc-header-title {
+    font-size: var(--clinic-text-title);
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    line-height: 1.2;
+    color: var(--bs-body-color);
+}
+
+.mc-header-record-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.1rem 0.5rem;
+    border-radius: 9999px;
+    font-family: var(--bs-font-monospace);
+    font-weight: 600;
+    background-color: var(--bs-secondary-bg);
+    color: var(--bs-body-color);
+    border: 1px solid var(--bs-border-color);
+}
+
+.mc-header-pediatric-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.1rem 0.5rem;
+    border-radius: 9999px;
+    font-weight: 600;
+    background-color: var(--bs-warning-bg-subtle);
+    color: var(--bs-warning-text-emphasis);
+    border: 1px solid var(--bs-warning-border-subtle);
+}
+
+.mc-header-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.2rem 0.4rem;
+    margin-top: 0.15rem;
+}
+
+.mc-header-location-inline {
+    color: var(--bs-primary-text-emphasis);
+    font-weight: 600;
+}
+
+.mc-session-static {
+    min-height: 2.5rem;
+    padding-inline: 0.85rem;
+    border-radius: var(--bs-border-radius);
+    background-color: var(--clinic-surface);
+    border: 1px solid var(--bs-border-color);
+    color: var(--bs-body-color);
+    font-size: var(--clinic-text-sm);
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
+}
+
+.mc-status-pill {
+    min-height: 2.5rem;
+    padding-inline: 0.85rem;
+    border-radius: 9999px;
+    background-color: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
+    border: 1px solid var(--bs-primary-border-subtle);
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
+}
+
+.mc-header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.mc-action-btn {
+    min-height: 2.5rem;
+    border-radius: 0.5rem;
+}
+
+@media (max-width: 767.98px) {
+    .mc-action-btn {
+        min-height: 2.75rem;
+    }
+}
+
+.mc-toast {
+    position: fixed;
+    top: 4.5rem;
+    right: 1.25rem;
+    bottom: auto;
+    z-index: 1080;
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    max-width: min(calc(100vw - 2.5rem), 26rem);
+    padding: 0.75rem 0.875rem 0.75rem 1rem;
+    border-radius: 0.75rem;
+    background-color: var(--clinic-glass-overlay-bg);
+    border: 1px solid var(--bs-primary-border-subtle);
+    box-shadow: var(--clinic-shadow-overlay);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+    .mc-toast {
+        background-color: var(--clinic-surface);
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+    .mc-toast {
+        background-color: var(--clinic-surface);
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+}
+
+.mc-toast-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.25rem;
+    min-height: 2.25rem;
+    border-radius: 0.4rem;
+    border: 0;
+    background: transparent;
+    color: var(--bs-secondary-color);
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.mc-toast-close:hover {
+    color: var(--bs-body-color);
+    background-color: var(--clinic-surface-hover);
+}
+
+.mc-toast-enter-active,
+.mc-toast-leave-active {
     transition:
-        opacity 200ms ease,
-        transform 200ms ease;
+        opacity 200ms var(--clinic-ease-out),
+        transform 200ms var(--clinic-ease-out);
 }
 
-.toast-slide-enter-from,
-.toast-slide-leave-to {
+.mc-toast-enter-from,
+.mc-toast-leave-to {
     opacity: 0;
-    transform: translateY(14px);
+    transform: translate3d(0, 10px, 0);
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .toast-slide-enter-active,
-    .toast-slide-leave-active {
+    .mc-toast-enter-active,
+    .mc-toast-leave-active {
         transition: none;
     }
 }

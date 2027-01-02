@@ -17,6 +17,7 @@ import {
     Video,
 } from '@lucide/vue';
 import { computed, ref } from 'vue';
+import AppointmentStatusBadge from '@/components/appointments/AppointmentStatusBadge.vue';
 import type {
     PatientAppointmentDetailMode,
     PatientDashboardAppointment,
@@ -52,6 +53,40 @@ const isLaboratory = computed(
     () => props.appointment.modality === 'laboratorio',
 );
 
+const isArrivalOrderModality = computed(
+    () =>
+        props.appointment.modality === 'presencial' ||
+        props.appointment.modality === 'laboratorio',
+);
+
+const hasCheckedInTurn = computed(
+    () =>
+        isArrivalOrderModality.value &&
+        typeof props.appointment.queueNumber === 'number' &&
+        props.appointment.queueNumber > 0,
+);
+
+const showArrivalOrderCallout = computed(
+    () => isArrivalOrderModality.value && !isCompleted.value,
+);
+
+const displayDateText = computed(() => {
+    if (!isArrivalOrderModality.value) {
+        return props.appointment.dateTime;
+    }
+
+    const explicitDateLabel = props.appointment.dateLabel?.trim();
+
+    if (explicitDateLabel) {
+        return explicitDateLabel;
+    }
+
+    return props.appointment.dateTime
+        .replace(/,\s*\d{1,2}:\d{2}\s*(?:AM|PM)/i, '')
+        .replace(/\s*·\s*Turno\s*#\d+/i, '')
+        .trim();
+});
+
 const canJoinVideo = computed(
     () => props.appointment.canJoinVideoRoom !== false,
 );
@@ -81,12 +116,6 @@ const modificationDisabledTitle = computed(
         props.appointment.modifyBlockedReason ??
         'Solo puedes modificar o cancelar hasta 24 horas antes del día de la consulta.',
 );
-
-const liveStatusBadgeClass = computed(() => {
-    const tone = props.appointment.statusTone ?? 'primary';
-
-    return `bg-${tone}-subtle text-${tone}-emphasis border border-${tone}-subtle`;
-});
 </script>
 
 <template>
@@ -119,41 +148,31 @@ const liveStatusBadgeClass = computed(() => {
                 <span>{{ props.appointment.badgeLabel }}</span>
             </span>
 
-            <span
+            <div
                 v-if="isAttendedCompleted"
-                class="badge rounded-pill bg-success-subtle text-success-emphasis border border-success-subtle d-inline-flex align-items-center gap-1"
+                class="d-inline-flex flex-wrap align-items-center justify-content-end gap-1"
             >
-                <CheckCircle2 :size="12" aria-hidden="true" />
-                <span>Finalizada</span>
-            </span>
+                <AppointmentStatusBadge
+                    label="Finalizada"
+                    status="completed"
+                    tone="success"
+                />
+                <span
+                    v-if="props.appointment.code"
+                    class="badge rounded-pill bg-secondary-subtle text-body-secondary border border-secondary-subtle clinic-tabular"
+                >
+                    {{ props.appointment.code }}
+                </span>
+            </div>
             <div
                 v-else-if="isExpired"
                 class="d-inline-flex flex-wrap align-items-center justify-content-end gap-1"
             >
-                <span
-                    class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle d-inline-flex align-items-center gap-1 clinic-text-xs"
-                >
-                    <Clock :size="12" aria-hidden="true" />
-                    <span>{{ props.appointment.statusLabel || 'Expirada' }}</span>
-                </span>
-                <span
-                    v-if="props.appointment.code"
-                    class="badge rounded-pill bg-secondary-subtle text-body-secondary border border-secondary-subtle clinic-tabular"
-                >
-                    {{ props.appointment.code }}
-                </span>
-            </div>
-            <div
-                v-else
-                class="d-inline-flex flex-wrap align-items-center justify-content-end gap-1"
-            >
-                <span
-                    v-if="props.appointment.statusLabel"
-                    class="badge rounded-pill clinic-text-xs"
-                    :class="liveStatusBadgeClass"
-                >
-                    {{ props.appointment.statusLabel }}
-                </span>
+                <AppointmentStatusBadge
+                    :label="props.appointment.statusLabel || 'Expirada'"
+                    status="expired"
+                    tone="neutral"
+                />
                 <span
                     v-if="props.appointment.code"
                     class="badge rounded-pill bg-secondary-subtle text-body-secondary border border-secondary-subtle clinic-tabular"
@@ -161,6 +180,12 @@ const liveStatusBadgeClass = computed(() => {
                     {{ props.appointment.code }}
                 </span>
             </div>
+            <AppointmentStatusBadge
+                v-else-if="props.appointment.statusLabel"
+                :label="props.appointment.statusLabel"
+                :status="props.appointment.rawStatus"
+                :tone="props.appointment.statusTone ?? 'primary'"
+            />
         </div>
 
         <div
@@ -183,14 +208,7 @@ const liveStatusBadgeClass = computed(() => {
             </span>
         </div>
 
-        <!-- Título y metadatos -->
-        <h3
-            class="clinic-text-title fw-semibold text-body mb-3 patient-appt-title"
-            :title="props.appointment.title"
-        >
-            {{ props.appointment.title }}
-        </h3>
-
+        <!-- Metadatos de la cita -->
         <ul class="list-unstyled d-flex flex-column gap-2 mb-3 flex-grow-1">
             <li class="d-flex align-items-center gap-2 pb-1">
                 <img
@@ -215,14 +233,16 @@ const liveStatusBadgeClass = computed(() => {
                 </span>
 
                 <div class="min-w-0">
-                    <div
-                        class="clinic-text-sm fw-semibold text-body text-truncate"
+                    <h3
+                        class="clinic-text-title fw-semibold text-body mb-0 patient-provider-name"
+                        :title="props.appointment.provider"
                     >
                         {{ props.appointment.provider }}
-                    </div>
+                    </h3>
                     <div
                         v-if="props.appointment.providerRole"
-                        class="clinic-text-xs text-body-secondary text-truncate"
+                        class="clinic-text-sm text-body-secondary text-truncate"
+                        :title="props.appointment.providerRole"
                     >
                         {{ props.appointment.providerRole }}
                     </div>
@@ -230,14 +250,82 @@ const liveStatusBadgeClass = computed(() => {
             </li>
 
             <li
-                class="d-flex align-items-start gap-2 clinic-text-sm text-body-secondary clinic-tabular"
+                class="d-flex align-items-start gap-2 clinic-text-sm clinic-tabular"
+                :class="
+                    isArrivalOrderModality
+                        ? 'fw-medium text-body'
+                        : 'text-body-secondary'
+                "
             >
                 <Calendar
                     :size="16"
                     class="flex-shrink-0 mt-1"
+                    :class="isArrivalOrderModality ? 'text-body-secondary' : ''"
                     aria-hidden="true"
                 />
-                <span>{{ props.appointment.dateTime }}</span>
+                <span>{{ displayDateText }}</span>
+            </li>
+
+            <li
+                v-if="showArrivalOrderCallout"
+                class="patient-arrival-notice-item"
+            >
+                <div
+                    class="patient-arrival-notice"
+                    :class="{ 'is-checked-in': hasCheckedInTurn }"
+                    role="note"
+                >
+                    <span
+                        class="patient-arrival-notice__icon"
+                        aria-hidden="true"
+                    >
+                        <CheckCircle2 v-if="hasCheckedInTurn" :size="14" />
+                        <Clock v-else :size="14" />
+                    </span>
+                    <div class="min-w-0">
+                        <template v-if="hasCheckedInTurn">
+                            <div
+                                class="patient-arrival-notice__title clinic-text-xs clinic-tabular"
+                            >
+                                Turno #{{ props.appointment.queueNumber }}
+                                asignado
+                            </div>
+                            <div
+                                class="patient-arrival-notice__text clinic-text-xs"
+                            >
+                                Registrado en recepción · Atención por orden de
+                                llegada
+                            </div>
+                        </template>
+                        <template v-else>
+                            <div class="patient-arrival-notice__title clinic-text-xs">
+                                Atención por orden de llegada
+                            </div>
+                            <div
+                                class="patient-arrival-notice__text clinic-text-xs"
+                            >
+                                <template
+                                    v-if="
+                                        props.appointment.branchOpeningTimeLabel
+                                    "
+                                >
+                                    A partir de la apertura del ambulatorio
+                                    (<span
+                                        class="fw-semibold text-body clinic-tabular"
+                                        >{{
+                                            props.appointment
+                                                .branchOpeningTimeLabel
+                                        }}</span
+                                    >)
+                                </template>
+                                <template v-else>
+                                    A partir de la hora de apertura del
+                                    ambulatorio
+                                </template>
+                            </div>
+                        </template>
+                    </div>
+                </div>
             </li>
 
             <li
@@ -333,7 +421,7 @@ const liveStatusBadgeClass = computed(() => {
                 <div
                     class="d-inline-flex align-items-center gap-1"
                     role="radiogroup"
-                    :aria-label="`Calificar ${props.appointment.title} de 1 a 5 estrellas`"
+                    :aria-label="`Calificar atención con ${props.appointment.provider} de 1 a 5 estrellas`"
                     @mouseleave="hoveredStar = 0"
                 >
                     <button
@@ -593,14 +681,13 @@ const liveStatusBadgeClass = computed(() => {
     opacity: 1;
 }
 
-.patient-appt-title {
-    line-height: 1.3;
+.patient-provider-name {
+    line-height: 1.25;
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     line-clamp: 2;
     overflow: hidden;
-    min-height: calc(1.3em * 2);
 }
 
 .patient-appt-location-line,
@@ -651,6 +738,72 @@ const liveStatusBadgeClass = computed(() => {
 
 .patient-prep-warning {
     color: var(--bs-warning-text-emphasis);
+}
+
+.patient-arrival-notice-item {
+    min-width: 0;
+}
+
+.patient-arrival-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.55rem;
+    padding: 0.5rem 0.65rem;
+    border-radius: var(--bs-border-radius-lg);
+    background-color: color-mix(
+        in srgb,
+        var(--bs-info-bg-subtle) 55%,
+        var(--clinic-glass-subtle-bg)
+    );
+    border: 1px solid
+        color-mix(in srgb, var(--bs-info-border-subtle) 75%, transparent);
+}
+
+.patient-arrival-notice.is-checked-in {
+    background-color: color-mix(
+        in srgb,
+        var(--bs-primary-bg-subtle) 65%,
+        var(--clinic-glass-subtle-bg)
+    );
+    border-color: var(--bs-primary-border-subtle);
+}
+
+.patient-arrival-notice__icon {
+    width: 1.55rem;
+    height: 1.55rem;
+    flex-shrink: 0;
+    border-radius: 9999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 0.05rem;
+    background-color: color-mix(
+        in srgb,
+        var(--bs-info-bg-subtle) 90%,
+        transparent
+    );
+    color: var(--bs-info-text-emphasis);
+}
+
+.patient-arrival-notice.is-checked-in .patient-arrival-notice__icon {
+    background-color: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
+}
+
+.patient-arrival-notice__title {
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--bs-info-text-emphasis);
+}
+
+.patient-arrival-notice.is-checked-in .patient-arrival-notice__title {
+    color: var(--bs-primary-text-emphasis);
+}
+
+.patient-arrival-notice__text {
+    line-height: 1.35;
+    color: var(--bs-secondary-color);
+    margin-top: 0.1rem;
 }
 
 .patient-reason-clamp {

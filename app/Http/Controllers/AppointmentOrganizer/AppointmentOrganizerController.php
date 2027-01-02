@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\AppointmentOrganizer;
 
 use App\Contracts\AppointmentOrganizerServiceInterface;
+use App\Contracts\SystemParameterServiceInterface;
 use App\Enums\AppointmentModality;
 use App\Enums\NonWorkingDayType;
 use App\Enums\SchedulePeriod;
@@ -28,6 +29,7 @@ class AppointmentOrganizerController extends Controller
 {
     public function __construct(
         protected AppointmentOrganizerServiceInterface $service,
+        protected SystemParameterServiceInterface $systemParameters,
     ) {}
 
     public function index(Request $request): Response
@@ -61,10 +63,18 @@ class AppointmentOrganizerController extends Controller
         ];
 
         $calendar = $this->service->getCalendarData($filters);
+        $user = $request->user();
+        $activeRoleSlug = ($user?->activeRole ?? $user?->primaryRole())?->slug;
 
         return Inertia::render('appointment_organizer/Index', [
             'calendar' => fn (): array => $calendar,
             'filters' => $filters,
+            'can' => [
+                'createSchedule' => $user?->can('createSchedule', AppointmentSchedule::class) ?? false,
+                'renewSchedule' => $user?->can('renewSchedule', AppointmentSchedule::class) ?? false,
+                'doctorScheduleManagementRestricted' => $activeRoleSlug === 'doctor'
+                    && ! $this->systemParameters->isDoctorAllowedToManageSchedules(),
+            ],
             'focusedDoctor' => fn (): ?array => $focusedDoctor,
             'availableHealthCenters' => fn (): array => $this->service->getHealthCenterOptions(),
             'availableBranches' => fn (): array => $this->service->getBranchOptions(),
@@ -126,7 +136,7 @@ class AppointmentOrganizerController extends Controller
 
     public function renewableSchedules(Request $request): JsonResponse
     {
-        Gate::authorize('update', AppointmentSchedule::class);
+        Gate::authorize('renewSchedule', AppointmentSchedule::class);
 
         $doctorId = $request->query('doctor_id');
         $specialtyId = $request->query('medical_specialty_id');

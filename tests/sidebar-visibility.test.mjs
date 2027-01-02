@@ -403,6 +403,55 @@ test('AppSidebar places non-working-days under Configuración y Seguridad only w
     assert.doesNotMatch(withoutAccessMarkup, /Configuración y Seguridad/);
 });
 
+test('AppSidebar places patient-promotions under Configuración y Seguridad and not EXPERIMENTALES', async () => {
+    const superHtml = await renderAppSidebar({
+        isSuperuser: true,
+        accessibleModules: [
+            'system-parameters',
+            'patient-promotions',
+            'interactive-anatomy',
+        ],
+        url: '/dashboard/superusuario/patient-promotions',
+    });
+
+    const configPos = superHtml.indexOf('Configuración y Seguridad');
+    const expPos = superHtml.indexOf('EXPERIMENTALES');
+    assert.ok(configPos >= 0);
+    assert.ok(expPos > configPos);
+
+    const configSegment = superHtml.slice(configPos, expPos);
+    const expSegment = superHtml.slice(expPos);
+    assert.match(
+        configSegment,
+        /href="\/dashboard\/superusuario\/patient-promotions"/,
+    );
+    assert.doesNotMatch(expSegment, /patient-promotions"/);
+
+    const adminHtml = await renderAppSidebar({
+        isSuperuser: false,
+        roleSlug: 'administrador',
+        accessibleModules: ['system-parameters', 'patient-promotions'],
+        url: '/dashboard/administrador/patient-promotions',
+        extraModuleDisplayNames: {
+            'system-parameters': 'Parámetros del Sistema',
+            'patient-promotions': 'Promociones y Ofertas',
+        },
+    });
+    const adminConfigPos = adminHtml.indexOf('Configuración y Seguridad');
+    assert.ok(adminConfigPos >= 0);
+    const adminConfigSegment = adminHtml.slice(adminConfigPos);
+    assert.match(
+        adminConfigSegment,
+        /href="\/dashboard\/administrador\/patient-promotions"/,
+    );
+    assert.match(adminConfigSegment, /Promociones y Ofertas/);
+    const adminMarkup = adminHtml.replace(
+        /<script[^>]*data-page="app"[^>]*>[\s\S]*?<\/script>/g,
+        '',
+    );
+    assert.doesNotMatch(adminMarkup, /EXPERIMENTALES/);
+});
+
 test('Inicio is always first for every role and Resumen Ejecutivo is not duplicated', async () => {
     const superHtml = await renderAppSidebar({
         isSuperuser: true,
@@ -433,6 +482,7 @@ test('Inicio is always first for every role and Resumen Ejecutivo is not duplica
             'patient-dashboard',
             'new-appointment',
             'doctor-directory',
+            'clinical-timeline',
         ],
         url: '/dashboard/paciente/patient-dashboard',
         patientNavCounts: { relativesCount: 2, documentsCount: 5 },
@@ -448,30 +498,70 @@ test('Inicio is always first for every role and Resumen Ejecutivo is not duplica
 
     const newApptPos = patientHtml.indexOf('id="patient-new-appointment-link"');
     const directoryPos = patientHtml.indexOf('id="patient-doctor-directory-link"');
+    const clinicalTimelinePos = patientHtml.indexOf(
+        'id="patient-clinical-timeline-link-btn"',
+    );
+    const medicalHistoryPos = patientHtml.indexOf(
+        'id="patient-medical-history-link-btn"',
+    );
     const docsPos = patientHtml.indexOf('id="patient-documents-link-btn"');
     const relativesPos = patientHtml.indexOf('id="patient-relatives-link-btn"');
     assert.ok(
         newApptPos > medicalCarePos &&
             directoryPos > newApptPos &&
-            docsPos > healthFamilyPos &&
+            clinicalTimelinePos > healthFamilyPos &&
+            medicalHistoryPos > clinicalTimelinePos &&
+            docsPos > medicalHistoryPos &&
             relativesPos > docsPos,
     );
     assert.match(patientHtml, /Agendar Cita/);
     assert.match(patientHtml, /Directorio Médico/);
     assert.doesNotMatch(patientHtml, /id="patient-home-care-link"/);
     assert.doesNotMatch(patientHtml, /Atención Domiciliaria/);
+    assert.match(patientHtml, /Mi Historia Clínica/);
+    assert.match(patientHtml, /Mis Antecedentes/);
     assert.match(patientHtml, /Mis Documentos/);
     assert.match(patientHtml, /Familiares/);
+    assert.doesNotMatch(patientHtml, /Otros Módulos/);
     assert.doesNotMatch(patientHtml, /id="patient-family-tree-link"/);
     assert.doesNotMatch(patientHtml, /Árbol Familiar/);
     assert.match(patientHtml, /clinic-sidebar-item-badge[^>]*>\s*5\s*</);
     assert.match(patientHtml, /clinic-sidebar-item-badge[^>]*>\s*2\s*</);
     assert.doesNotMatch(patientHtml, /Resumen Ejecutivo/);
     assert.doesNotMatch(patientHtml, /Plataforma/);
+
+    const patientWithoutTimelineHtml = await renderAppSidebar({
+        isSuperuser: false,
+        roleSlug: 'paciente',
+        accessibleModules: ['patient-dashboard'],
+        url: '/dashboard/paciente/patient-dashboard',
+    });
+    assert.doesNotMatch(
+        patientWithoutTimelineHtml,
+        /id="patient-clinical-timeline-link-btn"/,
+    );
+    assert.match(
+        patientWithoutTimelineHtml,
+        /id="patient-medical-history-link-btn"/,
+    );
+
+    const patientWithHiddenModuleKeyHtml = await renderAppSidebar({
+        isSuperuser: false,
+        roleSlug: 'paciente',
+        accessibleModules: ['patient-dashboard', 'clinical-timeline'],
+        sidebarHiddenItems: ['module:clinical-timeline'],
+        url: '/dashboard/paciente/patient-dashboard',
+    });
+    assert.match(
+        patientWithHiddenModuleKeyHtml,
+        /id="patient-clinical-timeline-link-btn"/,
+    );
 });
 
 test('patient sidebar activates only the matching nested route and never Inicio', async () => {
     const routes = [
+        { url: '/dashboard/paciente/clinical-timeline', activeId: 'patient-clinical-timeline-link-btn' },
+        { url: '/dashboard/paciente/patient-dashboard/medical-history', activeId: 'patient-medical-history-link-btn' },
         { url: '/dashboard/paciente/patient-dashboard/documents', activeId: 'patient-documents-link-btn' },
         { url: '/dashboard/paciente/patient-dashboard/home-care/42', activeId: 'patient-home-care-link' },
         { url: '/dashboard/paciente/patient-dashboard/family-tree', activeId: 'patient-relatives-link-btn' },
@@ -485,6 +575,7 @@ test('patient sidebar activates only the matching nested route and never Inicio'
                 'patient-dashboard',
                 'new-appointment',
                 'doctor-directory',
+                'clinical-timeline',
             ],
             url: route.url,
             patientNavCounts: {
@@ -851,4 +942,47 @@ test('SidebarRolePreviewSwitcher avoids Tooltip/DropdownMenu PopperRoot collisio
     assert.match(previewMarkup, /id="sidebar-role-preview-trigger"/);
     assert.match(previewMarkup, /Sigues como Superusuario/);
     assert.match(previewMarkup, /ATENCIÓN Y FLUJO MÉDICO/);
+});
+
+test('sidebar hides duplicate doctor-dashboard link for all roles while preserving doctor shortcuts', async () => {
+    const doctorHtml = await renderAppSidebar({
+        isSuperuser: false,
+        roleSlug: 'doctor',
+        accessibleModules: ['doctor-dashboard', 'appointment-organizer'],
+        url: '/dashboard/doctor',
+    });
+    const doctorMarkup = doctorHtml.replace(
+        /<script\b[^>]*data-page="app"[^>]*>[\s\S]*?<\/script>/,
+        '',
+    );
+
+    assert.doesNotMatch(doctorMarkup, /Dashboard Doctores/);
+    assert.doesNotMatch(doctorMarkup, /href="\/dashboard\/doctor\/doctor-dashboard"/);
+    assert.match(doctorMarkup, /href="\/dashboard\/doctor"/);
+    assert.match(doctorMarkup, /id="doctor-prescriptions-link"/);
+    assert.match(doctorMarkup, /Récipes Emitidos/);
+    assert.match(doctorMarkup, /id="doctor-lab-orders-link"/);
+    assert.match(doctorMarkup, /Órdenes de Laboratorio/);
+
+    for (const [roleSlug, isSuperuser] of [
+        ['administrador', false],
+        ['superusuario', true],
+    ]) {
+        const html = await renderAppSidebar({
+            isSuperuser,
+            roleSlug,
+            accessibleModules: ['doctor-dashboard', 'admin-dashboard'],
+            url: `/dashboard/${roleSlug}`,
+        });
+        const markup = html.replace(
+            /<script\b[^>]*data-page="app"[^>]*>[\s\S]*?<\/script>/,
+            '',
+        );
+
+        assert.doesNotMatch(markup, /Dashboard Doctores/);
+        assert.doesNotMatch(
+            markup,
+            new RegExp(`href="/dashboard/${roleSlug}/doctor-dashboard"`),
+        );
+    }
 });

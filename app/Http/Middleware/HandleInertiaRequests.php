@@ -95,6 +95,13 @@ class HandleInertiaRequests extends Middleware
     ];
 
     /**
+     * @var array<string, list<string>>
+     */
+    private const ROLE_EXCLUDED_MODULES = [
+        'doctor' => ['staff-attendance'],
+    ];
+
+    /**
      * @return list<string>
      */
     private function excludedModuleNamesForNonSuperuser(): array
@@ -103,6 +110,17 @@ class HandleInertiaRequests extends Middleware
             self::SUPERUSER_ONLY_MODULES,
             self::CONSOLIDATED_INFRASTRUCTURE_MODULES,
         );
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function excludedModuleNamesForRole(?string $roleSlug): array
+    {
+        return array_values(array_unique(array_merge(
+            $this->excludedModuleNamesForNonSuperuser(),
+            $roleSlug !== null ? (self::ROLE_EXCLUDED_MODULES[$roleSlug] ?? []) : [],
+        )));
     }
 
     private function accessibleModuleNames(User $user): array
@@ -123,7 +141,7 @@ class HandleInertiaRequests extends Middleware
         // System administration modules are strictly reserved to an active
         // superusuario; strip them for every other role even if assigned in DB.
         return $activeRole->modules()
-            ->whereNotIn('name', $this->excludedModuleNamesForNonSuperuser())
+            ->whereNotIn('name', $this->excludedModuleNamesForRole($activeRole->slug))
             ->pluck('name')
             ->unique()
             ->values()
@@ -167,18 +185,23 @@ class HandleInertiaRequests extends Middleware
                 ];
             })
             ->values()
-            ->map(fn (Role $role): array => [
-                'id' => $role->id,
-                'name' => $role->name,
-                'slug' => $role->slug,
-                'homeUrl' => $this->roleRedirect->homeUrlForRoleSlug($role->slug),
-                'accessibleModules' => $role->modules
-                    ->pluck('name')
-                    ->map(static fn ($name): string => (string) $name)
-                    ->unique()
-                    ->values()
-                    ->all(),
-            ])
+            ->map(function (Role $role): array {
+                $roleExcluded = $this->excludedModuleNamesForRole($role->slug);
+
+                return [
+                    'id' => $role->id,
+                    'name' => $role->name,
+                    'slug' => $role->slug,
+                    'homeUrl' => $this->roleRedirect->homeUrlForRoleSlug($role->slug),
+                    'accessibleModules' => $role->modules
+                        ->pluck('name')
+                        ->map(static fn ($name): string => (string) $name)
+                        ->reject(static fn (string $name): bool => in_array($name, $roleExcluded, true))
+                        ->unique()
+                        ->values()
+                        ->all(),
+                ];
+            })
             ->all();
     }
 
@@ -485,6 +508,10 @@ class HandleInertiaRequests extends Middleware
             ...parent::share($request),
             'name' => $this->systemParameters->syncRuntimeAppName(),
             'branding' => $this->systemParameters->getBrandingPayload(),
+            'features' => [
+                'appointmentModalities' => $this->systemParameters->getEnabledAppointmentModalities(),
+                'patientPromotionsEnabled' => $this->systemParameters->isPatientPromotionsEnabled(),
+            ],
             'locale' => $locale,
             'translations' => Inertia::once(fn (): array => $this->loadTranslations()),
             'auth' => [

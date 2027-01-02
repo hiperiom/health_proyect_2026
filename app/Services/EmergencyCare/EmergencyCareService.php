@@ -2,6 +2,7 @@
 
 namespace App\Services\EmergencyCare;
 
+use App\Actions\MedicalRecord\EnsurePatientMedicalRecordAction;
 use App\Contracts\EmergencyCareServiceInterface;
 use App\Contracts\MedicalRecordServiceInterface;
 use App\Contracts\PatientRegistrationServiceInterface;
@@ -20,7 +21,6 @@ use App\Models\EmergencyCare;
 use App\Models\MedicalRecord;
 use App\Models\Nurse;
 use App\Models\User;
-use App\Support\MrnGenerator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -31,6 +31,7 @@ class EmergencyCareService implements EmergencyCareServiceInterface
     public function __construct(
         protected MedicalRecordServiceInterface $medicalRecordService,
         protected PatientRegistrationServiceInterface $patientRegistrationService,
+        protected EnsurePatientMedicalRecordAction $ensurePatientMedicalRecord,
     ) {}
 
     /**
@@ -539,20 +540,7 @@ class EmergencyCareService implements EmergencyCareServiceInterface
         User $actor,
         ?int $primaryDoctorId,
     ): void {
-        $medicalRecord = MedicalRecord::query()
-            ->where('patient_user_id', $patientUserId)
-            ->first();
-
-        if ($medicalRecord === null) {
-            $medicalRecord = MedicalRecord::query()->create([
-                'mrn' => MrnGenerator::generate(),
-                'fhir_uuid' => MrnGenerator::generateFhirUuid(),
-                'patient_user_id' => $patientUserId,
-                'status' => 'active',
-                'opened_by_user_id' => $actor->id,
-                'opened_at' => now(),
-            ]);
-        }
+        $medicalRecord = $this->ensurePatientMedicalRecord->execute($patientUserId, $actor);
 
         $episode = $this->medicalRecordService->storeEpisode($medicalRecord, $actor, [
             'episode_type' => ClinicalEpisodeType::Emergency->value,

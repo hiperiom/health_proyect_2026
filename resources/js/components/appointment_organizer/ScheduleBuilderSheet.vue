@@ -6,12 +6,11 @@ import {
     Bone,
     Brain,
     Building2,
-    CheckCircle2,
-    Circle,
+    Check,
+    Clock,
     Coffee,
     Ear,
     Eye,
-    FlaskConical,
     Globe,
     Heart,
     HeartHandshake,
@@ -27,6 +26,10 @@ import {
     Smile,
     Sparkles,
     Stethoscope,
+    Sunrise,
+    Sunset,
+    TestTube,
+    UserRound,
     Users,
     Video,
 } from '@lucide/vue';
@@ -1079,15 +1082,239 @@ const modalityCountsPreview = computed(() => {
     return counts;
 });
 
-function applyModalityPreset(
-    preset:
-        | '100_in_person'
-        | '100_video'
-        | '100_laboratory'
-        | 'split_50'
-        | 'morning_video'
-        | 'afternoon_video',
-): void {
+type ModalityPresetKey =
+    | '100_in_person'
+    | '100_video'
+    | '100_laboratory'
+    | 'split_50'
+    | 'morning_video'
+    | 'afternoon_video';
+
+type ModalityPresetCardItem = {
+    key: ModalityPresetKey;
+    title: string;
+    description: string;
+    theme: 'mint' | 'video' | 'lab' | 'split' | 'morning' | 'afternoon';
+};
+
+type AssignmentSummaryKey = 'health_center' | 'branch' | 'specialty' | 'doctor';
+
+type AssignmentSummaryCardItem = {
+    key: AssignmentSummaryKey;
+    label: string;
+    value: string | null;
+    icon: Component;
+};
+
+const activeModalityPreset = computed<ModalityPresetKey | null>(() => {
+    if (form.modality_preset === '100_percent') {
+        if (form.appointment_modality === 'video') {
+            return '100_video';
+        }
+
+        if (form.appointment_modality === 'laboratory') {
+            return '100_laboratory';
+        }
+
+        return '100_in_person';
+    }
+
+    if (
+        form.modality_preset === 'split_50' ||
+        form.modality_preset === 'morning_video' ||
+        form.modality_preset === 'afternoon_video'
+    ) {
+        return form.modality_preset;
+    }
+
+    return null;
+});
+
+const hasMixedModalities = computed<boolean>(() => {
+    const counts = modalityCountsPreview.value;
+    let activeCount = 0;
+
+    if (counts.in_person > 0) {
+        activeCount += 1;
+    }
+
+    if (counts.video > 0) {
+        activeCount += 1;
+    }
+
+    if (counts.laboratory > 0) {
+        activeCount += 1;
+    }
+
+    return activeCount > 1;
+});
+
+function formatTurnRange(turns: Array<{ queueNumber: number }>): string | null {
+    if (turns.length === 0) {
+        return null;
+    }
+
+    if (turns.length === 1) {
+        return `#${turns[0].queueNumber}`;
+    }
+
+    return `#${turns[0].queueNumber}–#${turns[turns.length - 1].queueNumber}`;
+}
+
+const modalityPresetCards = computed<ModalityPresetCardItem[]>(() => {
+    const windows = dailyTurnWindows.value;
+    const total = windows.length;
+    const splitInPersonCount = Math.ceil(total / 2);
+    const splitVideoCount = Math.max(0, total - splitInPersonCount);
+
+    const morningTurns = windows.filter((turn) => turn.shift === 'morning');
+    const afternoonTurns = windows.filter((turn) => turn.shift === 'afternoon');
+    const morningRange = formatTurnRange(morningTurns);
+    const afternoonRange = formatTurnRange(afternoonTurns);
+
+    let morningVideoDesc = 'Sin turnos de mañana (todo presencial)';
+
+    if (morningRange && afternoonRange) {
+        morningVideoDesc = `Turnos ${morningRange} online, resto presencial`;
+    } else if (morningRange) {
+        morningVideoDesc = `Turnos ${morningRange} online (toda la jornada)`;
+    }
+
+    let afternoonVideoDesc = 'Sin turnos de tarde (todo presencial)';
+
+    if (morningRange && afternoonRange) {
+        afternoonVideoDesc = `Turnos ${morningRange} presencial, tarde online`;
+    } else if (afternoonRange) {
+        afternoonVideoDesc = `Turnos ${afternoonRange} online (toda la jornada)`;
+    }
+
+    return [
+        {
+            key: '100_in_person',
+            title: '100% Presencial',
+            description:
+                total === 1
+                    ? 'El turno en consultorio'
+                    : `Los ${total} turnos en consultorio`,
+            theme: 'mint',
+        },
+        {
+            key: '100_video',
+            title: '100% Videollamada',
+            description: 'Toda la jornada remota online',
+            theme: 'video',
+        },
+        {
+            key: '100_laboratory',
+            title: '100% Laboratorio',
+            description: 'Entrega y revisión de exámenes',
+            theme: 'lab',
+        },
+        {
+            key: 'split_50',
+            title: '50% Presencial / 50% Video',
+            description: `${splitInPersonCount} en consultorio y ${splitVideoCount} online`,
+            theme: 'split',
+        },
+        {
+            key: 'morning_video',
+            title: 'Solo mañana Video',
+            description: morningVideoDesc,
+            theme: 'morning',
+        },
+        {
+            key: 'afternoon_video',
+            title: 'Solo tarde Video',
+            description: afternoonVideoDesc,
+            theme: 'afternoon',
+        },
+    ];
+});
+
+const assignmentSummaryCards = computed<AssignmentSummaryCardItem[]>(() => [
+    {
+        key: 'health_center',
+        label: 'Centro médico',
+        value: selectedHealthCenter.value?.name ?? null,
+        icon: Hospital,
+    },
+    {
+        key: 'branch',
+        label: 'Sucursal',
+        value: selectedBranch.value?.name ?? null,
+        icon: MapPin,
+    },
+    {
+        key: 'specialty',
+        label: 'Especialidad médica',
+        value: selectedSpecialty.value?.name ?? null,
+        icon: selectedSpecialty.value
+            ? resolveSpecialtyMeta(selectedSpecialty.value).icon
+            : Clock,
+    },
+    {
+        key: 'doctor',
+        label: 'Doctor asignado',
+        value: selectedDoctor.value?.name ?? null,
+        icon: UserRound,
+    },
+]);
+
+function focusAssignmentStep(targetKey: AssignmentSummaryKey): void {
+    const stepOrder: Array<{
+        key: AssignmentSummaryKey;
+        inputId: string;
+        completed: boolean;
+    }> = [
+        {
+            key: 'health_center',
+            inputId: 'schedule-health-center-search',
+            completed: selectedHealthCenter.value !== null,
+        },
+        {
+            key: 'branch',
+            inputId: 'schedule-branch-search',
+            completed: selectedBranch.value !== null,
+        },
+        {
+            key: 'specialty',
+            inputId: 'schedule-specialty-search',
+            completed: selectedSpecialty.value !== null,
+        },
+        {
+            key: 'doctor',
+            inputId: 'schedule-doctor-search',
+            completed: selectedDoctor.value !== null,
+        },
+    ];
+
+    const targetIndex = stepOrder.findIndex((step) => step.key === targetKey);
+    const candidates = stepOrder.slice(0, targetIndex + 1);
+    const nextPending =
+        candidates.find((step) => !step.completed) ?? stepOrder[targetIndex];
+
+    if (!nextPending || typeof document === 'undefined') {
+        return;
+    }
+
+    const inputEl = document.getElementById(nextPending.inputId);
+
+    if (!inputEl) {
+        return;
+    }
+
+    const prefersReducedMotion =
+        typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    inputEl.scrollIntoView({
+        behavior: prefersReducedMotion ? 'auto' : 'smooth',
+        block: 'center',
+    });
+    inputEl.focus({ preventScroll: true });
+}
+
+function applyModalityPreset(preset: ModalityPresetKey): void {
     form.slot_modalities = {};
 
     if (preset === '100_in_person') {
@@ -1136,14 +1363,14 @@ function cycleTurnModality(turn: DailyTurnPreviewItem): void {
     form.slot_modalities = updated;
 }
 
-function modalityShortLabel(modality: AppointmentModalityValue): string {
+function modalityDisplayLabel(modality: AppointmentModalityValue): string {
     if (modality === 'video') {
-return 'Video';
-}
+        return 'Videollamada';
+    }
 
     if (modality === 'laboratory') {
-return 'Lab';
-}
+        return 'Laboratorio';
+    }
 
     return 'Presencial';
 }
@@ -1921,278 +2148,309 @@ function submit(): void {
                     </div>
                 </div>
 
-                <!-- 5. Distribución por Tipo de Cita y Números de Turno (Bootstrap 5.3.8 + CSS nativo) -->
-                <div v-if="dailyTurnsPreview.length > 0" class="d-flex flex-column gap-3">
-                    <div
-                        class="d-flex flex-wrap align-items-center justify-content-between gap-2 border-bottom border-secondary-subtle pb-2"
-                    >
-                        <h3 class="clinic-text-sm fw-semibold text-body mb-0">
-                            5. Tipo de Cita por Número de Turno (Orden de llegada)
-                        </h3>
-                        <div class="d-flex flex-wrap gap-1 clinic-text-xs clinic-tabular">
-                            <span
-                                class="badge rounded-pill bg-body-secondary text-body-emphasis"
-                            >
-                                Presencial: {{ modalityCountsPreview.in_person }}
-                            </span>
-                            <span
-                                class="badge rounded-pill bg-primary-subtle text-primary-emphasis"
-                            >
-                                Videollamada: {{ modalityCountsPreview.video }}
-                            </span>
-                            <span
-                                class="badge rounded-pill bg-warning-subtle text-warning-emphasis"
-                            >
-                                Laboratorio: {{ modalityCountsPreview.laboratory }}
-                            </span>
-                        </div>
-                    </div>
-
-                    <p class="clinic-text-xs text-body-secondary mb-0">
-                        Usa un preset rápido (100%, 50%, solo mañana o solo tarde)
-                        o haz clic en cada número de turno para elegir qué cupos
-                        se atienden como <strong>Presencial</strong>,
-                        <strong>Videollamada</strong> o
-                        <strong>Entrega de Laboratorio</strong> sin choque entre
-                        ellos.
-                    </p>
-
-                    <!-- Presets rápidos de distribución -->
-                    <div class="d-flex flex-wrap gap-2">
-                        <button
-                            type="button"
-                            class="btn btn-sm rounded-pill"
-                            :class="
-                                form.modality_preset === '100_percent' &&
-                                form.appointment_modality === 'in_person'
-                                    ? 'btn-primary'
-                                    : 'btn-outline-secondary'
-                            "
-                            @click="applyModalityPreset('100_in_person')"
-                        >
-                            100% Presencial
-                        </button>
-                        <button
-                            type="button"
-                            class="btn btn-sm rounded-pill"
-                            :class="
-                                form.modality_preset === '100_percent' &&
-                                form.appointment_modality === 'video'
-                                    ? 'btn-primary'
-                                    : 'btn-outline-secondary'
-                            "
-                            @click="applyModalityPreset('100_video')"
-                        >
-                            100% Videollamada
-                        </button>
-                        <button
-                            type="button"
-                            class="btn btn-sm rounded-pill"
-                            :class="
-                                form.modality_preset === '100_percent' &&
-                                form.appointment_modality === 'laboratory'
-                                    ? 'btn-primary'
-                                    : 'btn-outline-secondary'
-                            "
-                            @click="applyModalityPreset('100_laboratory')"
-                        >
-                            100% Laboratorio
-                        </button>
-                        <button
-                            type="button"
-                            class="btn btn-sm rounded-pill"
-                            :class="
-                                form.modality_preset === 'split_50'
-                                    ? 'btn-primary'
-                                    : 'btn-outline-secondary'
-                            "
-                            @click="applyModalityPreset('split_50')"
-                        >
-                            50% Presencial / 50% Video
-                        </button>
-                        <button
-                            type="button"
-                            class="btn btn-sm rounded-pill"
-                            :class="
-                                form.modality_preset === 'morning_video'
-                                    ? 'btn-primary'
-                                    : 'btn-outline-secondary'
-                            "
-                            @click="applyModalityPreset('morning_video')"
-                        >
-                            Solo mañana Video
-                        </button>
-                        <button
-                            type="button"
-                            class="btn btn-sm rounded-pill"
-                            :class="
-                                form.modality_preset === 'afternoon_video'
-                                    ? 'btn-primary'
-                                    : 'btn-outline-secondary'
-                            "
-                            @click="applyModalityPreset('afternoon_video')"
-                        >
-                            Solo tarde Video
-                        </button>
-                    </div>
-
-                    <!-- Grilla interactiva de números de turno -->
-                    <div
-                        class="rounded-3 border border-secondary-subtle clinic-glass-subtle p-3"
-                    >
-                        <div class="d-flex flex-wrap gap-2">
-                            <button
-                                v-for="turn in dailyTurnsPreview"
-                                :key="turn.queueNumber"
-                                type="button"
-                                class="btn btn-sm d-inline-flex align-items-center gap-1 clinic-tabular"
-                                :class="
-                                    turn.modality === 'video'
-                                        ? 'btn-primary'
-                                        : turn.modality === 'laboratory'
-                                          ? 'btn-warning'
-                                          : 'btn-outline-secondary'
-                                "
-                                :title="`Turno #${turn.queueNumber} (${turn.shift === 'morning' ? 'Mañana' : 'Tarde'}) — Clic para cambiar tipo`"
-                                @click="cycleTurnModality(turn)"
-                            >
-                                <Video
-                                    v-if="turn.modality === 'video'"
-                                    :size="13"
-                                    aria-hidden="true"
-                                />
-                                <FlaskConical
-                                    v-else-if="turn.modality === 'laboratory'"
-                                    :size="13"
-                                    aria-hidden="true"
-                                />
-                                <Stethoscope
-                                    v-else
-                                    :size="13"
-                                    aria-hidden="true"
-                                />
-                                <span class="fw-semibold"
-                                    >#{{ turn.queueNumber }}</span
-                                >
-                                <span class="opacity-75">{{
-                                    modalityShortLabel(turn.modality)
-                                }}</span>
-                            </button>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Pre-CTA: Resumen de asignación obligatoria -->
-                <div
-                    class="rounded-3 border border-secondary-subtle clinic-glass-subtle p-3 d-flex flex-column gap-2"
+                <!-- 5. Modalidad de atención por cupos -->
+                <section
+                    v-if="dailyTurnsPreview.length > 0"
+                    class="d-flex flex-column gap-3"
+                    aria-labelledby="schedule-modality-heading"
                 >
-                        <p class="clinic-text-xs fw-semibold text-body mb-0">
-                            Resumen de asignación obligatoria
-                        </p>
-                        <div class="row g-2 clinic-text-xs">
-                            <div class="col-sm-6 d-flex align-items-center gap-2">
-                                <CheckCircle2
-                                    v-if="selectedHealthCenter"
-                                    :size="15"
-                                    class="text-success flex-shrink-0"
-                                    aria-hidden="true"
-                                />
-                                <Circle
-                                    v-else
-                                    :size="15"
-                                    class="text-body-secondary flex-shrink-0"
-                                    aria-hidden="true"
-                                />
-                                <span class="text-truncate">
-                                    <strong>Centro:</strong>
+                    <div class="d-flex flex-column gap-1">
+                        <div
+                            class="d-flex flex-wrap align-items-center justify-content-between gap-2"
+                        >
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <h3
+                                    id="schedule-modality-heading"
+                                    class="schedule-section-heading fw-bold mb-0"
+                                >
+                                    Modalidad de atención por cupos
+                                    <span class="text-danger" aria-hidden="true">*</span>
+                                </h3>
+                                <span
+                                    class="schedule-turns-pill rounded-pill clinic-tabular"
+                                    aria-live="polite"
+                                >
                                     {{
-                                        selectedHealthCenter?.name ??
-                                        'Pendiente'
+                                        slotsPerDayPreview === 1
+                                            ? '1 turno'
+                                            : `${slotsPerDayPreview} turnos`
                                     }}
                                 </span>
                             </div>
-                            <div class="col-sm-6 d-flex align-items-center gap-2">
-                                <CheckCircle2
-                                    v-if="selectedBranch"
-                                    :size="15"
-                                    class="text-success flex-shrink-0"
-                                    aria-hidden="true"
-                                />
-                                <Circle
-                                    v-else
-                                    :size="15"
-                                    class="text-body-secondary flex-shrink-0"
-                                    aria-hidden="true"
-                                />
-                                <span class="text-truncate">
-                                    <strong>Sucursal:</strong>
-                                    {{ selectedBranch?.name ?? 'Pendiente' }}
+
+                            <div
+                                v-if="hasMixedModalities"
+                                class="d-flex flex-wrap align-items-center gap-1 clinic-tabular"
+                                aria-live="polite"
+                                aria-label="Desglose de turnos por modalidad"
+                            >
+                                <span
+                                    class="schedule-mix-pill schedule-mix-pill--in-person rounded-pill"
+                                >
+                                    Presencial: {{ modalityCountsPreview.in_person }}
+                                </span>
+                                <span
+                                    class="schedule-mix-pill schedule-mix-pill--video rounded-pill"
+                                >
+                                    Videollamada: {{ modalityCountsPreview.video }}
+                                </span>
+                                <span
+                                    class="schedule-mix-pill schedule-mix-pill--laboratory rounded-pill"
+                                >
+                                    Laboratorio: {{ modalityCountsPreview.laboratory }}
                                 </span>
                             </div>
-                            <div class="col-sm-6 d-flex align-items-center gap-2">
-                                <CheckCircle2
-                                    v-if="selectedSpecialty"
-                                    :size="15"
-                                    class="text-success flex-shrink-0"
-                                    aria-hidden="true"
-                                />
-                                <Circle
-                                    v-else
-                                    :size="15"
-                                    class="text-body-secondary flex-shrink-0"
-                                    aria-hidden="true"
-                                />
-                                <span class="text-truncate">
-                                    <strong>Especialidad:</strong>
-                                    {{ selectedSpecialty?.name ?? 'Pendiente' }}
-                                </span>
-                            </div>
-                            <div class="col-sm-6 d-flex align-items-center gap-2">
-                                <CheckCircle2
-                                    v-if="selectedDoctor"
-                                    :size="15"
-                                    class="text-success flex-shrink-0"
-                                    aria-hidden="true"
-                                />
-                                <Circle
-                                    v-else
-                                    :size="15"
-                                    class="text-body-secondary flex-shrink-0"
-                                    aria-hidden="true"
-                                />
-                                <span class="text-truncate">
-                                    <strong>Doctor:</strong>
-                                    {{ selectedDoctor?.name ?? 'Pendiente' }}
-                                </span>
+                        </div>
+
+                        <p class="schedule-section-subtitle mb-0">
+                            Elige una plantilla rápida o haz clic en cualquier
+                            tarjeta de turno para alternar entre Presencial,
+                            Videollamada o Laboratorio sin choques.
+                        </p>
+                    </div>
+
+                    <!-- Plantillas rápidas de modalidad (3x2) -->
+                    <div class="d-flex flex-column gap-2">
+                        <p class="schedule-block-title fw-bold mb-0">
+                            Plantillas rápidas de modalidad
+                        </p>
+                        <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-3">
+                            <div
+                                v-for="preset in modalityPresetCards"
+                                :key="preset.key"
+                                class="col"
+                            >
+                                <button
+                                    type="button"
+                                    class="schedule-preset-card w-100 h-100"
+                                    :class="{
+                                        'is-active': activeModalityPreset === preset.key,
+                                    }"
+                                    :aria-pressed="activeModalityPreset === preset.key"
+                                    :aria-label="`Plantilla ${preset.title}. ${preset.description}.${activeModalityPreset === preset.key ? ' Seleccionada.' : ''}`"
+                                    @click="applyModalityPreset(preset.key)"
+                                >
+                                    <span
+                                        class="schedule-preset-strip"
+                                        :class="`is-${preset.theme}`"
+                                        aria-hidden="true"
+                                    >
+                                        <template v-if="preset.key === 'split_50'">
+                                            <span
+                                                class="schedule-preset-split-half is-mint"
+                                            >
+                                                <Stethoscope :size="20" />
+                                            </span>
+                                            <span
+                                                class="schedule-preset-split-half is-video-split"
+                                            >
+                                                <Video :size="20" />
+                                            </span>
+                                        </template>
+                                        <Stethoscope
+                                            v-else-if="preset.key === '100_in_person'"
+                                            :size="20"
+                                        />
+                                        <Video
+                                            v-else-if="preset.key === '100_video'"
+                                            :size="20"
+                                        />
+                                        <TestTube
+                                            v-else-if="preset.key === '100_laboratory'"
+                                            :size="20"
+                                        />
+                                        <Sunrise
+                                            v-else-if="preset.key === 'morning_video'"
+                                            :size="20"
+                                        />
+                                        <Sunset v-else :size="20" />
+
+                                        <span
+                                            v-if="activeModalityPreset === preset.key"
+                                            class="schedule-preset-check"
+                                        >
+                                            <Check :size="12" :stroke-width="3" />
+                                        </span>
+                                    </span>
+
+                                    <span class="schedule-preset-body">
+                                        <span class="schedule-preset-title fw-bold">
+                                            {{ preset.title }}
+                                        </span>
+                                        <span class="schedule-preset-desc">
+                                            {{ preset.description }}
+                                        </span>
+                                    </span>
+                                </button>
                             </div>
                         </div>
                     </div>
 
-                    <SheetFooter class="crud-sheet-footer">
-                        <SheetClose as-child>
-                            <Button type="button" variant="outline">
-                                Cancelar
-                            </Button>
-                        </SheetClose>
-                        <Button
-                            type="submit"
-                            :disabled="
-                                form.processing ||
-                                slotsPerDayPreview === 0 ||
-                                !isAssignmentComplete
-                            "
+                    <!-- Distribución individual de turnos -->
+                    <div class="d-flex flex-column gap-2">
+                        <p class="schedule-block-title fw-bold mb-0">
+                            Distribución individual de turnos (clic para cambiar
+                            modalidad)
+                        </p>
+                        <div class="schedule-turns-container">
+                            <div class="schedule-turns-grid">
+                                <button
+                                    v-for="turn in dailyTurnsPreview"
+                                    :key="turn.queueNumber"
+                                    type="button"
+                                    class="schedule-turn-card"
+                                    :aria-label="`Turno ${turn.queueNumber}, modalidad actual ${modalityDisplayLabel(turn.modality)}. Clic para cambiar modalidad`"
+                                    :title="`Turno #${turn.queueNumber} (${turn.shift === 'morning' ? 'Mañana' : 'Tarde'}) — Clic para cambiar modalidad`"
+                                    @click="cycleTurnModality(turn)"
+                                >
+                                    <span
+                                        class="schedule-turn-icon"
+                                        :class="`is-${turn.modality.replace('_', '-')}`"
+                                        aria-hidden="true"
+                                    >
+                                        <Video
+                                            v-if="turn.modality === 'video'"
+                                            :size="17"
+                                        />
+                                        <TestTube
+                                            v-else-if="turn.modality === 'laboratory'"
+                                            :size="17"
+                                        />
+                                        <Stethoscope v-else :size="17" />
+                                    </span>
+                                    <span class="schedule-turn-info">
+                                        <span
+                                            class="schedule-turn-number fw-bold clinic-tabular"
+                                        >
+                                            Turno #{{ turn.queueNumber }}
+                                        </span>
+                                        <span class="schedule-turn-modality">
+                                            {{ modalityDisplayLabel(turn.modality) }}
+                                        </span>
+                                    </span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Pre-CTA: Resumen de asignación obligatoria (2x2 sin truncar texto) -->
+                <section
+                    class="d-flex flex-column gap-2"
+                    aria-labelledby="schedule-summary-heading"
+                >
+                    <p
+                        id="schedule-summary-heading"
+                        class="schedule-block-title fw-bold mb-0"
+                    >
+                        Resumen de asignación obligatoria
+                    </p>
+                    <div class="row row-cols-1 row-cols-md-2 g-3">
+                        <div
+                            v-for="item in assignmentSummaryCards"
+                            :key="item.key"
+                            class="col"
                         >
-                            Generar Agenda
+                            <div
+                                v-if="item.value"
+                                class="schedule-summary-card is-completed h-100"
+                            >
+                                <span
+                                    class="schedule-summary-icon is-completed"
+                                    aria-hidden="true"
+                                >
+                                    <component :is="item.icon" :size="18" />
+                                </span>
+                                <span class="schedule-summary-content">
+                                    <span class="schedule-summary-label fw-bold">
+                                        {{ item.label }}
+                                    </span>
+                                    <span class="schedule-summary-value">
+                                        {{ item.value }}
+                                    </span>
+                                </span>
+                            </div>
+
+                            <button
+                                v-else
+                                type="button"
+                                class="schedule-summary-card is-pending w-100 h-100"
+                                :aria-label="`${item.label}: pendiente por seleccionar. Clic para ir al selector`"
+                                @click="focusAssignmentStep(item.key)"
+                            >
+                                <span
+                                    class="schedule-summary-icon is-pending"
+                                    aria-hidden="true"
+                                >
+                                    <component :is="item.icon" :size="18" />
+                                </span>
+                                <span class="schedule-summary-content">
+                                    <span class="schedule-summary-label fw-bold">
+                                        {{ item.label }}
+                                    </span>
+                                    <span class="schedule-summary-pending-line">
+                                        <span>Pendiente por seleccionar</span>
+                                        <span class="schedule-pending-badge">
+                                            <span
+                                                class="schedule-pending-dot"
+                                                aria-hidden="true"
+                                            />
+                                            <span>Pendiente</span>
+                                        </span>
+                                    </span>
+                                </span>
+                            </button>
+                        </div>
+                    </div>
+                </section>
+
+                <SheetFooter class="crud-sheet-footer schedule-sheet-footer">
+                    <SheetClose as-child>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            class="schedule-btn-cancel"
+                        >
+                            Cancelar
                         </Button>
-                    </SheetFooter>
+                    </SheetClose>
+                    <Button
+                        type="submit"
+                        class="schedule-btn-submit"
+                        :disabled="
+                            form.processing ||
+                            slotsPerDayPreview === 0 ||
+                            !isAssignmentComplete
+                        "
+                    >
+                        <Loader2
+                            v-if="form.processing"
+                            :size="16"
+                            class="schedule-spin"
+                            aria-hidden="true"
+                        />
+                        <Lock
+                            v-else-if="
+                                !isAssignmentComplete ||
+                                slotsPerDayPreview === 0
+                            "
+                            :size="16"
+                            aria-hidden="true"
+                        />
+                        <span>Generar Agenda</span>
+                    </Button>
+                </SheetFooter>
             </form>
         </SheetContent>
     </Sheet>
 </template>
 
 <style>
-.schedule-sheet-content {
-    max-width: 48rem;
+@media (min-width: 768px) {
+    .clinic-sheet-panel[data-side='right'].schedule-sheet-content {
+        width: min(100vw, 68rem);
+        max-width: 100vw;
+    }
 }
 </style>
 
@@ -2365,6 +2623,465 @@ function submit(): void {
     background-color: rgba(var(--bs-primary-rgb), 0.06);
 }
 
+.schedule-section-heading {
+    color: var(--schedule-text-primary);
+    font-size: var(--clinic-text-section);
+    line-height: 1.25;
+}
+
+.schedule-section-subtitle {
+    color: var(--schedule-text-secondary);
+    font-size: var(--clinic-text-sm);
+    line-height: 1.45;
+}
+
+.schedule-turns-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.22rem 0.68rem;
+    background-color: var(--schedule-mint-bg);
+    color: var(--schedule-mint-badge-text);
+    font-size: var(--clinic-text-xs);
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.schedule-mix-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.18rem 0.58rem;
+    font-size: var(--clinic-text-xs);
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.schedule-mix-pill--in-person {
+    background-color: var(--schedule-mint-bg);
+    color: var(--schedule-mint-badge-text);
+}
+
+.schedule-mix-pill--video {
+    background-color: var(--schedule-video-bg);
+    color: var(--schedule-video-fg);
+}
+
+.schedule-mix-pill--laboratory {
+    background-color: var(--schedule-lab-bg);
+    color: var(--schedule-lab-fg);
+}
+
+.schedule-block-title {
+    color: var(--schedule-text-primary);
+    font-size: var(--clinic-text-sm);
+    line-height: 1.35;
+}
+
+/* Preset cards (3x2 grid) */
+.schedule-preset-card {
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid var(--schedule-border);
+    border-radius: 12px;
+    background-color: var(--schedule-surface);
+    color: var(--schedule-text-primary);
+    text-align: left;
+    cursor: pointer;
+    transition:
+        border-color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
+        box-shadow var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
+        transform 120ms var(--clinic-ease-out, ease-out);
+}
+
+.schedule-preset-card:hover {
+    border-color: var(--schedule-border-hover);
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+}
+
+.schedule-preset-card:active {
+    transform: scale(0.985);
+}
+
+.schedule-preset-card:focus-visible {
+    outline: 3px solid var(--schedule-focus-ring);
+    outline-offset: 2px;
+}
+
+.schedule-preset-card.is-active {
+    border-color: var(--schedule-accent);
+    box-shadow:
+        0 0 0 1px var(--schedule-accent),
+        var(--schedule-card-active-shadow);
+}
+
+.schedule-preset-strip {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    width: 100%;
+    height: 50px;
+    padding: 0 16px;
+}
+
+.schedule-preset-strip.is-mint {
+    background-color: var(--schedule-mint-bg);
+    color: var(--schedule-accent);
+}
+
+.schedule-preset-strip.is-video {
+    background-color: var(--schedule-video-bg);
+    color: var(--schedule-video-fg);
+}
+
+.schedule-preset-strip.is-lab {
+    background-color: var(--schedule-lab-bg);
+    color: var(--schedule-lab-fg);
+}
+
+.schedule-preset-strip.is-morning {
+    background-color: var(--schedule-morning-bg);
+    color: var(--schedule-morning-fg);
+}
+
+.schedule-preset-strip.is-afternoon {
+    background-color: var(--schedule-afternoon-bg);
+    color: var(--schedule-afternoon-fg);
+}
+
+.schedule-preset-strip.is-split {
+    padding: 0;
+}
+
+.schedule-preset-split-half {
+    display: flex;
+    flex: 1 1 50%;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+}
+
+.schedule-preset-split-half.is-mint {
+    background-color: var(--schedule-mint-bg);
+    color: var(--schedule-accent);
+}
+
+.schedule-preset-split-half.is-video-split {
+    background-color: var(--schedule-split-video-bg);
+    color: var(--schedule-accent);
+}
+
+.schedule-preset-check {
+    position: absolute;
+    top: 10px;
+    right: 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    background-color: var(--schedule-accent);
+    color: var(--schedule-accent-fg);
+}
+
+.schedule-preset-body {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 12px 16px;
+}
+
+.schedule-preset-title {
+    color: var(--schedule-text-primary);
+    font-size: 0.95rem;
+    line-height: 1.3;
+}
+
+.schedule-preset-desc {
+    color: var(--schedule-text-secondary);
+    font-size: 0.82rem;
+    line-height: 1.35;
+}
+
+/* Individual turn mini-cards (7 columns on wide sheet) */
+.schedule-turns-container {
+    padding: 16px;
+    border: 1px solid var(--schedule-border);
+    border-radius: 12px;
+    background-color: var(--schedule-turns-container-bg);
+}
+
+.schedule-turns-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+    gap: 10px;
+}
+
+@media (min-width: 1100px) {
+    .schedule-turns-grid {
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+    }
+}
+
+.schedule-turn-card {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    min-height: 48px;
+    padding: 8px 10px;
+    border: 1px solid var(--schedule-border);
+    border-radius: 10px;
+    background-color: var(--schedule-surface);
+    color: var(--schedule-text-primary);
+    text-align: left;
+    cursor: pointer;
+    transition:
+        border-color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
+        box-shadow var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
+        transform 120ms var(--clinic-ease-out, ease-out);
+}
+
+.schedule-turn-card:hover {
+    border-color: var(--schedule-accent);
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+}
+
+.schedule-turn-card:active {
+    transform: scale(0.98);
+}
+
+.schedule-turn-card:focus-visible {
+    outline: 3px solid var(--schedule-focus-ring);
+    outline-offset: 2px;
+}
+
+.schedule-turn-icon {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+}
+
+.schedule-turn-icon.is-in-person {
+    background-color: var(--schedule-mint-bg);
+    color: var(--schedule-accent);
+}
+
+.schedule-turn-icon.is-video {
+    background-color: var(--schedule-video-bg);
+    color: var(--schedule-video-fg);
+}
+
+.schedule-turn-icon.is-laboratory {
+    background-color: var(--schedule-lab-bg);
+    color: var(--schedule-lab-fg);
+}
+
+.schedule-turn-info {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 1.25;
+}
+
+.schedule-turn-number {
+    color: var(--schedule-text-primary);
+    font-size: 0.85rem;
+    white-space: nowrap;
+}
+
+.schedule-turn-modality {
+    color: var(--schedule-text-secondary);
+    font-size: 0.78rem;
+    white-space: nowrap;
+}
+
+/* Mandatory assignment summary (2x2 grid, no truncation) */
+.schedule-summary-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    text-align: left;
+}
+
+.schedule-summary-card.is-completed {
+    border: 1px solid var(--schedule-border);
+    background-color: var(--schedule-surface);
+    color: var(--schedule-text-primary);
+}
+
+.schedule-summary-card.is-pending {
+    border: 1.5px dashed var(--schedule-pending-border);
+    background-color: var(--schedule-pending-bg);
+    color: var(--schedule-text-primary);
+    cursor: pointer;
+    transition:
+        border-color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
+        box-shadow var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
+        transform 120ms var(--clinic-ease-out, ease-out);
+}
+
+.schedule-summary-card.is-pending:hover {
+    border-color: var(--schedule-pending-text);
+    box-shadow: 0 2px 8px rgba(180, 83, 9, 0.12);
+}
+
+.schedule-summary-card.is-pending:active {
+    transform: scale(0.99);
+}
+
+.schedule-summary-card.is-pending:focus-visible {
+    outline: 3px solid var(--schedule-focus-ring);
+    outline-offset: 2px;
+}
+
+.schedule-summary-icon {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 8px;
+}
+
+.schedule-summary-icon.is-completed {
+    background-color: var(--schedule-mint-bg);
+    color: var(--schedule-accent);
+}
+
+.schedule-summary-icon.is-pending {
+    background-color: var(--schedule-lab-bg);
+    color: var(--schedule-pending-text);
+}
+
+.schedule-summary-content {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.schedule-summary-label {
+    color: var(--schedule-text-primary);
+    font-size: 0.9rem;
+    line-height: 1.3;
+}
+
+.schedule-summary-value {
+    color: var(--schedule-text-secondary);
+    font-size: 0.84rem;
+    line-height: 1.35;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.schedule-summary-pending-line {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    color: var(--schedule-text-secondary);
+    font-size: 0.84rem;
+    line-height: 1.35;
+}
+
+.schedule-pending-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--schedule-pending-text);
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.schedule-pending-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background-color: var(--schedule-pending-dot);
+}
+
+/* Footer actions */
+.schedule-sheet-footer {
+    gap: 0.75rem;
+    padding-top: 1rem;
+    padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+}
+
+.schedule-btn-cancel {
+    min-height: 42px;
+    padding-inline: 1.25rem;
+    border-color: var(--schedule-cancel-border);
+    background-color: var(--schedule-surface);
+    color: var(--schedule-cancel-text);
+    font-weight: 600;
+    transition:
+        background-color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
+        border-color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
+        color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
+        transform 120ms var(--clinic-ease-out, ease-out);
+}
+
+.schedule-btn-cancel:hover {
+    border-color: var(--schedule-cancel-text);
+    background-color: var(--schedule-cancel-hover-bg);
+    color: var(--schedule-text-primary);
+}
+
+.schedule-btn-cancel:active {
+    transform: scale(0.985);
+}
+
+.schedule-btn-cancel:focus-visible,
+.schedule-btn-submit:focus-visible {
+    outline: 3px solid var(--schedule-focus-ring);
+    outline-offset: 2px;
+    box-shadow: none;
+}
+
+.schedule-btn-submit {
+    min-height: 42px;
+    padding-inline: 1.35rem;
+    border-color: var(--schedule-accent);
+    background-color: var(--schedule-accent);
+    color: var(--schedule-accent-fg);
+    font-weight: 600;
+    transition:
+        background-color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
+        border-color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
+        color var(--clinic-duration-fast, 150ms) var(--clinic-ease-out, ease-out),
+        transform 120ms var(--clinic-ease-out, ease-out);
+}
+
+.schedule-btn-submit:hover:not(:disabled) {
+    border-color: var(--schedule-accent-hover);
+    background-color: var(--schedule-accent-hover);
+    color: var(--schedule-accent-fg);
+}
+
+.schedule-btn-submit:active:not(:disabled) {
+    transform: scale(0.985);
+}
+
+.schedule-btn-submit:disabled {
+    opacity: 1;
+    border-color: var(--schedule-disabled-border);
+    background-color: var(--schedule-disabled-bg);
+    color: var(--schedule-disabled-text);
+    cursor: not-allowed;
+}
+
 @keyframes schedule-spin {
     from {
         transform: rotate(0deg);
@@ -2381,12 +3098,22 @@ function submit(): void {
 
 @media (prefers-reduced-motion: reduce) {
     .schedule-day-btn,
-    .schedule-option-btn {
+    .schedule-option-btn,
+    .schedule-preset-card,
+    .schedule-turn-card,
+    .schedule-summary-card.is-pending,
+    .schedule-btn-cancel,
+    .schedule-btn-submit {
         transition: none;
     }
 
     .schedule-day-btn:active,
-    .schedule-option-btn:active {
+    .schedule-option-btn:active,
+    .schedule-preset-card:active,
+    .schedule-turn-card:active,
+    .schedule-summary-card.is-pending:active,
+    .schedule-btn-cancel:active,
+    .schedule-btn-submit:active {
         transform: none;
     }
 

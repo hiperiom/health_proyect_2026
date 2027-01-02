@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\DoctorDirectory;
 
 use App\Contracts\DoctorDirectoryServiceInterface;
-use App\Enums\AppointmentModality;
+use App\Contracts\SystemParameterServiceInterface;
 use App\Enums\ScheduleShiftPreset;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\DoctorDirectory\FilterDoctorDirectoryRequest;
@@ -18,6 +18,7 @@ class DoctorDirectoryController extends Controller
 {
     public function __construct(
         protected DoctorDirectoryServiceInterface $service,
+        protected SystemParameterServiceInterface $systemParameters,
     ) {}
 
     public function index(FilterDoctorDirectoryRequest $request): Response
@@ -41,7 +42,11 @@ class DoctorDirectoryController extends Controller
         $search = isset($filters['search']) ? trim((string) $filters['search']) : '';
         $availability = (string) ($filters['availability'] ?? 'all');
         $shift = (string) ($filters['shift'] ?? 'all');
+        $enabledModalities = $this->systemParameters->getEnabledAppointmentModalities();
         $modality = (string) ($filters['modality'] ?? 'all');
+        if ($modality !== 'all' && ! in_array($modality, $enabledModalities, true)) {
+            $modality = 'all';
+        }
         $minRating = isset($filters['min_rating']) ? (float) $filters['min_rating'] : 0;
 
         abort_if($ambulatoryId !== null && $healthCenterId === null, 404);
@@ -158,7 +163,7 @@ class DoctorDirectoryController extends Controller
             ],
             'filterOptions' => [
                 'shifts' => ScheduleShiftPreset::options(),
-                'modalities' => AppointmentModality::options(),
+                'modalities' => $this->systemParameters->getEnabledAppointmentModalityOptions(),
             ],
             'canCreateAppointment' => Gate::allows('create', AppointmentBooking::class),
         ]);

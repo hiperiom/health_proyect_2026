@@ -11,6 +11,7 @@ use App\Http\Controllers\Attendance\StaffAttendancePageController;
 use App\Http\Controllers\AuditLogs\AuditLogController;
 use App\Http\Controllers\Auth\PasswordRecoveryController;
 use App\Http\Controllers\Auth\PatientOnboardingController;
+use App\Http\Controllers\ClinicalTimeline\ClinicalEventsController;
 use App\Http\Controllers\ClinicalTimeline\ClinicalTimelineController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DentalDashboard\DentalDashboardController;
@@ -46,7 +47,9 @@ use App\Http\Controllers\Ocr\OcrController;
 use App\Http\Controllers\Parishes\ParishesController;
 use App\Http\Controllers\PatientDashboard\PatientDashboardController;
 use App\Http\Controllers\PatientDashboard\PatientDocumentsController;
+use App\Http\Controllers\PatientDashboard\PatientMedicalHistoryController;
 use App\Http\Controllers\PatientDashboard\PatientRelativesController;
+use App\Http\Controllers\PatientDashboard\PatientVideoRoomController;
 use App\Http\Controllers\PatientEvolution\PatientEvolutionController;
 use App\Http\Controllers\PatientPromotions\PatientPromotionsController;
 use App\Http\Controllers\PatientRegistration\PatientRegistrationController;
@@ -68,6 +71,7 @@ use App\Http\Controllers\WaitingRoom\WaitingRoomController;
 use App\Http\Middleware\EnsureModuleAccess;
 use App\Http\Middleware\EnsureRoleRouteScope;
 use App\Http\Middleware\EnsureRoleSelection;
+use App\Models\Role;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -311,6 +315,7 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureRoleRou
             ->name('preconsultation-triage.')
             ->group(function () {
                 Route::get('/', [PreconsultationTriageController::class, 'index'])->name('index');
+                Route::post('/', [PreconsultationTriageController::class, 'store'])->name('store');
             });
 
         Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
@@ -370,6 +375,18 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureRoleRou
                 Route::delete('/documents/{document}', [PatientDocumentsController::class, 'destroy'])->name('documents.destroy');
                 Route::get('/documents/{document}/preview', [PatientDocumentsController::class, 'preview'])->name('documents.preview');
                 Route::get('/documents/{document}/download', [PatientDocumentsController::class, 'download'])->name('documents.download');
+                Route::get('/medical-history', [PatientMedicalHistoryController::class, 'index'])->name('medical-history.index');
+                Route::middleware('throttle:60,1')->group(function () {
+                    Route::post('/medical-history', [PatientMedicalHistoryController::class, 'store'])->name('medical-history.store');
+                    Route::patch('/medical-history/{type}/{id}', [PatientMedicalHistoryController::class, 'update'])
+                        ->whereIn('type', ['allergy', 'condition', 'surgery', 'hospitalization', 'medication'])
+                        ->whereNumber('id')
+                        ->name('medical-history.update');
+                    Route::delete('/medical-history/{type}/{id}', [PatientMedicalHistoryController::class, 'destroy'])
+                        ->whereIn('type', ['allergy', 'condition', 'surgery', 'hospitalization', 'medication'])
+                        ->whereNumber('id')
+                        ->name('medical-history.destroy');
+                });
                 Route::get('/relatives', [PatientRelativesController::class, 'index'])->name('relatives.index');
                 Route::post('/relatives', [PatientRelativesController::class, 'store'])->name('relatives.store');
                 Route::patch('/relatives/{relative}/delegation', [PatientRelativesController::class, 'updateDelegation'])->name('relatives.delegation.update');
@@ -378,6 +395,13 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureRoleRou
                 Route::get('/family-tree', [PatientRelativesController::class, 'familyTree'])->name('family-tree');
                 Route::get('/appointments/{booking}/reschedule-options', [PatientDashboardController::class, 'rescheduleOptions'])->name('appointments.reschedule-options');
                 Route::get('/appointments/{booking}/video-room', [PatientDashboardController::class, 'joinVideoRoom'])->name('appointments.video-room');
+                Route::get('/appointments/{booking}/video-room/state', [PatientVideoRoomController::class, 'state'])->name('appointments.video-room.state');
+                Route::get('/appointments/{booking}/video-room/documents/{document}/preview', [PatientVideoRoomController::class, 'previewDocument'])->name('appointments.video-room.documents.preview');
+                Route::get('/appointments/{booking}/video-room/documents/{document}/download', [PatientVideoRoomController::class, 'downloadDocument'])->name('appointments.video-room.documents.download');
+                Route::middleware('throttle:60,1')->group(function () {
+                    Route::post('/appointments/{booking}/video-room/token', [PatientVideoRoomController::class, 'token'])->name('appointments.video-room.token');
+                    Route::post('/appointments/{booking}/video-room/documents', [PatientVideoRoomController::class, 'uploadDocument'])->name('appointments.video-room.documents.store');
+                });
                 Route::post('/appointments/{booking}/reschedule', [PatientDashboardController::class, 'reschedule'])->name('appointments.reschedule');
                 Route::post('/appointments/{booking}/cancel', [PatientDashboardController::class, 'cancel'])->name('appointments.cancel');
                 Route::get('/', [PatientDashboardController::class, 'index'])->name('index');
@@ -388,12 +412,18 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureRoleRou
             ->name('doctor-dashboard.')
             ->group(function () {
                 Route::get('/', [DoctorDashboardController::class, 'index'])->name('index');
+                Route::get('/prescriptions', [DoctorDashboardController::class, 'prescriptions'])->name('prescriptions.index');
+                Route::get('/lab-orders', [DoctorDashboardController::class, 'labOrders'])->name('lab-orders.index');
                 Route::get('/bookings/{booking}/details', [DoctorDashboardController::class, 'showDetails'])->name('bookings.details');
+                Route::get('/bookings/{booking}/reschedule-options', [DoctorDashboardController::class, 'rescheduleOptions'])->name('bookings.reschedule-options');
+                Route::get('/bookings/{booking}/reschedule-availability', [DoctorDashboardController::class, 'rescheduleAvailability'])->name('bookings.reschedule-availability');
 
                 Route::middleware('throttle:60,1')->group(function () {
                     Route::post('/bookings/{booking}/status', [DoctorDashboardController::class, 'updateStatus'])->name('bookings.status');
                     Route::post('/bookings/{booking}/open-video', [DoctorDashboardController::class, 'openVideoRoom'])->name('bookings.open-video');
                     Route::post('/bookings/{booking}/open-consultation', [DoctorDashboardController::class, 'openConsultation'])->name('bookings.open-consultation');
+                    Route::post('/bookings/{booking}/cancel', [DoctorDashboardController::class, 'cancel'])->name('bookings.cancel');
+                    Route::post('/bookings/{booking}/reschedule', [DoctorDashboardController::class, 'reschedule'])->name('bookings.reschedule');
                 });
             });
 
@@ -452,6 +482,14 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureRoleRou
             ->name('medical-consultation.')
             ->group(function () {
                 Route::get('/', [MedicalConsultationController::class, 'index'])->name('index');
+                Route::post('/', [MedicalConsultationController::class, 'store'])->name('store');
+                Route::patch('/draft', [MedicalConsultationController::class, 'saveDraft'])->name('draft.update');
+                Route::post('/commit', [MedicalConsultationController::class, 'commit'])->name('commit');
+                Route::post('/{medicalRecord}/antecedents/{type}/{id}/validate', [MedicalConsultationController::class, 'validateAntecedent'])
+                    ->whereIn('type', ['allergy', 'condition', 'surgery', 'hospitalization', 'medication'])
+                    ->whereNumber('id')
+                    ->middleware('throttle:60,1')
+                    ->name('antecedents.validate');
             });
 
         Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
@@ -485,6 +523,9 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureRoleRou
             ->name('telemedicine.')
             ->group(function () {
                 Route::get('/', [TelemedicineController::class, 'index'])->name('index');
+                Route::get('/{telemedicineSession}/attachments', [TelemedicineController::class, 'attachments'])->name('attachments.index');
+                Route::get('/{telemedicineSession}/documents/{document}/preview', [TelemedicineController::class, 'previewDocument'])->name('documents.preview');
+                Route::get('/{telemedicineSession}/documents/{document}/download', [TelemedicineController::class, 'downloadDocument'])->name('documents.download');
                 Route::post('/{telemedicineSession}/token', [TelemedicineController::class, 'generateToken'])->name('token');
                 Route::patch('/{telemedicineSession}/notes', [TelemedicineController::class, 'saveClinicalNotes'])->name('notes.update');
                 Route::post('/{telemedicineSession}/prescriptions', [TelemedicineController::class, 'storePrescription'])->name('prescriptions.store');
@@ -493,6 +534,12 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureRoleRou
                 Route::delete('/{telemedicineSession}/lab-orders/{orderId}', [TelemedicineController::class, 'destroyLabOrder'])->name('lab-orders.destroy');
                 Route::post('/{telemedicineSession}/certificates', [TelemedicineController::class, 'storeCertificate'])->name('certificates.store');
                 Route::delete('/{telemedicineSession}/certificates/{certificateId}', [TelemedicineController::class, 'destroyCertificate'])->name('certificates.destroy');
+                Route::post('/{telemedicineSession}/antecedents/{type}/{id}/validate', [TelemedicineController::class, 'validateAntecedent'])
+                    ->whereIn('type', ['allergy', 'condition', 'surgery', 'hospitalization', 'medication'])
+                    ->whereNumber('id')
+                    ->middleware('throttle:60,1')
+                    ->name('antecedents.validate');
+                Route::post('/{telemedicineSession}/commit-hce', [TelemedicineController::class, 'commitToHce'])->name('commit-hce');
                 Route::post('/{telemedicineSession}/end', [TelemedicineController::class, 'endConsultation'])->name('end');
                 Route::post('/{telemedicineSession}/reopen', [TelemedicineController::class, 'reopenConsultation'])->name('reopen');
             });
@@ -617,6 +664,29 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureRoleRou
             ->name('clinical-timeline.')
             ->group(function () {
                 Route::get('/', [ClinicalTimelineController::class, 'index'])->name('index');
+                Route::get('/search-patients', [ClinicalEventsController::class, 'searchPatients'])
+                    ->middleware('throttle:lookup')
+                    ->name('search-patients');
+                Route::post('/{medicalRecord}/notes', [ClinicalEventsController::class, 'storeNote'])->name('notes.store');
+                Route::patch('/{medicalRecord}/notes/{clinicalNote}', [ClinicalEventsController::class, 'updateDraftNote'])->name('notes.update');
+                Route::post('/{medicalRecord}/notes/{clinicalNote}/sign', [ClinicalEventsController::class, 'signNote'])->name('notes.sign');
+                Route::post('/{medicalRecord}/vitals', [ClinicalEventsController::class, 'storeVitals'])->name('vitals.store');
+                Route::post('/{medicalRecord}/prescriptions', [ClinicalEventsController::class, 'storePrescription'])->name('prescriptions.store');
+                Route::post('/{medicalRecord}/prescriptions/{prescription}/sign', [ClinicalEventsController::class, 'signPrescription'])->name('prescriptions.sign');
+                Route::get('/{medicalRecord}/prescriptions/{prescription}/print', [ClinicalEventsController::class, 'printPrescription'])->name('prescriptions.print');
+                Route::post('/{medicalRecord}/diagnostics', [ClinicalEventsController::class, 'storeDiagnostic'])->name('diagnostics.store');
+                Route::patch('/{medicalRecord}/diagnostics/{diagnosticReport}', [ClinicalEventsController::class, 'updateDiagnostic'])->name('diagnostics.update');
+                Route::post('/{medicalRecord}/diagnostics/{diagnosticReport}/validate', [ClinicalEventsController::class, 'validatePatientStudy'])->name('diagnostics.validate');
+                Route::post('/{medicalRecord}/diagnostics/{diagnosticReport}/release', [ClinicalEventsController::class, 'releaseToPatient'])->name('diagnostics.release');
+                Route::get('/{medicalRecord}/diagnostics/{diagnosticReport}/attachment', [ClinicalEventsController::class, 'downloadAttachment'])->name('diagnostics.attachment');
+                Route::post('/{medicalRecord}/patient-studies', [ClinicalEventsController::class, 'uploadPatientStudy'])->name('patient-studies.store');
+                Route::post('/{medicalRecord}/histories', [ClinicalEventsController::class, 'storeHistory'])->name('histories.store');
+                Route::post('/{medicalRecord}/allergies', [ClinicalEventsController::class, 'storeAllergy'])->name('allergies.store');
+                Route::post('/{medicalRecord}/conditions', [ClinicalEventsController::class, 'storeCondition'])->name('conditions.store');
+                Route::post('/{medicalRecord}/admissions', [ClinicalEventsController::class, 'storeAdmission'])->name('admissions.store');
+                Route::post('/{medicalRecord}/procedures', [ClinicalEventsController::class, 'storeProcedure'])->name('procedures.store');
+                Route::post('/{medicalRecord}/addenda', [ClinicalEventsController::class, 'storeAddendum'])->name('addenda.store');
+                Route::get('/{medicalRecord}/summary/print', [ClinicalEventsController::class, 'printSummary'])->name('summary.print');
             });
 
         Route::middleware(['auth', 'verified', EnsureRoleSelection::class, EnsureModuleAccess::class])
@@ -780,10 +850,19 @@ Route::middleware(['auth', 'verified', EnsureRoleSelection::class])
             abort(403, 'Tu cuenta no tiene un rol asignado.');
         }
 
-        $target = '/dashboard/'.strtolower(trim($roleSlug)).'/'.$legacyPrefix;
+        $normalizedRoleSlug = strtolower(trim($roleSlug));
 
-        if ($subpath !== null && $subpath !== '') {
-            $target .= '/'.ltrim($subpath, '/');
+        if ($legacyPrefix === 'doctor-dashboard' && ($subpath === null || $subpath === '')) {
+            $targetRoleSlug = in_array($normalizedRoleSlug, ['doctor', Role::SUPERUSER_SLUG], true)
+                ? 'doctor'
+                : $normalizedRoleSlug;
+            $target = '/dashboard/'.$targetRoleSlug;
+        } else {
+            $target = '/dashboard/'.$normalizedRoleSlug.'/'.$legacyPrefix;
+
+            if ($subpath !== null && $subpath !== '') {
+                $target .= '/'.ltrim($subpath, '/');
+            }
         }
 
         $queryString = $request->getQueryString();

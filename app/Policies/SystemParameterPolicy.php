@@ -22,4 +22,10 @@ class SystemParameterPolicy
         return ($user->activeRole ?? $user->primaryRole())?->slug === Role::SUPERUSER_SLUG
             && in_array('system-parameters.update', $user->permissionSlugs(), true);
     }
+
+    public function updateFeatures(User $user): bool
+    {
+        return ($user->activeRole ?? $user->primaryRole())?->slug === Role::SUPERUSER_SLUG
+            && in_array('system-parameters.update', $user->permissionSlugs(), true);
+    }
 }

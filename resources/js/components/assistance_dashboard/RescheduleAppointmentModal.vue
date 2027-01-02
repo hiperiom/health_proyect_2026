@@ -29,10 +29,17 @@ const props = withDefaults(
         booking: AssistanceBookingItem | null;
         isSubmitting?: boolean;
         serverError?: string | null;
+        optionsUrlResolver?: (bookingId: number) => string;
+        availabilityUrlResolver?: (
+            bookingId: number,
+            query: { ambulatory_id: number; doctor_id: number; month?: string },
+        ) => string;
     }>(),
     {
         isSubmitting: false,
         serverError: null,
+        optionsUrlResolver: undefined,
+        availabilityUrlResolver: undefined,
     },
 );
 
@@ -130,9 +137,11 @@ async function fetchOptions(bookingId: number): Promise<void> {
     resetAvailability();
 
     try {
-        const response = await fetch(
-            rescheduleOptionsRoute.url({ booking: bookingId }),
-            {
+        const optionsUrl = props.optionsUrlResolver
+            ? props.optionsUrlResolver(bookingId)
+            : rescheduleOptionsRoute.url({ booking: bookingId });
+
+        const response = await fetch(optionsUrl, {
                 headers: {
                     Accept: 'application/json',
                     'X-Requested-With': 'XMLHttpRequest',
@@ -216,10 +225,12 @@ async function fetchAvailability(
             query.month = month;
         }
 
-        const url = rescheduleAvailabilityRoute.url(
-            { booking: bookingId },
-            { query },
-        );
+        const url = props.availabilityUrlResolver
+            ? props.availabilityUrlResolver(bookingId, query)
+            : rescheduleAvailabilityRoute.url(
+                  { booking: bookingId },
+                  { query },
+              );
 
         const response = await fetch(url, {
             headers: {

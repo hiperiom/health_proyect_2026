@@ -5,7 +5,9 @@ export interface PatientDashboardTourContext {
     hasActiveAppointments: boolean;
     completedCount: number;
     hasPromotions: boolean;
+    promotionsEnabled?: boolean;
     hasManagedRelatives: boolean;
+    hasClinicalTimeline?: boolean;
     documentsCount: number;
     relativesCount: number;
 }
@@ -17,16 +19,20 @@ export interface PatientDashboardTourContext {
 export function buildPatientDashboardTourSteps(
     context: PatientDashboardTourContext,
 ): DriveStep[] {
+    const showPromotions = context.promotionsEnabled !== false;
     const bookingExtra = context.hasManagedRelatives
         ? ' Al pulsar cualquiera de ellas podrás elegir si la cita es para ti o para un familiar bajo tu gestión.'
         : '';
+
+    const introDescription = showPromotions
+        ? 'Desde aquí puedes agendar nuevas citas, hacer seguimiento a tus consultas activas o finalizadas, gestionar a tus familiares, consultar tus informes PDF y revisar promociones vigentes. Usa las flechas del teclado para avanzar o Escape para salir.'
+        : 'Desde aquí puedes agendar nuevas citas, hacer seguimiento a tus consultas activas o finalizadas, gestionar a tus familiares y consultar tus informes PDF. Usa las flechas del teclado para avanzar o Escape para salir.';
 
     const steps: DriveStep[] = [
         {
             popover: {
                 title: '¿Cómo funciona tu Dashboard de Paciente?',
-                description:
-                    'Desde aquí puedes agendar nuevas citas, hacer seguimiento a tus consultas activas o finalizadas, gestionar a tus familiares, consultar tus informes PDF y revisar promociones vigentes. Usa las flechas del teclado para avanzar o Escape para salir.',
+                description: introDescription,
             },
         },
         {
@@ -65,12 +71,26 @@ export function buildPatientDashboardTourSteps(
     }
 
     if (context.isDesktop) {
+        if (context.hasClinicalTimeline !== false) {
+            steps.push({
+                element: '#patient-clinical-timeline-link-btn',
+                popover: {
+                    title: 'Mi Historia Clínica',
+                    description:
+                        'Consulta la línea de tiempo completa de tu historia clínica, incluyendo consultas, signos vitales, diagnósticos, recetas y estudios.',
+                    side: 'right',
+                    align: 'start',
+                },
+            });
+        }
+
         steps.push(
             {
-                element: '#patient-relatives-link-btn',
+                element: '#patient-medical-history-link-btn',
                 popover: {
-                    title: 'Familiares',
-                    description: `Registra y gestiona a tu padre, madre e hijos (${context.relativesCount} actualmente), visualiza tu árbol genealógico y agenda citas para tus dependientes.`,
+                    title: 'Mis Antecedentes',
+                    description:
+                        'Registra y actualiza tus alergias, enfermedades crónicas, cirugías, hospitalizaciones y medicamentos habituales.',
                     side: 'right',
                     align: 'start',
                 },
@@ -85,6 +105,18 @@ export function buildPatientDashboardTourSteps(
                 },
             },
             {
+                element: '#patient-relatives-link-btn',
+                popover: {
+                    title: 'Familiares',
+                    description: `Registra y gestiona a tu padre, madre e hijos (${context.relativesCount} actualmente), visualiza tu árbol genealógico y agenda citas para tus dependientes.`,
+                    side: 'right',
+                    align: 'start',
+                },
+            },
+        );
+
+        if (showPromotions) {
+            steps.push({
                 element: '#tour-patient-promotions',
                 popover: {
                     title: 'Promociones y Destacados',
@@ -94,15 +126,16 @@ export function buildPatientDashboardTourSteps(
                     side: 'left',
                     align: 'start',
                 },
-            },
-        );
+            });
+        }
     } else {
         steps.push({
             element: '.patient-mobile-bottom-nav',
             popover: {
                 title: 'Accesos rápidos',
-                description:
-                    'Usa esta barra inferior para moverte rápidamente entre Inicio, Familiares, Documentos, Promociones y el Menú completo.',
+                description: showPromotions
+                    ? 'Usa esta barra inferior para moverte rápidamente entre Inicio, Familiares, Documentos, Promociones y el Menú completo.'
+                    : 'Usa esta barra inferior para moverte rápidamente entre Inicio, Familiares, Documentos y el Menú completo.',
                 side: 'top',
                 align: 'center',
             },

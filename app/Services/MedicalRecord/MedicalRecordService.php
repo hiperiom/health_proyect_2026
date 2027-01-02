@@ -2,6 +2,8 @@
 
 namespace App\Services\MedicalRecord;
 
+use App\Actions\MedicalRecord\EnsurePatientMedicalRecordAction;
+use App\Actions\MedicalRecord\ProvisionAppointmentEncounterAction;
 use App\Contracts\AppointmentNotificationServiceInterface;
 use App\Contracts\MedicalRecordServiceInterface;
 use App\Enums\AppointmentNotificationEvent;
@@ -31,6 +33,8 @@ class MedicalRecordService implements MedicalRecordServiceInterface
 {
     public function __construct(
         protected AppointmentNotificationServiceInterface $appointmentNotifications,
+        protected EnsurePatientMedicalRecordAction $ensurePatientMedicalRecord,
+        protected ProvisionAppointmentEncounterAction $provisionAppointmentEncounter,
     ) {}
 
     /**
@@ -192,27 +196,59 @@ class MedicalRecordService implements MedicalRecordServiceInterface
                 ]);
 
                 $patientUserId = $patientUser->id;
-            } else {
-                $patientUserId = (int) $payload['patient_user_id'];
+
+                return MedicalRecord::query()->create([
+                    'mrn' => MrnGenerator::generate(),
+                    'fhir_uuid' => MrnGenerator::generateFhirUuid(),
+                    'patient_user_id' => $patientUserId,
+                    'blood_type' => $payload['blood_type'] ?? null,
+                    'allergies' => $this->sanitizeStringList($payload['allergies'] ?? []),
+                    'chronic_medications' => $this->sanitizeStringList($payload['chronic_medications'] ?? []),
+                    'medical_history' => $this->nullableRichText($payload['medical_history'] ?? null),
+                    'surgical_history' => $this->nullableRichText($payload['surgical_history'] ?? null),
+                    'family_history' => $this->nullableRichText($payload['family_history'] ?? null),
+                    'emergency_contact_name' => $this->nullableTrim($payload['emergency_contact_name'] ?? null),
+                    'emergency_contact_phone' => $this->nullableTrim($payload['emergency_contact_phone'] ?? null),
+                    'emergency_contact_relationship' => $this->nullableTrim($payload['emergency_contact_relationship'] ?? null),
+                    'status' => 'active',
+                    'opened_by_user_id' => $actor->id,
+                    'opened_at' => now(),
+                ]);
             }
 
-            return MedicalRecord::query()->create([
-                'mrn' => MrnGenerator::generate(),
-                'fhir_uuid' => MrnGenerator::generateFhirUuid(),
-                'patient_user_id' => $patientUserId,
-                'blood_type' => $payload['blood_type'] ?? null,
-                'allergies' => $this->sanitizeStringList($payload['allergies'] ?? []),
-                'chronic_medications' => $this->sanitizeStringList($payload['chronic_medications'] ?? []),
-                'medical_history' => $this->nullableRichText($payload['medical_history'] ?? null),
-                'surgical_history' => $this->nullableRichText($payload['surgical_history'] ?? null),
-                'family_history' => $this->nullableRichText($payload['family_history'] ?? null),
-                'emergency_contact_name' => $this->nullableTrim($payload['emergency_contact_name'] ?? null),
-                'emergency_contact_phone' => $this->nullableTrim($payload['emergency_contact_phone'] ?? null),
-                'emergency_contact_relationship' => $this->nullableTrim($payload['emergency_contact_relationship'] ?? null),
-                'status' => 'active',
-                'opened_by_user_id' => $actor->id,
-                'opened_at' => now(),
+            $patientUserId = (int) $payload['patient_user_id'];
+            $record = $this->ensurePatientMedicalRecord->execute($patientUserId, $actor);
+
+            $record->fill([
+                'blood_type' => $payload['blood_type'] ?? $record->blood_type,
+                'allergies' => array_key_exists('allergies', $payload)
+                    ? $this->sanitizeStringList($payload['allergies'] ?? [])
+                    : $record->allergies,
+                'chronic_medications' => array_key_exists('chronic_medications', $payload)
+                    ? $this->sanitizeStringList($payload['chronic_medications'] ?? [])
+                    : $record->chronic_medications,
+                'medical_history' => array_key_exists('medical_history', $payload)
+                    ? $this->nullableRichText($payload['medical_history'] ?? null)
+                    : $record->medical_history,
+                'surgical_history' => array_key_exists('surgical_history', $payload)
+                    ? $this->nullableRichText($payload['surgical_history'] ?? null)
+                    : $record->surgical_history,
+                'family_history' => array_key_exists('family_history', $payload)
+                    ? $this->nullableRichText($payload['family_history'] ?? null)
+                    : $record->family_history,
+                'emergency_contact_name' => array_key_exists('emergency_contact_name', $payload)
+                    ? $this->nullableTrim($payload['emergency_contact_name'] ?? null)
+                    : $record->emergency_contact_name,
+                'emergency_contact_phone' => array_key_exists('emergency_contact_phone', $payload)
+                    ? $this->nullableTrim($payload['emergency_contact_phone'] ?? null)
+                    : $record->emergency_contact_phone,
+                'emergency_contact_relationship' => array_key_exists('emergency_contact_relationship', $payload)
+                    ? $this->nullableTrim($payload['emergency_contact_relationship'] ?? null)
+                    : $record->emergency_contact_relationship,
             ]);
+            $record->save();
+
+            return $record;
         });
     }
 
@@ -576,6 +612,7 @@ class MedicalRecordService implements MedicalRecordServiceInterface
             $booking = AppointmentBooking::query()->create([
                 'code' => $bookingCode,
                 'patient_user_id' => $record->patient_user_id,
+                'medical_record_id' => $record->id,
                 'outpatient_center' => $centerName,
                 'outpatient_location' => $ambulatory?->description ? Str::limit($ambulatory->description, 120) : 'Referencia clínica HCE',
                 'medical_specialty_id' => $specialty->id,
@@ -594,6 +631,8 @@ class MedicalRecordService implements MedicalRecordServiceInterface
                 'lab_exams' => [],
                 'status' => 'confirmed',
             ]);
+
+            $this->provisionAppointmentEncounter->execute($booking, $actor);
 
             $activity = ClinicalActivity::query()->create([
                 'medical_record_id' => $record->id,

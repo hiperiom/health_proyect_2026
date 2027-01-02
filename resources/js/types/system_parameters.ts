@@ -58,6 +58,18 @@ export type SystemGeneralParameters = {
     no_show_penalty_enabled: boolean;
     default_no_show_penalty_enabled: boolean;
     is_custom_no_show_penalty_enabled: boolean;
+    feature_appointment_in_person_enabled: boolean;
+    default_feature_appointment_in_person_enabled: boolean;
+    feature_appointment_video_enabled: boolean;
+    default_feature_appointment_video_enabled: boolean;
+    feature_appointment_laboratory_enabled: boolean;
+    default_feature_appointment_laboratory_enabled: boolean;
+    feature_patient_promotions_enabled: boolean;
+    default_feature_patient_promotions_enabled: boolean;
+    doctor_can_manage_schedules: boolean;
+    default_doctor_can_manage_schedules: boolean;
+    is_custom_doctor_can_manage_schedules: boolean;
+    is_custom_features: boolean;
     updated_at: string | null;
     updated_by: SystemParameterUpdatedBy | null;
 };
@@ -65,6 +77,7 @@ export type SystemGeneralParameters = {
 export type SystemParametersCapabilities = {
     update: boolean;
     updateBranding: boolean;
+    updateFeatures: boolean;
 };
 
 export type SystemParametersPageProps = {

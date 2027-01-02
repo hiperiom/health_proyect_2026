@@ -51,9 +51,25 @@ class NewAppointmentController extends Controller
             : null;
         $beneficiary = $this->relativeService->resolveAuthorizedBeneficiary($user, $requestedBeneficiaryId);
 
-        $initialModality = $selection['appointment_modality']
+        $enabledModalities = $this->systemParameters->getEnabledAppointmentModalities();
+        $requestedModality = $selection['appointment_modality']
             ?? $selection['appointment_type']
-            ?? AppointmentModality::InPerson->value;
+            ?? null;
+
+        if ($requestedModality !== null && ! in_array((string) $requestedModality, $enabledModalities, true)) {
+            $initialModality = $enabledModalities[0];
+            Inertia::flash('toast', [
+                'type' => 'warning',
+                'message' => 'La modalidad de cita solicitada no está habilitada actualmente. Se seleccionó una modalidad disponible.',
+            ]);
+        } elseif ($requestedModality !== null) {
+            $initialModality = (string) $requestedModality;
+        } else {
+            $initialModality = in_array(AppointmentModality::InPerson->value, $enabledModalities, true)
+                ? AppointmentModality::InPerson->value
+                : $enabledModalities[0];
+        }
+
         $catalog = $this->registrationService->getRegistrationCatalog($user, (string) $initialModality);
 
         $activeRole = $user->activeRole ?? $user->primaryRole();
@@ -89,7 +105,7 @@ class NewAppointmentController extends Controller
 
         return Inertia::render('new_appointment/Index', [
             ...$catalog,
-            'availableModalities' => AppointmentModality::options(),
+            'availableModalities' => $this->systemParameters->getEnabledAppointmentModalityOptions(),
             'today' => now()->toDateString(),
             'canCreate' => $user->can('create', AppointmentBooking::class),
             'maxDocumentFileSizeMb' => $this->systemParameters->getAppointmentMaxFileSizeMb(),

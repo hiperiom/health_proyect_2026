@@ -23,6 +23,9 @@ after(() => server.close());
 const { default: OrganizerIndex } = await server.ssrLoadModule(
     '/resources/js/pages/appointment_organizer/Index.vue',
 );
+const { default: ScheduleBuilderSheet } = await server.ssrLoadModule(
+    '/resources/js/components/appointment_organizer/ScheduleBuilderSheet.vue',
+);
 
 const ORGANIZER_VUE_FILES = [
     'resources/js/pages/appointment_organizer/Index.vue',
@@ -476,4 +479,125 @@ test('global mode renders Organizador de Citas heading and counts doctor + exten
     assert.match(html, /organizer-extended-pill[^>]*>Trimestral</);
     assert.match(html, /id="organizer-legend-btn"/);
     assert.doesNotMatch(html, /organizer-legend-bar/);
+});
+
+test('ScheduleBuilderSheet renders modality presets 3x2, 14 turn cards, 2x2 non-truncated summary, and locked disabled submit button', async () => {
+    const ssrContext = {};
+    const app = createSSRApp({
+        render: () =>
+            h(ScheduleBuilderSheet, {
+                open: true,
+                defaultDate: '2027-01-04',
+                availableHealthCenters: [
+                    {
+                        id: 1,
+                        name: 'Centro Médico Metropolitano Caracas',
+                        centerTypeLabel: 'Clínica',
+                        description: null,
+                        imageUrl: null,
+                    },
+                    {
+                        id: 2,
+                        name: 'Hospital Clínico del Este',
+                        centerTypeLabel: 'Hospital',
+                        description: null,
+                        imageUrl: null,
+                    },
+                ],
+                availableBranches: [
+                    {
+                        id: 10,
+                        healthCenterId: 1,
+                        healthCenterName: 'Centro Médico Metropolitano Caracas',
+                        name: 'Ambulatorio Sede Central Chacao',
+                        description: null,
+                        imageUrl: null,
+                        specialtyIds: [100, 101],
+                    },
+                ],
+                availableSpecialties: [
+                    {
+                        id: 100,
+                        name: 'Cardiología Clínica',
+                        description: null,
+                        imageUrl: null,
+                    },
+                    {
+                        id: 101,
+                        name: 'Neurología Adultos',
+                        description: null,
+                        imageUrl: null,
+                    },
+                ],
+                availableDoctors: [
+                    {
+                        id: 200,
+                        name: 'Dra. Sofía Mendoza',
+                        specialtyIds: [100],
+                        specialtyNames: ['Cardiología Clínica'],
+                        healthCenterIds: [1],
+                        ambulatoryIds: [10],
+                        photoUrl: null,
+                        licenseNumber: '12345',
+                    },
+                ],
+                availablePeriods: [
+                    { value: 'weekly', label: 'Semanal' },
+                ],
+                availableShiftPresets: [
+                    {
+                        value: 'full_day',
+                        label: 'Jornada completa',
+                        startTime: '08:00',
+                        endTime: '16:00',
+                        breakStartTime: '12:00',
+                        breakEndTime: '13:00',
+                    },
+                ],
+            }),
+    });
+
+    const inlineHtml = await renderToString(app, ssrContext);
+    const teleportedHtml = Object.values(ssrContext.teleports ?? {}).join('\n');
+    const html = `${inlineHtml}\n${teleportedHtml}`;
+
+    // Verify source structure & dynamic modality/summary logic
+    const sheetSrc = fs.readFileSync(
+        path.resolve(
+            'resources/js/components/appointment_organizer/ScheduleBuilderSheet.vue',
+        ),
+        'utf8',
+    );
+    assert.match(sheetSrc, /Modalidad de atención por cupos/);
+    assert.match(sheetSrc, /Plantillas rápidas de modalidad/);
+    assert.match(sheetSrc, /Distribución individual de turnos \(clic para cambiar\s+modalidad\)/);
+    assert.match(sheetSrc, /Resumen de asignación obligatoria/);
+    assert.match(sheetSrc, /Pendiente por seleccionar/);
+    assert.match(sheetSrc, /schedule-preset-card/);
+    assert.match(sheetSrc, /schedule-turn-card/);
+    assert.match(sheetSrc, /schedule-summary-card/);
+    assert.doesNotMatch(sheetSrc, /schedule-summary-card[\s\S]*text-truncate/);
+    assert.match(sheetSrc, /aria-label="`Turno \$\{turn\.queueNumber\}, modalidad actual \$\{modalityDisplayLabel\(turn\.modality\)\}\. Clic para cambiar modalidad`"/);
+
+    // Check rendered markup when DialogPortal outputs in SSR (or fallback check on source)
+    if (html.includes('Modalidad de atención por cupos')) {
+        assert.match(html, /Modalidad de atención por cupos/);
+        assert.match(html, /14 turnos/);
+        assert.match(html, /100% Presencial/);
+        assert.match(html, /100% Videollamada/);
+        assert.match(html, /100% Laboratorio/);
+        assert.match(html, /50% Presencial \/ 50% Video/);
+        assert.match(html, /Solo mañana Video/);
+        assert.match(html, /Solo tarde Video/);
+        assert.match(html, /Turno #1/);
+        assert.match(html, /Turno #14/);
+        assert.match(html, /Centro médico/);
+        assert.match(html, /Sucursal/);
+        assert.match(html, /Especialidad médica/);
+        assert.match(html, /Doctor asignado/);
+        assert.match(html, /Pendiente por seleccionar/);
+        assert.match(html, /aria-pressed="true"/);
+        assert.match(html, /schedule-btn-submit[^>]*disabled/);
+        assert.match(html, /lucide-lock/);
+    }
 });

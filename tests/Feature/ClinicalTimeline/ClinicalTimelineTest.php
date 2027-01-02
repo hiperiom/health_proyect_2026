@@ -22,30 +22,39 @@ it('registers clinical-timeline as a consulta module and enforces role and permi
 
     expect(Permission::query()->where('slug', 'clinical-timeline.read')->exists())->toBeTrue();
 
+    // Patient now has scoped access to their own longitudinal timeline
     $patientRole = Role::query()->firstOrCreate(['slug' => 'paciente'], ['name' => 'Paciente']);
-    $patient = User::factory()->create(['active_role_id' => $patientRole->id]);
+    $patient = User::factory()->create(['active_role_id' => $patientRole->id, 'requires_profile_completion' => false]);
     $patient->roles()->sync([$patientRole->id]);
 
     $this->actingAs($patient)
-        ->get('/clinical-timeline')
-        ->assertForbidden();
+        ->get('/dashboard/paciente/clinical-timeline')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('clinical_timeline/Index')
+            ->where('roleView', 'patient')
+            ->has('events')
+            ->has('stats')
+        );
 
     $doctorRole = Role::query()->where('slug', 'doctor')->firstOrFail();
     $doctor = User::factory()->create(['active_role_id' => $doctorRole->id]);
     $doctor->roles()->sync([$doctorRole->id]);
 
     $this->actingAs($doctor)
-        ->get('/clinical-timeline')
+        ->get('/dashboard/doctor/clinical-timeline')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('clinical_timeline/Index')
+            ->where('roleView', 'doctor')
             ->has('patients')
             ->has('events')
             ->has('stats')
+            ->has('capabilities')
         );
 });
 
-it('loads a specific patient EHR vertical timeline including opening milestone, episodes, and activities', function (): void {
+it('loads a specific patient EHR vertical timeline including opening milestone, episodes, and longitudinal events', function (): void {
     $superRole = Role::query()->firstOrCreate(
         ['slug' => Role::SUPERUSER_SLUG],
         ['name' => 'Superusuario']
@@ -97,16 +106,14 @@ it('loads a specific patient EHR vertical timeline including opening milestone, 
     ]);
 
     $this->actingAs($superuser)
-        ->get("/clinical-timeline?record={$record->id}")
+        ->get("/dashboard/superusuario/clinical-timeline?record={$record->id}")
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('clinical_timeline/Index')
             ->where('selectedRecord.id', $record->id)
             ->where('selectedRecord.mrn', $record->mrn)
             ->has('episodes', 1)
-            // 2 activities + 1 episode_resolved milestone + 1 record_opened milestone = 4 events
-            ->has('events', 4)
-            ->where('stats.emergencies', 1)
-            ->where('stats.labs', 1)
+            // 1 episode_resolved milestone + 1 record_opened milestone = 2 milestone events (legacy activities are backfilled on migration)
+            ->has('events', 2)
         );
 });

@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import {
     ArrowLeft,
     Camera,
     Check,
     ChevronDown,
+    GitCommitVertical,
     MessageCircle,
     Plus,
     User,
@@ -14,6 +15,7 @@ import { computed, reactive, ref } from 'vue';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useRoleRouting } from '@/composables/useRoleRouting';
 import { dashboard } from '@/routes';
 import { index as patientTrackingIndexRoute } from '@/routes/patient-tracking';
 import { index as triageIndexRoute } from '@/routes/preconsultation-triage';
@@ -33,13 +35,71 @@ defineOptions({
     }),
 });
 
+type TriageQueueItem = {
+    id: number;
+    code: string;
+    patientName: string;
+    documentId: string;
+    specialtyName: string;
+    status: string;
+    statusLabel: string;
+    formattedTime: string;
+    medicalRecordId: number | null;
+    mrn: string | null;
+};
+
+type TriageActiveBooking = {
+    id: number;
+    code: string;
+    status: string;
+    statusLabel: string;
+    specialtyName: string;
+    clinicalEpisodeId: number | null;
+};
+
+type TriageRecordProp = {
+    id: number;
+    mrn: string;
+    clinicalEpisodeId: number | null;
+    bloodType: string | null;
+    patient: {
+        fullName: string;
+        documentId: string;
+        email: string;
+        age: number | null;
+        gender: string;
+        phone: string;
+    };
+    antecedentes: ClinicalListItem[];
+    condiciones: ClinicalListItem[];
+    alergias: ClinicalListItem[];
+    medicamentos: DailyMedicationItem[];
+    latestVitals: TriageVitalSigns | null;
+};
+
+const props = withDefaults(
+    defineProps<{
+        triageQueue?: TriageQueueItem[];
+        activeBooking?: TriageActiveBooking | null;
+        record?: TriageRecordProp | null;
+    }>(),
+    {
+        triageQueue: () => [],
+        activeBooking: null,
+        record: null,
+    },
+);
+
+const { moduleUrl } = useRoleRouting();
+const isSaving = ref(false);
+
 const patient = reactive<TriagePatientProfile>({
-    fullName: 'ANA RITA CHACON DE ALIANO',
-    documentId: 'V4700188',
-    email: 'ANALIANO@HOTMAIL.COM',
-    age: 56,
-    gender: 'Femenino',
-    phone: '+584125483323',
+    fullName: props.record?.patient.fullName ?? 'ANA RITA CHACON DE ALIANO',
+    documentId: props.record?.patient.documentId ?? 'V4700188',
+    email: props.record?.patient.email ?? 'ANALIANO@HOTMAIL.COM',
+    age: props.record?.patient.age ?? 56,
+    gender: props.record?.patient.gender ?? 'Femenino',
+    phone: props.record?.patient.phone ?? '+584125483323',
     photoUrl: null,
 });
 
@@ -54,31 +114,49 @@ const collapsed = reactive({
     vitals: false,
 });
 
-const antecedentes = ref<ClinicalListItem[]>([
-    {
-        id: 1,
-        text: 'HIPERTENSION ARTERIAL',
-        date: '23 de Septiembre, 2025',
-    },
-]);
+const antecedentes = ref<ClinicalListItem[]>(
+    props.record
+        ? [...props.record.antecedentes]
+        : [
+              {
+                  id: 1,
+                  text: 'HIPERTENSION ARTERIAL',
+                  date: '23 de Septiembre, 2025',
+              },
+          ],
+);
 
-const condiciones = ref<ClinicalListItem[]>([
-    {
-        id: 1,
-        text: 'IQX MANGUITO ROTADOR (2015)',
-        date: '07 de Octubre, 2025',
-    },
-]);
+const condiciones = ref<ClinicalListItem[]>(
+    props.record
+        ? [...props.record.condiciones]
+        : [
+              {
+                  id: 1,
+                  text: 'IQX MANGUITO ROTADOR (2015)',
+                  date: '07 de Octubre, 2025',
+              },
+          ],
+);
 
-const alergias = ref<ClinicalListItem[]>([
-    {
-        id: 1,
-        text: 'PENICILINA',
-        date: '06 de Marzo, 2025',
-    },
-]);
+const alergias = ref<ClinicalListItem[]>(
+    props.record
+        ? [...props.record.alergias]
+        : [
+              {
+                  id: 1,
+                  text: 'PENICILINA',
+                  date: '06 de Marzo, 2025',
+              },
+          ],
+);
 
-const medicamentos = ref<DailyMedicationItem[]>([]);
+const medicamentos = ref<DailyMedicationItem[]>(
+    props.record ? [...props.record.medicamentos] : [],
+);
+
+const addedAllergies = ref<string[]>([]);
+const addedConditions = ref<string[]>([]);
+const addedHistories = ref<string[]>([]);
 
 const drafts = reactive({
     antecedentes: '',
@@ -90,16 +168,27 @@ const drafts = reactive({
 });
 
 const vitals = reactive<TriageVitalSigns>({
-    weight: '',
-    height: '',
-    temperature: '',
-    spo2: '',
-    heartRate: '',
-    respiratoryRate: '',
-    glycemia: '',
-    systolicBp: '',
-    diastolicBp: '',
+    weight: props.record?.latestVitals?.weight ?? '',
+    height: props.record?.latestVitals?.height ?? '',
+    temperature: props.record?.latestVitals?.temperature ?? '',
+    spo2: props.record?.latestVitals?.spo2 ?? '',
+    heartRate: props.record?.latestVitals?.heartRate ?? '',
+    respiratoryRate: props.record?.latestVitals?.respiratoryRate ?? '',
+    glycemia: props.record?.latestVitals?.glycemia ?? '',
+    systolicBp: props.record?.latestVitals?.systolicBp ?? '',
+    diastolicBp: props.record?.latestVitals?.diastolicBp ?? '',
 });
+
+function selectBookingFromQueue(bookingId: string): void {
+    if (!bookingId) {
+        return;
+    }
+    router.get(
+        moduleUrl('/preconsultation-triage'),
+        { booking: Number(bookingId) },
+        { preserveScroll: false },
+    );
+}
 
 const toast = ref<{ title: string; message: string } | null>(null);
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
@@ -149,10 +238,13 @@ function addClinicalItem(
 
     if (section === 'antecedentes') {
         antecedentes.value.push(entry);
+        addedHistories.value.push(raw);
     } else if (section === 'condicion') {
         condiciones.value.push(entry);
+        addedConditions.value.push(raw);
     } else {
         alergias.value.push(entry);
+        addedAllergies.value.push(raw);
     }
 
     drafts[section] = '';
@@ -233,21 +325,81 @@ const computedBmi = computed<string | null>(() => {
 });
 
 function completeTriage(): void {
-    const filledVitals = [
-        vitals.weight,
-        vitals.height,
-        vitals.temperature,
-        vitals.spo2,
-        vitals.heartRate,
-        vitals.respiratoryRate,
-        vitals.glycemia,
-        vitals.systolicBp,
-        vitals.diastolicBp,
-    ].filter((v) => String(v).trim() !== '').length;
+    if (!props.record) {
+        const filledVitals = [
+            vitals.weight,
+            vitals.height,
+            vitals.temperature,
+            vitals.spo2,
+            vitals.heartRate,
+            vitals.respiratoryRate,
+            vitals.glycemia,
+            vitals.systolicBp,
+            vitals.diastolicBp,
+        ].filter((v) => String(v).trim() !== '').length;
 
-    showToast(
-        '¡Triaje completado!',
-        `${antecedentes.value.length + condiciones.value.length + alergias.value.length} registro(s) clínicos, ${medicamentos.value.length} medicamento(s) y ${filledVitals} signo(s) vitales listos para consulta.`,
+        showToast(
+            '¡Triaje completado!',
+            `${antecedentes.value.length + condiciones.value.length + alergias.value.length} registro(s) clínicos, ${medicamentos.value.length} medicamento(s) y ${filledVitals} signo(s) vitales listos para consulta.`,
+        );
+        return;
+    }
+
+    const rawHeight = vitals.height !== '' ? Number(vitals.height) : null;
+    const heightCm =
+        rawHeight !== null && Number.isFinite(rawHeight) && rawHeight > 0
+            ? rawHeight <= 3
+                ? Number((rawHeight * 100).toFixed(1))
+                : rawHeight
+            : null;
+
+    isSaving.value = true;
+    router.post(
+        moduleUrl('/preconsultation-triage'),
+        {
+            medical_record_id: props.record.id,
+            appointment_booking_id: props.activeBooking?.id ?? null,
+            clinical_episode_id:
+                props.activeBooking?.clinicalEpisodeId ??
+                props.record.clinicalEpisodeId ??
+                null,
+            weight_kg: vitals.weight !== '' ? Number(vitals.weight) : null,
+            height_cm: heightCm,
+            systolic_bp:
+                vitals.systolicBp !== '' ? Number(vitals.systolicBp) : null,
+            diastolic_bp:
+                vitals.diastolicBp !== '' ? Number(vitals.diastolicBp) : null,
+            heart_rate:
+                vitals.heartRate !== '' ? Number(vitals.heartRate) : null,
+            respiratory_rate:
+                vitals.respiratoryRate !== ''
+                    ? Number(vitals.respiratoryRate)
+                    : null,
+            temperature_c:
+                vitals.temperature !== '' ? Number(vitals.temperature) : null,
+            spo2: vitals.spo2 !== '' ? Number(vitals.spo2) : null,
+            glucose_mg_dl:
+                vitals.glycemia !== '' ? Number(vitals.glycemia) : null,
+            new_allergies: addedAllergies.value,
+            new_conditions: addedConditions.value,
+            new_histories: addedHistories.value,
+            advance_to_ready: true,
+        },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                addedAllergies.value = [];
+                addedConditions.value = [];
+                addedHistories.value = [];
+                showToast(
+                    '¡Triaje guardado en HCE!',
+                    `Constantes firmadas en ${props.record?.mrn}.`,
+                );
+            },
+            onFinish: () => {
+                isSaving.value = false;
+            },
+        },
     );
 }
 </script>
@@ -257,19 +409,53 @@ function completeTriage(): void {
         <Head title="Triaje Preconsulta" />
 
         <!-- Page Header with Back Button -->
-        <div class="flex items-center gap-3.5">
-            <Link
-                :href="patientTrackingIndexRoute().url"
-                aria-label="Volver al seguimiento de pacientes"
-                class="flex size-10 shrink-0 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground shadow-2xs transition-colors hover:border-primary/50 hover:bg-primary/10 hover:text-primary"
-            >
-                <ArrowLeft class="size-4" />
-            </Link>
-            <Heading
-                variant="page"
-                title="Triaje Preconsulta"
-                description="Complete los antecedentes y signos vitales"
-            />
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div class="flex items-center gap-3.5">
+                <Link
+                    :href="patientTrackingIndexRoute().url"
+                    aria-label="Volver al seguimiento de pacientes"
+                    class="flex size-10 shrink-0 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground shadow-2xs transition-colors hover:border-primary/50 hover:bg-primary/10 hover:text-primary"
+                >
+                    <ArrowLeft class="size-4" />
+                </Link>
+                <Heading
+                    variant="page"
+                    title="Triaje Preconsulta"
+                    :description="
+                        record
+                            ? `Historia ${record.mrn}${activeBooking ? ' · Cita ' + activeBooking.code : ''}`
+                            : 'Complete los antecedentes y signos vitales'
+                    "
+                />
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <select
+                    v-if="triageQueue.length > 0"
+                    class="h-9 rounded-lg border border-border bg-card px-2.5 text-xs text-foreground"
+                    aria-label="Seleccionar paciente en cola de triaje"
+                    :value="activeBooking?.id ?? ''"
+                    @change="selectBookingFromQueue(($event.target as HTMLSelectElement).value)"
+                >
+                    <option value="" disabled>Cola de triaje…</option>
+                    <option
+                        v-for="item in triageQueue"
+                        :key="item.id"
+                        :value="item.id"
+                    >
+                        {{ item.formattedTime }} · {{ item.patientName }} ({{ item.statusLabel }})
+                    </option>
+                </select>
+
+                <Link
+                    v-if="record"
+                    :href="moduleUrl(`/clinical-timeline?record=${record.id}`)"
+                    class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-primary/40 bg-primary/10 px-3 text-xs font-medium text-primary hover:bg-primary/15"
+                >
+                    <GitCommitVertical class="size-3.5" />
+                    Ver Historia
+                </Link>
+            </div>
         </div>
 
         <!-- 3-Column Clinical Intake Layout -->

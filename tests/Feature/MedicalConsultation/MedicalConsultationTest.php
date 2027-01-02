@@ -18,11 +18,11 @@ it('registers medical-consultation as a registro module and enforces role and pe
 
     // Patient role has no access
     $patientRole = Role::query()->firstOrCreate(['slug' => 'paciente'], ['name' => 'Paciente']);
-    $patient = User::factory()->create(['active_role_id' => $patientRole->id]);
+    $patient = User::factory()->create(['active_role_id' => $patientRole->id, 'requires_profile_completion' => false]);
     $patient->roles()->sync([$patientRole->id]);
 
     $this->actingAs($patient)
-        ->get('/medical-consultation')
+        ->get('/dashboard/paciente/medical-consultation')
         ->assertForbidden();
 
     // Superuser can open Consulta Médica
@@ -34,7 +34,7 @@ it('registers medical-consultation as a registro module and enforces role and pe
     $superuser->roles()->sync([$superRole->id]);
 
     $this->actingAs($superuser)
-        ->get('/medical-consultation')
+        ->get('/dashboard/superusuario/medical-consultation')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('medical_consultation/Index')

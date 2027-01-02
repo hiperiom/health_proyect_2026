@@ -574,7 +574,7 @@ it('shares patientNotifications only when active role is paciente', function ():
         );
 
     $this->actingAs($doctor)
-        ->get('/dashboard/doctor/doctor-dashboard')
+        ->get('/dashboard/doctor')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('patientNotifications', null)

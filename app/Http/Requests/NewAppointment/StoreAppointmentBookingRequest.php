@@ -44,6 +44,7 @@ class StoreAppointmentBookingRequest extends FormRequest
     public function rules(): array
     {
         $maxFileSizeKb = app(SystemParameterServiceInterface::class)->getAppointmentMaxFileSizeKb();
+        $enabledModalities = app(SystemParameterServiceInterface::class)->getEnabledAppointmentModalities();
 
         $beneficiary = $this->resolveTargetBeneficiary();
         $patientUserId = $beneficiary !== null ? $beneficiary->id : 0;
@@ -61,7 +62,7 @@ class StoreAppointmentBookingRequest extends FormRequest
             ],
             'doctor_id' => ['required', 'integer', 'exists:doctors,id'],
             'appointment_slot_id' => ['nullable', 'integer', 'exists:appointment_slots,id'],
-            'appointment_modality' => ['sometimes', 'nullable', 'string', Rule::in(AppointmentModality::values())],
+            'appointment_modality' => ['sometimes', 'nullable', 'string', Rule::in($enabledModalities)],
             'appointment_date' => ['required', 'date', 'after_or_equal:today'],
             'appointment_time' => ['nullable', 'string', 'regex:/^\d{2}:\d{2}$/'],
             'consultation_reason' => ['required', 'string', 'min:3', 'max:255'],
@@ -93,6 +94,17 @@ class StoreAppointmentBookingRequest extends FormRequest
     {
         return [
             function (Validator $validator): void {
+                $rawModality = $this->input('appointment_modality');
+                if ($rawModality === null || $rawModality === '') {
+                    $systemParameters = app(SystemParameterServiceInterface::class);
+                    if (! $systemParameters->isAppointmentModalityEnabled(AppointmentModality::InPerson)) {
+                        $validator->errors()->add(
+                            'appointment_modality',
+                            'La modalidad presencial está desactivada actualmente. Selecciona una modalidad habilitada.'
+                        );
+                    }
+                }
+
                 $newDocs = $this->input('documents', []);
                 $existingIds = $this->input('existing_document_ids', []);
 
@@ -214,6 +226,7 @@ class StoreAppointmentBookingRequest extends FormRequest
             'doctor_id.exists' => 'El médico seleccionado no es válido.',
             'appointment_date.required' => 'Selecciona una fecha con cupos disponibles en el calendario del médico.',
             'appointment_date.after_or_equal' => 'La fecha de la cita no puede ser anterior a hoy.',
+            'appointment_modality.in' => 'La modalidad de cita seleccionada está desactivada actualmente en los parámetros del sistema.',
             'appointment_time.regex' => 'El formato de hora seleccionado no es válido.',
             'consultation_reason.required' => 'Indica el motivo principal de la consulta.',
             'consultation_reason.min' => 'El motivo de consulta debe tener al menos 3 caracteres.',

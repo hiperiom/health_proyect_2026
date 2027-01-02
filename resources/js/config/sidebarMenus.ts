@@ -30,6 +30,7 @@ import {
     FolderOpen,
     GitCommitVertical,
     HeartPulse,
+    History,
     Home,
     Hospital,
     KeyRound,
@@ -117,6 +118,10 @@ const CONSOLIDATED_INFRASTRUCTURE = new Set([
     'consulting-rooms',
 ]);
 
+const HIDDEN_SIDEBAR_MODULES = new Set([
+    'doctor-dashboard',
+]);
+
 export const MODULE_ICON_MAP: Record<string, Component> = {
     users: Users,
     roles: Shield,
@@ -179,7 +184,6 @@ const MENU_SECTIONS: SidebarSectionDefinition[] = [
         icon: LayoutDashboard,
         entries: [
             { kind: 'module', module: 'admin-dashboard' },
-            { kind: 'module', module: 'doctor-dashboard' },
             { kind: 'module', module: 'doctor-directory' },
             { kind: 'module', module: 'nurse-dashboard' },
             { kind: 'module', module: 'assistance-dashboard' },
@@ -552,6 +556,7 @@ const MENU_SECTIONS: SidebarSectionDefinition[] = [
             { kind: 'module', module: 'parishes' },
             { kind: 'module', module: 'non-working-days' },
             { kind: 'module', module: 'system-parameters' },
+            { kind: 'module', module: 'patient-promotions' },
         ],
     },
     {
@@ -566,7 +571,6 @@ const MENU_SECTIONS: SidebarSectionDefinition[] = [
             { kind: 'module', module: 'patient-tracking' },
             { kind: 'module', module: 'general-search' },
             { kind: 'module', module: 'medical-consultation' },
-            { kind: 'module', module: 'patient-promotions' },
         ],
     },
 ];
@@ -710,37 +714,69 @@ export function buildPatientSidebarGroups(ctx: SidebarMenuContext): NavGroup[] {
         });
     }
 
+    const hasClinicalTimeline = visibleSet.has('clinical-timeline');
+    const healthFamilyItems: NavItem[] = [];
+
+    if (hasClinicalTimeline) {
+        assignedModules.add('clinical-timeline');
+        const clinicalTimelineHref = withRolePrefix(ctx, 'clinical-timeline');
+        healthFamilyItems.push({
+            id: 'patient-clinical-timeline-link-btn',
+            title: 'Mi Historia Clínica',
+            href: clinicalTimelineHref,
+            icon: History,
+            visibilityKey: 'item:patient-clinical-timeline',
+            matchPrefixes: [clinicalTimelineHref],
+        });
+    }
+
     if (hasPatientDashboard) {
+        const medicalHistoryHref = withRolePrefix(
+            ctx,
+            'patient-dashboard/medical-history',
+        );
         const docsHref = withRolePrefix(ctx, 'patient-dashboard/documents');
         const relativesHref = withRolePrefix(ctx, 'patient-dashboard/relatives');
         const familyTreeHref = withRolePrefix(
             ctx,
             'patient-dashboard/family-tree',
         );
+        healthFamilyItems.push(
+            {
+                id: 'patient-medical-history-link-btn',
+                title: 'Mis Antecedentes',
+                href: medicalHistoryHref,
+                icon: HeartPulse,
+                visibilityKey: 'item:patient-medical-history',
+                matchPrefixes: [medicalHistoryHref],
+            },
+            {
+                id: 'patient-documents-link-btn',
+                title: 'Mis Documentos',
+                href: docsHref,
+                icon: FolderOpen,
+                badge: ctx.patientNavCounts?.documentsCount ?? 0,
+                visibilityKey: 'item:patient-documents',
+                matchPrefixes: [docsHref],
+            },
+            {
+                id: 'patient-relatives-link-btn',
+                title: 'Familiares',
+                href: relativesHref,
+                icon: Users,
+                badge: ctx.patientNavCounts?.relativesCount ?? 0,
+                visibilityKey: 'item:patient-relatives',
+                matchPrefixes: [relativesHref, familyTreeHref],
+            },
+        );
+    }
+
+    if (healthFamilyItems.length > 0) {
         groups.push({
             id: 'patient-health-family',
             label: 'Mi Salud y Familia',
             visibilityKey: toSidebarSectionKey('Mi Salud y Familia'),
-            items: [
-                {
-                    id: 'patient-documents-link-btn',
-                    title: 'Mis Documentos',
-                    href: docsHref,
-                    icon: FolderOpen,
-                    badge: ctx.patientNavCounts?.documentsCount ?? 0,
-                    visibilityKey: 'item:patient-documents',
-                    matchPrefixes: [docsHref],
-                },
-                {
-                    id: 'patient-relatives-link-btn',
-                    title: 'Familiares',
-                    href: relativesHref,
-                    icon: Users,
-                    badge: ctx.patientNavCounts?.relativesCount ?? 0,
-                    visibilityKey: 'item:patient-relatives',
-                    matchPrefixes: [relativesHref, familyTreeHref],
-                },
-            ],
+            items: healthFamilyItems,
         });
     }
 
@@ -749,7 +785,8 @@ export function buildPatientSidebarGroups(ctx: SidebarMenuContext): NavGroup[] {
     for (const moduleName of ctx.visibleModules) {
         if (
             assignedModules.has(moduleName) ||
-            CONSOLIDATED_INFRASTRUCTURE.has(moduleName)
+            CONSOLIDATED_INFRASTRUCTURE.has(moduleName) ||
+            HIDDEN_SIDEBAR_MODULES.has(moduleName)
         ) {
             continue;
         }
@@ -807,7 +844,7 @@ export function buildDefaultHisSidebarGroups(
                 }
             }
 
-            if (visibleSet.has('staff-attendance')) {
+            if (!isDoctorRole && visibleSet.has('staff-attendance')) {
                 platformItems.push({
                     title: section.title,
                     icon: section.icon,
@@ -884,7 +921,8 @@ export function buildDefaultHisSidebarGroups(
     for (const moduleName of ctx.visibleModules) {
         if (
             assignedModules.has(moduleName) ||
-            CONSOLIDATED_INFRASTRUCTURE.has(moduleName)
+            CONSOLIDATED_INFRASTRUCTURE.has(moduleName) ||
+            HIDDEN_SIDEBAR_MODULES.has(moduleName)
         ) {
             continue;
         }
@@ -921,6 +959,35 @@ export function buildDefaultHisSidebarGroups(
             visibilityKey: 'item:doctor-directory',
             matchPrefixes: [docDirHref],
         });
+    }
+
+    if (isDoctorRole && visibleSet.has('doctor-dashboard')) {
+        const prescriptionsHref = withRolePrefix(
+            ctx,
+            'doctor-dashboard/prescriptions',
+        );
+        const labOrdersHref = withRolePrefix(
+            ctx,
+            'doctor-dashboard/lab-orders',
+        );
+        homeItems.push(
+            {
+                id: 'doctor-prescriptions-link',
+                title: 'Récipes Emitidos',
+                href: prescriptionsHref,
+                icon: Pill,
+                visibilityKey: 'item:doctor-prescriptions',
+                matchPrefixes: [prescriptionsHref],
+            },
+            {
+                id: 'doctor-lab-orders-link',
+                title: 'Órdenes de Laboratorio',
+                href: labOrdersHref,
+                icon: FlaskConical,
+                visibilityKey: 'item:doctor-lab-orders',
+                matchPrefixes: [labOrdersHref],
+            },
+        );
     }
 
     const groups: NavGroup[] = [

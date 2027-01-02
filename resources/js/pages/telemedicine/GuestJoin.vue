@@ -128,12 +128,14 @@ const hasActiveVideoTrack = computed(
         ),
 );
 
-const hasRemoteVideoTrack = computed(() =>
-    Boolean(
-        remoteStream.value
-            ?.getVideoTracks()
-            .some((track) => track.readyState === 'live'),
-    ),
+const hasRemoteVideoTrack = computed(
+    () =>
+        (remoteDoctor.value === null || remoteDoctor.value.hasVideo) &&
+        Boolean(
+            remoteStream.value
+                ?.getVideoTracks()
+                .some((track) => track.readyState === 'live'),
+        ),
 );
 
 function attachVideoStream(
@@ -144,6 +146,9 @@ function attachVideoStream(
         return;
     }
     element.srcObject = stream;
+    if (stream) {
+        void element.play().catch(() => {});
+    }
 }
 
 watch([localVideoRef, localStream], ([el, stream]) => {

@@ -103,6 +103,11 @@ type Props = {
     availableVisibilities?: OrganizerOption[];
     availableStatuses?: OrganizerOption[];
     availableNonWorkingTypes?: OrganizerOption[];
+    can?: {
+        createSchedule?: boolean;
+        renewSchedule?: boolean;
+        doctorScheduleManagementRestricted?: boolean;
+    };
 };
 
 const props = withDefaults(defineProps<Props>(), {
@@ -116,6 +121,11 @@ const props = withDefaults(defineProps<Props>(), {
     availableVisibilities: () => [],
     availableStatuses: () => [],
     availableNonWorkingTypes: () => [],
+    can: () => ({
+        createSchedule: true,
+        renewSchedule: true,
+        doctorScheduleManagementRestricted: false,
+    }),
 });
 
 const MONTH_NAMES = [
@@ -272,7 +282,17 @@ const canCreatePersonalSchedule = computed<boolean>(
         ),
 );
 
+const canCreateAgenda = computed<boolean>(
+    () =>
+        canCreatePersonalSchedule.value &&
+        (props.can?.createSchedule ?? true),
+);
+
 const canRenewAgenda = computed<boolean>(() => {
+    if (typeof props.can?.renewSchedule === 'boolean') {
+        return props.can.renewSchedule;
+    }
+
     const auth = (
         page.props as {
             auth?: {
@@ -290,6 +310,14 @@ const canRenewAgenda = computed<boolean>(() => {
         auth?.user?.permissions?.includes('appointment-organizer.update'),
     );
 });
+
+const showAgendaMenu = computed<boolean>(
+    () => canCreateAgenda.value || canRenewAgenda.value,
+);
+
+const isDoctorScheduleManagementRestricted = computed<boolean>(() =>
+    Boolean(props.can?.doctorScheduleManagementRestricted),
+);
 
 const hasRenewableSchedules = computed<boolean>(
     () => props.calendar.schedules.length > 0,
@@ -1104,7 +1132,10 @@ function deleteSchedule(id: number): void {
                         </DropdownMenuContent>
                     </DropdownMenu>
 
-                    <DropdownMenu v-model:open="agendaMenuOpen">
+                    <DropdownMenu
+                        v-if="showAgendaMenu"
+                        v-model:open="agendaMenuOpen"
+                    >
                         <DropdownMenuTrigger as-child>
                             <button
                                 id="organizer-agenda-btn"
@@ -1124,7 +1155,7 @@ function deleteSchedule(id: number): void {
                         >
                             <DropdownMenuItem
                                 class="organizer-menu-item"
-                                :disabled="!canCreatePersonalSchedule"
+                                :disabled="!canCreateAgenda"
                                 @select="scheduleBuilderOpen = true"
                             >
                                 <Plus :size="15" aria-hidden="true" />
@@ -1203,6 +1234,23 @@ function deleteSchedule(id: number): void {
             />
         </div>
 
+        <!-- Aviso de restricción por Parámetros del Sistema para rol Doctor -->
+        <Transition name="organizer-fade">
+            <div
+                v-if="isDoctorScheduleManagementRestricted"
+                role="status"
+                class="alert alert-info border d-flex align-items-center gap-2 py-2 px-3 mb-2 rounded-3 clinic-text-xs"
+            >
+                <Info :size="15" class="flex-shrink-0" aria-hidden="true" />
+                <span>
+                    La creación y renovación de agendas está desactivada para el
+                    rol <strong>Doctor</strong> en Parámetros del Sistema.
+                    Puedes consultar tu calendario y gestionar cupos
+                    individuales.
+                </span>
+            </div>
+        </Transition>
+
         <!-- Aviso de estado vacío no bloqueante -->
         <Transition name="organizer-fade">
             <div
@@ -1215,7 +1263,7 @@ function deleteSchedule(id: number): void {
                     <span>Sin bloques programados en este período.</span>
                 </div>
                 <button
-                    v-if="canCreatePersonalSchedule"
+                    v-if="canCreateAgenda"
                     type="button"
                     class="organizer-inline-action"
                     @click="scheduleBuilderOpen = true"

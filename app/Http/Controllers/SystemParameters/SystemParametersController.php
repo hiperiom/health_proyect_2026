@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\SystemParameters;
 
 use App\Contracts\SystemParameterServiceInterface;
+use App\Enums\AppointmentModality;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\SystemParameters\UpdateSystemParametersRequest;
 use App\Models\SystemParameter;
@@ -28,6 +29,7 @@ class SystemParametersController extends Controller
             'can' => [
                 'update' => $request->user()?->can('update', SystemParameter::class) ?? false,
                 'updateBranding' => $request->user()?->can('updateBranding', SystemParameter::class) ?? false,
+                'updateFeatures' => $request->user()?->can('updateFeatures', SystemParameter::class) ?? false,
             ],
         ]);
     }
@@ -78,6 +80,45 @@ class SystemParametersController extends Controller
                 (bool) $validated['no_show_penalty_enabled'],
                 $user,
             );
+        }
+
+        if (array_key_exists('doctor_can_manage_schedules', $validated)) {
+            $this->service->updateDoctorCanManageSchedules(
+                (bool) $validated['doctor_can_manage_schedules'],
+                $user,
+            );
+        }
+
+        if ($user->can('updateFeatures', SystemParameter::class) && $request->containsFeaturesPayload()) {
+            $hasModalityPayload = array_key_exists('feature_appointment_in_person_enabled', $validated)
+                || array_key_exists('feature_appointment_video_enabled', $validated)
+                || array_key_exists('feature_appointment_laboratory_enabled', $validated);
+
+            if ($hasModalityPayload) {
+                $inPersonEnabled = array_key_exists('feature_appointment_in_person_enabled', $validated)
+                    ? (bool) $validated['feature_appointment_in_person_enabled']
+                    : $this->service->isAppointmentModalityEnabled(AppointmentModality::InPerson);
+                $videoEnabled = array_key_exists('feature_appointment_video_enabled', $validated)
+                    ? (bool) $validated['feature_appointment_video_enabled']
+                    : $this->service->isAppointmentModalityEnabled(AppointmentModality::Video);
+                $laboratoryEnabled = array_key_exists('feature_appointment_laboratory_enabled', $validated)
+                    ? (bool) $validated['feature_appointment_laboratory_enabled']
+                    : $this->service->isAppointmentModalityEnabled(AppointmentModality::Laboratory);
+
+                $this->service->updateAppointmentModalityFeatures(
+                    $inPersonEnabled,
+                    $videoEnabled,
+                    $laboratoryEnabled,
+                    $user,
+                );
+            }
+
+            if (array_key_exists('feature_patient_promotions_enabled', $validated)) {
+                $this->service->updatePatientPromotionsFeature(
+                    (bool) $validated['feature_patient_promotions_enabled'],
+                    $user,
+                );
+            }
         }
 
         Inertia::flash('toast', [

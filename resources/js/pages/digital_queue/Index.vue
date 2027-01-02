@@ -17,6 +17,7 @@ import {
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import Heading from '@/components/Heading.vue';
 import { useAppName } from '@/composables/useAppName';
+import { resolveAppointmentStatusIcon } from '@/lib/appointmentStatus';
 import { dashboard } from '@/routes';
 import {
     index as digitalQueueIndexRoute,
@@ -896,14 +897,39 @@ onBeforeUnmount(() => {
                                                   : 'is-primary'
                                         "
                                     >
-                                        {{
-                                            item.isDeferred
-                                                ? 'Rezagado'
-                                                : activeTicket &&
-                                                    item.id === activeTicket.id
-                                                  ? 'En llamado'
-                                                  : item.statusLabel
-                                        }}
+                                        <component
+                                            :is="
+                                                resolveAppointmentStatusIcon(
+                                                    item.isDeferred
+                                                        ? 'deferred'
+                                                        : activeTicket &&
+                                                            item.id ===
+                                                                activeTicket.id
+                                                          ? 'called'
+                                                          : item.status,
+                                                    item.isDeferred
+                                                        ? 'Rezagado'
+                                                        : activeTicket &&
+                                                            item.id ===
+                                                                activeTicket.id
+                                                          ? 'En llamado'
+                                                          : item.statusLabel,
+                                                )
+                                            "
+                                            class="dq-status-icon"
+                                            aria-hidden="true"
+                                        />
+                                        <span>
+                                            {{
+                                                item.isDeferred
+                                                    ? 'Rezagado'
+                                                    : activeTicket &&
+                                                        item.id ===
+                                                            activeTicket.id
+                                                      ? 'En llamado'
+                                                      : item.statusLabel
+                                            }}
+                                        </span>
                                     </span>
                                 </div>
                             </div>
@@ -979,7 +1005,17 @@ onBeforeUnmount(() => {
                                             v-if="ticket.isDeferred"
                                             class="dq-status-pill is-deferred is-compact"
                                         >
-                                            Rezagado
+                                            <component
+                                                :is="
+                                                    resolveAppointmentStatusIcon(
+                                                        'deferred',
+                                                        'Rezagado',
+                                                    )
+                                                "
+                                                class="dq-status-icon"
+                                                aria-hidden="true"
+                                            />
+                                            <span>Rezagado</span>
                                         </span>
                                     </div>
 
@@ -1871,6 +1907,7 @@ onBeforeUnmount(() => {
 .dq-status-pill {
     display: inline-flex;
     align-items: center;
+    gap: 0.32em;
     padding: 0.25rem 0.625rem;
     border-radius: 9999px;
     border: 1px solid transparent;
@@ -1882,6 +1919,12 @@ onBeforeUnmount(() => {
 
 .dq-status-pill.is-compact {
     padding: 0.1875rem 0.5rem;
+}
+
+.dq-status-icon {
+    width: 1em;
+    height: 1em;
+    flex-shrink: 0;
 }
 
 .dq-status-pill.is-primary {

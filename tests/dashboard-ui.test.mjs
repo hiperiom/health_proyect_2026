@@ -41,15 +41,12 @@ const DASHBOARD_PATHS = [
 const LAYERED_COMPONENT_PATHS = [
     path.resolve('resources/js/components/assistance_dashboard/AssistanceLayeredPatientCard.vue'),
     path.resolve('resources/js/components/assistance_dashboard/ConfirmArrivalTurnModal.vue'),
-    path.resolve('resources/js/components/doctor_dashboard/DoctorLayeredPatientCard.vue'),
-    path.resolve('resources/js/components/doctor_dashboard/DoctorLayeredWorkspace.vue'),
 ];
 
 const ROLE_WRAPPER_PATHS = [
     path.resolve('resources/js/pages/superusuario/Dashboard.vue'),
     path.resolve('resources/js/pages/administrador/Dashboard.vue'),
     path.resolve('resources/js/pages/doctor/Dashboard.vue'),
-    path.resolve('resources/js/pages/doctor_dashboard/Index.vue'),
     path.resolve('resources/js/pages/enfermeria/Dashboard.vue'),
     path.resolve('resources/js/pages/paciente/Dashboard.vue'),
 ];

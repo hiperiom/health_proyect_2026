@@ -6,6 +6,7 @@ use App\Contracts\AppointmentLifecycleServiceInterface;
 use App\Contracts\PatientDashboardQueryServiceInterface;
 use App\Contracts\PatientPromotionServiceInterface;
 use App\Contracts\PatientRelativeServiceInterface;
+use App\Contracts\SystemParameterServiceInterface;
 use App\Enums\AppointmentBookingStatus;
 use App\Enums\AppointmentModality;
 use App\Models\AppointmentBooking;
@@ -21,6 +22,7 @@ class PatientDashboardQueryService implements PatientDashboardQueryServiceInterf
         private readonly PatientRelativeServiceInterface $relativeService,
         private readonly PatientPromotionServiceInterface $promotionService,
         private readonly AppointmentLifecycleServiceInterface $lifecycleService,
+        private readonly SystemParameterServiceInterface $systemParameters,
     ) {}
 
     /**
@@ -114,7 +116,9 @@ class PatientDashboardQueryService implements PatientDashboardQueryServiceInterf
             'eligibleBeneficiaries' => $eligibleBeneficiaries,
             'bookingPenalty' => $this->lifecycleService->isBeneficiaryPenalized($user),
             'appointments' => $appointments,
-            'promotions' => $this->promotionService->getActiveForPatientDashboard(),
+            'promotions' => $this->systemParameters->isPatientPromotionsEnabled()
+                ? $this->promotionService->getActiveForPatientDashboard()
+                : [],
         ];
     }
 
@@ -167,10 +171,13 @@ class PatientDashboardQueryService implements PatientDashboardQueryServiceInterf
      *     providerRole: string|null,
      *     providerPhoto: string|null,
      *     dateTime: string,
+     *     dateLabel: string,
      *     appointmentDate: string|null,
      *     appointmentTime: string|null,
      *     queueNumber: int|null,
      *     location: string|null,
+     *     branchOpeningTimeLabel: string|null,
+     *     branchClosingTimeLabel: string|null,
      *     address: string|null,
      *     googleMapsUrl: string|null,
      *     consultationReason: string|null,
@@ -303,6 +310,7 @@ class PatientDashboardQueryService implements PatientDashboardQueryServiceInterf
             'providerRole' => $providerRole,
             'providerPhoto' => $providerPhoto,
             'dateTime' => $this->formatDateTime($booking),
+            'dateLabel' => $this->formatDateLabel($booking),
             'appointmentDate' => $booking->appointment_date?->toDateString(),
             'appointmentTime' => $this->cleanText($booking->appointment_time),
             'queueNumber' => $checkedInTurnNumber,
@@ -331,9 +339,9 @@ class PatientDashboardQueryService implements PatientDashboardQueryServiceInterf
     }
 
     /**
-     * Format date, time and real checked-in turn cleanly in Spanish.
+     * Format the appointment date cleanly in Spanish without time or turn number.
      */
-    private function formatDateTime(AppointmentBooking $booking): string
+    private function formatDateLabel(AppointmentBooking $booking): string
     {
         $date = $booking->appointment_date;
         $dateLabel = 'Fecha por confirmar';
@@ -356,19 +364,36 @@ class PatientDashboardQueryService implements PatientDashboardQueryServiceInterf
             }
         }
 
-        $timeLabel = null;
-        $rawTime = $this->cleanText($booking->appointment_time);
+        return $dateLabel;
+    }
 
-        if ($rawTime !== null) {
-            try {
-                $parsedTime = Carbon::parse($rawTime);
-                $timeLabel = $parsedTime->format('h:i A');
-            } catch (\Throwable) {
-                $timeLabel = $rawTime;
+    /**
+     * Format date, optional video time, and real checked-in turn cleanly in Spanish.
+     */
+    private function formatDateTime(AppointmentBooking $booking): string
+    {
+        $dateLabel = $this->formatDateLabel($booking);
+        $modalityEnum = $booking->appointment_modality ?? AppointmentModality::InPerson;
+        $formatted = $dateLabel;
+
+        if ($modalityEnum === AppointmentModality::Video) {
+            $timeLabel = null;
+            $rawTime = $this->cleanText($booking->appointment_time);
+
+            if ($rawTime !== null) {
+                try {
+                    $parsedTime = Carbon::parse($rawTime);
+                    $timeLabel = $parsedTime->format('h:i A');
+                } catch (\Throwable) {
+                    $timeLabel = $rawTime;
+                }
+            }
+
+            if ($timeLabel !== null) {
+                $formatted = "{$dateLabel}, {$timeLabel}";
             }
         }
 
-        $formatted = $timeLabel !== null ? "{$dateLabel}, {$timeLabel}" : $dateLabel;
         $checkedInTurnNumber = $this->resolveCheckedInTurnNumber($booking);
 
         if ($checkedInTurnNumber !== null) {

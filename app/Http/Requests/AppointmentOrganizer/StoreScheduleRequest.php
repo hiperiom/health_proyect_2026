@@ -21,7 +21,7 @@ class StoreScheduleRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->can('create', AppointmentSchedule::class) ?? false;
+        return $this->user()?->can('createSchedule', AppointmentSchedule::class) ?? false;
     }
 
     protected function prepareForValidation(): void

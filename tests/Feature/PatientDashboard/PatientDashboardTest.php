@@ -860,11 +860,20 @@ it('hides turn number before check-in, shows arrival_order after check-in, suppo
                 ->and($unchecked['branchOpeningTimeLabel'])->toBe('07:30 AM')
                 ->and($unchecked['branchClosingTimeLabel'])->toBe('06:00 PM')
                 ->and($unchecked['dateTime'])->not->toContain('Turno #')
+                ->and($unchecked['dateTime'])->not->toContain('08:00')
+                ->and($unchecked['dateTime'])->not->toContain('AM')
+                ->and($unchecked['dateTime'])->not->toContain('PM')
+                ->and($unchecked['dateLabel'])->toBe($unchecked['dateTime'])
                 ->and($unchecked['queueNumber'])->toBeNull()
                 ->and($unchecked['instructions'][0])->toContain('La atención es por orden de llegada el día de la cita.')
                 ->and($unchecked['instructions'][0])->not->toContain('Turno #')
                 ->and($checked)->not->toBeNull()
                 ->and($checked['dateTime'])->toContain('Turno #3')
+                ->and($checked['dateTime'])->not->toContain('10:00')
+                ->and($checked['dateTime'])->not->toContain('AM')
+                ->and($checked['dateTime'])->not->toContain('PM')
+                ->and($checked['dateLabel'])->not->toContain('Turno #3')
+                ->and($checked['dateLabel'])->not->toContain('10:00')
                 ->and($checked['queueNumber'])->toBe(3)
                 ->and($checked['instructions'][0])->toContain('Turno #3');
         });
@@ -916,4 +925,90 @@ it('hides turn number before check-in, shows arrival_order after check-in, suppo
     expect($toastMessage)
         ->toContain('La atención es por orden de llegada el día de la cita.')
         ->not->toContain('Turno #');
+});
+
+test('omits appointment time for in-person and laboratory cards while keeping video time', function (): void {
+    $patientRole = Role::firstOrCreate(['name' => 'paciente'], ['description' => 'Rol paciente']);
+    $patient = User::factory()->create();
+    $patient->roles()->attach($patientRole->id);
+
+    $center = HealthCenter::factory()->create(['name' => 'Hospital Prueba']);
+    $ambulatoryWithoutHours = Ambulatory::factory()->create([
+        'health_center_id' => $center->id,
+        'name' => 'Ambulatorio Sin Horario',
+        'opening_time' => null,
+        'closing_time' => null,
+    ]);
+    $specialty = MedicalSpecialty::factory()->create(['name' => 'Medicina Interna']);
+    $doctor = Doctor::factory()->create();
+
+    $inPersonNoHours = AppointmentBooking::factory()->create([
+        'code' => 'CIT-2027-5001',
+        'patient_user_id' => $patient->id,
+        'booked_by_user_id' => $patient->id,
+        'health_center_id' => $center->id,
+        'ambulatory_id' => $ambulatoryWithoutHours->id,
+        'medical_specialty_id' => $specialty->id,
+        'specialty_name' => 'Medicina Interna',
+        'doctor_id' => $doctor->id,
+        'appointment_modality' => AppointmentModality::InPerson->value,
+        'appointment_date' => now()->addDays(4)->toDateString(),
+        'appointment_time' => '08:15',
+        'status' => AppointmentBookingStatus::Confirmed->value,
+    ]);
+
+    $labBooking = AppointmentBooking::factory()->create([
+        'code' => 'CIT-2027-5002',
+        'patient_user_id' => $patient->id,
+        'booked_by_user_id' => $patient->id,
+        'health_center_id' => $center->id,
+        'ambulatory_id' => $ambulatoryWithoutHours->id,
+        'medical_specialty_id' => $specialty->id,
+        'specialty_name' => 'Laboratorio Clínico',
+        'doctor_id' => $doctor->id,
+        'appointment_modality' => AppointmentModality::Laboratory->value,
+        'appointment_date' => now()->addDays(5)->toDateString(),
+        'appointment_time' => '07:45',
+        'status' => AppointmentBookingStatus::Confirmed->value,
+    ]);
+
+    $videoBooking = AppointmentBooking::factory()->create([
+        'code' => 'CIT-2027-5003',
+        'patient_user_id' => $patient->id,
+        'booked_by_user_id' => $patient->id,
+        'health_center_id' => $center->id,
+        'ambulatory_id' => $ambulatoryWithoutHours->id,
+        'medical_specialty_id' => $specialty->id,
+        'specialty_name' => 'Medicina Interna',
+        'doctor_id' => $doctor->id,
+        'appointment_modality' => AppointmentModality::Video->value,
+        'appointment_date' => now()->addDays(6)->toDateString(),
+        'appointment_time' => '09:30',
+        'status' => AppointmentBookingStatus::Confirmed->value,
+    ]);
+
+    $this->actingAs($patient)
+        ->get(route('patient-dashboard.index', ['role' => 'paciente']))
+        ->assertOk()
+        ->assertInertia(function (Assert $page) use ($inPersonNoHours, $labBooking, $videoBooking): void {
+            $appointments = collect($page->toArray()['props']['appointments'] ?? []);
+            $inPerson = $appointments->firstWhere('bookingId', $inPersonNoHours->id);
+            $lab = $appointments->firstWhere('bookingId', $labBooking->id);
+            $video = $appointments->firstWhere('bookingId', $videoBooking->id);
+
+            expect($inPerson)->not->toBeNull()
+                ->and($inPerson['branchOpeningTimeLabel'])->toBeNull()
+                ->and($inPerson['dateTime'])->not->toContain('08:15')
+                ->and($inPerson['dateTime'])->not->toContain('AM')
+                ->and($inPerson['dateTime'])->not->toContain('PM')
+                ->and($inPerson['dateLabel'])->toBe($inPerson['dateTime'])
+                ->and($lab)->not->toBeNull()
+                ->and($lab['dateTime'])->not->toContain('07:45')
+                ->and($lab['dateTime'])->not->toContain('AM')
+                ->and($lab['dateTime'])->not->toContain('PM')
+                ->and($lab['dateLabel'])->toBe($lab['dateTime'])
+                ->and($video)->not->toBeNull()
+                ->and($video['dateTime'])->toContain('09:30 AM')
+                ->and($video['dateLabel'])->not->toContain('09:30 AM');
+        });
 });

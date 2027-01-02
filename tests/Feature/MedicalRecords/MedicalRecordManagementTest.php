@@ -43,11 +43,11 @@ it('registers medical-records as a CRUD module and enforces role and permission 
     }
 
     $patientRole = Role::query()->firstOrCreate(['slug' => 'paciente'], ['name' => 'Paciente']);
-    $patient = User::factory()->create(['active_role_id' => $patientRole->id]);
+    $patient = User::factory()->create(['active_role_id' => $patientRole->id, 'requires_profile_completion' => false]);
     $patient->roles()->sync([$patientRole->id]);
 
     $this->actingAs($patient)
-        ->get('/medical-records')
+        ->get('/dashboard/paciente/medical-records')
         ->assertForbidden();
 
     $doctorRole = Role::query()->where('slug', 'doctor')->firstOrFail();
@@ -55,7 +55,7 @@ it('registers medical-records as a CRUD module and enforces role and permission 
     $doctor->roles()->sync([$doctorRole->id]);
 
     $this->actingAs($doctor)
-        ->get('/medical-records')
+        ->get('/dashboard/doctor/medical-records')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('medical_records/Index')
@@ -86,7 +86,7 @@ it('supports full longitudinal EHR lifecycle: quick patient creation, episodes, 
     $doctor->specialties()->sync([$specialty->id]);
 
     // 1. Open new EHR via quick patient registration
-    $createResponse = $this->actingAs($superuser)->post('/medical-records', [
+    $createResponse = $this->actingAs($superuser)->post('/dashboard/superusuario/medical-records', [
         'patient_mode' => 'new',
         'first_name' => 'Carlos',
         'last_name' => 'Medina',
@@ -107,7 +107,7 @@ it('supports full longitudinal EHR lifecycle: quick patient creation, episodes, 
 
     $record = MedicalRecord::query()->latest('id')->firstOrFail();
 
-    $createResponse->assertRedirect(route('medical-records.show', $record));
+    $createResponse->assertRedirect(route('medical-records.show', ['role' => Role::SUPERUSER_SLUG, 'medicalRecord' => $record]));
     expect(MrnGenerator::verify($record->mrn))->toBeTrue()
         ->and($record->fhir_uuid)->not->toBeEmpty()
         ->and($record->blood_type)->toBe('A+')
@@ -115,14 +115,14 @@ it('supports full longitudinal EHR lifecycle: quick patient creation, episodes, 
 
     // 2. Lookup endpoint detects existing MRN for this patient
     $this->actingAs($superuser)
-        ->getJson('/medical-records/lookup-patient?query=19888777')
+        ->getJson('/dashboard/superusuario/medical-records/lookup-patient?query=19888777')
         ->assertOk()
         ->assertJsonPath('found', true)
         ->assertJsonPath('existingRecord.mrn', $record->mrn);
 
     // 3. Open an Emergency Episode (Triage II)
     $this->actingAs($superuser)
-        ->post("/medical-records/{$record->id}/episodes", [
+        ->post("/dashboard/superusuario/medical-records/{$record->id}/episodes", [
             'episode_type' => ClinicalEpisodeType::Emergency->value,
             'triage_level' => 'II',
             'ambulatory_id' => $ambulatory->id,
@@ -151,7 +151,7 @@ it('supports full longitudinal EHR lifecycle: quick patient creation, episodes, 
 
     // 4. Create a REAL specialist AppointmentBooking directly from the Emergency Episode
     $this->actingAs($superuser)
-        ->post("/medical-records/{$record->id}/episodes/{$emergencyEpisode->id}/specialist-referral", [
+        ->post("/dashboard/superusuario/medical-records/{$record->id}/episodes/{$emergencyEpisode->id}/specialist-referral", [
             'medical_specialty_id' => $specialty->id,
             'doctor_id' => $doctor->id,
             'ambulatory_id' => $ambulatory->id,
@@ -181,7 +181,7 @@ it('supports full longitudinal EHR lifecycle: quick patient creation, episodes, 
 
     // 5. Open an Outpatient Consultation Episode + log Follow-up + log Critical Lab Exam
     $this->actingAs($superuser)
-        ->post("/medical-records/{$record->id}/episodes", [
+        ->post("/dashboard/superusuario/medical-records/{$record->id}/episodes", [
             'episode_type' => ClinicalEpisodeType::OutpatientConsultation->value,
             'medical_specialty_id' => $specialty->id,
             'chief_complaint' => 'Control metabólico trimestral',
@@ -194,7 +194,7 @@ it('supports full longitudinal EHR lifecycle: quick patient creation, episodes, 
         ->firstOrFail();
 
     $this->actingAs($superuser)
-        ->post("/medical-records/{$record->id}/activities", [
+        ->post("/dashboard/superusuario/medical-records/{$record->id}/activities", [
             'activity_type' => ClinicalActivityType::EpisodeFollowup->value,
             'clinical_episode_id' => $consultationEpisode->id,
             'title' => 'Seguimiento de adherencia farmacológica',
@@ -206,7 +206,7 @@ it('supports full longitudinal EHR lifecycle: quick patient creation, episodes, 
     expect($consultationEpisode->fresh()->status)->toBe(ClinicalEpisodeStatus::InFollowup);
 
     $this->actingAs($superuser)
-        ->post("/medical-records/{$record->id}/activities", [
+        ->post("/dashboard/superusuario/medical-records/{$record->id}/activities", [
             'activity_type' => ClinicalActivityType::LabExam->value,
             'clinical_episode_id' => $consultationEpisode->id,
             'title' => 'Hemoglobina glicosilada HbA1c',
@@ -219,7 +219,7 @@ it('supports full longitudinal EHR lifecycle: quick patient creation, episodes, 
 
     // 6. Close episode with epicrisis & verify Show Inertia payload
     $this->actingAs($superuser)
-        ->patch("/medical-records/{$record->id}/episodes/{$consultationEpisode->id}/status", [
+        ->patch("/dashboard/superusuario/medical-records/{$record->id}/episodes/{$consultationEpisode->id}/status", [
             'status' => ClinicalEpisodeStatus::Resolved->value,
             'primary_diagnosis_code' => '5A11',
             'primary_diagnosis_name' => 'Diabetes mellitus tipo 2',
@@ -231,19 +231,20 @@ it('supports full longitudinal EHR lifecycle: quick patient creation, episodes, 
         ->and($consultationEpisode->fresh()->closed_at)->not->toBeNull();
 
     $this->actingAs($superuser)
-        ->get("/medical-records/{$record->id}")
+        ->get("/dashboard/superusuario/medical-records/{$record->id}")
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('medical_records/Show')
             ->where('record.mrn', $record->mrn)
-            ->has('episodes', 2)
+            // Emergency episode + auto-provisioned specialist referral encounter + outpatient consultation episode
+            ->has('episodes', 3)
             ->has('labExams', 1)
             ->has('referrals', 1)
         );
 
     // 7. Update IPS summary and soft-delete record
     $this->actingAs($superuser)
-        ->patch("/medical-records/{$record->id}", [
+        ->patch("/dashboard/superusuario/medical-records/{$record->id}", [
             'blood_type' => 'A+',
             'status' => 'archived',
             'medical_history' => 'Diabetes tipo 2 actualizada.',
@@ -253,9 +254,8 @@ it('supports full longitudinal EHR lifecycle: quick patient creation, episodes, 
     expect($record->fresh()->status)->toBe('archived');
 
     $this->actingAs($superuser)
-        ->delete("/medical-records/{$record->id}")
-        ->assertRedirect(route('medical-records.index'));
+        ->delete("/dashboard/superusuario/medical-records/{$record->id}")
+        ->assertForbidden();
 
-    expect(MedicalRecord::query()->find($record->id))->toBeNull()
-        ->and(MedicalRecord::withTrashed()->find($record->id))->not->toBeNull();
+    expect(MedicalRecord::query()->find($record->id))->not->toBeNull();
 });

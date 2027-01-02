@@ -2,11 +2,14 @@
 
 namespace App\Http\Requests\SystemParameters;
 
+use App\Contracts\SystemParameterServiceInterface;
+use App\Enums\AppointmentModality;
 use App\Models\SystemParameter;
 use App\Support\SvgSanitizer;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Validation\Validator;
 
 class UpdateSystemParametersRequest extends FormRequest
 {
@@ -25,6 +28,16 @@ class UpdateSystemParametersRequest extends FormRequest
         'reset_logo_mono',
     ];
 
+    /**
+     * @var list<string>
+     */
+    public const FEATURE_FIELDS = [
+        'feature_appointment_in_person_enabled',
+        'feature_appointment_video_enabled',
+        'feature_appointment_laboratory_enabled',
+        'feature_patient_promotions_enabled',
+    ];
+
     public function authorize(): bool
     {
         $user = $this->user();
@@ -37,6 +50,10 @@ class UpdateSystemParametersRequest extends FormRequest
             return false;
         }
 
+        if ($this->containsFeaturesPayload() && ! $user->can('updateFeatures', SystemParameter::class)) {
+            return false;
+        }
+
         return true;
     }
 
@@ -44,6 +61,17 @@ class UpdateSystemParametersRequest extends FormRequest
     {
         foreach (self::BRANDING_FIELDS as $field) {
             if ($this->exists($field) || $this->hasFile($field)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function containsFeaturesPayload(): bool
+    {
+        foreach (self::FEATURE_FIELDS as $field) {
+            if ($this->exists($field)) {
                 return true;
             }
         }
@@ -224,6 +252,60 @@ class UpdateSystemParametersRequest extends FormRequest
                 'sometimes',
                 'boolean',
             ],
+            'doctor_can_manage_schedules' => [
+                'sometimes',
+                'boolean',
+            ],
+            'feature_appointment_in_person_enabled' => [
+                'sometimes',
+                'boolean',
+            ],
+            'feature_appointment_video_enabled' => [
+                'sometimes',
+                'boolean',
+            ],
+            'feature_appointment_laboratory_enabled' => [
+                'sometimes',
+                'boolean',
+            ],
+            'feature_patient_promotions_enabled' => [
+                'sometimes',
+                'boolean',
+            ],
+        ];
+    }
+
+    /**
+     * @return array<int, callable(Validator): void>
+     */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                if (! $this->containsFeaturesPayload()) {
+                    return;
+                }
+
+                $service = app(SystemParameterServiceInterface::class);
+
+                $inPerson = $this->has('feature_appointment_in_person_enabled')
+                    ? $this->boolean('feature_appointment_in_person_enabled')
+                    : $service->isAppointmentModalityEnabled(AppointmentModality::InPerson);
+
+                $video = $this->has('feature_appointment_video_enabled')
+                    ? $this->boolean('feature_appointment_video_enabled')
+                    : $service->isAppointmentModalityEnabled(AppointmentModality::Video);
+
+                $laboratory = $this->has('feature_appointment_laboratory_enabled')
+                    ? $this->boolean('feature_appointment_laboratory_enabled')
+                    : $service->isAppointmentModalityEnabled(AppointmentModality::Laboratory);
+
+                if (! $inPerson && ! $video && ! $laboratory) {
+                    $message = 'Debe permanecer activa al menos una modalidad para la creación de citas.';
+                    $validator->errors()->add('appointment_modalities_feature', $message);
+                    $validator->errors()->add('feature_appointment_in_person_enabled', $message);
+                }
+            },
         ];
     }
 
@@ -263,6 +345,11 @@ class UpdateSystemParametersRequest extends FormRequest
             'user_private_storage_quota_mb.max' => 'La cuota máxima de almacenamiento privado no puede superar los :max MB.',
             'auto_confirm_appointments.boolean' => 'La confirmación automática de citas debe ser verdadero o falso.',
             'no_show_penalty_enabled.boolean' => 'La penalización por inasistencias debe ser verdadero o falso.',
+            'doctor_can_manage_schedules.boolean' => 'La opción para permitir al doctor crear o renovar agenda debe ser verdadero o falso.',
+            'feature_appointment_in_person_enabled.boolean' => 'El estado de citas presenciales debe ser verdadero o falso.',
+            'feature_appointment_video_enabled.boolean' => 'El estado de citas por videollamada debe ser verdadero o falso.',
+            'feature_appointment_laboratory_enabled.boolean' => 'El estado de citas de laboratorio debe ser verdadero o falso.',
+            'feature_patient_promotions_enabled.boolean' => 'El estado de promociones y destacados debe ser verdadero o falso.',
         ];
     }
 
@@ -284,6 +371,11 @@ class UpdateSystemParametersRequest extends FormRequest
             'user_private_storage_quota_mb' => 'cuota máxima de almacenamiento privado por usuario',
             'auto_confirm_appointments' => 'confirmación automática de citas',
             'no_show_penalty_enabled' => 'penalización por inasistencias consecutivas',
+            'doctor_can_manage_schedules' => 'permitir al doctor crear o renovar agenda',
+            'feature_appointment_in_person_enabled' => 'modalidad de citas presenciales',
+            'feature_appointment_video_enabled' => 'modalidad de citas por videollamada',
+            'feature_appointment_laboratory_enabled' => 'modalidad de citas de laboratorio',
+            'feature_patient_promotions_enabled' => 'promociones y destacados',
         ];
     }
 }

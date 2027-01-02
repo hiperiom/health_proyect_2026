@@ -20,6 +20,9 @@ class StoreNursingCareRecordRequest extends FormRequest
     {
         return [
             'staff_shift_id' => ['required', 'integer', 'exists:staff_shifts,id'],
+            'medical_record_id' => ['nullable', 'integer', 'exists:medical_records,id'],
+            'clinical_episode_id' => ['nullable', 'integer', 'exists:clinical_episodes,id'],
+            'patient_user_id' => ['nullable', 'integer', 'exists:users,id'],
             'round_time' => ['required', 'string', 'regex:/^\d{2}:\d{2}$/'],
             'patient_name' => ['required', 'string', 'max:160'],
             'bed_code' => ['required', 'string', 'max:40'],

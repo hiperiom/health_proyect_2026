@@ -2,6 +2,7 @@
 
 namespace App\Services\NewAppointment;
 
+use App\Actions\MedicalRecord\ProvisionAppointmentEncounterAction;
 use App\Contracts\AppointmentBookingAuditServiceInterface;
 use App\Contracts\AppointmentBookingRegistrationServiceInterface;
 use App\Contracts\AppointmentLifecycleServiceInterface;
@@ -37,6 +38,7 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
         protected AppointmentLifecycleServiceInterface $lifecycleService,
         protected PatientRelativeServiceInterface $relativeService,
         protected AppointmentBookingAuditServiceInterface $bookingAudit,
+        protected ProvisionAppointmentEncounterAction $provisionAppointmentEncounter,
     ) {}
 
     /**
@@ -742,6 +744,13 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
             $validModality = ($requestedModality !== null && in_array($requestedModality, AppointmentModality::values(), true))
                 ? $requestedModality
                 : null;
+            $effectiveModality = $validModality ?? AppointmentModality::InPerson->value;
+
+            if (! app(SystemParameterServiceInterface::class)->isAppointmentModalityEnabled($effectiveModality)) {
+                throw ValidationException::withMessages([
+                    'appointment_modality' => 'La modalidad de cita seleccionada está desactivada actualmente en los parámetros del sistema.',
+                ]);
+            }
 
             // Lock all public attention slots for this doctor/specialty/date to enforce planned daily maximums safely.
             $dayAttentionSlots = AppointmentSlot::query()
@@ -1003,6 +1012,9 @@ class AppointmentBookingRegistrationService implements AppointmentBookingRegistr
             ]));
 
             $this->lifecycleService->recordInitialCreation($booking, $user);
+
+            // Atomically verify/provision unique patient MRN and link this booking as a clinical Encounter
+            $this->provisionAppointmentEncounter->execute($booking, $user);
 
             // Mark slot as booked once its capacity is reached so Organizador de Citas reflects it.
             if (($alreadyBooked + 1) >= $slot->capacity) {

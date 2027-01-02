@@ -6,6 +6,7 @@ use App\Models\AppointmentBooking;
 use App\Models\PatientDocument;
 use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
 
 interface PatientDocumentServiceInterface
@@ -99,6 +100,13 @@ interface PatientDocumentServiceInterface
      * }>
      */
     public function listForPatientHistory(User $patient): array;
+
+    /**
+     * List non-deleted documents linked to an appointment booking directly or via the pivot table.
+     *
+     * @return Collection<int, PatientDocument>
+     */
+    public function listForBooking(AppointmentBooking $booking): Collection;
 
     /**
      * Attach previously uploaded patient documents to an appointment booking without duplicating files.

@@ -53,6 +53,16 @@ class EnsureModuleAccess
      */
     private const SUPERUSER_ONLY_MODULES = ['roles', 'permissions', 'modules'];
 
+    /**
+     * Modules explicitly disallowed for specific non-superuser active roles,
+     * regardless of any legacy assignment in `roles_modules`.
+     *
+     * @var array<string, list<string>>
+     */
+    private const ROLE_EXCLUDED_MODULES = [
+        'doctor' => ['staff-attendance'],
+    ];
+
     public function handle(Request $request, Closure $next): Response
     {
         $user = $request->user();
@@ -106,6 +116,15 @@ class EnsureModuleAccess
 
         if ($isSuperuser) {
             return $next($request);
+        }
+
+        $activeRoleSlug = $activeRole?->slug;
+
+        if (
+            $activeRoleSlug !== null
+            && in_array($normalizedSegment, self::ROLE_EXCLUDED_MODULES[$activeRoleSlug] ?? [], true)
+        ) {
+            abort(403, 'No tienes acceso a este módulo.');
         }
 
         // Build a normalised lookup: `medicalespecialties` →

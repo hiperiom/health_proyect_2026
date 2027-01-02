@@ -3,213 +3,238 @@ import {
     Camera,
     CheckCircle2,
     FileText,
+    FlaskConical,
     FolderOpen,
     Image as ImageIcon,
-    Plus,
-    PlusCircle,
-    Trash2,
+    Pill,
 } from '@lucide/vue';
 import type { Component } from 'vue';
-import { ref, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogHeader,
-    DialogTitle,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
+    Sheet,
+    SheetContent,
+    SheetDescription,
+    SheetFooter,
+    SheetHeader,
+    SheetTitle,
+} from '@/components/ui/sheet';
 import type {
     ConsultationResourceKey,
     ConsultationResourceMeta,
     ConsultationResourceRecord,
+    StructuredCertificate,
+    StructuredLabOrder,
+    StructuredPrescription,
+    StructuredPrescriptionItem,
 } from '@/types/medical_consultation';
+import ConsultationResourcePanel from './ConsultationResourcePanel.vue';
 
-const props = defineProps<{
-    open: boolean;
-    resource: ConsultationResourceMeta | null;
-    records: ConsultationResourceRecord[];
-}>();
+withDefaults(
+    defineProps<{
+        open: boolean;
+        resource: ConsultationResourceMeta | null;
+        records: ConsultationResourceRecord[];
+        allergies?: string[];
+        prescriptions?: StructuredPrescription[];
+        labOrders?: StructuredLabOrder[];
+        certificates?: StructuredCertificate[];
+        defaultDiagnosisCode?: string;
+        defaultDiagnosisName?: string;
+        readonly?: boolean;
+        savingRx?: boolean;
+        savingLab?: boolean;
+        savingCert?: boolean;
+    }>(),
+    {
+        allergies: () => [],
+        prescriptions: () => [],
+        labOrders: () => [],
+        certificates: () => [],
+        defaultDiagnosisCode: '',
+        defaultDiagnosisName: '',
+        readonly: false,
+        savingRx: false,
+        savingLab: false,
+        savingCert: false,
+    },
+);
 
 const emit = defineEmits<{
     'update:open': [value: boolean];
-    add: [payload: { key: ConsultationResourceKey; title: string; notes: string }];
+    add: [
+        payload: {
+            key: ConsultationResourceKey;
+            title: string;
+            notes: string;
+        },
+    ];
     remove: [payload: { key: ConsultationResourceKey; id: string }];
+    'add-prescription': [
+        payload: { notes: string; items: StructuredPrescriptionItem[] },
+    ];
+    'remove-prescription': [id: string];
+    'preview-prescription': [prescription: StructuredPrescription];
+    'add-lab-order': [
+        payload: {
+            priority: 'rutina' | 'urgente';
+            studies: string[];
+            observations: string;
+        },
+    ];
+    'remove-lab-order': [id: string];
+    'add-certificate': [
+        payload: {
+            type: 'attendance' | 'rest';
+            rest_days: number;
+            start_date: string;
+            cie10_code: string;
+            diagnosis: string;
+            observations: string;
+        },
+    ];
+    'remove-certificate': [id: string];
+    'preview-certificate': [certificate: StructuredCertificate];
 }>();
 
 const RESOURCE_ICONS: Record<ConsultationResourceKey, Component> = {
-    recipes: FileText,
-    estudios: PlusCircle,
+    recipes: Pill,
+    estudios: FlaskConical,
     fotos: Camera,
     imagenes: ImageIcon,
     archivos: FolderOpen,
     constancias: CheckCircle2,
 };
-
-const titleInput = ref('');
-const notesInput = ref('');
-
-watch(
-    () => props.open,
-    (isOpen) => {
-        if (isOpen) {
-            titleInput.value = '';
-            notesInput.value = '';
-        }
-    },
-);
-
-function submitRecord(): void {
-    if (!props.resource || !titleInput.value.trim()) {
-        return;
-    }
-
-    emit('add', {
-        key: props.resource.key,
-        title: titleInput.value.trim(),
-        notes: notesInput.value.trim(),
-    });
-
-    titleInput.value = '';
-    notesInput.value = '';
-}
 </script>
 
 <template>
-    <Dialog :open="open" @update:open="emit('update:open', $event)">
-        <DialogContent class="sm:max-w-[540px]">
-            <DialogHeader class="border-b border-border pb-4">
-                <div class="flex items-center gap-3">
-                    <div
-                        class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/12 text-primary"
-                    >
+    <Sheet :open="open" @update:open="emit('update:open', $event)">
+        <SheetContent side="right" class="mc-resource-sheet">
+            <SheetHeader class="mc-sheet-header">
+                <div class="mc-sheet-heading-row">
+                    <div class="mc-sheet-icon-badge" aria-hidden="true">
                         <component
                             :is="
                                 resource
                                     ? RESOURCE_ICONS[resource.key]
                                     : FileText
                             "
-                            class="h-5 w-5"
+                            :size="20"
                         />
                     </div>
-                    <div>
-                        <DialogTitle class="text-base font-bold text-foreground">
-                            {{ resource?.title ?? 'Recurso Clínico' }}
-                        </DialogTitle>
-                        <DialogDescription class="text-xs text-muted-foreground">
-                            Gestión rápida vinculada a la consulta actual
-                        </DialogDescription>
-                    </div>
-                </div>
-            </DialogHeader>
-
-            <div v-if="resource" class="space-y-4 py-1">
-                <div
-                    class="rounded-xl border border-border bg-muted/40 p-4"
-                >
-                    <div
-                        class="mb-1 text-xs font-bold tracking-wider text-muted-foreground uppercase"
-                    >
-                        Resumen
-                    </div>
-                    <p class="text-xs leading-relaxed text-foreground">
-                        {{ resource.summary }}
-                    </p>
-                    <div
-                        class="mt-3 inline-flex items-center gap-1.5 rounded-md bg-primary/12 px-2.5 py-1 text-xs font-semibold text-primary"
-                    >
-                        {{ records.length }}
-                        {{
-                            records.length === 1
-                                ? 'registro disponible'
-                                : 'registros disponibles'
-                        }}
-                    </div>
-                </div>
-
-                <!-- Formulario rápido para agregar registro -->
-                <form
-                    class="flex flex-col gap-2 rounded-xl border border-border bg-card p-3 sm:flex-row"
-                    @submit.prevent="submitRecord"
-                >
-                    <Input
-                        v-model="titleInput"
-                        type="text"
-                        :placeholder="`Nuevo registro en ${resource.label.toLowerCase()}...`"
-                        class="h-9 flex-1 text-xs"
-                    />
-                    <Input
-                        v-model="notesInput"
-                        type="text"
-                        placeholder="Detalle opcional"
-                        class="h-9 flex-1 text-xs"
-                    />
-                    <Button
-                        type="submit"
-                        size="sm"
-                        class="h-9 shrink-0 gap-1"
-                        :disabled="!titleInput.trim()"
-                    >
-                        <Plus class="h-3.5 w-3.5" />
-                        Agregar
-                    </Button>
-                </form>
-
-                <!-- Lista de registros o estado vacío -->
-                <div
-                    v-if="records.length === 0"
-                    class="flex flex-col items-center justify-center rounded-xl border border-dashed border-border py-8 text-center text-muted-foreground"
-                >
-                    <FileText class="mb-2 h-9 w-9 opacity-25" />
-                    <p class="text-xs font-medium text-foreground">
-                        No hay {{ resource.title.toLowerCase() }} registrados
-                        para este paciente
-                    </p>
-                    <p class="mt-1 text-[11px] text-muted-foreground">
-                        Puede agregar nuevos registros directamente desde aquí
-                    </p>
-                </div>
-
-                <div
-                    v-else
-                    class="max-h-[220px] space-y-2 overflow-y-auto pr-1"
-                >
-                    <div
-                        v-for="record in records"
-                        :key="record.id"
-                        class="flex items-start justify-between gap-2 rounded-xl border border-border bg-background/70 px-3.5 py-2.5"
-                    >
-                        <div class="min-w-0">
-                            <div class="truncate text-xs font-semibold text-foreground">
-                                {{ record.title }}
-                            </div>
-                            <div
-                                v-if="record.notes"
-                                class="mt-0.5 text-[11px] text-muted-foreground"
-                            >
-                                {{ record.notes }}
-                            </div>
-                            <div class="mt-1 text-[10px] text-muted-foreground">
-                                Registrado a las {{ record.createdAt }}
-                            </div>
-                        </div>
-                        <button
-                            type="button"
-                            class="rounded-md p-1 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
-                            title="Eliminar registro"
-                            @click="
-                                emit('remove', {
-                                    key: resource.key,
-                                    id: record.id,
-                                })
-                            "
+                    <div class="mc-min-w-0 flex-grow-1">
+                        <SheetTitle
+                            class="clinic-text-title fw-semibold text-body mb-0"
                         >
-                            <Trash2 class="h-3.5 w-3.5" />
-                        </button>
+                            {{ resource?.title ?? 'Recurso Clínico' }}
+                        </SheetTitle>
+                        <SheetDescription
+                            class="clinic-text-sm text-body-secondary mb-0 mt-1"
+                        >
+                            Gestión rápida vinculada a la consulta actual
+                        </SheetDescription>
                     </div>
                 </div>
-            </div>
-        </DialogContent>
-    </Dialog>
+            </SheetHeader>
+
+            <ConsultationResourcePanel
+                :resource="resource"
+                :records="records"
+                :allergies="allergies"
+                :prescriptions="prescriptions"
+                :lab-orders="labOrders"
+                :certificates="certificates"
+                :default-diagnosis-code="defaultDiagnosisCode"
+                :default-diagnosis-name="defaultDiagnosisName"
+                :readonly="readonly"
+                :saving-rx="savingRx"
+                :saving-lab="savingLab"
+                :saving-cert="savingCert"
+                :reset-trigger="open"
+                @add="emit('add', $event)"
+                @remove="emit('remove', $event)"
+                @add-prescription="emit('add-prescription', $event)"
+                @remove-prescription="emit('remove-prescription', $event)"
+                @preview-prescription="emit('preview-prescription', $event)"
+                @add-lab-order="emit('add-lab-order', $event)"
+                @remove-lab-order="emit('remove-lab-order', $event)"
+                @add-certificate="emit('add-certificate', $event)"
+                @remove-certificate="emit('remove-certificate', $event)"
+                @preview-certificate="emit('preview-certificate', $event)"
+            />
+
+            <SheetFooter class="mc-sheet-footer">
+                <Button
+                    type="button"
+                    variant="outline"
+                    class="mc-footer-close-btn"
+                    @click="emit('update:open', false)"
+                >
+                    Volver a la consulta
+                </Button>
+            </SheetFooter>
+        </SheetContent>
+    </Sheet>
 </template>
+
+<style scoped>
+.mc-min-w-0 {
+    min-width: 0;
+}
+
+.mc-resource-sheet {
+    gap: 0;
+}
+
+@media (min-width: 768px) {
+    .mc-resource-sheet {
+        width: min(100vw, 36rem);
+    }
+}
+
+.mc-sheet-header {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 1.25rem 3.5rem 1.125rem 1.25rem;
+    border-bottom: 1px solid var(--bs-border-color);
+    flex-shrink: 0;
+}
+
+.mc-sheet-heading-row {
+    display: flex;
+    align-items: center;
+    gap: 0.875rem;
+    min-width: 0;
+}
+
+.mc-sheet-icon-badge {
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 0.75rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    background-color: rgba(var(--bs-primary-rgb), 0.12);
+    color: var(--bs-primary-text-emphasis);
+    border: 1px solid rgba(var(--bs-primary-rgb), 0.2);
+}
+
+.mc-sheet-footer {
+    display: flex;
+    flex-direction: row;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.9rem 1.25rem;
+    border-top: 1px solid var(--bs-border-color);
+    background-color: var(--clinic-glass-subtle-bg);
+    flex-shrink: 0;
+}
+
+.mc-footer-close-btn {
+    min-height: 2.625rem;
+    padding-inline: 1.125rem;
+    border-radius: 0.5rem;
+}
+</style>

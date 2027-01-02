@@ -5,6 +5,7 @@ import {
     type Session,
     type SignalEvent,
     type StreamEvent,
+    type StreamPropertyChangedEvent,
     type Subscriber,
 } from 'openvidu-browser';
 import { getCurrentAppName } from '@/composables/useAppName';
@@ -13,6 +14,9 @@ import type {
     OpenViduConnectionPayload,
     RemotePeerPresence,
     RoomChatMessage,
+    TelemedicineAttachment,
+    TelemedicineAttachmentFocusPayload,
+    TelemedicineClinicalUpdatePayload,
 } from '@/types/telemedicine';
 
 function getCookie(name: string): string | null {
@@ -230,6 +234,41 @@ export function normalizeOpenViduTokenForBrowser(rawToken: string): string {
     }
 }
 
+/**
+ * Routes OpenVidu v2 WebSocket/HTTP transport through the current page origin
+ * (`/openvidu` Nginx proxy) while keeping the raw token string untouched so
+ * OpenVidu Server validates `joinRoom.params.token` against its exact issued value.
+ */
+function applyBrowserProxyTransport(session: Session): void {
+    if (typeof window === 'undefined') {
+        return;
+    }
+
+    const mutableSession = session as unknown as {
+        processToken?: (token: string) => void;
+        openvidu?: {
+            wsUri?: string;
+            httpUri?: string;
+        };
+    };
+
+    if (typeof mutableSession.processToken !== 'function') {
+        return;
+    }
+
+    const originalProcessToken = mutableSession.processToken.bind(session);
+    mutableSession.processToken = (token: string): void => {
+        originalProcessToken(token);
+
+        if (mutableSession.openvidu) {
+            const wsProtocol =
+                window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            mutableSession.openvidu.wsUri = `${wsProtocol}//${window.location.host}/openvidu`;
+            mutableSession.openvidu.httpUri = window.location.origin;
+        }
+    };
+}
+
 function parseOpenViduConnectionData(
     connectionId: string,
     rawData: string | undefined,
@@ -292,6 +331,7 @@ export class OpenViduSessionHandle {
     private publisher: Publisher | null = null;
     private subscribers = new Map<string, Subscriber>();
     private remotePeers = new Map<string, RemotePeerPresence>();
+    private streamCleanupFns = new Map<string, () => void>();
     private activeVideoTrackId: string | null = null;
     private activeAudioTrackId: string | null = null;
     private publisherHasVideo = false;
@@ -320,6 +360,14 @@ export class OpenViduSessionHandle {
             onRemoteStream?: (stream: MediaStream | null) => void;
             onChatMessage?: (message: RoomChatMessage) => void;
             onSessionStatus?: (status: 'active' | 'completed') => void;
+            onNewAttachment?: (attachment: TelemedicineAttachment) => void;
+            onAttachmentFocus?: (
+                payload: TelemedicineAttachmentFocusPayload,
+            ) => void;
+            onClinicalUpdate?: (
+                payload: TelemedicineClinicalUpdatePayload,
+            ) => void;
+            onPatientArrived?: (patientName: string) => void;
         },
         initialStream: MediaStream | null = null,
     ): Promise<boolean> {
@@ -346,7 +394,16 @@ export class OpenViduSessionHandle {
 
         const emitPrimaryRemotePeer = (): void => {
             const first = this.remotePeers.values().next().value ?? null;
-            callbacks.onRemotePeerChange?.(first);
+            callbacks.onRemotePeerChange?.(first ? { ...first } : null);
+        };
+
+        const clearStreamCleanup = (cid: string): void => {
+            const cleanup = this.streamCleanupFns.get(cid);
+
+            if (cleanup) {
+                cleanup();
+                this.streamCleanupFns.delete(cid);
+            }
         };
 
         session.on('connectionCreated', (event: ConnectionEvent) => {
@@ -371,6 +428,7 @@ export class OpenViduSessionHandle {
                 return;
             }
 
+            clearStreamCleanup(cid);
             this.remotePeers.delete(cid);
             this.subscribers.delete(cid);
 
@@ -388,37 +446,125 @@ export class OpenViduSessionHandle {
                 return;
             }
 
-            const subscriber = session.subscribe(event.stream, undefined);
-            this.subscribers.set(cid, subscriber);
+            const peer =
+                this.remotePeers.get(cid) ??
+                parseOpenViduConnectionData(cid, event.stream.connection.data);
+            peer.hasVideo = event.stream.hasVideo && event.stream.videoActive;
+            peer.hasAudio = event.stream.hasAudio && event.stream.audioActive;
+            this.remotePeers.set(cid, peer);
+            emitPrimaryRemotePeer();
+
+            void session
+                .subscribeAsync(event.stream, undefined)
+                .then((subscriber) => {
+                    if (this.session !== session) {
+                        return;
+                    }
+
+                    this.subscribers.set(cid, subscriber);
+                    let boundRawStream: MediaStream | null = null;
+
+                    const emitSnapshot = (): void => {
+                        try {
+                            const raw = subscriber.stream.getMediaStream();
+
+                            if (raw && raw.getTracks().length > 0) {
+                                callbacks.onRemoteStream?.(
+                                    new MediaStream(raw.getTracks()),
+                                );
+                            }
+                        } catch {
+                            // track listener or streamPlaying will fire once media arrives
+                        }
+                    };
+
+                    const bindTrackListeners = (): void => {
+                        try {
+                            const raw = subscriber.stream.getMediaStream();
+
+                            if (!raw || raw === boundRawStream) {
+                                return;
+                            }
+
+                            clearStreamCleanup(cid);
+                            boundRawStream = raw;
+                            raw.addEventListener('addtrack', emitSnapshot);
+                            raw.addEventListener('removetrack', emitSnapshot);
+                            this.streamCleanupFns.set(cid, () => {
+                                raw.removeEventListener(
+                                    'addtrack',
+                                    emitSnapshot,
+                                );
+                                raw.removeEventListener(
+                                    'removetrack',
+                                    emitSnapshot,
+                                );
+                            });
+                        } catch {
+                            // ignore if MediaStream is not yet available
+                        }
+                    };
+
+                    bindTrackListeners();
+                    emitSnapshot();
+
+                    subscriber.on('streamPlaying', () => {
+                        bindTrackListeners();
+                        emitSnapshot();
+                    });
+                })
+                .catch(() => {
+                    // ignore transient subscription failures
+                });
+        });
+
+        session.on('streamPropertyChanged', (event: StreamPropertyChangedEvent) => {
+            const cid = event.stream.connection.connectionId;
+
+            if (cid === session.connection?.connectionId) {
+                return;
+            }
+
+            if (
+                event.changedProperty !== 'videoActive' &&
+                event.changedProperty !== 'audioActive'
+            ) {
+                return;
+            }
 
             const peer =
                 this.remotePeers.get(cid) ??
                 parseOpenViduConnectionData(cid, event.stream.connection.data);
-            peer.hasVideo = event.stream.hasVideo;
-            peer.hasAudio = event.stream.hasAudio;
+            peer.hasVideo = event.stream.hasVideo && event.stream.videoActive;
+            peer.hasAudio = event.stream.hasAudio && event.stream.audioActive;
             this.remotePeers.set(cid, peer);
             emitPrimaryRemotePeer();
 
-            subscriber.on('streamPlaying', () => {
-                callbacks.onRemoteStream?.(
-                    subscriber.stream.getMediaStream(),
-                );
-            });
+            if (
+                event.changedProperty === 'videoActive' &&
+                event.newValue === true
+            ) {
+                const subscriber = this.subscribers.get(cid);
 
-            // Immediately surface stream if media tracks are already populated.
-            try {
-                const mediaStream = subscriber.stream.getMediaStream();
+                if (subscriber) {
+                    try {
+                        const raw = subscriber.stream.getMediaStream();
 
-                if (mediaStream && mediaStream.getTracks().length > 0) {
-                    callbacks.onRemoteStream?.(mediaStream);
+                        if (raw && raw.getTracks().length > 0) {
+                            callbacks.onRemoteStream?.(
+                                new MediaStream(raw.getTracks()),
+                            );
+                        }
+                    } catch {
+                        // ignore if media stream is unavailable
+                    }
                 }
-            } catch {
-                // streamPlaying will fire once media arrives
             }
         });
 
         session.on('streamDestroyed', (event: StreamEvent) => {
             const cid = event.stream.connection.connectionId;
+            clearStreamCleanup(cid);
             this.subscribers.delete(cid);
 
             const peer = this.remotePeers.get(cid);
@@ -465,16 +611,88 @@ export class OpenViduSessionHandle {
             }
         });
 
+        session.on('signal:new-attachment', (event: SignalEvent) => {
+            if (
+                event.from?.connectionId === session.connection?.connectionId ||
+                !event.data
+            ) {
+                return;
+            }
+
+            try {
+                const attachment = JSON.parse(
+                    event.data,
+                ) as TelemedicineAttachment;
+
+                if (attachment && typeof attachment.id === 'number') {
+                    callbacks.onNewAttachment?.(attachment);
+                }
+            } catch {
+                // ignore malformed attachment payload
+            }
+        });
+
+        session.on('signal:attachment-focus', (event: SignalEvent) => {
+            if (
+                event.from?.connectionId === session.connection?.connectionId ||
+                !event.data
+            ) {
+                return;
+            }
+
+            try {
+                const payload = JSON.parse(
+                    event.data,
+                ) as TelemedicineAttachmentFocusPayload;
+
+                if (payload && typeof payload.documentId === 'number') {
+                    callbacks.onAttachmentFocus?.(payload);
+                }
+            } catch {
+                // ignore malformed attachment focus payload
+            }
+        });
+
+        session.on('signal:clinical-update', (event: SignalEvent) => {
+            if (
+                event.from?.connectionId === session.connection?.connectionId ||
+                !event.data
+            ) {
+                return;
+            }
+
+            try {
+                const payload = JSON.parse(
+                    event.data,
+                ) as TelemedicineClinicalUpdatePayload;
+
+                if (payload && typeof payload.kind === 'string') {
+                    callbacks.onClinicalUpdate?.(payload);
+                }
+            } catch {
+                // ignore malformed clinical update payload
+            }
+        });
+
+        session.on('signal:patient-arrived', (event: SignalEvent) => {
+            if (
+                event.from?.connectionId === session.connection?.connectionId ||
+                !event.data
+            ) {
+                return;
+            }
+
+            callbacks.onPatientArrived?.(event.data);
+        });
+
         session.on('sessionDisconnected', () => {
             this.connected = false;
         });
 
         try {
-            const browserToken = normalizeOpenViduTokenForBrowser(
-                connection.token,
-            );
+            applyBrowserProxyTransport(session);
             await session.connect(
-                browserToken,
+                connection.token,
                 JSON.stringify({
                     name: participant.name,
                     role: participant.role,
@@ -664,6 +882,68 @@ export class OpenViduSessionHandle {
             });
     }
 
+    broadcastNewAttachment(attachment: TelemedicineAttachment): void {
+        if (!this.isConnected() || !this.session) {
+            return;
+        }
+
+        void this.session
+            .signal({
+                type: 'new-attachment',
+                data: JSON.stringify(attachment),
+            })
+            .catch(() => {
+                // ignore signal send failures
+            });
+    }
+
+    broadcastAttachmentFocus(
+        payload: TelemedicineAttachmentFocusPayload,
+    ): void {
+        if (!this.isConnected() || !this.session) {
+            return;
+        }
+
+        void this.session
+            .signal({
+                type: 'attachment-focus',
+                data: JSON.stringify(payload),
+            })
+            .catch(() => {
+                // ignore signal send failures
+            });
+    }
+
+    broadcastClinicalUpdate(payload: TelemedicineClinicalUpdatePayload): void {
+        if (!this.isConnected() || !this.session) {
+            return;
+        }
+
+        void this.session
+            .signal({
+                type: 'clinical-update',
+                data: JSON.stringify(payload),
+            })
+            .catch(() => {
+                // ignore signal send failures
+            });
+    }
+
+    broadcastPatientArrived(patientName: string): void {
+        if (!this.isConnected() || !this.session) {
+            return;
+        }
+
+        void this.session
+            .signal({
+                type: 'patient-arrived',
+                data: patientName,
+            })
+            .catch(() => {
+                // ignore signal send failures
+            });
+    }
+
     disconnect(): void {
         this.connected = false;
         this.publisher = null;
@@ -671,6 +951,10 @@ export class OpenViduSessionHandle {
         this.activeAudioTrackId = null;
         this.publisherHasVideo = false;
         this.publisherHasAudio = false;
+        for (const cleanup of this.streamCleanupFns.values()) {
+            cleanup();
+        }
+        this.streamCleanupFns.clear();
         this.subscribers.clear();
         this.remotePeers.clear();
 
@@ -706,6 +990,26 @@ type BridgeMessage =
           type: 'chat-message';
           peerId: string;
           message: RoomChatMessage;
+      }
+    | {
+          type: 'new-attachment';
+          peerId: string;
+          attachment: TelemedicineAttachment;
+      }
+    | {
+          type: 'attachment-focus';
+          peerId: string;
+          payload: TelemedicineAttachmentFocusPayload;
+      }
+    | {
+          type: 'clinical-update';
+          peerId: string;
+          payload: TelemedicineClinicalUpdatePayload;
+      }
+    | {
+          type: 'patient-arrived';
+          peerId: string;
+          patientName: string;
       }
     | {
           type: 'rtc-offer';
@@ -746,6 +1050,14 @@ export class LocalRoomPeerBridge {
         onRemoteStream: (stream: MediaStream | null) => void;
         onSessionStatus?: (status: 'active' | 'completed') => void;
         onChatMessage?: (message: RoomChatMessage) => void;
+        onNewAttachment?: (attachment: TelemedicineAttachment) => void;
+        onAttachmentFocus?: (
+            payload: TelemedicineAttachmentFocusPayload,
+        ) => void;
+        onClinicalUpdate?: (
+            payload: TelemedicineClinicalUpdatePayload,
+        ) => void;
+        onPatientArrived?: (patientName: string) => void;
     };
 
     constructor(
@@ -757,6 +1069,14 @@ export class LocalRoomPeerBridge {
             onRemoteStream: (stream: MediaStream | null) => void;
             onSessionStatus?: (status: 'active' | 'completed') => void;
             onChatMessage?: (message: RoomChatMessage) => void;
+            onNewAttachment?: (attachment: TelemedicineAttachment) => void;
+            onAttachmentFocus?: (
+                payload: TelemedicineAttachmentFocusPayload,
+            ) => void;
+            onClinicalUpdate?: (
+                payload: TelemedicineClinicalUpdatePayload,
+            ) => void;
+            onPatientArrived?: (patientName: string) => void;
         },
     ) {
         this.selfPresence = {
@@ -813,6 +1133,40 @@ export class LocalRoomPeerBridge {
             type: 'session-status',
             peerId: this.selfPresence.peerId,
             status,
+        });
+    }
+
+    broadcastNewAttachment(attachment: TelemedicineAttachment): void {
+        this.post({
+            type: 'new-attachment',
+            peerId: this.selfPresence.peerId,
+            attachment,
+        });
+    }
+
+    broadcastAttachmentFocus(
+        payload: TelemedicineAttachmentFocusPayload,
+    ): void {
+        this.post({
+            type: 'attachment-focus',
+            peerId: this.selfPresence.peerId,
+            payload,
+        });
+    }
+
+    broadcastClinicalUpdate(payload: TelemedicineClinicalUpdatePayload): void {
+        this.post({
+            type: 'clinical-update',
+            peerId: this.selfPresence.peerId,
+            payload,
+        });
+    }
+
+    broadcastPatientArrived(patientName: string): void {
+        this.post({
+            type: 'patient-arrived',
+            peerId: this.selfPresence.peerId,
+            patientName,
         });
     }
 
@@ -1050,6 +1404,34 @@ export class LocalRoomPeerBridge {
         if (msg.type === 'chat-message') {
             if (msg.peerId !== this.selfPresence.peerId) {
                 this.callbacks.onChatMessage?.(msg.message);
+            }
+            return;
+        }
+
+        if (msg.type === 'new-attachment') {
+            if (msg.peerId !== this.selfPresence.peerId) {
+                this.callbacks.onNewAttachment?.(msg.attachment);
+            }
+            return;
+        }
+
+        if (msg.type === 'attachment-focus') {
+            if (msg.peerId !== this.selfPresence.peerId) {
+                this.callbacks.onAttachmentFocus?.(msg.payload);
+            }
+            return;
+        }
+
+        if (msg.type === 'clinical-update') {
+            if (msg.peerId !== this.selfPresence.peerId) {
+                this.callbacks.onClinicalUpdate?.(msg.payload);
+            }
+            return;
+        }
+
+        if (msg.type === 'patient-arrived') {
+            if (msg.peerId !== this.selfPresence.peerId) {
+                this.callbacks.onPatientArrived?.(msg.patientName);
             }
             return;
         }

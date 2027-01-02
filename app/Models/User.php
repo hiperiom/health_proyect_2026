@@ -2,9 +2,9 @@
 
 namespace App\Models;
 
-use Illuminate\Contracts\Auth\MustVerifyEmail;
 use App\Enums\UserStatus;
 use Database\Factories\UserFactory;
+use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Collection;
@@ -338,6 +338,13 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
                 && ! str_starts_with($slug, 'permissions.')
                 && ! str_starts_with($slug, 'modules.'),
         ));
+
+        if ($activeRole?->slug === 'doctor') {
+            $combined = array_values(array_filter(
+                $combined,
+                static fn (string $slug): bool => ! str_starts_with($slug, 'staff-attendance.'),
+            ));
+        }
 
         sort($combined);
 

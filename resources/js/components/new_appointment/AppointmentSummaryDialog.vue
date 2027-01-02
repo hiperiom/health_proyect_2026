@@ -102,12 +102,6 @@ const formattedDate = computed(() => {
                         </dt>
                         <dd class="fw-semibold text-body text-sm-end mb-0">
                             {{ summary.healthCenter?.name ?? '--' }}
-                            <span
-                                v-if="summary.healthCenter?.subtitle"
-                                class="fw-normal text-body-secondary"
-                            >
-                                · {{ summary.healthCenter.subtitle }}
-                            </span>
                         </dd>
                     </div>
 
@@ -137,12 +131,6 @@ const formattedDate = computed(() => {
                         <dt class="fw-medium text-body-secondary">Médico</dt>
                         <dd class="fw-semibold text-body text-sm-end mb-0">
                             {{ summary.doctor?.name ?? '--' }}
-                            <span
-                                v-if="summary.doctor?.license_number"
-                                class="d-block clinic-text-xs fw-normal text-body-secondary clinic-tabular"
-                            >
-                                {{ summary.doctor.license_number }}
-                            </span>
                         </dd>
                     </div>
 

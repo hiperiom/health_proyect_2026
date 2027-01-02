@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\ClinicallyImmutable;
 use Database\Factories\MedicalRecordFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Collection;
@@ -57,7 +58,20 @@ use Illuminate\Support\Carbon;
 class MedicalRecord extends Model
 {
     /** @use HasFactory<MedicalRecordFactory> */
-    use HasFactory, SoftDeletes;
+    use ClinicallyImmutable, HasFactory, SoftDeletes;
+
+    /**
+     * @return list<string>
+     */
+    protected function immutableProtectedAttributes(): array
+    {
+        return ['mrn', 'fhir_uuid', 'patient_user_id'];
+    }
+
+    protected function neverDeletable(): bool
+    {
+        return true;
+    }
 
     /**
      * @return array<string, string>
@@ -103,5 +117,93 @@ class MedicalRecord extends Model
     public function activities(): HasMany
     {
         return $this->hasMany(ClinicalActivity::class)->latest('occurred_at');
+    }
+
+    /**
+     * @return HasMany<PatientAllergy, $this>
+     */
+    public function structuredAllergies(): HasMany
+    {
+        return $this->hasMany(PatientAllergy::class)->latest('recorded_at');
+    }
+
+    /**
+     * @return HasMany<PatientCondition, $this>
+     */
+    public function conditions(): HasMany
+    {
+        return $this->hasMany(PatientCondition::class)->latest('id');
+    }
+
+    /**
+     * @return HasMany<MedicalHistory, $this>
+     */
+    public function medicalHistories(): HasMany
+    {
+        return $this->hasMany(MedicalHistory::class)->latest('occurred_at');
+    }
+
+    /**
+     * @return HasMany<VitalSign, $this>
+     */
+    public function vitalSigns(): HasMany
+    {
+        return $this->hasMany(VitalSign::class)->latest('measured_at');
+    }
+
+    /**
+     * @return HasMany<ClinicalNote, $this>
+     */
+    public function clinicalNotes(): HasMany
+    {
+        return $this->hasMany(ClinicalNote::class)->latest('occurred_at');
+    }
+
+    /**
+     * @return HasMany<Prescription, $this>
+     */
+    public function prescriptions(): HasMany
+    {
+        return $this->hasMany(Prescription::class)->latest('issued_at');
+    }
+
+    /**
+     * @return HasMany<DiagnosticReport, $this>
+     */
+    public function diagnosticReports(): HasMany
+    {
+        return $this->hasMany(DiagnosticReport::class)->latest('occurred_at');
+    }
+
+    /**
+     * @return HasMany<HospitalAdmission, $this>
+     */
+    public function hospitalAdmissions(): HasMany
+    {
+        return $this->hasMany(HospitalAdmission::class)->latest('admitted_at');
+    }
+
+    /**
+     * @return HasMany<ClinicalProcedure, $this>
+     */
+    public function clinicalProcedures(): HasMany
+    {
+        return $this->hasMany(ClinicalProcedure::class)->latest('performed_at');
+    }
+
+    /**
+     * @return HasMany<ClinicalAddendum, $this>
+     */
+    public function addenda(): HasMany
+    {
+        return $this->hasMany(ClinicalAddendum::class)->latest('signed_at');
+    }
+
+    /**
+     * @return HasMany<ClinicalAuditLog, $this>
+     */
+    public function auditLogs(): HasMany
+    {
+        return $this->hasMany(ClinicalAuditLog::class)->latest('occurred_at');
     }
 }

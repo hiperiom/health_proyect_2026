@@ -2,7 +2,11 @@
 
 namespace App\Services\NursingCare;
 
+use App\Actions\MedicalRecord\EnsurePatientMedicalRecordAction;
+use App\Contracts\ClinicalEventServiceInterface;
 use App\Contracts\NursingCareServiceInterface;
+use App\Enums\ClinicalNoteType;
+use App\Models\MedicalRecord;
 use App\Models\NursingAlert;
 use App\Models\NursingCareRecord;
 use App\Models\NursingInventoryItem;
@@ -13,6 +17,11 @@ use Illuminate\Support\Str;
 
 class NursingCareService implements NursingCareServiceInterface
 {
+    public function __construct(
+        protected EnsurePatientMedicalRecordAction $ensurePatientMedicalRecord,
+        protected ClinicalEventServiceInterface $clinicalEventService,
+    ) {}
+
     /**
      * @return array<string, mixed>
      */
@@ -39,6 +48,7 @@ class NursingCareService implements NursingCareServiceInterface
         }
 
         $recordsQuery = NursingCareRecord::query()
+            ->with('medicalRecord:id,mrn')
             ->when($activeShift, fn ($q) => $q->where('staff_shift_id', $activeShift->id))
             ->orderBy('round_time')
             ->orderBy('bed_code');
@@ -174,8 +184,22 @@ class NursingCareService implements NursingCareServiceInterface
 
         $acuity = (string) ($payload['acuity_level'] ?? 'stable');
 
+        $medicalRecordId = isset($payload['medical_record_id']) && $payload['medical_record_id'] !== ''
+            ? (int) $payload['medical_record_id']
+            : null;
+        if ($medicalRecordId === null && ! empty($payload['patient_user_id'])) {
+            $medicalRecordId = $this->ensurePatientMedicalRecord
+                ->execute((int) $payload['patient_user_id'])
+                ->id;
+        }
+        $clinicalEpisodeId = isset($payload['clinical_episode_id']) && $payload['clinical_episode_id'] !== ''
+            ? (int) $payload['clinical_episode_id']
+            : null;
+
         return NursingCareRecord::query()->create([
             'staff_shift_id' => (int) $payload['staff_shift_id'],
+            'medical_record_id' => $medicalRecordId,
+            'clinical_episode_id' => $clinicalEpisodeId,
             'round_time' => (string) $payload['round_time'],
             'patient_name' => $patientName,
             'bed_code' => trim((string) $payload['bed_code']),
@@ -253,14 +277,33 @@ class NursingCareService implements NursingCareServiceInterface
         ];
 
         $systolic = 0;
-        if (preg_match('/^(\d{2,3})\s*\//', $bp, $matches)) {
+        $diastolic = 0;
+        if (preg_match('/^(\d{2,3})\s*\/\s*(\d{2,3})?/', $bp, $matches)) {
             $systolic = (int) $matches[1];
+            $diastolic = isset($matches[2]) && $matches[2] !== '' ? (int) $matches[2] : 0;
         }
 
         $isCritical = $systolic >= 140 || $hr >= 100 || $temp >= 37.8 || $spo2 <= 93 || ($glucose !== null && $glucose >= 180);
         $record->is_critical = $isCritical;
         $record->acuity_level = $isCritical ? 'critical' : 'stable';
         $record->save();
+
+        // Sync signed vital signs into the longitudinal EHR when linked to a MedicalRecord
+        if ($record->medical_record_id !== null) {
+            $medicalRecord = $record->medicalRecord()->first();
+            if ($medicalRecord instanceof MedicalRecord) {
+                $this->clinicalEventService->storeVitalSigns($medicalRecord, $actor, [
+                    'clinical_episode_id' => $record->clinical_episode_id,
+                    'systolic_bp' => $systolic > 0 ? $systolic : null,
+                    'diastolic_bp' => $diastolic > 0 ? $diastolic : null,
+                    'heart_rate' => $hr > 0 ? $hr : null,
+                    'temperature_c' => $temp > 0 ? $temp : null,
+                    'spo2' => $spo2 > 0 ? $spo2 : null,
+                    'glucose_mg_dl' => $glucose,
+                    'notes' => "Ronda de enfermería · {$record->bed_code}",
+                ]);
+            }
+        }
 
         // Automatically raise a clinical alert if abnormal threshold is crossed and no identical open alert exists
         if ($glucose !== null && $glucose >= 180) {
@@ -305,6 +348,31 @@ class NursingCareService implements NursingCareServiceInterface
         $record->medication_log = $log;
         $record->save();
 
+        // Sync MAR administration entry into the longitudinal EHR when linked
+        if ($record->medical_record_id !== null) {
+            $medicalRecord = $record->medicalRecord()->first();
+            if ($medicalRecord instanceof MedicalRecord) {
+                $dose = trim((string) $payload['dose']);
+                $route = trim((string) $payload['route']);
+                $notes = trim((string) ($payload['notes'] ?? ''));
+
+                $this->clinicalEventService->storeClinicalNote($medicalRecord, $actor, [
+                    'note_type' => ClinicalNoteType::MedicationAdministration->value,
+                    'clinical_episode_id' => $record->clinical_episode_id,
+                    'title' => Str::limit("MAR · {$drug} ({$dose})", 191, ''),
+                    'objective' => trim("Administración de {$drug}, dosis {$dose}, vía {$route} ({$record->bed_code}).".($notes !== '' ? " Observaciones: {$notes}" : '')),
+                    'structured_payload' => [
+                        'drug' => $drug,
+                        'dose' => $dose,
+                        'route' => $route,
+                        'bed_code' => $record->bed_code,
+                        'notes' => $notes !== '' ? $notes : null,
+                    ],
+                    'sign_now' => true,
+                ]);
+            }
+        }
+
         // Decrement matching inventory item if inventory_item_id was provided
         if (! empty($payload['inventory_item_id'])) {
             $item = NursingInventoryItem::query()->find((int) $payload['inventory_item_id']);
@@ -322,16 +390,31 @@ class NursingCareService implements NursingCareServiceInterface
 
     public function addEvolutionNote(NursingCareRecord $record, User $actor, string $note): NursingCareRecord
     {
+        $sanitized = RichTextSanitizer::sanitize($note) ?? '';
         $notes = is_array($record->evolution_notes) ? $record->evolution_notes : [];
         array_unshift($notes, [
             'id' => 'ev-'.Str::uuid()->toString(),
-            'note' => RichTextSanitizer::sanitize($note) ?? '',
+            'note' => $sanitized,
             'created_at' => now()->format('d/m h:i A'),
             'author' => $actor->name,
         ]);
 
         $record->evolution_notes = $notes;
         $record->save();
+
+        // Sync nursing evolution note into the longitudinal EHR when linked
+        if ($record->medical_record_id !== null && trim($sanitized) !== '') {
+            $medicalRecord = $record->medicalRecord()->first();
+            if ($medicalRecord instanceof MedicalRecord) {
+                $this->clinicalEventService->storeClinicalNote($medicalRecord, $actor, [
+                    'note_type' => ClinicalNoteType::NursingNote->value,
+                    'clinical_episode_id' => $record->clinical_episode_id,
+                    'title' => "Nota de Enfermería · {$record->bed_code}",
+                    'objective' => $sanitized,
+                    'sign_now' => true,
+                ]);
+            }
+        }
 
         return $record->refresh();
     }
@@ -454,6 +537,9 @@ class NursingCareService implements NursingCareServiceInterface
         return [
             'id' => $record->id,
             'staff_shift_id' => $record->staff_shift_id,
+            'medical_record_id' => $record->medical_record_id,
+            'clinical_episode_id' => $record->clinical_episode_id,
+            'mrn' => $record->relationLoaded('medicalRecord') ? $record->medicalRecord?->mrn : null,
             'round_time' => $record->round_time,
             'patient_name' => $record->patient_name,
             'bed_code' => $record->bed_code,

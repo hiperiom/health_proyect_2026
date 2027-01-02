@@ -12,41 +12,52 @@ use App\Models\User;
 interface DoctorDashboardServiceInterface
 {
     /**
-     * @return array{
-     *     clinicToday: string,
-     *     selectedDate: string,
-     *     selectedDateFormatted: string,
-     *     selectedDateWeekdayFormatted: string,
-     *     facilityContext: array{
-     *         healthCenterName: string|null,
-     *         branchName: string|null,
-     *         doctorName: string|null,
-     *         hasDoctorProfile: bool
-     *     },
-     *     kpis: array{
-     *         todayTotal: int,
-     *         inPersonToday: int,
-     *         videoToday: int,
-     *         inConsultationCount: int,
-     *         readyForConsultationCount: int,
-     *         consultationTabCount: int,
-     *         pendingManagementCount: int,
-     *         pendingConfirmationCount: int,
-     *         preconsultationCount: int,
-     *         completedToday: int
-     *     },
-     *     consultationBookings: list<array<string, mixed>>,
-     *     managementBookings: list<array<string, mixed>>,
-     *     historyBookings: list<array<string, mixed>>
-     * }
+     * @return array<string, mixed>
      */
-    public function getDashboardPayload(User $actor, ?string $date = null): array;
+    public function getHomeDashboardPayload(
+        User $actor,
+        ?string $date = null,
+        ?string $month = null,
+        string $historyRange = '7d',
+    ): array;
 
     public function updateBookingStatus(
         AppointmentBooking $booking,
         User $actor,
         AppointmentBookingStatus $targetStatus,
         ?string $notes = null,
+    ): AppointmentBooking;
+
+    public function cancelBooking(
+        AppointmentBooking $booking,
+        User $actor,
+        string $reason,
+    ): AppointmentBooking;
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function getRescheduleOptions(AppointmentBooking $booking, User $actor): array;
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function getRescheduleAvailability(
+        AppointmentBooking $booking,
+        User $actor,
+        int $ambulatoryId,
+        int $doctorId,
+        ?string $month = null,
+    ): array;
+
+    public function rescheduleBooking(
+        AppointmentBooking $booking,
+        User $actor,
+        int $ambulatoryId,
+        int $doctorId,
+        string $targetDate,
+        ?int $targetSlotId = null,
+        ?string $targetTime = null,
     ): AppointmentBooking;
 
     public function openVideoRoom(AppointmentBooking $booking, User $actor): TelemedicineSession;

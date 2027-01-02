@@ -35,6 +35,7 @@ createInertiaApp({
     layout: (name) => {
         switch (true) {
             case name === 'Welcome':
+            case name === 'telemedicine/Index':
             case name === 'telemedicine/GuestJoin':
             case name === 'errors/ErrorPage':
             case name === 'auth/Login':

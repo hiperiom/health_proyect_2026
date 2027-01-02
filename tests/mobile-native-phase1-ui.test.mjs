@@ -143,7 +143,7 @@ test('Header renders mobile back button on subviews and compact account trigger 
 
 test('Header omits mobile back button on root view with a single breadcrumb', async () => {
     const html = await renderHeader({
-        component: 'doctor_dashboard/Index',
+        component: 'doctor/Dashboard',
         url: '/dashboard/doctor',
         activeRole: { id: 2, name: 'Médico', slug: 'doctor' },
         breadcrumbs: [
